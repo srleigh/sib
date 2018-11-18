@@ -1,5 +1,4 @@
-File Sync App
-=============
+# File Sync App #
  - zip every file with password
  - ngrok for nat traversal
  - Need to store file renames and moves separately
@@ -8,11 +7,10 @@ File Sync App
    - Just take snapshots of directory structure, no need to detect diffs/renames
 
 
-Alogirthm
-=========
- # Walk whole tree zipping every file and storing into .blob folder
- # Walk whole tree and store directory structure and file names.  Also store as encrypted zip.
- # Rsync with remote pc
+# Alogirthm #
+1. Walk whole tree zipping every file and storing into .blob folder
+2. Walk whole tree and store directory structure and file names.  Also store as encrypted zip.
+3. Rsync with remote pc
 
  
 
