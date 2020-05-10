@@ -1,3 +1,3 @@
 include_directories(.)
 file(GLOB SOURCES "*.cpp")
-add_executable(test ${SOURCES})
+add_executable(out ${SOURCES})

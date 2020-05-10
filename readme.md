@@ -15,3 +15,9 @@
  
 # Questions #
  - 
+
+# Setup #
+// sudo apt install p7zip-full
+// sudo apt install libssh2-1
+// sudo apt install libssh2-1-dev
+sudo apt install libcurl4-openssl-dev
