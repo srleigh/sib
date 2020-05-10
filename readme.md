@@ -20,4 +20,6 @@
 // sudo apt install p7zip-full
 // sudo apt install libssh2-1
 // sudo apt install libssh2-1-dev
+sudo apt install g++-8
+sudo apt install gcc-8
 sudo apt install libcurl4-openssl-dev
