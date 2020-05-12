@@ -12,8 +12,12 @@
 #include <filesystem>
 #include <string>
 #include <sstream>
+#include <stack>
+#include <map>
 
 using namespace std;
+using json = nlohmann::json;
+namespace fs = filesystem;
 
 
 void uploadFile(string uploadFileName){
@@ -134,9 +138,15 @@ void downloadFile(){
 }
 
 
-string hashFile(){
+string hashToHex(const size_t hash){
+    stringstream ss;
+    ss << std::hex << hash;
+    return ss.str();
+}
+
+size_t hashFile(filesystem::path fPath){
     cout << "Computing file hash" << std::endl;
-    ifstream f( "testArchive.7z", std::ios::binary);
+    ifstream f(fPath.string(), std::ios::binary);
     istream_iterator<char> start(f);
     istream_iterator<char> end;
     vector<char> binData(start,end);
@@ -151,29 +161,121 @@ string hashFile(){
             offset = 0;
     }
 
-    stringstream ss;
-    ss << std::hex << hashOut;
-    cout << "Hash dec: " << hashOut << std::endl;
-    cout << "Hash hex: " << std::hex << hashOut << std::endl;
-    return ss.str();
+    cout << "Hash dec: " << hashOut << endl;
+    cout << "Hash hex: " << hashToHex(hashOut) << std::endl;
+    return hashOut;
 }
 
 
-void compressFile(){
-    std::cout << "Compressing sampleFile.txt" << std::endl;
-    std::system("7z a testArchive sampleFile.txt");
+void compressFile(const fs::path fPath, const fs::path outPath){
+    cout << "Compressing " << fPath.string() << " to " << outPath.string() << std::endl;
+    string command = "7z a " + outPath.string() + " " + fPath.string();
+    system(command.c_str());
 }
 
 
-void buildFileTree(){
+void decompressFile(const fs::path fPath, const fs::path outPath){
+    cout << "Decompressing " << fPath.string() << " to " << outPath.string() << std::endl;
+    string command = "7z e " + fPath.string() + " " + outPath.string();
+    system(command.c_str());
+}
+
+
+map<size_t, fs::path> buildFileTree(const fs::path dirPath){
     // hash, full path
+    map<size_t, fs::path> mapOut;
+    
+    stack<string> dirsToTraverse;
+    dirsToTraverse.push(dirPath);
+    while(dirsToTraverse.size() !=0){
+        string dirToTraverse = dirsToTraverse.top();
+        dirsToTraverse.pop();
+        for (const auto& entry : filesystem::directory_iterator(dirToTraverse)) {
+            const auto filenameStr = entry.path().filename().string();
+            if (entry.is_directory()) {
+                cout << "dir:  " << filenameStr << '\n';
+                dirsToTraverse.push(entry.path().string());
+            }
+            else if (entry.is_regular_file()) {
+                cout << "file: " << filenameStr << '\n';
+                mapOut[hashFile(entry.path())] = entry.path();
+            }
+            else
+                cout << "??    " << filenameStr << '\n';
+        }
+    }
+    return mapOut;
+}
+
+
+json fileTreeToJson(const map<size_t, fs::path>& fileTree){
+    json j;
+    for (const auto& [key, val]: fileTree){
+        j[hashToHex(key)] = val.string();
+    }
+    cout << j << endl;
+    return j;
+}
+
+
+void saveDir(const fs::path inPath, const fs::path outPath){
+    const auto fTree = buildFileTree(inPath);
+
+    for (const auto& [hash, path]: fTree){
+        fs::path hashedPath = outPath;
+        hashedPath /= hashToHex(hash); 
+        compressFile(path, hashedPath);
+    }
+
+    // write file tree to json
+    json j = fileTreeToJson(fTree);
+    ofstream myFile;
+    fs::path myFilePath = outPath;
+    myFilePath /= "fileTree.json";
+    myFile.open(myFilePath.string());
+    myFile << j;
+    myFile.close();
+}
+
+
+void loadDir(const fs::path inPath, const fs::path outPath){
+    json j;
+    {
+        fs::path fTree = inPath;
+        fTree /= "fileTree.json";
+        ifstream f(fTree.string().c_str());
+        f >> j;
+        f.close();
+    }
+    cout << j << endl;
+    map<string, fs::path> m;
+    for (const auto& [hash, path]: j.items()){
+        m[hash] = fs::path(path);
+        auto compressPath = inPath;
+        compressPath /= hash+ ".7z"
+        decompressFile(compressPath,  // todo: need to extract base paths
+    }
 }
 
 
 int main() {
-    compressFile();
-    string uploadFileName = hashFile();
-    uploadFile(uploadFileName);
-    downloadFile();
+//    fs::path fileToCompress = fs::current_path().append("test/sampleFile.txt");
+//    fs::path compressedFile = compressFile(fileToCompress);
+//    string uploadFileName = hashToHex(hashFile(fs::current_path().append("test/sampleFile.txt")));
+//    uploadFile(uploadFileName);
+//    downloadFile();
+//    const auto fileTree = buildFileTree();
+//    fileTreeToJson(fileTree);
+    saveDir(fs::current_path().append("test"), fs::current_path().append("compressed"));
+    loadDir(fs::current_path().append("compressed"), fs::current_path().append("decompressed"));
     return 0;
 }
+
+
+
+
+
+
+
+
+
