@@ -180,7 +180,7 @@ void decompressFile(const fs::path fPath, const fs::path outPath){
     system(command.c_str());
 }
 
-
+/** Get a hash and path to each file in the given path */
 map<size_t, fs::path> buildFileTree(const fs::path dirPath){
     // hash, full path
     map<size_t, fs::path> mapOut;
@@ -208,10 +208,11 @@ map<size_t, fs::path> buildFileTree(const fs::path dirPath){
 }
 
 
-json fileTreeToJson(const map<size_t, fs::path>& fileTree){
+json fileTreeToJson(const map<size_t, fs::path>& fileTree, const fs::path basePath){
     json j;
-    for (const auto& [key, val]: fileTree){
-        j[hashToHex(key)] = val.string();
+    for (const auto& [hash, path]: fileTree){
+        const auto relPath = fs::relative(path, basePath);
+        j[hashToHex(hash)] = relPath.string();
     }
     cout << j << endl;
     return j;
@@ -228,7 +229,7 @@ void saveDir(const fs::path inPath, const fs::path outPath){
     }
 
     // write file tree to json
-    json j = fileTreeToJson(fTree);
+    json j = fileTreeToJson(fTree, inPath);
     ofstream myFile;
     fs::path myFilePath = outPath;
     myFilePath /= "fileTree.json";
@@ -252,8 +253,10 @@ void loadDir(const fs::path inPath, const fs::path outPath){
     for (const auto& [hash, path]: j.items()){
         m[hash] = fs::path(path);
         auto compressPath = inPath;
-        compressPath /= hash+ ".7z"
-        decompressFile(compressPath,  // todo: need to extract base paths
+        compressPath /= hash+ ".7z";
+        auto decompresPath = outPath;
+        decompresPath /= outPath;
+        decompressFile(compressPath, decompresPath);
     }
 }
 
