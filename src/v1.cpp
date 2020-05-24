@@ -176,7 +176,7 @@ void compressFile(const fs::path fPath, const fs::path outPath){
 
 void decompressFile(const fs::path fPath, const fs::path outPath){
     cout << "Decompressing " << fPath.string() << " to " << outPath.string() << std::endl;
-    string command = "7z e " + fPath.string() + " " + outPath.string();
+    string command = "7z e " + fPath.string() + " -o" + outPath.string();
     system(command.c_str());
 }
 
@@ -220,6 +220,9 @@ json fileTreeToJson(const map<size_t, fs::path>& fileTree, const fs::path basePa
 
 
 void saveDir(const fs::path inPath, const fs::path outPath){
+    cout << "-------------------" << endl;
+    cout << "Saving directory: " << inPath.string() << " to: " << outPath.string() << endl;
+    cout << "-------------------" << endl;
     const auto fTree = buildFileTree(inPath);
 
     for (const auto& [hash, path]: fTree){
@@ -236,10 +239,16 @@ void saveDir(const fs::path inPath, const fs::path outPath){
     myFile.open(myFilePath.string());
     myFile << j;
     myFile.close();
+    cout << "-------------------" << endl;
+    cout << "Saving complete" << endl;
+    cout << "-------------------" << endl;
 }
 
 
 void loadDir(const fs::path inPath, const fs::path outPath){
+    cout << "-------------------" << endl;
+    cout << "Loading directory: " << inPath.string() << " to: " << outPath.string() << endl;
+    cout << "-------------------" << endl;
     json j;
     {
         fs::path fTree = inPath;
@@ -254,16 +263,17 @@ void loadDir(const fs::path inPath, const fs::path outPath){
         m[hash] = fs::path(path);
         auto compressPath = inPath;
         compressPath /= hash+ ".7z";
-        auto decompresPath = outPath;
-        decompresPath /= outPath;
-        decompressFile(compressPath, decompresPath);
+        auto decompressPath = outPath;
+        decompressPath /= path;
+        decompressFile(compressPath, decompressPath);
     }
+    cout << "-------------------" << endl;
+    cout << "Loading complete" << endl;
+    cout << "-------------------" << endl;
 }
 
 
 int main() {
-//    fs::path fileToCompress = fs::current_path().append("test/sampleFile.txt");
-//    fs::path compressedFile = compressFile(fileToCompress);
 //    string uploadFileName = hashToHex(hashFile(fs::current_path().append("test/sampleFile.txt")));
 //    uploadFile(uploadFileName);
 //    downloadFile();
