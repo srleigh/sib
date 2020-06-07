@@ -25,3 +25,14 @@ sudo apt install gcc-8
 sudo apt install libcurl4-openssl-dev
 
 single header json lib from https://github.com/nlohmann/json
+
+
+
+# Build #
+To build and run tests:
+cd src
+mkdir build
+cd build
+cmake ../
+make
+./out
