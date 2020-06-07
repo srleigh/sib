@@ -28,6 +28,7 @@
                 demonstrate the use of the Reed-Solomon codec without the use
                 of LUTs for the finite field computations.
 */
+#pragma once
 
 #include <cstddef>
 #include <iostream>
