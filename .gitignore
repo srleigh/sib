@@ -1,9 +1,4 @@
-build
+src/build
 .ccls-cache/
 *.swp
-src/CMakeCache.txt
-src/CMakeFiles/
-src/Makefile
-src/cmake_install.cmake
-src/out
 src/testArchive.7z

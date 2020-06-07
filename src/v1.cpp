@@ -131,10 +131,10 @@ bool testSaveAndLoadDir(){
     // - unzip "table of contents"
     // - unzip all files from "compressed" folder to "decompressed" folder
     // - original "test" folder and "decompressed" folder should be identical
-    fs::remove_all(fs::current_path().append("compressed"));
-    fs::remove_all(fs::current_path().append("decompressed"));
-    saveDir(fs::current_path().append("test"), fs::current_path().append("compressed"));
-    loadDir(fs::current_path().append("compressed"), fs::current_path().append("decompressed"));
+    fs::remove_all(fs::current_path().append("../compressed"));
+    fs::remove_all(fs::current_path().append("../decompressed"));
+    saveDir(fs::current_path().append("../test"), fs::current_path().append("../compressed"));
+    loadDir(fs::current_path().append("../compressed"), fs::current_path().append("../decompressed"));
     return true;
 }
 

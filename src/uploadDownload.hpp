@@ -137,7 +137,7 @@ bool testDownloadAndUploadFile(){
     cout << "testDownloadAndUploadFile" << endl;
     cout << "-------------------" << endl;
 
-    string uploadFileName = hashToHex(hashFile(fs::current_path().append("test/sampleFile.txt")));
+    string uploadFileName = hashToHex(hashFile(fs::current_path().append("../test/sampleFile.txt")));
     uploadFile(uploadFileName);
     downloadFile();
     return true;
