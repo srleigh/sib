@@ -15,6 +15,7 @@
 
 #include "util.hpp"
 #include "uploadDownload.hpp"
+#include "reedSolomon.hpp"
 
 using namespace std;
 using json = nlohmann::json;
@@ -143,6 +144,7 @@ int main() {
 //    fileTreeToJson(fileTree);
     assert(testSaveAndLoadDir());
     assert(testDownloadAndUploadFile());
+    assert(testReedSolomon());
     return 0;
 }
 

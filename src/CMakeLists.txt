@@ -5,6 +5,8 @@ set(CMAKE_C_COMPILER gcc-8)
 set(CMAKE_CXX_COMPILER g++-8)
 
 include_directories(.)
+include_directories("./schifra")
 file(GLOB SOURCES "*.cpp")
+#file(GLOB SOURCES "./schifra/*.cpp")  No need to build anything in schifra because it is all in templated headers
 add_executable(out ${SOURCES})
 target_link_libraries(out curl stdc++fs)
