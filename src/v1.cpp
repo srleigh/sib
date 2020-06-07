@@ -1,4 +1,3 @@
-
 #include "json/single_include/nlohmann/json.hpp"
 
 #include <curl/curl.h>
@@ -20,6 +19,7 @@ using json = nlohmann::json;
 namespace fs = filesystem;
 
 
+// Upload a file using curl
 void uploadFile(string uploadFileName){
     cout << "Uploading file" << endl;
     CURL *curl;
@@ -86,11 +86,12 @@ void uploadFile(string uploadFileName){
 
 static size_t write_data(void *ptr, size_t size, size_t nmemb, void *stream)
 {
-      size_t written = fwrite(ptr, size, nmemb, (FILE *)stream);
-        return written;
+    size_t written = fwrite(ptr, size, nmemb, (FILE *)stream);
+    return written;
 }
 
 
+// Download a file using curl
 void downloadFile(){
     cout << "Downloading file" << endl;
     CURL *curl_handle;
@@ -138,12 +139,16 @@ void downloadFile(){
 }
 
 
+// Convert a hash as an integer into hex
 string hashToHex(const size_t hash){
     stringstream ss;
     ss << std::hex << hash;
     return ss.str();
 }
 
+// Compute a primitive hash of file's contents
+//
+// Note: this hash function sucks
 size_t hashFile(filesystem::path fPath){
     cout << "Computing file hash" << std::endl;
     ifstream f(fPath.string(), std::ios::binary);
@@ -167,16 +172,17 @@ size_t hashFile(filesystem::path fPath){
 }
 
 
+// Compress a file using 7z
 void compressFile(const fs::path fPath, const fs::path outPath){
     cout << "Compressing " << fPath.string() << " to " << outPath.string() << std::endl;
-    string command = "7z a " + outPath.string() + " " + fPath.string();
+    string command = "7z a " + outPath.string() + " " + fPath.string() + " > nul";
     system(command.c_str());
 }
 
-
+// Decompress a file using 7z
 void decompressFile(const fs::path fPath, const fs::path outPath){
     cout << "Decompressing " << fPath.string() << " to " << outPath.string() << std::endl;
-    string command = "7z e " + fPath.string() + " -o" + outPath.string();
+    string command = "7z e " + fPath.string() + " -o" + outPath.string() + " > nul";
     system(command.c_str());
 }
 
@@ -220,9 +226,7 @@ json fileTreeToJson(const map<size_t, fs::path>& fileTree, const fs::path basePa
 
 
 void saveDir(const fs::path inPath, const fs::path outPath){
-    cout << "-------------------" << endl;
     cout << "Saving directory: " << inPath.string() << " to: " << outPath.string() << endl;
-    cout << "-------------------" << endl;
     const auto fTree = buildFileTree(inPath);
 
     for (const auto& [hash, path]: fTree){
@@ -239,16 +243,12 @@ void saveDir(const fs::path inPath, const fs::path outPath){
     myFile.open(myFilePath.string());
     myFile << j;
     myFile.close();
-    cout << "-------------------" << endl;
     cout << "Saving complete" << endl;
-    cout << "-------------------" << endl;
 }
 
 
 void loadDir(const fs::path inPath, const fs::path outPath){
-    cout << "-------------------" << endl;
     cout << "Loading directory: " << inPath.string() << " to: " << outPath.string() << endl;
-    cout << "-------------------" << endl;
     json j;
     {
         fs::path fTree = inPath;
@@ -267,25 +267,46 @@ void loadDir(const fs::path inPath, const fs::path outPath){
         decompressPath /= path;
         decompressFile(compressPath, decompressPath);
     }
-    cout << "-------------------" << endl;
     cout << "Loading complete" << endl;
-    cout << "-------------------" << endl;
 }
 
 
-int main() {
-//    string uploadFileName = hashToHex(hashFile(fs::current_path().append("test/sampleFile.txt")));
-//    uploadFile(uploadFileName);
-//    downloadFile();
-//    const auto fileTree = buildFileTree();
-//    fileTreeToJson(fileTree);
+
+bool testSaveAndLoadDir(){
+    cout << "-------------------" << endl;
+    cout << "testSaveAndLoadDir" << endl;
+    cout << "-------------------" << endl;
+
+    // - record files in "test" folder to a json "table of contents"
+    // - compress files and save to folder "compressed"
+    // - unzip "table of contents"
+    // - unzip all files from "compressed" folder to "decompressed" folder
+    // - original "test" folder and "decompressed" folder should be identical
+    fs::remove_all(fs::current_path().append("compressed"));
+    fs::remove_all(fs::current_path().append("decompressed"));
     saveDir(fs::current_path().append("test"), fs::current_path().append("compressed"));
     loadDir(fs::current_path().append("compressed"), fs::current_path().append("decompressed"));
-    return 0;
+    return true;
 }
 
+bool testDownloadAndUploadFile(){
+    cout << "-------------------" << endl;
+    cout << "testDownloadAndUploadFile" << endl;
+    cout << "-------------------" << endl;
 
+    string uploadFileName = hashToHex(hashFile(fs::current_path().append("test/sampleFile.txt")));
+    uploadFile(uploadFileName);
+    downloadFile();
+    return true;
+}
 
+int main() {
+//    const auto fileTree = buildFileTree();
+//    fileTreeToJson(fileTree);
+    assert(testSaveAndLoadDir());
+    assert(testDownloadAndUploadFile());
+    return 0;
+}
 
 
 
