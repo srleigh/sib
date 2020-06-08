@@ -15,7 +15,8 @@
 
 #include "util.hpp"
 #include "uploadDownload.hpp"
-#include "reedSolomon.hpp"
+#include "schifraTest.hpp"
+#include "schifra16BitAdapter.hpp"
 
 using namespace std;
 using json = nlohmann::json;
@@ -145,6 +146,7 @@ int main() {
     assert(testSaveAndLoadDir());
     assert(testDownloadAndUploadFile());
     assert(testReedSolomon());
+    assert(testSchifra16BitAdapter());
     return 0;
 }
 
