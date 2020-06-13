@@ -2,8 +2,10 @@
 
 #include <filesystem>
 #include <curl/curl.h>
+#include <iostream>
+#include <sys/stat.h>
 
-#include "util.hpp"
+#include "hash.hpp"
 
 using namespace std;
 namespace fs = filesystem;

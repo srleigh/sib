@@ -35,6 +35,7 @@
 #include <string>
 #include <memory>
 #include <cstdint>
+#include <string>
 
 #include "schifra_galois_field.hpp"
 #include "schifra_galois_field_polynomial.hpp"
@@ -63,8 +64,9 @@ class Schifra8BitAdapter: public iReedSolomon{
     using encoder_t = schifra::reed_solomon::encoder<code_length,fec_length,data_length>;
     using decoder_t = schifra::reed_solomon::decoder<code_length,fec_length,data_length>;
 
-    Schifra8BitAdapter(){
+    Schifra8BitAdapter() = default;
 
+    Error init() override final{
         /* Instantiate Finite Field and Generator Polynomials */
          _pField = std::make_unique<schifra::galois::field>(field_descriptor,
                 schifra::galois::primitive_polynomial_size06,
@@ -77,18 +79,55 @@ class Schifra8BitAdapter: public iReedSolomon{
                     generator_polynomial_root_count,
                     generator_polynomial)) {
             std::cout << "Error - Failed to create sequential root generator!" << std::endl;
-            return;
+            return Error::InitGeneralError;
         }
 
         _pEncoder = std::make_unique<encoder_t>(*_pField, generator_polynomial);
         _pDecoder = std::make_unique<decoder_t>(*_pField, generator_polynomial_index);
+        return Error::None;
     }
 
-    vector<int> encode(const vector<int>& data) override final
+    std::vector<std::vector<uint8_t>> encode(const std::vector<uint8_t>& data, Error& errorOut) override final
     {
-        std::vector<int> out;
-        // need to use field mask?
-        //std::vector<unsigned int> data(code_length, 0x0000 & _pField->mask());
+        std::vector<std::vector<uint8_t>> encoded;
+        std::vector<uint8_t> toEncodeBlock;
+        size_t dataIdx = 0;
+        while(dataIdx<data.size()){
+            toEncodeBlock.clear();
+            for (size_t i = 0; i<data_length && dataIdx<data.size(); i++, dataIdx++)
+                toEncodeBlock.push_back(data[dataIdx]);
+            encoded.emplace_back(encodeBlock(toEncodeBlock, errorOut));
+            if (errorOut!=Error::None)
+                return std::vector<std::vector<uint8_t>>{};
+        }
+        return encoded;
+    }
+
+    std::vector<uint8_t> decode(const std::vector<std::vector<uint8_t>>& data, Error& errorOut) override final
+    {
+        std::vector<uint8_t> decoded;
+        for (const auto& block : data){
+            const auto decodedBlock = decodeBlock(block, errorOut);
+            if (errorOut!=Error::None)
+                return std::vector<uint8_t>{};
+            for (const auto i : decodedBlock)
+                decoded.push_back(i);
+        }
+        return decoded;
+    }
+
+  private:
+    std::vector<uint8_t> encodeBlock(const std::vector<uint8_t>& data, Error& errorOut)
+    {
+        errorOut = Error::EncoderGeneralError;
+        std::vector<int> outAsInt;
+        std::vector<uint8_t> out;
+
+        // need to convert input bytes into integers
+        // convert input bytes into int values that schifra uses
+        std::vector<unsigned int> dataAsInt(data_length, 0x0000 & _pField->mask());
+        for (size_t i = 0; i<data_length && i<data.size(); i++)
+            dataAsInt[i] = data[i];
 
         schifra::reed_solomon::block<code_length,fec_length> block;
         schifra::reed_solomon::copy(&data[0], data.size(), block);
@@ -100,16 +139,28 @@ class Schifra8BitAdapter: public iReedSolomon{
                 << "Msg: " << block.error_as_string()  << std::endl;
             return out;
         }
-        out.resize(code_length);
-        schifra::reed_solomon::full_copy(block, out.data());
+        outAsInt.resize(code_length);
+        schifra::reed_solomon::full_copy(block, outAsInt.data());
+        
+        // convert schifra output from int values back into bytes
+        for (size_t i = 0; i<code_length; i++)
+            out.push_back(outAsInt[i]);
+        errorOut = Error::None;
         return out;
     }
 
-    vector<int> decode(const vector<int>& data) override final
+    std::vector<uint8_t> decodeBlock(const std::vector<uint8_t>& data, Error& errorOut)
     {
-        std::vector<int> out;
+        errorOut = Error::DecoderGeneralError;
+        std::vector<uint8_t> out;
+        std::vector<int> outAsInt;
+        std::vector<int> dataAsInt;
+
+        for (size_t i = 0; i<code_length && i<data.size(); i++)
+            dataAsInt.push_back(data[i]);
+
         schifra::reed_solomon::block<code_length,fec_length> block;
-        schifra::reed_solomon::copy(&data[0], data.size(), block);
+        schifra::reed_solomon::copy(&dataAsInt[0], dataAsInt.size(), block);
 
         if (!_pDecoder->decode(block))
         {
@@ -117,69 +168,22 @@ class Schifra8BitAdapter: public iReedSolomon{
                 << "Msg: " << block.error_as_string()  << std::endl;
             return out;
         }
-        out.resize(code_length);
-        schifra::reed_solomon::full_copy(block, out.data());
-        out.resize(data_length);
+        outAsInt.resize(code_length);
+        schifra::reed_solomon::full_copy(block, outAsInt.data());
+        outAsInt.resize(data_length);
+
+        // convert schifra output from int values back into bytes
+        for(const int i : outAsInt)
+            out.push_back(i);
+
+        errorOut = Error::None;
         return out;
     }
+
 
     // using prts because difficult to construct and default constructors are private
     std::unique_ptr<encoder_t> _pEncoder;
     std::unique_ptr<decoder_t> _pDecoder;
     std::unique_ptr<schifra::galois::field> _pField;
 };
-
-
-
-bool testSchifra8BitAdapter(){
-    cout << "-------------------" << endl;
-    cout << "testSchifra8BitAdapter" << endl;
-    cout << "-------------------" << endl;
-
-    cout << "Initializing..." << endl;
-    Schifra8BitAdapter schif;
-
-    cout << "Encoding..." << endl;
-    vector<int> dataIn;
-    for (int i=0; i<Schifra8BitAdapter::data_length; i++){
-        dataIn.push_back(i);
-    }
-    vector<int> encodedData = schif.encode(dataIn);
-    if (encodedData.size() == 0U)
-    {
-        cout << "encoder failure" << endl;
-        return false;
-    }
-
-    cout << "Corrupt half of all data..." << endl;
-    for(int i = 0; i<Schifra8BitAdapter::data_length; i+=Schifra8BitAdapter::data_length/2){
-        encodedData[i]=~encodedData[i];
-    }
-
-    cout << "Decoding..." << endl;
-    const vector<int> decodedData = schif.decode(encodedData);
-    if (decodedData.size() == 0U)
-    {
-        cout << "decoder failure" << endl;
-        return false;
-    }
-
-    cout << "Validating reconstructed data" << endl;
-    for (int i=0; i<Schifra8BitAdapter::data_length; i++){
-        if((dataIn[i] & 0xFF) != (decodedData[i] & 0xFF)){
-            cout << "output data is not same as input data" << endl;
-            cout << "idx: " << i << ", dataIn[i]: " << dataIn[i] << ", decodedData[i]: " << decodedData[i] << endl;
-            return false;
-        }
-    }
-
-    cout << "Add data consistent.  Test Passed." << endl;
-    return true;
-}
-
-
-
-
-
-
 

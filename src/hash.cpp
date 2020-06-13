@@ -1,14 +1,17 @@
-#pragma once
+#include "hash.hpp"
 
 #include <sstream>
+#include <fstream>
 #include <filesystem>
 #include <iostream>
 #include <vector>
+#include <string>
+#include <iterator>
 
 using namespace std;
 
 // Convert a hash as an integer into hex
-inline string hashToHex(const size_t hash){
+string hashToHex(const size_t hash){
     stringstream ss;
     ss << std::hex << hash;
     return ss.str();
