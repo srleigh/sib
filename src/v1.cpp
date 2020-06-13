@@ -17,6 +17,7 @@
 #include "uploadDownload.hpp"
 #include "schifraTest.hpp"
 #include "schifra16BitAdapter.hpp"
+#include "schifra8BitAdapter.hpp"
 
 using namespace std;
 using json = nlohmann::json;
@@ -146,7 +147,9 @@ int main() {
     assert(testSaveAndLoadDir());
     assert(testDownloadAndUploadFile());
     assert(testReedSolomon());
-    assert(testSchifra16BitAdapter());
+    //comment out becuse slow
+//    assert(testSchifra16BitAdapter());
+    assert(testSchifra8BitAdapter());
     return 0;
 }
 

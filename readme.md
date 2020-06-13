@@ -8,9 +8,17 @@
 
 
 # Alogirthm #
-1. Walk whole tree zipping every file and storing into .blob folder
-2. Walk whole tree and store directory structure and file names.  Also store as encrypted zip.
-3. Rsync with remote pc
+- Select folder to store
+- Walk whole tree zipping and encrypting every file and storing into blob folder
+  - Each file is named with the hash of the original file contents (can eliminate duplicates)
+- Walk whole tree and store directory structure and file names.  Also store as encrypted zip.
+  - Stored as a json file with relative paths and file names and file hashes
+- For every encrypted blob:
+  - pass through Reed-Solomon encoder and output encoded blocks
+  - each block must be split into however many distributed nodes we have (eg. 4)
+  - save each block segment into the corresponding "node file"
+  - node files are stored also in blob folder and named with the file hash appended with node number
+- Rsync with remote pc
 
  
 # Questions #
@@ -25,7 +33,6 @@ sudo apt install gcc-8
 sudo apt install libcurl4-openssl-dev
 
 single header json lib from https://github.com/nlohmann/json
-
 
 
 # Build #
