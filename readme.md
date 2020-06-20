@@ -1,4 +1,4 @@
-# File Sync App #
+## File Sync App
  - zip every file with password
  - ngrok for nat traversal
  - Need to store file renames and moves separately
@@ -7,7 +7,7 @@
    - Just take snapshots of directory structure, no need to detect diffs/renames
 
 
-# Alogirthm #
+## Alogirthm
 - Select folder to store
 - Walk whole tree zipping and encrypting every file and storing into blob folder
   - Each file is named with the hash of the original file contents (can eliminate duplicates)
@@ -21,10 +21,10 @@
 - Rsync with remote pc
 
  
-# Questions #
+## Questions
  - 
 
-# Setup #
+## Setup
 // sudo apt install p7zip-full
 // sudo apt install libssh2-1
 // sudo apt install libssh2-1-dev
@@ -35,7 +35,7 @@ sudo apt install libcurl4-openssl-dev
 single header json lib from https://github.com/nlohmann/json
 
 
-# Build #
+## Build
 To build and run tests:
 cd src
 mkdir build
@@ -43,3 +43,4 @@ cd build
 cmake ../
 make
 ./out
+

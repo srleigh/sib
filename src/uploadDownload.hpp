@@ -11,7 +11,7 @@ using namespace std;
 namespace fs = filesystem;
 
 // Upload a file using curl
-void uploadFile(string uploadFileName){
+inline void uploadFile(string uploadFileName){
     cout << "Uploading file" << endl;
     CURL *curl;
     curl = curl_easy_init();
@@ -83,7 +83,7 @@ static size_t write_data(void *ptr, size_t size, size_t nmemb, void *stream)
 
 
 // Download a file using curl
-void downloadFile(){
+inline void downloadFile(){
     cout << "Downloading file" << endl;
     CURL *curl_handle;
     static const char *pagefilename = "testArchiveDownload.7z";
@@ -134,10 +134,11 @@ void downloadFile(){
 
 
 
-bool testDownloadAndUploadFile(){
-    cout << "-------------------" << endl;
-    cout << "testDownloadAndUploadFile" << endl;
-    cout << "-------------------" << endl;
+inline bool testDownloadAndUploadFile(){
+    cout << endl;
+    cout << "-------------------------------------------------\n";
+    cout << "testDownloadAndUploadFile\n";
+    cout << "-------------------------------------------------\n";
 
     string uploadFileName = hashToHex(hashFile(fs::current_path().append("../test/sampleFile.txt")));
     uploadFile(uploadFileName);

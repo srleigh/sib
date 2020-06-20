@@ -18,7 +18,7 @@ void compareData(const vector<uint8_t> in, const vector<uint8_t> out){
 }
 
 void oneBlockEncodeDecode(){
-    cout << "-------------------------\n";
+    cout << endl;
     cout << "oneBlockEncodeDecode\n";
     cout << "-------------------------\n";
 
@@ -51,7 +51,7 @@ void oneBlockEncodeDecode(){
 }
 
 void multipleBlockEncodeDecode(){
-    cout << "-------------------------\n";
+    cout << endl;
     cout << "multipleBlockEncodeDecode\n";
     cout << "-------------------------\n";
 
@@ -93,6 +93,7 @@ void multipleBlockEncodeDecode(){
 
 
 void testSchifra8BitAdapter(){
+    cout << endl;
     cout << "-------------------------------------------------\n";
     cout << "testSchifra8BitAdapter\n";
     cout << "-------------------------------------------------\n";
