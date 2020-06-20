@@ -42,11 +42,9 @@ void FileTree::build(const fs::path dirPath){
         for (const auto& entry : filesystem::directory_iterator(dirToTraverse)) {
             const auto filenameStr = entry.path().filename().string();
             if (entry.is_directory()) {
-//                cout << "dir:  " << filenameStr << '\n';
                 dirsToTraverse.push(entry.path().string());
             }
             else if (entry.is_regular_file()) {
- //               cout << "file: " << filenameStr << '\n';
                 _fTMap[hashFile(entry.path())] = entry.path();
             }
             else
@@ -57,8 +55,7 @@ void FileTree::build(const fs::path dirPath){
 
 void FileTree::print() const {
     cout << endl;
-    cout << "File Tree Contents\n";
-    cout << "------------------\n";
+    cout << "# File Tree Contents\n";
     for (const auto& [hash, path]: _fTMap)
         cout << hashToHex(hash) << ": " << path.string() << endl;
     cout << endl;

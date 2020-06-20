@@ -6,7 +6,6 @@
 
 namespace fs = std::filesystem;
 
-
 class Controller{
   public:
     Controller();
@@ -17,7 +16,10 @@ class Controller{
     // Decompress a file using 7z
     void decompressFile(const fs::path fPath, const fs::path outPath);
 
-    // Compress all files in a directory to the outPath
+    /** Compress all files in a directory to the outPath
+     *
+     * Will also save file names and hashes into a json file there
+     */
     void saveDir(const fs::path inPath, const fs::path outPath);
 
     // Decompress all compressed files from inPath to outPath
@@ -26,13 +28,18 @@ class Controller{
     // Compare that contents to two directories are equal
     bool dirEqual(const fs::path inPath, const fs::path outPath);
 
+    /** RS encode a file into blocks
+     *
+     * Split each block into n(4) sections
+     */
+    void rSEncode(const fs::path inPath);
+
   private:
+    // Pointer to a Reed-Solomon encoder.
+    // Pointer to interface to make it easy to switch to other encoders.
     std::unique_ptr<iReedSolomon> _pRSEncoder;
 };
 
 
-void testSaveAndLoadDir();
-
 void testController();
-
 

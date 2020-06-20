@@ -94,8 +94,9 @@ class Schifra8BitAdapter: public iReedSolomon{
         size_t dataIdx = 0;
         while(dataIdx<data.size()){
             toEncodeBlock.clear();
+            toEncodeBlock.resize(255, 0U);
             for (size_t i = 0; i<data_length && dataIdx<data.size(); i++, dataIdx++)
-                toEncodeBlock.push_back(data[dataIdx]);
+                toEncodeBlock[i] = data[dataIdx];
             encoded.emplace_back(encodeBlock(toEncodeBlock, errorOut));
             if (errorOut!=Error::None)
                 return std::vector<std::vector<uint8_t>>{};

@@ -1,4 +1,5 @@
 #include "hash.hpp"
+#include "util.hpp"
 
 #include <sstream>
 #include <fstream>
@@ -22,23 +23,18 @@ string hashToHex(const size_t hash){
 //
 // Note: this hash function sucks
 size_t hashFile(filesystem::path fPath){
-    cout << "Computing file hash" << std::endl;
-    ifstream f(fPath.string(), std::ios::binary);
-    istream_iterator<char> start(f);
-    istream_iterator<char> end;
-    vector<char> binData(start,end);
-
+    vector<uint8_t> binData = loadFileAsBytes(fPath);
     int offset = 0;
     size_t hashOut = 0U;
-    for (const char c : binData){
-        size_t h = hash<char>{}(c);
+    for (const uint8_t b : binData){
+        size_t h = hash<uint8_t>{}(b);
         hashOut = hashOut ^ (h << offset);
         offset +=8;
         if (offset >= sizeof(size_t)*8)
             offset = 0;
     }
 
-    cout << "Hash dec: " << hashOut << endl;
-    cout << "Hash hex: " << hashToHex(hashOut) << std::endl;
+    cout << fPath.string() << " hash dec: " << hashOut << " hex: " << hashToHex(hashOut) << std::endl;
     return hashOut;
 }
+
