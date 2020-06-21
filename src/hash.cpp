@@ -20,6 +20,11 @@ string hashToHex(const size_t hash){
 }
 
 
+size_t hexToHash(const string& hex){
+    return stoul(hex, 0, 16);
+}
+
+
 // Compute a primitive hash of file's contents
 //
 // Note: this hash function sucks

@@ -150,6 +150,7 @@ class Schifra8BitAdapter: public iReedSolomon{
         return out;
     }
 
+
     std::vector<uint8_t> decodeBlock(const std::vector<uint8_t>& data, Error& errorOut)
     {
         errorOut = Error::DecoderGeneralError;

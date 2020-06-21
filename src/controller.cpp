@@ -49,8 +49,9 @@ void Controller::saveDir(const fs::path inPath, const fs::path outPath){
         fs::path hashedPath = outPath;
         hashedPath /= hashToHex(hash); 
         compressFile(path, hashedPath);
+        hashedPath += ".7z";
+        fileTree.setPadding(hash, filePadding(hashedPath));
     }
-
     fileTree.writeToFile(inPath, outPath);
 }
 
@@ -88,7 +89,7 @@ void Controller::rSEncode(const fs::path inPath, const size_t shards){
     iReedSolomon::Error e{iReedSolomon::Error::None};
     const auto blocks = _pRSEncoder->encode(inData, e);
     size_t numElementsCopied = 0;
-    vector<vector<uint8_t>> shardArray(shards);
+    vector<vector<uint8_t>> shardVec(shards);
     const size_t blockSize = blocks[0].size();
     LOG_DBG(blockSize);
     for (int shard = 0; shard<shards; shard++){
@@ -107,26 +108,27 @@ void Controller::rSEncode(const fs::path inPath, const size_t shards){
             for (size_t bIdx = numElementsCopied;
                     bIdx < numElementsCopied + numElementsToCopy;
                     bIdx++){
-                shardArray[shard].push_back(b[bIdx]);
+                shardVec[shard].push_back(b[bIdx]);
             }
         }
         numElementsCopied += numElementsToCopy;
         fs::path shardPath = inPath;
         shardPath += "_" + std::to_string(shard);
-        saveBytesToFile(shardArray[shard], shardPath);
+        LOG_DBG(shardVec[shard].size());
+        saveBytesToFile(shardVec[shard], shardPath);
     }
 }
 
 
-void rSDecode(const fs::path inPath, size_t shards = 8U){
+void Controller::rSDecode(const fs::path inPath, const size_t shards){
     const size_t blockSize = 255U;
     RSBlocks blocks;
-    vector<uint8_t>& b = blocks[0];
     size_t numElementsCopied = 0U;
     for (int shard = 0; shard<shards; shard++){
         fs::path shardPath = inPath;
         shardPath += "_" + std::to_string(shard);
-        vector<uint8_t> shardData = loadFileAsBytes(shardPath);
+        const vector<uint8_t> shardData = loadFileAsBytes(shardPath);
+        LOG_DBG(shardData.size());
         size_t numElementsToCopy;
         if(shard == (shards-1)) {
             // last shard has to take any remainder
@@ -135,15 +137,32 @@ void rSDecode(const fs::path inPath, size_t shards = 8U){
         else {
             numElementsToCopy = blockSize / shards;
         }
-        for (size_t bIdx = numElementsCopied;
-                bIdx < numElementsCopied + numElementsToCopy;
-                bIdx++){
-            b.push_back(shardData[bIdx]);
-
+        LOG_DBG(numElementsToCopy);
+        size_t bIdx = 0;
+        for (size_t idx = 0U; idx < shardData.size(); idx++){
+            if (idx%numElementsToCopy == 0)
+                bIdx++;
+            if(blocks.size() < bIdx)
+                blocks.push_back({});
+            blocks[bIdx-1].push_back(shardData[idx]);
         }
-        
+        LOG_DBG(shardData.size());
+        LOG_DBG(blocks[0].size());
+        LOG_DBG(blocks[1].size());
+        numElementsCopied += numElementsToCopy;
+        LOG_DBG(blocks.size());
     }
 
+    iReedSolomon::Error e{iReedSolomon::Error::None};
+    vector<uint8_t> decodedData = _pRSEncoder->decode(blocks, e);
+    LOG_ASSERT(e == iReedSolomon::Error::None, "Decoding failed");
+
+    FileTree fileTree;
+    fileTree.loadFromFile(inPath.parent_path());
+    size_t hash = hexToHash(inPath.stem().string());
+    uint8_t padding = fileTree.get()[hash]._padding;
+    decodedData.resize(decodedData.size() - padding);
+    saveBytesToFile(decodedData, inPath);
 }
 
 
@@ -176,9 +195,21 @@ void testRSEncode(){
     cout << "\n## testRSEncode" << endl;
     Log::erase();
 
-    const fs::path intermediateDir = fs::current_path().append("../test/scratch/compressed/1f08150c1f190570.7z");
+    const fs::path toEncode = fs::current_path().append("../test/scratch/compressed/451f13287e732e35.7z");
+    fs::path beforeEncoding = fs::current_path().append("../test/scratch/compressed/451f13287e732e35.7z");
+    beforeEncoding += "_beforeEncoding";
     Controller ctrl;
-    ctrl.rSEncode(intermediateDir);
+    LOG_INFO("Encoding...");
+    ctrl.rSEncode(toEncode);
+    //LOG_ASSERT(false," ");
+    fs::rename(toEncode, beforeEncoding);
+    LOG_INFO("Decoding...");
+    ctrl.rSDecode(toEncode);
+    const auto dataIn = loadFileAsBytes(beforeEncoding);
+    const auto dataOut = loadFileAsBytes(toEncode);
+    LOG_ASSERT(dataIn == dataOut, "Encoded and decoded data mismatch");
+
+    cout << "Test passed";
 }
 
 

@@ -27,6 +27,8 @@ class FileTree{
 
       FTMap get() const;
 
+      void setPadding(size_t hash, uint8_t padding);
+
       std::string toString() const;
 
       void writeToFile(const std::filesystem::path basePath, const std::filesystem::path outPath);

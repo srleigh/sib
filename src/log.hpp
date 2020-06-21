@@ -2,6 +2,7 @@
 
 #include <string>
 #include <iostream>
+#include <cassert>
 
 class Log{
   public:

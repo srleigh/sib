@@ -31,7 +31,7 @@ json fileTreeToJson(const FTMap& fileTree, const fs::path basePath){
 FTMap jsonToFileTree(const json& j){
     FTMap fTMap;
     for (const auto& [hashHex, fileInfo]: j.items()){
-        const size_t hashInt = stoul(hashHex, 0, 16);
+        const size_t hashInt = hexToHash(hashHex);
         const fs::path path{fileInfo["path"]};
         const uint8_t padding{fileInfo["padding"]};
         LOG_DBG(hashInt);
@@ -59,7 +59,7 @@ void FileTree::build(const fs::path dirPath){
                 dirsToTraverse.push(entry.path().string());
             }
             else if (entry.is_regular_file()) {
-                _fTMap[hashFile(entry.path())] = FileInfo(entry.path(), filePadding(entry.path()));
+                _fTMap[hashFile(entry.path())] = FileInfo(entry.path(), 0U);
             }
             else
                 LOG_ERROR("Unknown file type: " + filenameStr);
@@ -80,6 +80,11 @@ string FileTree::toString () const {
 
 FTMap FileTree::get() const {
     return _fTMap;
+}
+
+void FileTree::setPadding(size_t hash, uint8_t padding)
+{
+    _fTMap[hash]._padding = padding;
 }
 
 void FileTree::writeToFile(const fs::path basePath, const fs::path outPath){
