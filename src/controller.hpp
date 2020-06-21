@@ -22,21 +22,25 @@ class Controller{
      */
     void saveDir(const fs::path inPath, const fs::path outPath);
 
-    // Decompress all compressed files from inPath to outPath
+    /** Decompress all compressed files from inPath to outPath */
     void loadDir(const fs::path inPath, const fs::path outPath);
 
-    // Compare that contents to two directories are equal
+    /** Compare that contents to two directories are equal */
     bool dirEqual(const fs::path inPath, const fs::path outPath);
 
     /** RS encode a file into blocks
      *
-     * Split each block into n(4) sections
+     * Split each block into roughly equal sized shards
      */
-    void rSEncode(const fs::path inPath);
+    void rSEncode(const fs::path inPath, size_t shards = 8U);
+
+    void rSDecode(const fs::path inPath, size_t shards = 8U);
 
   private:
-    // Pointer to a Reed-Solomon encoder.
-    // Pointer to interface to make it easy to switch to other encoders.
+    /** Pointer to a Reed-Solomon encoder.
+     * 
+     * Pointer to interface to make it easy to switch to other encoders.
+     */
     std::unique_ptr<iReedSolomon> _pRSEncoder;
 };
 

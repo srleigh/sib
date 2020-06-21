@@ -1,5 +1,6 @@
 #include "hash.hpp"
 #include "util.hpp"
+#include "log.hpp"
 
 #include <sstream>
 #include <fstream>
@@ -34,7 +35,7 @@ size_t hashFile(filesystem::path fPath){
             offset = 0;
     }
 
-    cout << fPath.string() << " hash dec: " << hashOut << " hex: " << hashToHex(hashOut) << std::endl;
+    LOG_INFO(fPath.string() + " hash dec: " + std::to_string(hashOut) + " hex: " + hashToHex(hashOut));
     return hashOut;
 }
 

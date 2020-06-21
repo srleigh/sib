@@ -28,21 +28,21 @@ Controller::Controller(){
 
 
 void Controller::compressFile(const fs::path fPath, const fs::path outPath){
-    cout << "Compressing " << fPath.string() << " to " << outPath.string() << std::endl;
+    LOG_INFO("Compressing " + fPath.string() + " to " + outPath.string());
     string command = "7z a " + outPath.string() + " " + fPath.string() + " > nul";
     system(command.c_str());
 }
 
 
 void Controller::decompressFile(const fs::path fPath, const fs::path outPath){
-    cout << "Decompressing " << fPath.string() << " to " << outPath.string() << std::endl;
+    LOG_INFO("Decompressing " + fPath.string() + " to " + outPath.string());
     string command = "7z e " + fPath.string() + " -o" + outPath.string() + " > nul";
     system(command.c_str());
 }
 
 
 void Controller::saveDir(const fs::path inPath, const fs::path outPath){
-    cout << "Saving directory: " << inPath.string() << " to: " << outPath.string() << endl;
+    LOG_INFO("Saving directory: " + inPath.string() + " to: " + outPath.string());
     FileTree fileTree{inPath};
     for (const auto& [hash, fileInfo]: fileTree.get()){
         const auto& path = fileInfo._path;
@@ -56,10 +56,10 @@ void Controller::saveDir(const fs::path inPath, const fs::path outPath){
 
 
 void Controller::loadDir(const fs::path inPath, const fs::path outPath){
-    cout << "Loading directory: " << inPath.string() << " to: " << outPath.string() << endl;
+    LOG_INFO("Loading directory: " + inPath.string() + " to: " + outPath.string());
     FileTree fileTree;
     fileTree.loadFromFile(inPath);
-    fileTree.print();
+    LOG_INFO(fileTree.toString());
     for (const auto& [hashInt, fileInfo]: fileTree.get()){
         const auto& path = fileInfo._path;
         auto compressPath = inPath;
@@ -68,61 +68,87 @@ void Controller::loadDir(const fs::path inPath, const fs::path outPath){
         decompressPath /= path.parent_path();
         decompressFile(compressPath, decompressPath);
     }
-    cout << "Loading complete" << endl;
+    LOG_INFO("Loading complete");
 }
 
 
 bool Controller::dirEqual(const fs::path inPath, const fs::path outPath){
-    cout << "In:\n";
+    LOG_INFO("In:");
     FileTree fileTreeIn{inPath};
-    fileTreeIn.print();
-    cout << "Out:\n";
+    LOG_INFO(fileTreeIn.toString());
+    LOG_INFO("Out:");
     FileTree fileTreeOut{outPath};
-    fileTreeOut.print();
+    LOG_INFO(fileTreeOut.toString());
     return fileTreeIn.compare(fileTreeOut, inPath, outPath);
 }
 
 
-void Controller::rSEncode(const fs::path inPath){
+void Controller::rSEncode(const fs::path inPath, const size_t shards){
     vector<uint8_t> inData = loadFileAsBytes(inPath);
     iReedSolomon::Error e{iReedSolomon::Error::None};
     const auto blocks = _pRSEncoder->encode(inData, e);
-    constexpr int numShards{8};
     size_t numElementsCopied = 0;
-    array<vector<uint8_t>, numShards> shards;
+    vector<vector<uint8_t>> shardArray(shards);
     const size_t blockSize = blocks[0].size();
     LOG_DBG(blockSize);
-    for (int shard = 0; shard<numShards; shard++){
+    for (int shard = 0; shard<shards; shard++){
         LOG_DBG(shard);
         size_t numElementsToCopy;
-        if(shard == (numShards-1)) {
+        if(shard == (shards-1)) {
             // last shard has to take any remainder
             numElementsToCopy = blockSize - numElementsCopied;
         }
         else {
-            numElementsToCopy = blockSize / numShards;
+            numElementsToCopy = blockSize / shards;
         }
         LOG_DBG(numElementsCopied);
         LOG_DBG(numElementsToCopy);
         for (const auto& b : blocks){
             for (size_t bIdx = numElementsCopied;
-                    bIdx <numElementsCopied + numElementsToCopy;
+                    bIdx < numElementsCopied + numElementsToCopy;
                     bIdx++){
-                shards[shard].push_back(b[bIdx]);
+                shardArray[shard].push_back(b[bIdx]);
             }
         }
         numElementsCopied += numElementsToCopy;
-
         fs::path shardPath = inPath;
         shardPath += "_" + std::to_string(shard);
-        saveBytesToFile(shards[shard], shardPath);
+        saveBytesToFile(shardArray[shard], shardPath);
     }
+}
+
+
+void rSDecode(const fs::path inPath, size_t shards = 8U){
+    const size_t blockSize = 255U;
+    RSBlocks blocks;
+    vector<uint8_t>& b = blocks[0];
+    size_t numElementsCopied = 0U;
+    for (int shard = 0; shard<shards; shard++){
+        fs::path shardPath = inPath;
+        shardPath += "_" + std::to_string(shard);
+        vector<uint8_t> shardData = loadFileAsBytes(shardPath);
+        size_t numElementsToCopy;
+        if(shard == (shards-1)) {
+            // last shard has to take any remainder
+            numElementsToCopy = blockSize - numElementsCopied;
+        }
+        else {
+            numElementsToCopy = blockSize / shards;
+        }
+        for (size_t bIdx = numElementsCopied;
+                bIdx < numElementsCopied + numElementsToCopy;
+                bIdx++){
+            b.push_back(shardData[bIdx]);
+
+        }
+        
+    }
+
 }
 
 
 
 void testSaveAndLoadDir(){
-    cout << endl;
     cout << "## testSaveAndLoadDir" << endl;
     Log::erase();
 
@@ -141,12 +167,14 @@ void testSaveAndLoadDir(){
     ctrl.saveDir(fromDir, intermediateDir);
     ctrl.loadDir(intermediateDir, toDir);
     LOG_ASSERT(ctrl.dirEqual(fromDir, toDir), "Folders not equivalent");
+
+    cout << "Test passed";
 }
 
 
 void testRSEncode(){
-    cout << endl;
-    cout << "## testRSEncode" << endl;
+    cout << "\n## testRSEncode" << endl;
+    Log::erase();
 
     const fs::path intermediateDir = fs::current_path().append("../test/scratch/compressed/1f08150c1f190570.7z");
     Controller ctrl;
@@ -155,8 +183,7 @@ void testRSEncode(){
 
 
 void testController(){
-    cout << endl;
-    cout << "### testController\n";
+    cout << "\n### testController\n";
     testSaveAndLoadDir();
     testRSEncode();
 }

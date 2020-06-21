@@ -3,6 +3,10 @@
 #include <vector>
 #include <cstdint>
 
+
+using RSBlocks = std::vector<std::vector<uint8_t>>;
+
+
 // Interface for generic Reed-Solomon code
 class iReedSolomon{
   public:
@@ -31,8 +35,8 @@ class iReedSolomon{
     // Encode the data into Reed-Solomon blocks
     //
     // returns empty vector on failure
-    virtual std::vector<std::vector<uint8_t>> encode(const std::vector<uint8_t>& data, Error& errorOut) = 0;
+    virtual RSBlocks encode(const std::vector<uint8_t>& data, Error& errorOut) = 0;
 
     // returns empty vector on failure
-    virtual std::vector<uint8_t> decode(const std::vector<std::vector<uint8_t>>& data, Error& errorOut) = 0;
+    virtual std::vector<uint8_t> decode(const RSBlocks& data, Error& errorOut) = 0;
 };

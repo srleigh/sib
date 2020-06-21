@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <map>
+#include <string>
 
 
 struct FileInfo{
@@ -26,7 +27,7 @@ class FileTree{
 
       FTMap get() const;
 
-      void print() const;
+      std::string toString() const;
 
       void writeToFile(const std::filesystem::path basePath, const std::filesystem::path outPath);
 

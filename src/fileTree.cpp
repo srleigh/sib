@@ -2,6 +2,7 @@
 #include "fileTree.hpp"
 #include "hash.hpp"
 #include "util.hpp"
+#include "log.hpp"
 #include "json/single_include/nlohmann/json.hpp"
 
 #include <stack>
@@ -15,10 +16,7 @@ using namespace std;
 namespace fs = filesystem;
 using nlohmann::json;
 
-/** Save map of files hashes and file paths to json format
- *
- * Simply a flat array of hash-path pairs 
- */
+
 json fileTreeToJson(const FTMap& fileTree, const fs::path basePath){
     json j;
     for (const auto& [hash, fileInfo]: fileTree){
@@ -27,7 +25,6 @@ json fileTreeToJson(const FTMap& fileTree, const fs::path basePath){
         const auto relPath = fs::relative(path, basePath);
         j[hashToHex(hash)] = {{"path", relPath.string()}, {"padding", padding}};
     }
-    cout << j << endl;
     return j;
 }
 
@@ -37,7 +34,7 @@ FTMap jsonToFileTree(const json& j){
         const size_t hashInt = stoul(hashHex, 0, 16);
         const fs::path path{fileInfo["path"]};
         const uint8_t padding{fileInfo["padding"]};
-        cout << "hash int: " << hashInt << endl;
+        LOG_DBG(hashInt);
         fTMap[hashInt] = FileInfo{path, padding};
     }
     return fTMap;
@@ -65,19 +62,20 @@ void FileTree::build(const fs::path dirPath){
                 _fTMap[hashFile(entry.path())] = FileInfo(entry.path(), filePadding(entry.path()));
             }
             else
-                cout << "??    " << filenameStr << '\n';
+                LOG_ERROR("Unknown file type: " + filenameStr);
         }
     }
 }
 
-void FileTree::print() const {
-    cout << endl;
-    cout << "# File Tree Contents\n";
+string FileTree::toString () const {
+    string out;
+    out+= "# File Tree Contents\n";
     for (const auto& [hash, fileInfo]: _fTMap){
         const auto& path = fileInfo._path;
-        cout << hashToHex(hash) << ": " << path.string() << endl;
+        out+= hashToHex(hash) + ": " + path.string() + "\n";
     }
-    cout << endl;
+    out += "\n";
+    return out;
 }
 
 FTMap FileTree::get() const {
@@ -92,7 +90,7 @@ void FileTree::writeToFile(const fs::path basePath, const fs::path outPath){
     myFile.open(myFilePath.string());
     myFile << j;
     myFile.close();
-    cout << "Saving complete" << endl;
+    LOG_INFO("Saving complete");
 }
 
 void FileTree::loadFromFile(const fs::path inPath){
@@ -101,11 +99,10 @@ void FileTree::loadFromFile(const fs::path inPath){
     fTree /= "fileTree.json";
     ifstream f(fTree.string().c_str());
     f >> j;
-    cout << j << endl;
 
     _fTMap.clear();
     _fTMap = jsonToFileTree(j);
-    cout << "Load from file finished\n";
+    LOG_INFO("Load from file finished");
 }
 
 bool FileTree::compare(const FileTree& other, fs::path basePathMine, fs::path basePathOther) const{
@@ -114,13 +111,13 @@ bool FileTree::compare(const FileTree& other, fs::path basePathMine, fs::path ba
         const auto& path = fileInfo._path;
         const auto it = _fTMap.find(hashInt);
         if (it == _fTMap.end()){
-            cout << "Hash in other not found in mine.  Hash: " << hashToHex(hashInt) << endl;
+            LOG_INFO("Hash in other not found in mine.  Hash: " + hashToHex(hashInt));
             return false;
         }
         const auto relPathMine = fs::relative((*it).second._path, basePathMine);
         const auto relPathOther = fs::relative(path, basePathOther);
         if(relPathMine != relPathOther){
-            cout << "Relative paths not matching.  Mine: " << relPathMine.string() << " Other: " << relPathOther.string() << "\n";
+            LOG_INFO("Relative paths not matching.  Mine: " + relPathMine.string() + " Other: " + relPathOther.string());
             return false;
         }
     }
