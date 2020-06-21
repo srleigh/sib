@@ -17,7 +17,7 @@
 #include "schifra8BitAdapter.hpp"
 #include "fileTree.hpp"
 #include "iReedSolomon.hpp"
-#include "dbg.hpp"
+#include "log.hpp"
 #include "util.hpp"
 
 
@@ -44,7 +44,8 @@ void Controller::decompressFile(const fs::path fPath, const fs::path outPath){
 void Controller::saveDir(const fs::path inPath, const fs::path outPath){
     cout << "Saving directory: " << inPath.string() << " to: " << outPath.string() << endl;
     FileTree fileTree{inPath};
-    for (const auto& [hash, path]: fileTree.get()){
+    for (const auto& [hash, fileInfo]: fileTree.get()){
+        const auto& path = fileInfo._path;
         fs::path hashedPath = outPath;
         hashedPath /= hashToHex(hash); 
         compressFile(path, hashedPath);
@@ -59,7 +60,8 @@ void Controller::loadDir(const fs::path inPath, const fs::path outPath){
     FileTree fileTree;
     fileTree.loadFromFile(inPath);
     fileTree.print();
-    for (const auto& [hashInt, path]: fileTree.get()){
+    for (const auto& [hashInt, fileInfo]: fileTree.get()){
+        const auto& path = fileInfo._path;
         auto compressPath = inPath;
         compressPath /= hashToHex(hashInt) + ".7z";
         auto decompressPath = outPath;
@@ -89,9 +91,9 @@ void Controller::rSEncode(const fs::path inPath){
     size_t numElementsCopied = 0;
     array<vector<uint8_t>, numShards> shards;
     const size_t blockSize = blocks[0].size();
-    DBG(blockSize);
+    LOG_DBG(blockSize);
     for (int shard = 0; shard<numShards; shard++){
-        DBG(shard);
+        LOG_DBG(shard);
         size_t numElementsToCopy;
         if(shard == (numShards-1)) {
             // last shard has to take any remainder
@@ -100,8 +102,8 @@ void Controller::rSEncode(const fs::path inPath){
         else {
             numElementsToCopy = blockSize / numShards;
         }
-        DBG(numElementsCopied);
-        DBG(numElementsToCopy);
+        LOG_DBG(numElementsCopied);
+        LOG_DBG(numElementsToCopy);
         for (const auto& b : blocks){
             for (size_t bIdx = numElementsCopied;
                     bIdx <numElementsCopied + numElementsToCopy;
@@ -122,6 +124,7 @@ void Controller::rSEncode(const fs::path inPath){
 void testSaveAndLoadDir(){
     cout << endl;
     cout << "## testSaveAndLoadDir" << endl;
+    Log::erase();
 
     // - record files in "test" folder to a json "table of contents"
     // - compress files and save to folder "compressed"
@@ -137,7 +140,7 @@ void testSaveAndLoadDir(){
     Controller ctrl; 
     ctrl.saveDir(fromDir, intermediateDir);
     ctrl.loadDir(intermediateDir, toDir);
-    assert(ctrl.dirEqual(fromDir, toDir));
+    LOG_ASSERT(ctrl.dirEqual(fromDir, toDir), "Folders not equivalent");
 }
 
 

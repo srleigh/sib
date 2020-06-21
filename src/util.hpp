@@ -20,3 +20,8 @@ inline void saveBytesToFile(std::vector<uint8_t> data, std::filesystem::path p){
         myFile << element;
     myFile.close();
 }
+
+inline uint8_t filePadding(std::filesystem::path p, const size_t blockSize = 255U){
+    const auto data = loadFileAsBytes(p);
+    return data.size() % blockSize;
+}

@@ -4,13 +4,16 @@
 #include "uploadDownload.hpp"
 #include "schifra8BitAdapterTest.hpp"
 #include "controller.hpp"
+#include "log.hpp"
 
+std::string Log::_messages;
 
 int main() {
     assert(testDownloadAndUploadFile());
     testSchifra8BitAdapter();
     testController();
-    cout << "=== All Tests passed! ===\n";
+    cout << endl;
+    cout << "### All Tests passed!\n";
     return 0;
 }
 
