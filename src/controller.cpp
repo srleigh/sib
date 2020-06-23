@@ -19,6 +19,7 @@
 #include "iReedSolomon.hpp"
 #include "log.hpp"
 #include "util.hpp"
+#include "peer.hpp"
 
 
 Controller::Controller(){

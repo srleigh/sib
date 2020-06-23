@@ -4,37 +4,35 @@
 #include <memory>
 #include "iReedSolomon.hpp"
 
-namespace fs = std::filesystem;
-
 class Controller{
   public:
     Controller();
 
     // Compress a file using 7z
-    void compressFile(const fs::path fPath, const fs::path outPath);
+    void compressFile(const std::filesystem::path fPath, const std::filesystem::path outPath);
 
     // Decompress a file using 7z
-    void decompressFile(const fs::path fPath, const fs::path outPath);
+    void decompressFile(const std::filesystem::path fPath, const std::filesystem::path outPath);
 
     /** Compress all files in a directory to the outPath
      *
      * Will also save file names and hashes into a json file there
      */
-    void saveDir(const fs::path inPath, const fs::path outPath);
+    void saveDir(const std::filesystem::path inPath, const std::filesystem::path outPath);
 
     /** Decompress all compressed files from inPath to outPath */
-    void loadDir(const fs::path inPath, const fs::path outPath);
+    void loadDir(const std::filesystem::path inPath, const std::filesystem::path outPath);
 
     /** Compare that contents to two directories are equal */
-    bool dirEqual(const fs::path inPath, const fs::path outPath);
+    bool dirEqual(const std::filesystem::path inPath, const std::filesystem::path outPath);
 
     /** RS encode a file into blocks
      *
      * Split each block into roughly equal sized shards
      */
-    void rSEncode(const fs::path inPath, size_t shards = 8U);
+    void rSEncode(const std::filesystem::path inPath, size_t shards = 8U);
 
-    void rSDecode(const fs::path inPath, size_t shards = 8U);
+    void rSDecode(const std::filesystem::path inPath, size_t shards = 8U);
 
   private:
     /** Pointer to a Reed-Solomon encoder.

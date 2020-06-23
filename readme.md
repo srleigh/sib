@@ -44,3 +44,36 @@ cmake ../
 make
 ./out
 
+
+## Todo
+- [ ] Respond to udp ping
+- [ ] Send file chunk
+- [ ] Save file chunk
+- [ ] Send whole file
+- [ ] Save whole file
+- [ ] Send whole dir
+- [ ] Save whole dir
+- [ ] Connect to another PC
+- [ ] Peer management (how to keep track of multiple peers)
+- [ ] Distributed shards to several peers
+- [ ] Load shards from several peers
+- [ ] DTLS UDP security
+- [ ] UDP message fingerprint
+- [ ] UDP hole punching (pwnnat?)
+- [ ] Congestion
+- [ ] Relay (if hole punching fails)
+- [ ] Over 128 peers (>8 bit RS codes)
+- [ ] Peer discovery
+- [ ] Watch for file changes
+- [ ] Version control
+
+
+
+
+
+
+
+
+
+
+

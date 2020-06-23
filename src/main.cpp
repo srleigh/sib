@@ -5,6 +5,7 @@
 #include "schifra8BitAdapterTest.hpp"
 #include "controller.hpp"
 #include "log.hpp"
+#include "peer.hpp"
 
 std::string Log::_messages;
 
@@ -12,8 +13,8 @@ int main() {
     assert(testDownloadAndUploadFile());
     testSchifra8BitAdapter();
     testController();
-    cout << endl;
-    cout << "### All Tests passed!\n";
+    testPeer();
+    cout << "\n### All Tests passed!\n";
     return 0;
 }
 
