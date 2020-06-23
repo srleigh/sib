@@ -4,3 +4,6 @@
 [submodule "src/schifra"]
 	path = src/schifra
 	url = https://github.com/ArashPartow/schifra
+[submodule "src/libuv"]
+	path = src/libuv
+	url = https://github.com/libuv/libuv

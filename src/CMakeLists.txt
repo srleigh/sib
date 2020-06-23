@@ -5,6 +5,9 @@ set(CMAKE_C_COMPILER gcc-8)
 set(CMAKE_CXX_COMPILER g++-8)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+add_subdirectory("libuv")
+
+
 include_directories(.)
 include_directories("./schifra")
 file(GLOB SOURCES "*.cpp")
