@@ -13,14 +13,14 @@
 using namespace std;
 
 // Convert a hash as an integer into hex
-string hashToHex(const size_t hash){
+string hashToHex(const uint64_t hash){
     stringstream ss;
     ss << std::hex << hash;
     return ss.str();
 }
 
 
-size_t hexToHash(const string& hex){
+uint64_t hexToHash(const string& hex){
     return stoul(hex, 0, 16);
 }
 
@@ -28,15 +28,15 @@ size_t hexToHash(const string& hex){
 // Compute a primitive hash of file's contents
 //
 // Note: this hash function sucks
-size_t hashFile(filesystem::path fPath){
+uint64_t hashFile(filesystem::path fPath){
     vector<uint8_t> binData = loadFileAsBytes(fPath);
     int offset = 0;
-    size_t hashOut = 0U;
+    uint64_t hashOut = 0U;
     for (const uint8_t b : binData){
-        size_t h = hash<uint8_t>{}(b);
+        uint64_t h = hash<uint8_t>{}(b);
         hashOut = hashOut ^ (h << offset);
         offset +=8;
-        if (offset >= sizeof(size_t)*8)
+        if (offset >= sizeof(uint64_t)*8)
             offset = 0;
     }
 

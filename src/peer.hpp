@@ -7,43 +7,109 @@
 #include <queue>
 #include <cstring>
 
-enum class Command :uint8_t{
-    Ping = 0,
-    Pong = 1
+enum class Command: uint8_t{
+    None = 0U,
+    Ping = 1U,
+    Pong = 2U,
+    InitFile = 3U,
+    SaveChunk = 4U
 };
 
+
+inline std::string toString(const Command c){
+    switch(c){
+        case Command::None: return {"None"};
+        case Command::Ping: return {"Ping"};
+        case Command::Pong: return {"Pong"};
+        case Command::InitFile: return {"InitFile"};
+    }
+    return {"Unknown command"};
+}
+
+
+constexpr size_t MAX_UPD_PACKET_SIZE = 600;
+constexpr uint32_t RECEIVE_PORT = 9000U;
+
+
+struct UdpRawPacket{
+    UdpRawPacket(){ _data.fill(0); }
+
+    Command command(){ return static_cast<Command>(_data[1]); }
+
+    char* data(){ return _data.data(); }
+
+    std::array<char, MAX_UPD_PACKET_SIZE> _data;
+};
+
+
+template <class Derived>
+class UdpPayloadGeneral{
+  public:
+    UdpPayloadGeneral(): _version(0U){}
+
+    Derived& fromPacket(UdpRawPacket packet){ 
+        std::memcpy(this, &packet, sizeof(Derived));
+        return *(static_cast<Derived*>(this));
+    }
+
+    UdpRawPacket toRawPacket(){
+        UdpRawPacket packet;
+        std::memcpy(&packet, this, sizeof(Derived));
+        return packet;
+    }
+
+    uint8_t _version;
+    Command _command;
+};
+
+
+class UdpPayloadPing: public UdpPayloadGeneral<UdpPayloadPing>{
+  public:
+    uint32_t _pingNum;
+};
+
+
+class UdpPayloadInitFile: public UdpPayloadGeneral<UdpPayloadInitFile>{
+  public:
+    uint64_t _fileHash;
+    uint64_t _len; // length of file in bytes
+};
+
+
+class UdpPayloadChunk: public UdpPayloadGeneral<UdpPayloadChunk>{
+  public:
+    uint64_t _fileHash;
+    uint32_t _chunkNum;
+
+    static constexpr size_t CHUNK_BYTES = MAX_UPD_PACKET_SIZE - sizeof(uint8_t)
+        - sizeof(Command) - sizeof(uint64_t) - sizeof(uint32_t);
+
+    std::array<uint8_t, CHUNK_BYTES> _chunk;
+};
 
 
 class Peer{
   public:
-    static constexpr int MAX_UPD_PACKET_SIZE = 600;
-    static constexpr uint32_t RECEIVE_PORT = 9000U;
-    using UdpRawPacket = std::array<char, MAX_UPD_PACKET_SIZE>;
-
-    struct UdpPingPayload{
-        UdpRawPacket toRawPacket(){
-            UdpRawPacket packet;
-            std::memcpy(&packet, this, sizeof(UdpPingPayload));
-            return packet;
-        }
-
-        uint8_t _version;
-        Command _command;
-        uint32_t _pingNum;
-    };
-
-    struct UdpChunkPayload{
-        uint8_t _version;
-        Command _command;
-        uint32_t _chunkNum;
-        std::array<uint8_t, 490> _chunk;
-    };
-
     Peer();
 
     void sendFile(const std::filesystem::path path);
 
     void sendPing();
+
+    void sendPong(UdpRawPacket packet);
+
+    void sendInitFile(const std::filesystem::path path);
+
+    void sendFileChunk(const std::filesystem::path path, uint32_t chunkNum);
+
+    /** Allocate filespace to receive a new file
+     *
+     * Also allocate a file tracking which chunks have been received
+     * so we can resume transfers
+     */
+    void processInitFile(UdpRawPacket packetIn);
+
+    void processDataIn();
 
     void receiveFile(const std::filesystem::path path);
 
@@ -61,8 +127,6 @@ class Peer{
     static void processNewUdp(uv_udp_t* handle, ssize_t nread, const uv_buf_t* buf, const struct sockaddr* addr, unsigned flags);
 
     static void processSendUdp(uv_udp_send_t* req, int status);
-
-    static Command getPacketCommand(const UdpRawPacket& packet);
 
     uv_loop_t* _pLoop;
     uv_udp_t _sendSocket;

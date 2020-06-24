@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iostream>
 
+
 inline std::vector<uint8_t> loadFileAsBytes(std::filesystem::path p){
     std::ifstream f{p.string(), std::ios::binary};
     if (!f)
@@ -23,11 +24,13 @@ inline std::vector<uint8_t> loadFileAsBytes(std::filesystem::path p){
     return out;
 }
 
+
 inline void saveBytesToFile(std::vector<uint8_t> data, std::filesystem::path p){
     std::ofstream myFile(p.string(), std::ios::binary);
     for(const uint8_t element : data)
         myFile << element;
 }
+
 
 inline uint8_t filePadding(std::filesystem::path p, const size_t dataLength = 127U){
     const auto data = loadFileAsBytes(p);

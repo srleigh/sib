@@ -1,11 +1,14 @@
 
 #include "peer.hpp"
 #include "log.hpp"
+#include "hash.hpp"
+#include "util.hpp"
 #include "uv.h"
 
 #include <iostream>
 #include <chrono>
 #include <thread>
+#include <iomanip>
 
 using namespace std;
 namespace fs = filesystem;
@@ -15,6 +18,8 @@ decltype(Peer::_dataOut) Peer::_dataOut;
 
 Peer::Peer(){
     _pLoop = uv_default_loop();
+    _dataIn.empty();
+    _dataOut.empty();
 }
 
 void Peer::sendFile(const fs::path path){
@@ -26,13 +31,19 @@ void Peer::receiveFile(const fs::path path){
 }
 
 
-
 void Peer::connect(){
 }
 
 void Peer::cycle(unsigned int cycles){
     for (unsigned int i = 0; i < cycles; i++){
+        LOG_INFO("run");
+        Log::flush();
         uv_run(_pLoop, UV_RUN_NOWAIT);
+        LOG_INFO("process");
+        Log::flush();
+        processDataIn();
+        LOG_INFO("sleep");
+        Log::flush();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
 }
@@ -40,23 +51,31 @@ void Peer::cycle(unsigned int cycles){
 void Peer::allocInBuf(uv_handle_t* handle, size_t suggested_size, uv_buf_t* buf){
     Peer::_dataIn.push({});
     buf->base = Peer::_dataIn.back().data();
-    buf->len = Peer::MAX_UPD_PACKET_SIZE;
+    buf->len = MAX_UPD_PACKET_SIZE;
+//    cout << "allocated" << "_dataIn.size(): " << _dataIn.size() << endl;
+
 }
 
 void Peer::processNewUdp(uv_udp_t* handle, ssize_t nread, const uv_buf_t* buf, const struct sockaddr* addr, unsigned flags){
 //    cout << "receive\n";
-//    for (int i = 0; i<buf->len; i++){
-//        cout << "["<<i<<"]: " << static_cast<int>(buf->base[i]) << endl;
+//    cout.fill('0');
+//    for (int i = 0; i<nread; i++){
+//        if (i%20 == 0)
+//            cout << endl << setw(3) << i << ": ";
+//        unsigned char byte = buf->base[i];
+//        cout << " " << setw(3) << static_cast<unsigned int>(byte);
 //    }
+//    cout << endl;
 }
+
 
 void Peer::processSendUdp(uv_udp_send_t* req, int status){
-    cout << "send\n";
+    LOG_INFO("send");
 }
 
+
 void Peer::sendPing(){
-    UdpPingPayload payload;
-    payload._version = 0U;
+    UdpPayloadPing payload;
     payload._command = Command::Ping;
     payload._pingNum = 1U;
 
@@ -64,26 +83,104 @@ void Peer::sendPing(){
     sendPacket(packet);
 }
 
-Command Peer::getPacketCommand(const UdpRawPacket& packet){
-    return static_cast<Command>(packet[1]);
+
+void Peer::sendPong(UdpRawPacket packetIn){
+    LOG_INFO("Process pong");
+    UdpPayloadPing payload;
+    payload._command = Command::Pong;
+    payload._pingNum = UdpPayloadPing().fromPacket(packetIn)._pingNum;
+
+    UdpRawPacket packetOut = payload.toRawPacket();
+    sendPacket(packetOut);
 }
+
+
+void Peer::sendInitFile(const fs::path path){
+    UdpPayloadInitFile payload;
+    payload._command = Command::InitFile;
+    payload._fileHash = hexToHash(path.stem().string());
+    payload._len = loadFileAsBytes(path).size();
+
+    LOG_DBG(payload._fileHash);
+    UdpRawPacket packetOut = payload.toRawPacket();
+    sendPacket(packetOut);
+}
+
+void Peer::sendFileChunk(const std::filesystem::path path, uint32_t chunkNum){
+    const auto data = loadFileAsBytes(path);
+    UdpPayloadChunk payload;
+    payload._command = Command::SaveChunk;
+    payload._fileHash = hexToHash(path.stem().string());
+    payload._chunkNum = chunkNum;
+
+    size_t payloadIdx = 0;
+    for (size_t i = chunkNum * UdpPayloadChunk::CHUNK_BYTES; i < ((chunkNum+1) * UdpPayloadChunk::CHUNK_BYTES); i++, payloadIdx++){
+        if(i >= data.size())
+            break;
+        payload._chunk[payloadIdx] = data[i];
+    }
+
+    UdpRawPacket packetOut = payload.toRawPacket();
+    sendPacket(packetOut);
+}
+
+void Peer::processInitFile(UdpRawPacket packetIn){
+    UdpPayloadInitFile payload = UdpPayloadInitFile().fromPacket(packetIn);
+    vector<uint8_t> data;
+    data.resize(payload._len);
+    const fs::path receiveFolder = fs::current_path().append("../test/scratch/receivedFiles");
+    fs::path receiveFile = receiveFolder;
+    LOG_DBG(payload._fileHash);
+    receiveFile /= hashToHex(payload._fileHash);
+    LOG_DBG(data.size());
+    LOG_INFO(receiveFile.string());
+    saveBytesToFile(data, receiveFile);
+
+    fs::path receiveFileChunks = receiveFile;
+    receiveFileChunks += "_chunks";
+    const uint32_t fileChunks = (payload._len + UdpPayloadChunk::CHUNK_BYTES - 1) / UdpPayloadChunk::CHUNK_BYTES;
+    const auto chunkData = vector<uint8_t>(fileChunks, 0U);
+    saveBytesToFile(chunkData, receiveFileChunks);
+}
+
+
+void Peer::processDataIn(){
+    if (_dataIn.size() == 0)
+        return;
+    UdpRawPacket packet = _dataIn.front();
+    _dataIn.pop();
+    Command c = packet.command();
+    LOG_INFO("dataIn command: " + toString(c));
+
+    switch(c){
+        case Command::Ping:
+            sendPong(packet);
+            break;
+        case Command::InitFile:
+            processInitFile(packet);
+        default:
+            break;
+    }
+}
+
 
 void Peer::sendPacket(UdpRawPacket& packet){
     uv_buf_t msg;
     msg.base = packet.data();
-    msg.len = Peer::MAX_UPD_PACKET_SIZE;
+    msg.len = MAX_UPD_PACKET_SIZE;
 
     uv_udp_send_t send_req;
     struct sockaddr_in to_addr;
-    uv_ip4_addr("127.0.0.1", Peer::RECEIVE_PORT, &to_addr);
+    uv_ip4_addr("127.0.0.1", RECEIVE_PORT, &to_addr);
     uv_udp_send(&send_req, &_sendSocket, &msg, 1, (const struct sockaddr *)&to_addr, Peer::processSendUdp);
 }
+
 
 void Peer::bindSockets(){
     // receive
     uv_udp_init(_pLoop, &_recvSocket);
     struct sockaddr_in recv_addr;
-    uv_ip4_addr("0.0.0.0", Peer::RECEIVE_PORT, &recv_addr);
+    uv_ip4_addr("0.0.0.0", RECEIVE_PORT, &recv_addr);
     const int rBindResult = uv_udp_bind(&_recvSocket, (const struct sockaddr *)&recv_addr, UV_UDP_REUSEADDR);
     LOG_ASSERT(rBindResult == 0, "Could not bind recieve port");
     uv_udp_recv_start(&_recvSocket, Peer::allocInBuf, Peer::processNewUdp);
@@ -94,7 +191,7 @@ void Peer::bindSockets(){
     uv_ip4_addr("0.0.0.0", 0, &send_addr);   // random port
     const int sBindResult = uv_udp_bind(&_sendSocket, (const struct sockaddr *)&send_addr, UV_UDP_REUSEADDR);
     LOG_ASSERT(sBindResult == 0, "Could not bind send port");
-    cout << "bound\n";
+    LOG_INFO("bound");
 }
 
 
@@ -103,18 +200,22 @@ vector<char> myDataIn;
 vector<char> myDataOut;
 
 static void my_alloc_cb(uv_handle_t* handle, size_t suggested_size, uv_buf_t* buf) {
+    LOG_INFO("alloc");
     buf->base = static_cast<char*>(myDataIn.data());
     buf->len = suggested_size;
 }
 
+
 static void my_udp_recv_cb(uv_udp_t* handle, ssize_t nread, const uv_buf_t* buf, const struct sockaddr* addr, unsigned flags){
-    cout << "\ndata received\n";
+    LOG_INFO("data received");
     for (int i = 0; i < nread; i++){
-        cout << "[" << i << "]: " << static_cast<int>(buf->base[i]) << endl;
+        LOG_INFO("[" + to_string(i) + "]: " + to_string(static_cast<int>(buf->base[i])));
     }
 }
 
+
 static void my_udp_send_cb(uv_udp_send_t* req, int status){}
+
 
 void testUvUdpSockets(){
     cout << "## testUvUdpSockets" << endl;
@@ -132,8 +233,8 @@ void testUvUdpSockets(){
     uv_udp_init(loop, &recv_socket);
     struct sockaddr_in recv_addr;
     uv_ip4_addr("0.0.0.0", 9000, &recv_addr);
-    int result = uv_udp_bind(&recv_socket, (const struct sockaddr *)&recv_addr, UV_UDP_REUSEADDR);
-    cout << endl << "receive socket bind result: " << result << endl;
+    int bindResult = uv_udp_bind(&recv_socket, (const struct sockaddr *)&recv_addr, UV_UDP_REUSEADDR);
+    LOG_DBG(bindResult);
     uv_udp_recv_start(&recv_socket, my_alloc_cb, my_udp_recv_cb);
 
     uv_udp_send_t send_req;
@@ -145,8 +246,8 @@ void testUvUdpSockets(){
     uv_udp_init(loop, &send_socket);
     struct sockaddr_in send_addr1;
     uv_ip4_addr("0.0.0.0", 0, &send_addr1);
-    result = uv_udp_bind(&send_socket, (const struct sockaddr *)&send_addr1, UV_UDP_REUSEADDR);
-    cout << endl << "send socket bind result: " << result << endl;
+    bindResult = uv_udp_bind(&send_socket, (const struct sockaddr *)&send_addr1, UV_UDP_REUSEADDR);
+    LOG_DBG(bindResult);
     struct sockaddr_in to_addr;
     uv_ip4_addr("127.0.0.1", 9000, &to_addr);
     uv_udp_send(&send_req, &send_socket, &msg, 1, (const struct sockaddr *)&to_addr, my_udp_send_cb);
@@ -156,6 +257,7 @@ void testUvUdpSockets(){
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     LOG_ASSERT(myDataIn == myDataOut, "Data not sent through socket");
+    cout << "Test passed\n";
 }
 
 
@@ -163,28 +265,32 @@ void testPing(){
     cout << "## Ping" << endl;
     Log::erase();
 
-    Peer::_dataIn.empty();
-    Peer::_dataOut.empty();
-    cout << "Packets received: " << Peer::_dataIn.size() << endl;
     Peer p;
     p.bindSockets();
     p.sendPing();
     p.cycle(10);
-    cout << "Packets received: " << Peer::_dataIn.size() << endl;
-    cout << "Command of first packet: " << static_cast<int>(Peer::_dataIn.front()[1]) << endl;
+    cout << "Test passed\n";
 }
 
-void testConnect(){
-    cout << "## Connect" << endl;
+void testSendFile(){
+    cout << "## SendFile" << endl;
     Log::erase();
 
+    const fs::path fileToSend = fs::current_path().append("../test/451f13287e732e35.7z");
     Peer p;
-    p.connect();
+    p.bindSockets();
+    p.sendInitFile(fileToSend);
+    p.cycle(5);
+    p.sendFileChunk(fileToSend, 0U);
+    LOG_INFO("c");
+    Log::flush();
+    p.cycle(5);
+    LOG_ASSERT(false, "die");
 }
 
 void testPeer(){
     cout << "\n\n### Peer" << endl;
-    testConnect();
     testUvUdpSockets();
-    testPing();
+//    testPing();
+    testSendFile();
 }

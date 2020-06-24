@@ -46,7 +46,6 @@ make
 
 
 ## Todo
-- [ ] Respond to udp ping
 - [ ] Send file chunk
 - [ ] Save file chunk
 - [ ] Send whole file
@@ -66,6 +65,8 @@ make
 - [ ] Peer discovery
 - [ ] Watch for file changes
 - [ ] Version control
+
+- [x] Respond to udp ping
 
 
 
