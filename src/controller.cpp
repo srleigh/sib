@@ -1,4 +1,12 @@
 #include "controller.hpp"
+#include "hash.hpp"
+#include "schifra8BitAdapter.hpp"
+#include "fileTree.hpp"
+#include "iReedSolomon.hpp"
+#include "log.hpp"
+#include "util.hpp"
+#include "peer.hpp"
+
 
 #include <sys/stat.h>
 #include <fstream>
@@ -12,14 +20,9 @@
 #include <stack>
 #include <map>
 
-#include "hash.hpp"
-#include "uploadDownload.hpp"
-#include "schifra8BitAdapter.hpp"
-#include "fileTree.hpp"
-#include "iReedSolomon.hpp"
-#include "log.hpp"
-#include "util.hpp"
-#include "peer.hpp"
+
+using namespace std;
+namespace fs = filesystem;
 
 
 Controller::Controller(){
@@ -169,7 +172,7 @@ void Controller::rSDecode(const fs::path inPath, const size_t shards){
 
 
 void testSaveAndLoadDir(){
-    cout << "## testSaveAndLoadDir" << endl;
+    cout << "## testSaveAndLoadDir\n";
     Log::erase();
 
     // - record files in "test" folder to a json "table of contents"
@@ -188,12 +191,12 @@ void testSaveAndLoadDir(){
     ctrl.loadDir(intermediateDir, toDir);
     LOG_ASSERT(ctrl.dirEqual(fromDir, toDir), "Folders not equivalent");
 
-    cout << "Test passed";
+    cout << "Test passed\n";
 }
 
 
 void testRSEncode(){
-    cout << "\n## testRSEncode" << endl;
+    cout << "## testRSEncode\n";
     Log::erase();
 
     const fs::path toEncode = fs::current_path().append("../test/scratch/compressed/451f13287e732e35.7z");
@@ -210,7 +213,7 @@ void testRSEncode(){
     const auto dataOut = loadFileAsBytes(toEncode);
     LOG_ASSERT(dataIn == dataOut, "Encoded and decoded data mismatch");
 
-    cout << "Test passed";
+    cout << "Test passed\n";
 }
 
 

@@ -68,19 +68,29 @@ class UdpPayloadGeneral{
 
 class UdpPayloadPing: public UdpPayloadGeneral<UdpPayloadPing>{
   public:
+    UdpPayloadPing() = default;
+    UdpPayloadPing(const UdpRawPacket& raw){
+        fromPacket(raw);
+    }
     uint32_t _pingNum;
 };
 
 
 class UdpPayloadInitFile: public UdpPayloadGeneral<UdpPayloadInitFile>{
   public:
+    UdpPayloadInitFile(){ _command = Command::InitFile; }
+    UdpPayloadInitFile(const UdpRawPacket& raw){ fromPacket(raw); }
+
     uint64_t _fileHash;
-    uint64_t _len; // length of file in bytes
+    uint64_t _len;  // length of file in bytes
 };
 
 
 class UdpPayloadChunk: public UdpPayloadGeneral<UdpPayloadChunk>{
   public:
+    UdpPayloadChunk(){ _command = Command::SaveChunk; }
+    UdpPayloadChunk(const UdpRawPacket& raw){ fromPacket(raw); }
+
     std::string pprintAsLetters() const{
         std::string out;
         out += "Hash: " + hashToHex(_fileHash) + " ChunkNum: " + std::to_string(_chunkNum) + "\n";
@@ -132,7 +142,6 @@ class Peer{
 
     void sendPacket(UdpRawPacket& packet);
 
-  public:
     static void allocInBuf(uv_handle_t* handle, size_t suggested_size, uv_buf_t* buf);
 
     static void processNewUdp(uv_udp_t* handle, ssize_t nread, const uv_buf_t* buf, const struct sockaddr* addr, unsigned flags);
@@ -153,3 +162,4 @@ class Peer{
 
 
 void testPeer();
+

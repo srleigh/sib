@@ -1,20 +1,24 @@
-#include <cassert>
-
 #include "hash.hpp"
-#include "uploadDownload.hpp"
 #include "schifra8BitAdapterTest.hpp"
 #include "controller.hpp"
 #include "log.hpp"
 #include "peer.hpp"
+#include "uvUdpTest.hpp"
+
+
+#include <iostream>
+#include <cassert>
+
 
 std::string Log::_messages;
 
+
 int main() {
-    assert(testDownloadAndUploadFile());
     testSchifra8BitAdapter();
     testController();
+    testUvUdpSockets();
     testPeer();
-    cout << "\n### All Tests passed!\n";
+    std::cout << "\n### All Tests passed!\n";
     return 0;
 }
 

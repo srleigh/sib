@@ -47,6 +47,7 @@ make
 
 ## Todo
 # A
+- [ ] Request whole file
 - [ ] Send whole dir
 - [ ] Save whole dir
 - [ ] Connect to another PC
