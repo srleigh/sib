@@ -114,6 +114,8 @@ class Peer{
 
     void processDataIn();
 
+    void processDataOut();
+
     void receiveFile(const std::filesystem::path path);
 
     void bindSockets();
@@ -124,6 +126,10 @@ class Peer{
 
     void sendPacket(UdpRawPacket& packet);
 
+    void initChunkFile(const std::filesystem::path p, size_t bytes);
+
+    void setChunkFileBit(const std::filesystem::path p, uint8_t val, size_t chunkNum);
+
   public:
     static void allocInBuf(uv_handle_t* handle, size_t suggested_size, uv_buf_t* buf);
 
@@ -132,10 +138,11 @@ class Peer{
     uv_loop_t* _pLoop;
     uv_udp_t _sendSocket;
     uv_udp_t _recvSocket;
-    static std::list<UdpRawPacket> _udpDataInBuffer;
-    static std::list<UdpRawPacket> _udpToProcessBuffer;
+    static std::list<UdpRawPacket> _udpDataInBuffer;  // buffers where uv reads in raw udp data
+    static std::list<UdpRawPacket> _udpToProcessBuffer;  // buffers for udp packets that need to be processed
+    std::list<std::filesystem::path> _filesToSend;
 
-    std::filesystem::path _receiveFolder;
+    std::filesystem::path _receiveFolder;  // folder to save new files in
 };
 
 
