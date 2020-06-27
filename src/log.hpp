@@ -17,6 +17,51 @@ class Log{
         erase();
     }
 
+    static void dbgF(const std::string& var, const std::string& val, const std::string& fileLineFunc){
+        dbg(var, val, fileLineFunc);
+        flush();
+    }
+
+    static void dbg(const std::string& var, const std::string& val, const std::string& fileLineFunc){
+        const std::string msg = "DBG: " + var + ": " +  val;
+        write(pad(msg) + fileLineFunc + "\n");
+    }
+
+    static void infoF(const std::string& msg, const std::string& fileLineFunc){
+        info(msg, fileLineFunc);
+        flush();
+    }
+
+    static void info(const std::string& info, const std::string& fileLineFunc){
+        const std::string msg = "INFO: " + info;
+        write(pad(msg) + fileLineFunc + "\n");
+    }
+
+    static void error(const std::string& error, const std::string& fileLineFunc){
+        const std::string msg = "ERROR: " + error;
+        write(pad(msg) + fileLineFunc + "\n");
+    }
+
+    static void assertMsg(const bool condition, const std::string& var, const std::string& assertMsg, const std::string& fileLineFunc){
+        if (!(condition)){
+            const std::string msg = "ASSERT: (" + var + ") " + assertMsg;
+            write(pad(msg) + fileLineFunc + "\n");
+            Log::flush();
+            assert(false);
+        }
+    }
+
+    static std::string pad(const std::string& msg){
+        constexpr size_t PAD_LEN = 80U;
+        std::string ret = msg;
+        if(msg.size() > PAD_LEN){
+            ret += "\n" + std::string(PAD_LEN, ' ' );
+        }else{
+            ret += std::string(PAD_LEN - msg.size(), ' ');
+        }
+        return ret;
+    }
+
     static void erase(){
         _messages.erase();
     }
@@ -31,18 +76,22 @@ class Log{
 
 // Print the name of the variable and the value
 #define LOG_DBG(val) \
-    Log::write("DBG: " + std::string(#val) + ": " + std::to_string(val) + FILELINEFUNC + "\n");
+    Log::dbg(#val, std::to_string(val), FILELINEFUNC);
 
-#define LOG_ASSERT(val, msg)                              \
-    if (!(val)){                                          \
-        Log::write("ASSERT: " + std::string(msg) + "\n"); \
-        LOG_DBG(val);                                     \
-        Log::flush();                                     \
-        assert(false);                                    \
-    }
+#define LOG_DBG_F(val) \
+    Log::dbgF(#val, std::to_string(val), FILELINEFUNC);
+
+#define LOG_ASSERT(val, msg) \
+    Log::assertMsg(val, #val, msg, FILELINEFUNC);
 
 #define LOG_INFO(val) \
-    Log::write("INFO: " + std::string(val) + FILELINEFUNC + "\n");
+    Log::info(val, FILELINEFUNC);
+
+#define LOG_INFO_F(val) \
+    Log::infoF(val, FILELINEFUNC);
 
 #define LOG_ERROR(val) \
-    Log::write("ERROR: " + std::string(val) + FILELINEFUNC + "\n");
+    Log::error(val, FILELINEFUNC);
+
+
+

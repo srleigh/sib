@@ -4,7 +4,7 @@
 
 #include <filesystem>
 #include <array>
-#include <queue>
+#include <list>
 #include <cstring>
 
 enum class Command: uint8_t{
@@ -22,8 +22,9 @@ inline std::string toString(const Command c){
         case Command::Ping: return {"Ping"};
         case Command::Pong: return {"Pong"};
         case Command::InitFile: return {"InitFile"};
+        case Command::SaveChunk: return {"SaveChunk"};
     }
-    return {"Unknown command"};
+    return {"Unknown"};
 }
 
 
@@ -102,6 +103,8 @@ class Peer{
 
     void sendFileChunk(const std::filesystem::path path, uint32_t chunkNum);
 
+    void processSaveChunk(UdpRawPacket packetIn);
+
     /** Allocate filespace to receive a new file
      *
      * Also allocate a file tracking which chunks have been received
@@ -126,13 +129,13 @@ class Peer{
 
     static void processNewUdp(uv_udp_t* handle, ssize_t nread, const uv_buf_t* buf, const struct sockaddr* addr, unsigned flags);
 
-    static void processSendUdp(uv_udp_send_t* req, int status);
-
     uv_loop_t* _pLoop;
     uv_udp_t _sendSocket;
     uv_udp_t _recvSocket;
-    static std::queue<UdpRawPacket> _dataIn;
-    static std::queue<UdpRawPacket> _dataOut;
+    static std::list<UdpRawPacket> _udpDataInBuffer;
+    static std::list<UdpRawPacket> _udpToProcessBuffer;
+
+    std::filesystem::path _receiveFolder;
 };
 
 

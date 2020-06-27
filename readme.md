@@ -46,6 +46,7 @@ make
 
 
 ## Todo
+# A
 - [ ] Send file chunk
 - [ ] Save file chunk
 - [ ] Send whole file
@@ -56,6 +57,7 @@ make
 - [ ] Peer management (how to keep track of multiple peers)
 - [ ] Distributed shards to several peers
 - [ ] Load shards from several peers
+# B
 - [ ] DTLS UDP security
 - [ ] UDP message fingerprint
 - [ ] UDP hole punching (pwnnat?)
@@ -67,6 +69,7 @@ make
 - [ ] Version control
 
 - [x] Respond to udp ping
+
 
 
 
