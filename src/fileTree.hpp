@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <map>
 #include <string>
+#include <cstdint>
 
 
 struct FileInfo{

@@ -1,6 +1,8 @@
 #pragma once
 
 #include "uv.h"
+#include "chunker.hpp"
+#include "hash.hpp"
 
 #include <filesystem>
 #include <array>
@@ -79,11 +81,13 @@ class UdpPayloadInitFile: public UdpPayloadGeneral<UdpPayloadInitFile>{
 
 class UdpPayloadChunk: public UdpPayloadGeneral<UdpPayloadChunk>{
   public:
+    std::string pprintAsLetters() const{
+        std::string out;
+        out += "Hash: " + hashToHex(_fileHash) + " ChunkNum: " + std::to_string(_chunkNum) + "\n";
+        return out;
+    }
     uint64_t _fileHash;
     uint32_t _chunkNum;
-
-    static constexpr size_t CHUNK_BYTES = MAX_UPD_PACKET_SIZE - sizeof(uint8_t)
-        - sizeof(Command) - sizeof(uint64_t) - sizeof(uint32_t);
 
     std::array<uint8_t, CHUNK_BYTES> _chunk;
 };
@@ -102,6 +106,8 @@ class Peer{
     void sendInitFile(const std::filesystem::path path);
 
     void sendFileChunk(const std::filesystem::path path, uint32_t chunkNum);
+
+    void sendFileChunk(const std::filesystem::path path, size_t chunkNum, const Chunk& chunk);
 
     void processSaveChunk(UdpRawPacket packetIn);
 
@@ -126,10 +132,6 @@ class Peer{
 
     void sendPacket(UdpRawPacket& packet);
 
-    void initChunkFile(const std::filesystem::path p, size_t bytes);
-
-    void setChunkFileBit(const std::filesystem::path p, uint8_t val, size_t chunkNum);
-
   public:
     static void allocInBuf(uv_handle_t* handle, size_t suggested_size, uv_buf_t* buf);
 
@@ -143,6 +145,10 @@ class Peer{
     std::list<std::filesystem::path> _filesToSend;
 
     std::filesystem::path _receiveFolder;  // folder to save new files in
+
+    Chunker _chunker;
+
+    uint64_t _ticks;
 };
 
 

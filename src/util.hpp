@@ -9,11 +9,31 @@
 #include <iostream>
 
 
+template<typename T>
+inline std::string pprintContainerBytes(const T& container){
+    const auto padded = [](std::string s) -> std::string{
+        std::string padding = std::string(3 - s.size(), ' ');
+        return padding + s;
+    }; 
+    std::string out;
+    size_t i = 0U; 
+    for (const auto& ele : container){
+        if (i%20 == 0)
+            out += "\n" + padded(std::to_string(i)) + ": ";
+
+        out += " " + padded(std::to_string(static_cast<unsigned int>(ele)));
+        i++;
+    }
+    return out;
+}
+
+
 inline std::vector<uint8_t> loadFileAsBytes(std::filesystem::path p){
     const size_t length = std::filesystem::file_size(p);
-    std::ifstream f{p.string(), std::ios::binary};
+    std::ifstream f{p.string(), std::ios::binary | std::ios::in};
     if (!f)
         LOG_ASSERT(false, "Can't open file: " + p.string());
+    f.seekg(0U);
     std::vector<uint8_t> out(length);
     f.read(reinterpret_cast<char*>(&out[0]), out.size());
     return out;
@@ -21,10 +41,21 @@ inline std::vector<uint8_t> loadFileAsBytes(std::filesystem::path p){
 
 
 inline void saveBytesToFile(std::vector<uint8_t> data, std::filesystem::path p, const size_t offset = 0){
-    std::ofstream myFile(p.string(), std::ios::binary);
+    std::vector<uint8_t> oldData;
+    // For some reason when I try to modify file it often truncates.  So I just copy whole old file for now
+    if(std::filesystem::exists(p))
+        oldData = loadFileAsBytes(p);
+
+    std::ofstream myFile(p.string(), std::ios::binary | std::ios::out);
+
+    myFile.seekp(0U);
+    for (const auto& ele: oldData)
+        myFile << ele;
+
     myFile.seekp(offset);
     for(const uint8_t element : data)
         myFile << element;
+    myFile.close();
 }
 
 
@@ -42,3 +73,4 @@ inline bool fileCompare(std::filesystem::path p1, std::filesystem::path p2){
     const auto data2 = loadFileAsBytes(p2);
     return ((data1.size() == data2.size()) && (data1 == data2));
 }
+

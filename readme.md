@@ -47,10 +47,6 @@ make
 
 ## Todo
 # A
-- [ ] Send file chunk
-- [ ] Save file chunk
-- [ ] Send whole file
-- [ ] Save whole file
 - [ ] Send whole dir
 - [ ] Save whole dir
 - [ ] Connect to another PC
@@ -69,6 +65,10 @@ make
 - [ ] Version control
 
 - [x] Respond to udp ping
+- [x] Send file chunk
+- [x] Save file chunk
+- [x] Send whole file
+- [x] Save whole file
 
 
 

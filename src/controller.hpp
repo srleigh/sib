@@ -1,8 +1,10 @@
 #pragma once
 
+#include "iReedSolomon.hpp"
+
 #include <filesystem>
 #include <memory>
-#include "iReedSolomon.hpp"
+#include <cstdint>
 
 class Controller{
   public:

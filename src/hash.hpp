@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <string>
+#include <cstdint>
 
 // Convert a hash as an integer into a hex string
 std::string hashToHex(const uint64_t hash);
