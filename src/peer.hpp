@@ -31,7 +31,7 @@ inline std::string toString(const Command c){
 
 
 constexpr size_t MAX_UPD_PACKET_SIZE = 600;
-constexpr uint32_t RECEIVE_PORT = 9000U;
+constexpr uint32_t DEFAULT_RECEIVE_PORT = 9000U;
 
 
 struct UdpRawPacket{
@@ -107,6 +107,8 @@ class Peer{
   public:
     Peer();
 
+    Peer(const std::filesystem::path receiveFolder, size_t callbackSet = 0U, size_t receivePort = DEFAULT_RECEIVE_PORT);
+
     void sendFile(const std::filesystem::path path);
 
     void sendPing();
@@ -134,7 +136,7 @@ class Peer{
 
     void receiveFile(const std::filesystem::path path);
 
-    void bindSockets();
+    void bindSockets(size_t callbackSet = 0U, size_t receivePort = DEFAULT_RECEIVE_PORT);
 
     void connect();
 
@@ -142,15 +144,15 @@ class Peer{
 
     void sendPacket(UdpRawPacket& packet);
 
-    static void allocInBuf(uv_handle_t* handle, size_t suggested_size, uv_buf_t* buf);
+    void allocInBuf(uv_handle_t* handle, size_t suggested_size, uv_buf_t* buf);
 
-    static void processNewUdp(uv_udp_t* handle, ssize_t nread, const uv_buf_t* buf, const struct sockaddr* addr, unsigned flags);
+    void processNewUdp(uv_udp_t* handle, ssize_t nread, const uv_buf_t* buf, const struct sockaddr* addr, unsigned flags);
 
     uv_loop_t* _pLoop;
     uv_udp_t _sendSocket;
     uv_udp_t _recvSocket;
-    static std::list<UdpRawPacket> _udpDataInBuffer;  // buffers where uv reads in raw udp data
-    static std::list<UdpRawPacket> _udpToProcessBuffer;  // buffers for udp packets that need to be processed
+    std::list<UdpRawPacket> _udpDataInBuffer;  // buffers where uv reads in raw udp data
+    std::list<UdpRawPacket> _udpToProcessBuffer;  // buffers for udp packets that need to be processed
     std::list<std::filesystem::path> _filesToSend;
 
     std::filesystem::path _receiveFolder;  // folder to save new files in
@@ -159,6 +161,42 @@ class Peer{
 
     uint64_t _ticks;
 };
+
+
+template <size_t callbackIdx>
+class uvUdpCallbacks{
+  public:
+    static void allocInBuf(uv_handle_t* handle, size_t suggested_size, uv_buf_t* buf){
+        uvUdpCallbacks::_pPeer->allocInBuf(handle, suggested_size, buf);
+    }
+
+    static void processNewUdp(uv_udp_t* handle, ssize_t nread, const uv_buf_t* buf, const struct sockaddr* addr, unsigned flags){
+        uvUdpCallbacks::_pPeer->processNewUdp(handle, nread, buf, addr, flags);
+    }
+
+    static Peer * _pPeer;
+};
+
+template<size_t callbackIdx> Peer* uvUdpCallbacks<callbackIdx>::_pPeer;
+
+
+
+struct CallbackSet{
+    decltype(uvUdpCallbacks<0>::allocInBuf) * const _pallocInBuf;
+    decltype(uvUdpCallbacks<0>::processNewUdp) * const _pProcessNewUdp;
+    decltype(uvUdpCallbacks<0>::_pPeer) * const _ppPeer;
+
+};
+
+//  Having multiple Peers in one instance of the program is really a PITA because of the static c callbacks.
+//  This workaround will create a new set of callbacks pointing to member functions, but it is still pretty ugly.
+template class uvUdpCallbacks<0>;
+template class uvUdpCallbacks<1>;
+
+constexpr std::array<CallbackSet, 2> callbackSets{{
+    {uvUdpCallbacks<0>::allocInBuf, uvUdpCallbacks<0>::processNewUdp, &(uvUdpCallbacks<0>::_pPeer)},
+    {uvUdpCallbacks<1>::allocInBuf, uvUdpCallbacks<1>::processNewUdp, &(uvUdpCallbacks<1>::_pPeer)}
+}};
 
 
 void testPeer();

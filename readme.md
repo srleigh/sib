@@ -30,10 +30,6 @@
 // sudo apt install libssh2-1-dev
 sudo apt install g++-8
 sudo apt install gcc-8
-sudo apt install libcurl4-openssl-dev
-
-single header json lib from https://github.com/nlohmann/json
-
 
 ## Build
 To build and run tests:

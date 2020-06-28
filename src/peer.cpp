@@ -15,16 +15,19 @@ using namespace std;
 namespace fs = filesystem;
 
 
-decltype(Peer::_udpDataInBuffer) Peer::_udpDataInBuffer;
-decltype(Peer::_udpToProcessBuffer) Peer::_udpToProcessBuffer;
-
-
 Peer::Peer(){
     _pLoop = uv_default_loop();
-    _udpDataInBuffer.empty();
-    _udpToProcessBuffer.empty();
     _receiveFolder = fs::current_path().append("../test/scratch/receivedFiles");
     _ticks = 0U;
+    bindSockets();
+}
+
+
+Peer::Peer(const std::filesystem::path receiveFolder, const size_t callbackSet, const size_t receivePort){
+    _pLoop = uv_default_loop();
+    _receiveFolder = receiveFolder;
+    _ticks = 0U;
+    bindSockets(callbackSet, receivePort);
 }
 
 
@@ -56,8 +59,8 @@ void Peer::cycle(unsigned int cycles){
 
 void Peer::allocInBuf(uv_handle_t* handle, size_t suggested_size, uv_buf_t* buf){
     //LOG_INFO("alloc");
-    Peer::_udpDataInBuffer.emplace_back();
-    buf->base = Peer::_udpDataInBuffer.back().data();
+    _udpDataInBuffer.emplace_back();
+    buf->base = _udpDataInBuffer.back().data();
     buf->len = MAX_UPD_PACKET_SIZE;
 }
 
@@ -74,7 +77,6 @@ void Peer::processNewUdp(uv_udp_t* handle, ssize_t nread, const uv_buf_t* buf, c
         }
     }
 }
-
 
 
 void Peer::sendPing(){
@@ -191,19 +193,21 @@ void Peer::sendPacket(UdpRawPacket& packet){
     msg.base = packet.data();
     msg.len = MAX_UPD_PACKET_SIZE;
     struct sockaddr_in to_addr;
-    uv_ip4_addr("127.0.0.1", RECEIVE_PORT, &to_addr);
+    uv_ip4_addr("127.0.0.1", DEFAULT_RECEIVE_PORT, &to_addr);
     uv_udp_try_send(&_sendSocket, &msg, 1, (const struct sockaddr *)&to_addr);
 }
 
 
-void Peer::bindSockets(){
+void Peer::bindSockets(const size_t callbackSet, const size_t receivePort){
+    (*callbackSets[0]._ppPeer) = this;  // redirect callback back to member functions of this object
+
     // receive
     uv_udp_init(_pLoop, &_recvSocket);
     struct sockaddr_in recv_addr;
-    uv_ip4_addr("0.0.0.0", RECEIVE_PORT, &recv_addr);
+    uv_ip4_addr("0.0.0.0", receivePort, &recv_addr);
     const int rBindResult = uv_udp_bind(&_recvSocket, (const struct sockaddr *)&recv_addr, UV_UDP_REUSEADDR);
     LOG_ASSERT(rBindResult == 0, "Could not bind recieve port");
-    uv_udp_recv_start(&_recvSocket, Peer::allocInBuf, Peer::processNewUdp);
+    uv_udp_recv_start(&_recvSocket, callbackSets[0]._pallocInBuf, callbackSets[0]._pProcessNewUdp);
 
     // send
     uv_udp_init(_pLoop, &_sendSocket);
@@ -223,7 +227,6 @@ void testPing(){
     Log::erase();
 
     Peer p;
-    p.bindSockets();
     p.sendPing();
     p.cycle(10);
     cout << "Test passed\n";
@@ -239,7 +242,6 @@ void testSendFile(){
     fs::remove(chunkPath);
 
     Peer p;
-    p.bindSockets();
     p.sendFile(fileToSend);
     p.cycle(120);
 
