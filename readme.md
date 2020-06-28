@@ -58,13 +58,12 @@ make
 
 ## Todo
 # A
-- [ ] Send packet to specific IP/port
-- [ ] Make test with two peers
-- [ ] Request whole file
+- [ ] Chunk files for upload and download
 - [ ] Send whole dir
 - [ ] Save whole dir
 - [ ] Connect to another PC
 - [ ] Peer management (how to keep track of multiple peers)
+    - [ ] Save Peer IDs to file
 - [ ] Distributed shards to several peers
 - [ ] Load shards from several peers
 - [ ] Encrypt also file name
@@ -80,6 +79,9 @@ make
 - [ ] Version control
 - [ ] Diff file changes to save space
 # Done
+- [x] Send packet to specific IP/port
+- [x] Make test with two peers
+- [x] Request whole file
 - [x] Respond to udp ping
 - [x] Send file chunk
 - [x] Save file chunk

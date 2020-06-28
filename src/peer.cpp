@@ -71,20 +71,27 @@ PeerId Peer::getPeerByIp(const std::string& ip){
 
 void Peer::allocInBuf(uv_handle_t* handle, size_t suggested_size, uv_buf_t* buf){
     LOG_INFO("alloc");
-    std::unique_ptr<UdpRawPacket> ptr = std::make_unique<UdpRawPacket>();
-    uint8_t* ptrData = ptr->data();
-    _udpPacketBuffer.emplace(std::make_pair(ptrData, std::make_pair(false, std::move(ptr))));
+    PacketBuffer newBuf;
+    uint8_t* ptrData = newBuf._pUdpRawPacket->data();
+    _udpPacketBuffer.emplace(std::make_pair(ptrData, std::move(newBuf)));
     buf->base = reinterpret_cast<char*>(ptrData);
     buf->len = MAX_UPD_PACKET_SIZE;
 }
 
 
 void Peer::processNewUdp(uv_udp_t* handle, ssize_t nread, const uv_buf_t* buf, const struct sockaddr* addr, unsigned flags){
+    if(buf == nullptr || buf->base == nullptr || buf->len == 0)
+        return;
     LOG_INFO("newUdp");
-    _udpPacketBuffer[reinterpret_cast<uint8_t*>(buf->base)].first = true;
-//    char sender[17] = { 0 };
-//    uv_ip4_name((const struct sockaddr_in*) addr, sender, 16);
-//    LOG_INFO("sender name: " + string(sender));
+    const auto packetIdx = reinterpret_cast<uint8_t*>(buf->base);
+    _udpPacketBuffer[packetIdx]._readyToProcess = true;
+
+    if(addr == nullptr)
+        return;
+    char sender[17] = { 0 };
+    uv_ip4_name((const struct sockaddr_in*) addr, sender, 16);
+    LOG_INFO("sender name: " + string(sender));
+    _udpPacketBuffer[packetIdx]._senderId._ip = std::string(sender);
 }
 
 
@@ -98,14 +105,15 @@ void Peer::sendPing(const PeerId& pId){
 }
 
 
-void Peer::sendPong(UdpRawPacket packetIn){
-    LOG_INFO("Process pong");
+void Peer::sendPong(const PacketBuffer& packetIn){
+    LOG_INFO("Send pong");
     UdpPayloadPing payload;
     payload._command = Command::Pong;
-    payload._pingNum = UdpPayloadPing(packetIn)._pingNum;
+    payload._pingNum = UdpPayloadPing((*packetIn._pUdpRawPacket))._pingNum;
+    PeerId pId = getPeerByIp(packetIn._senderId._ip);
 
     UdpRawPacket packetOut = payload.toRawPacket();
-    sendPacket(packetOut);
+    sendPacket(packetOut, pId);
 }
 
 
@@ -115,9 +123,28 @@ void Peer::sendFileChunk(const std::filesystem::path& path, const uint32_t chunk
     payload._chunkNum = chunkNum;
     payload._chunk = chunk;
     payload._len = fs::file_size(path);
+
     UdpRawPacket packetOut = payload.toRawPacket();
     sendPacket(packetOut, peerId);
     LOG_INFO("send chunk: " + to_string(chunkNum));
+}
+
+
+void Peer::sendRequestFile(const uint64_t fileHash, const PeerId& peerId){
+    UdpPayloadRequestFile payload;
+    payload._fileHash = fileHash;
+
+    UdpRawPacket packetOut = payload.toRawPacket();
+    sendPacket(packetOut, peerId);
+}
+
+
+void Peer::processRequestFile(const PacketBuffer& packet){
+    UdpPayloadRequestFile payload((*packet._pUdpRawPacket));
+    fs::path fileToSend = _receiveFolder;
+    fileToSend /= hashToHex(payload._fileHash);
+    PeerId pId = getPeerByIp(packet._senderId._ip);
+    sendFile(fileToSend, pId);
 }
 
 
@@ -139,28 +166,31 @@ void Peer::processDataIn(){
     LOG_DBG(_udpPacketBuffer.size());
     const uint8_t* key = nullptr;
     for (const auto& [k, val] : _udpPacketBuffer){
-        if(val.first == true){
+        if(val._readyToProcess){
             key = k;
             break;
         }
     }
     if (key == nullptr)
         return;
-    UdpRawPacket packet = *(_udpPacketBuffer[key].second);
-    _udpPacketBuffer.erase(key);
+    UdpRawPacket packet = *(_udpPacketBuffer[key]._pUdpRawPacket);
     Command c = packet.command();
     LOG_INFO("Processing command: " + toString(c));
 
     switch(c){
         case Command::Ping:
-            sendPong(packet);
+            sendPong(_udpPacketBuffer[key]);
             break;
         case Command::SaveChunk:
             processSaveChunk(packet);
             break;
+        case Command::RequestFile:
+            processRequestFile(_udpPacketBuffer[key]);
+            break;
         default:
             break;
     }
+    _udpPacketBuffer.erase(key);  // always delete packet even if processing failed?
 }
 
 
@@ -203,10 +233,8 @@ int Peer::sendPacket(UdpRawPacket& packet, const PeerId& peerId){
 void Peer::bindSockets(const size_t callbackSet, const size_t receivePort){
     (*callbackSets[callbackSet]._ppPeer) = this;  // redirect callback back to member functions of this object
 
-    LOG_INFO_F("1" + _receiveFolder.string());
     // receive
     int ret = uv_udp_init(_pLoop, &_recvSocket);
-    LOG_INFO_F("2" + _receiveFolder.string());
     if(ret < 0){
         const std::string errorName(uv_err_name(ret));
         const std::string errorMsg(uv_strerror(ret));
@@ -234,36 +262,24 @@ void Peer::bindSockets(const size_t callbackSet, const size_t receivePort){
 void testPing(){
     cout << "## Ping" << endl;
     Log::erase();
-
-//    Peer p;
-//    PeerId pId("127.0.0.1", 9000U);
-//    p.sendPing(pId);
-//    p.cycle(10);
-
     
     const fs::path receiveFolderP1 = fs::current_path().append("../test/p1/receive");
-    LOG_INFO_F(receiveFolderP1.string());
     Peer p1(receiveFolderP1, 0, 9002U);
-    LOG_INFO_F(p1._receiveFolder.string());
     PeerId p1Id("127.0.0.1", 9002U);
-    
     
     const auto receiveFolderP2 = fs::current_path().append("../test/p2/receive");
     Peer p2(receiveFolderP2, 1, 9001U);
     PeerId p2Id("127.0.0.1", 9001U);
-    
-    LOG_INFO_F(p1._receiveFolder.string());
-    LOG_INFO_F(p2._receiveFolder.string());
 
-//    p1.addPeerId(p2Id);
-//    p2.addPeerId(p1Id);
-//
-//    p1.sendPing(p2Id);
-//    for (int i=0; i<20; i++){
-//        p1.cycle(1);
-//        p2.cycle(1);
-//    }
-    LOG_INFO_F("I hate c++ fs");
+    p1.addPeerId(p2Id);
+    p2.addPeerId(p1Id);
+
+    p1.sendPing(p2Id);
+    for (int i=0; i<20; i++){
+        p1.cycle(1);
+        p2.cycle(1);
+    }
+
     cout << "Test passed\n";
 }
 
@@ -283,7 +299,7 @@ void testSendFileTwoPeers(){
     p1.addPeerId(p2Id);
     p2.addPeerId(p1Id);
 
-    const fs::path fileToSend = fs::current_path().append("../test/p1/sync/123.txt");
+    const fs::path fileToSend = fs::current_path().append("../test/p1/sync/7");
     fs::path chunkPath = fileToSend;
     chunkPath += "_chunks";
     fs::remove(chunkPath);
@@ -310,10 +326,54 @@ void testSendFileTwoPeers(){
 }
 
 
+void testRequestFile(){
+    cout << "## RequestFile" << endl;
+    Log::erase();
+    
+    const auto receiveFolderP1 = fs::current_path().append("../test/p1/sync");
+    Peer p1(receiveFolderP1, 0, 9003U);
+    PeerId p1Id("127.0.0.1", 9003U);
+
+    const auto receiveFolderP2 = fs::current_path().append("../test/p2/receive");
+    Peer p2(receiveFolderP2, 1, 9004U);
+    PeerId p2Id("127.0.0.1", 9004U);
+
+    p1.addPeerId(p2Id);
+    p2.addPeerId(p1Id);
+
+    const fs::path fileToSend = fs::current_path().append("../test/p1/sync/7");
+    fs::path chunkPath = fileToSend;
+    chunkPath += "_chunks";
+    fs::remove(chunkPath);
+
+    p2.sendRequestFile(7, p1Id);
+    for (int i=0; i<200; i++){
+        p1.cycle(1);
+        p2.cycle(1);
+    }
+
+    fs::path receivedFile = receiveFolderP2;
+    receivedFile /= fileToSend.stem();
+    const bool filesAreSame = fileCompare(fileToSend, receivedFile);
+    LOG_ASSERT(filesAreSame, "Send file does not match received");
+
+    // cleanup temp files
+    fs::path receivedChunks = receivedFile;
+    receivedChunks += "_chunks";
+    fs::remove(chunkPath);
+    fs::remove(receivedFile);
+    fs::remove(receivedChunks);
+
+    cout << "Test passed\n";
+}
+
+
+
 void testPeer(){
     cout << "\n### Peer" << endl;
     testPing();
     testSendFileTwoPeers();
+    testRequestFile();
 }
 
 

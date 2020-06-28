@@ -17,8 +17,8 @@ enum class Command: uint8_t{
     None = 0U,
     Ping = 1U,
     Pong = 2U,
-    InitFile = 3U,
-    SaveChunk = 4U
+    SaveChunk = 3U,
+    RequestFile = 4U
 };
 
 
@@ -28,6 +28,7 @@ inline std::string toString(const Command c){
         case Command::Ping: return {"Ping"};
         case Command::Pong: return {"Pong"};
         case Command::SaveChunk: return {"SaveChunk"};
+        case Command::RequestFile: return {"RequestFile"};
     }
     return {"Unknown"};
 }
@@ -72,9 +73,7 @@ class UdpPayloadGeneral{
 class UdpPayloadPing: public UdpPayloadGeneral<UdpPayloadPing>{
   public:
     UdpPayloadPing() = default;
-    UdpPayloadPing(const UdpRawPacket& raw){
-        fromPacket(raw);
-    }
+    UdpPayloadPing(const UdpRawPacket& raw){ fromPacket(raw); }
     uint32_t _pingNum;
 };
 
@@ -95,6 +94,16 @@ class UdpPayloadChunk: public UdpPayloadGeneral<UdpPayloadChunk>{
 
     std::array<uint8_t, CHUNK_BYTES> _chunk;
 };
+
+
+class UdpPayloadRequestFile: public UdpPayloadGeneral<UdpPayloadRequestFile>{
+  public:
+    UdpPayloadRequestFile(){ _command = Command::RequestFile; }
+    UdpPayloadRequestFile(const UdpRawPacket& raw){ fromPacket(raw); }
+
+    uint64_t _fileHash;
+};
+
 
 
 struct PeerId{
@@ -121,6 +130,18 @@ struct FileToSend{
     PeerId _peerId;
 };
 
+struct PacketBuffer{
+    PacketBuffer(){
+        _readyToProcess = false;
+        _senderId = PeerId("0.0.0.0",0);
+        _pUdpRawPacket = std::make_unique<UdpRawPacket>();
+    }
+
+    bool _readyToProcess;
+    PeerId _senderId;
+    std::unique_ptr<UdpRawPacket> _pUdpRawPacket;
+};
+
 
 class Peer{
   public:
@@ -132,9 +153,13 @@ class Peer{
 
     void sendPing(const PeerId& pId);
 
-    void sendPong(UdpRawPacket packet);
+    void sendPong(const PacketBuffer& packet);
 
     void sendFileChunk(const std::filesystem::path& path, uint32_t chunkNum, const Chunk& chunk, const PeerId& peerId);
+
+    void sendRequestFile(const uint64_t fileHash, const PeerId& peerId);
+
+    void processRequestFile(const PacketBuffer& packet);
 
     void processSaveChunk(UdpRawPacket packetIn);
 
@@ -173,7 +198,7 @@ class Peer{
      * pair.first is true when packet is filled and ready to process
      * pair.second is the actual packet
      */
-    std::map<const uint8_t*, std::pair<bool, std::unique_ptr<UdpRawPacket>>> _udpPacketBuffer;
+    std::map<const uint8_t*, PacketBuffer> _udpPacketBuffer;
 
     std::filesystem::path _receiveFolder;  // folder to save new files in
 
