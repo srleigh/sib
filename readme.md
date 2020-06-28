@@ -43,6 +43,8 @@ make
 
 ## Todo
 # A
+- [ ] Send packet to specific IP/port
+- [ ] Make test with two peers
 - [ ] Request whole file
 - [ ] Send whole dir
 - [ ] Save whole dir
@@ -50,6 +52,7 @@ make
 - [ ] Peer management (how to keep track of multiple peers)
 - [ ] Distributed shards to several peers
 - [ ] Load shards from several peers
+- [ ] Encrypt also file name
 # B
 - [ ] DTLS UDP security
 - [ ] UDP message fingerprint

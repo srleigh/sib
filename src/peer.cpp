@@ -17,7 +17,7 @@ namespace fs = filesystem;
 
 Peer::Peer(){
     _pLoop = uv_default_loop();
-    _receiveFolder = fs::current_path().append("../test/scratch/receivedFiles");
+    _receiveFolder = fs::current_path().append("../test/p1/receive");
     _ticks = 0U;
     bindSockets();
 }
@@ -58,24 +58,18 @@ void Peer::cycle(unsigned int cycles){
 
 
 void Peer::allocInBuf(uv_handle_t* handle, size_t suggested_size, uv_buf_t* buf){
-    //LOG_INFO("alloc");
-    _udpDataInBuffer.emplace_back();
-    buf->base = _udpDataInBuffer.back().data();
+    LOG_INFO("alloc");
+    std::unique_ptr<UdpRawPacket> ptr = std::make_unique<UdpRawPacket>();
+    uint8_t* ptrData = ptr->data();
+    _udpPacketBuffer.emplace(std::make_pair(ptrData, std::make_pair(false, std::move(ptr))));
+    buf->base = reinterpret_cast<char*>(ptrData);
     buf->len = MAX_UPD_PACKET_SIZE;
 }
 
 
 void Peer::processNewUdp(uv_udp_t* handle, ssize_t nread, const uv_buf_t* buf, const struct sockaddr* addr, unsigned flags){
-    //LOG_INFO("newUdp");
-    // todo this is hugely inefficient :( .  Pointer indirections galore
-    for (auto i = _udpDataInBuffer.begin(); i!= _udpDataInBuffer.end(); i++){
-        if(i->data() == buf->base){
-            //LOG_INFO("erasing buffer");
-            _udpToProcessBuffer.push_back(*i);
-            _udpDataInBuffer.erase(i);
-            return;
-        }
-    }
+    LOG_INFO("newUdp");
+    _udpPacketBuffer[reinterpret_cast<uint8_t*>(buf->base)].first = true;
 }
 
 
@@ -100,31 +94,12 @@ void Peer::sendPong(UdpRawPacket packetIn){
 }
 
 
-void Peer::sendInitFile(const fs::path path){
-    UdpPayloadInitFile payload;
-    payload._fileHash = hexToHash(path.stem().string());
-    payload._len = fs::file_size(path);
-    LOG_DBG(payload._fileHash);
-    UdpRawPacket packetOut = payload.toRawPacket();
-    sendPacket(packetOut);
-}
-
-
-void Peer::processInitFile(UdpRawPacket packetIn){
-    UdpPayloadInitFile payload(packetIn);
-    vector<uint8_t> data(payload._len);
-    fs::path receiveFile = _receiveFolder;
-    receiveFile /= hashToHex(payload._fileHash);
-    saveBytesToFile(data, receiveFile);
-    _chunker.initChunkFile(receiveFile, payload._len);
-}
-
-
 void Peer::sendFileChunk(const std::filesystem::path path, const size_t chunkNum, const Chunk& chunk){
     UdpPayloadChunk payload;
     payload._fileHash = hexToHash(path.stem().string());
     payload._chunkNum = chunkNum;
     payload._chunk = chunk;
+    payload._len = fs::file_size(path);
     UdpRawPacket packetOut = payload.toRawPacket();
     sendPacket(packetOut);
     LOG_INFO("send chunk: " + to_string(chunkNum));
@@ -137,29 +112,33 @@ void Peer::processSaveChunk(UdpRawPacket packetIn){
     fs::path receiveFile = _receiveFolder;
     receiveFile /= hashToHex(payload._fileHash);
     const size_t byteOffset = payload._chunkNum * CHUNK_BYTES;
-    const uint64_t maxBytes = fs::file_size(receiveFile);
-    if(byteOffset + data.size() > maxBytes)
-        data.resize(maxBytes - byteOffset);  // don't write past end of file on on last chunk
+    if(byteOffset + data.size() > payload._len)
+        data.resize(payload._len - byteOffset);  // don't write past end of file on on last chunk
     saveBytesToFile(data, receiveFile, byteOffset);
 
-    _chunker.setChunkFileBit(receiveFile, 1U, payload._chunkNum);
+    _chunker.setChunkFileBit(receiveFile, 1U, payload._chunkNum, payload._len);
 }
 
 
 void Peer::processDataIn(){
-    if (_udpToProcessBuffer.size() == 0)
+    LOG_DBG(_udpPacketBuffer.size());
+    const uint8_t* key = nullptr;
+    for (const auto& [k, val] : _udpPacketBuffer){
+        if(val.first == true){
+            key = k;
+            break;
+        }
+    }
+    if (key == nullptr)
         return;
-    UdpRawPacket packet = _udpToProcessBuffer.front();
-    _udpToProcessBuffer.pop_front();
+    UdpRawPacket packet = *(_udpPacketBuffer[key].second);
+    _udpPacketBuffer.erase(key);
     Command c = packet.command();
     LOG_INFO("Processing command: " + toString(c));
 
     switch(c){
         case Command::Ping:
             sendPong(packet);
-            break;
-        case Command::InitFile:
-            processInitFile(packet);
             break;
         case Command::SaveChunk:
             processSaveChunk(packet);
@@ -177,10 +156,8 @@ void Peer::processDataOut(){
     LOG_INFO("Processing file out: " + toSend.string());
     const auto [chunkNum, chunk] = _chunker.getChunkToSend(toSend);
     if(chunkNum >= 0){
-        if(chunkNum == 0)
-            sendInitFile(toSend);
         sendFileChunk(toSend, chunkNum, chunk);
-        _chunker.setChunkFileBit(toSend, 1, chunkNum);
+        _chunker.setChunkFileBit(toSend, 1, chunkNum, fs::file_size(toSend));
     }
     else{
         _filesToSend.pop_front();
@@ -190,7 +167,7 @@ void Peer::processDataOut(){
 
 void Peer::sendPacket(UdpRawPacket& packet){
     uv_buf_t msg;
-    msg.base = packet.data();
+    msg.base = reinterpret_cast<char*>(packet.data());
     msg.len = MAX_UPD_PACKET_SIZE;
     struct sockaddr_in to_addr;
     uv_ip4_addr("127.0.0.1", DEFAULT_RECEIVE_PORT, &to_addr);
@@ -236,7 +213,7 @@ void testSendFile(){
     cout << "## SendFile" << endl;
     Log::erase();
 
-    const fs::path fileToSend = fs::current_path().append("../test/12345.txt");
+    const fs::path fileToSend = fs::current_path().append("../test/p1/sync/123.txt");
     fs::path chunkPath = fileToSend;
     chunkPath += "_chunks";
     fs::remove(chunkPath);
@@ -249,7 +226,14 @@ void testSendFile(){
     receivedFile /= fileToSend.stem();
     const bool filesAreSame = fileCompare(fileToSend, receivedFile);
     LOG_ASSERT(filesAreSame, "Send file does not match received");
+
+    // cleanup temp files
+    fs::path receivedChunks = receivedFile;
+    receivedChunks += "_chunks";
     fs::remove(chunkPath);
+    fs::remove(receivedFile);
+    fs::remove(receivedChunks);
+
     cout << "Test passed\n";
 }
 

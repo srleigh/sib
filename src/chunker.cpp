@@ -25,7 +25,9 @@ void Chunker::initChunkFile(const fs::path p, size_t bytes){
 }
 
 
-void Chunker::setChunkFileBit(const fs::path p, const uint8_t val, const size_t chunkNum){
+void Chunker::setChunkFileBit(const fs::path p, const uint8_t val, const size_t chunkNum, uint64_t bytes){
+    if(!hasChunkFile(p))
+        initChunkFile(p, bytes);
     fs::path chunkFilePath = p;
     chunkFilePath += "_chunks";
     std::vector<uint8_t> chunkBit(1, val);
