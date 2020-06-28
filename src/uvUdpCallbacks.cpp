@@ -1,5 +1,6 @@
 #include "uvUdpCallbacks.hpp"
 #include "peer.hpp"
+#include "log.hpp"
 
 
 template <size_t callbackIdx>

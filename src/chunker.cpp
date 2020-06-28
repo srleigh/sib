@@ -7,14 +7,14 @@ using namespace std;
 namespace fs = filesystem;
 
 
-bool Chunker::hasChunkFile(const fs::path p){
+bool Chunker::hasChunkFile(const fs::path& p){
     fs::path chunkFilePath = p;
     chunkFilePath += "_chunks";
     return fs::exists(chunkFilePath);
 }
 
 
-void Chunker::initChunkFile(const fs::path p, size_t bytes){
+void Chunker::initChunkFile(const fs::path& p, size_t bytes){
     if (bytes == 0U)
         bytes = fs::file_size(p);
     fs::path chunkFilePath = p;
@@ -25,7 +25,7 @@ void Chunker::initChunkFile(const fs::path p, size_t bytes){
 }
 
 
-void Chunker::setChunkFileBit(const fs::path p, const uint8_t val, const size_t chunkNum, uint64_t bytes){
+void Chunker::setChunkFileBit(const fs::path& p, const uint8_t val, const size_t chunkNum, uint64_t bytes){
     if(!hasChunkFile(p))
         initChunkFile(p, bytes);
     fs::path chunkFilePath = p;
@@ -35,7 +35,7 @@ void Chunker::setChunkFileBit(const fs::path p, const uint8_t val, const size_t 
 }
 
 
-std::pair<ssize_t, Chunk> Chunker::getChunkToSend(const std::filesystem::path p){
+std::pair<ssize_t, Chunk> Chunker::getChunkToSend(const std::filesystem::path& p){
     Chunk chunk;
     if(!hasChunkFile(p))
         initChunkFile(p);
@@ -54,7 +54,7 @@ std::pair<ssize_t, Chunk> Chunker::getChunkToSend(const std::filesystem::path p)
     return {chunkToSend, chunk};
 }
 
-string Chunker::printChunkData(const std::filesystem::path p){
+string Chunker::printChunkData(const std::filesystem::path& p){
     if(!hasChunkFile(p))
         return "No Chunk File";
     fs::path chunkFilePath = p;

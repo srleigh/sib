@@ -16,13 +16,27 @@
 - For every encrypted blob:
   - pass through Reed-Solomon encoder and output encoded blocks
   - each block must be split into however many distributed nodes we have (eg. 4)
-  - save each block segment into the corresponding "node file"
-  - node files are stored also in blob folder and named with the file hash appended with node number
-- Rsync with remote pc
-
+  - save each block segment into the corresponding "shard file"
+  - shard files are stored also in blob folder and named with the file hash appended with shard number
+# How shall a new PC sync?
+ - Download latest filetree (pointed to by file called HEAD)
+ - Compare with current filetree
+ - Sync differences
+ - Each filetree needs to point to previous filetree so we can determine which is newer
+# How shall a PC upload changes?
+ - Build local filetree
+ - Download latest filetree
+ - Compare differences
+ - Upload new blobs
+ - Update HEAD file
+ - Delete old blobs
+ - Each filetree needs to point to previous filetree so we can determine which is newer
+# How to deal with two PC make changes at same time?
+ - Can solve this problem later
+ - Would be something like:
+   - Merge two file trees
+   - In case of conflicts save both versions and append PC name to each conflicted file
  
-## Questions
- - 
 
 ## Setup
 // sudo apt install p7zip-full
@@ -30,6 +44,7 @@
 // sudo apt install libssh2-1-dev
 sudo apt install g++-8
 sudo apt install gcc-8
+
 
 ## Build
 To build and run tests:
@@ -63,7 +78,8 @@ make
 - [ ] Peer discovery
 - [ ] Watch for file changes
 - [ ] Version control
-
+- [ ] Diff file changes to save space
+# Done
 - [x] Respond to udp ping
 - [x] Send file chunk
 - [x] Save file chunk

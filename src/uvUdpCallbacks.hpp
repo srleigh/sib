@@ -19,7 +19,7 @@ class UvUdpCallbacks{
 template<size_t callbackIdx> Peer* UvUdpCallbacks<callbackIdx>::_pPeer;
 
 struct CallbackSet{
-    decltype(UvUdpCallbacks<0>::allocInBuf) * const _pallocInBuf;
+    decltype(UvUdpCallbacks<0>::allocInBuf) * const _pAllocInBuf;
     decltype(UvUdpCallbacks<0>::processNewUdp) * const _pProcessNewUdp;
     decltype(UvUdpCallbacks<0>::_pPeer) * const _ppPeer;
 

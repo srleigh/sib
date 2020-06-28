@@ -69,6 +69,8 @@ inline uint8_t filePadding(std::filesystem::path p, const size_t dataLength = 12
 
 
 inline bool fileCompare(std::filesystem::path p1, std::filesystem::path p2){
+    if (!std::filesystem::exists(p1) || !std::filesystem::exists(p2))
+        return false;
     const auto data1 = loadFileAsBytes(p1);
     const auto data2 = loadFileAsBytes(p2);
     return ((data1.size() == data2.size()) && (data1 == data2));

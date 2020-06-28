@@ -72,6 +72,7 @@ void testUvUdpSockets(){
         uv_run(loop, UV_RUN_NOWAIT);
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
+    uv_loop_close(loop);
     LOG_ASSERT(myDataIn == myDataOut, "Data not sent through socket");
     cout << "Test passed\n";
 }
