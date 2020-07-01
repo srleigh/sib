@@ -1,10 +1,12 @@
 #pragma once
 
 #include "iReedSolomon.hpp"
+#include "peer.hpp"
 
 #include <filesystem>
 #include <memory>
 #include <cstdint>
+
 
 class Controller{
   public:
@@ -32,9 +34,19 @@ class Controller{
      *
      * Split each block into roughly equal sized shards
      */
-    void rSEncode(const std::filesystem::path inPath, size_t shards = 8U);
+    void rSEncode(const std::filesystem::path inPath, size_t shards = MAX_SHARDS);
 
-    void rSDecode(const std::filesystem::path inPath, size_t shards = 8U);
+    void rSDecode(const std::filesystem::path inPath, size_t shards = MAX_SHARDS);
+
+    /** Send a shard to a peer */
+    void sendShard(const std::filesystem::path inPath);
+
+    /** Receive a shard from a peer */
+    void receiveShard(const std::filesystem::path inPath);
+
+    void cycle(unsigned int cycles);
+
+    void addPeerId(const PeerId& peerId){ _peer.addPeerId(peerId); }
 
   private:
     /** Pointer to a Reed-Solomon encoder.
@@ -42,6 +54,8 @@ class Controller{
      * Pointer to interface to make it easy to switch to other encoders.
      */
     std::unique_ptr<iReedSolomon> _pRSEncoder;
+   
+    Peer _peer; 
 };
 
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "log.hpp"
+#include "hash.hpp"
 
 #include <filesystem>
 #include <vector>
@@ -75,4 +76,20 @@ inline bool fileCompare(std::filesystem::path p1, std::filesystem::path p2){
     const auto data2 = loadFileAsBytes(p2);
     return ((data1.size() == data2.size()) && (data1 == data2));
 }
+
+
+inline uint8_t fileNameShard(const std::filesystem::path& p){
+    const std::string filename = p.stem();
+    const std::string shardString = filename.substr(filename.find('_')+1, filename.size());
+    return std::stoi(shardString);
+}
+
+
+inline uint64_t fileNameHash(const std::filesystem::path& p){
+    const std::string filename = p.stem();
+    const std::string hashHex = filename.substr(0, filename.find('_'));
+    return hexToHash(hashHex);
+}
+
+
 

@@ -8,6 +8,12 @@
 
 constexpr size_t CHUNK_BYTES = 400U;
 
+enum class ChunkStatus: uint8_t{
+    None = 0U,
+    Received = 1U,
+    Sent = 1U << 1
+};
+
 using Chunk = std::array<uint8_t, CHUNK_BYTES>;
 
 /**  Maintain file chunks */
@@ -17,9 +23,11 @@ class Chunker{
 
     void initChunkFile(const std::filesystem::path& p, size_t bytes = 0U);
 
-    void setChunkFileBit(const std::filesystem::path& p, uint8_t val, size_t chunkNum, uint64_t bytes);
+    void setChunkFileBit(const std::filesystem::path& p, const ChunkStatus status, size_t chunkNum, uint64_t bytes);
 
     std::pair<ssize_t, Chunk> getChunkToSend(const std::filesystem::path& p);
 
     std::string printChunkData(const std::filesystem::path& p);
+
+    std::filesystem::path chunkPath(const std::filesystem::path& p);
 };

@@ -170,6 +170,25 @@ void Controller::rSDecode(const fs::path inPath, const size_t shards){
 }
 
 
+void Controller::sendShard(const std::filesystem::path inPath){
+
+}
+
+
+void Controller::receiveShard(const std::filesystem::path inPath){
+
+}
+
+
+void Controller::cycle(unsigned int cycles){
+    _peer.cycle(cycles);
+}
+
+
+
+
+
+
 
 void testSaveAndLoadDir(){
     cout << "## testSaveAndLoadDir\n";

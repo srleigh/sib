@@ -1,114 +1,36 @@
 #pragma once
 
+#include "udpPayloads.hpp"
 #include "uv.h"
 #include "chunker.hpp"
 #include "hash.hpp"
 #include "uvUdpCallbacks.hpp"
 
 #include <filesystem>
-#include <array>
 #include <list>
 #include <cstring>
 #include <map>
 #include <memory>
 #include <set>
-
-enum class Command: uint8_t{
-    None = 0U,
-    Ping = 1U,
-    Pong = 2U,
-    SaveChunk = 3U,
-    RequestFile = 4U
-};
+#include <bitset>
 
 
-inline std::string toString(const Command c){
-    switch(c){
-        case Command::None: return {"None"};
-        case Command::Ping: return {"Ping"};
-        case Command::Pong: return {"Pong"};
-        case Command::SaveChunk: return {"SaveChunk"};
-        case Command::RequestFile: return {"RequestFile"};
-    }
-    return {"Unknown"};
-}
+constexpr size_t MAX_SHARDS = 8U;
 
-
-constexpr size_t MAX_UPD_PACKET_SIZE = 600;
-constexpr uint32_t DEFAULT_RECEIVE_PORT = 9000U;
-
-
-struct UdpRawPacket{
-    UdpRawPacket(){ _data.fill(0); }
-
-    Command command(){ return static_cast<Command>(_data[1]); }
-
-    uint8_t* data(){ return _data.data(); }
-
-    std::array<uint8_t, MAX_UPD_PACKET_SIZE> _data;
-};
-
-
-template <class Derived>
-class UdpPayloadGeneral{
+class PeerId{
   public:
-    UdpPayloadGeneral(): _version(0U){}
+    PeerId() { _shards.reset(); }
 
-    Derived& fromPacket(UdpRawPacket packet){ 
-        std::memcpy(this, &packet, sizeof(Derived));
-        return *(static_cast<Derived*>(this));
+    PeerId(const std::string& ip, const uint32_t port): _ip(ip), _port(port){
+       _shards.reset();
     }
 
-    UdpRawPacket toRawPacket(){
-        UdpRawPacket packet;
-        std::memcpy(&packet, this, sizeof(Derived));
-        return packet;
+    PeerId(const std::string& ip, const uint32_t port, const uint8_t shardNum): _ip(ip), _port(port){
+        _shards.reset();
+        _shards.set(shardNum);
     }
 
-    uint8_t _version;
-    Command _command;
-};
-
-
-class UdpPayloadPing: public UdpPayloadGeneral<UdpPayloadPing>{
-  public:
-    UdpPayloadPing() = default;
-    UdpPayloadPing(const UdpRawPacket& raw){ fromPacket(raw); }
-    uint32_t _pingNum;
-};
-
-
-class UdpPayloadChunk: public UdpPayloadGeneral<UdpPayloadChunk>{
-  public:
-    UdpPayloadChunk(){ _command = Command::SaveChunk; }
-    UdpPayloadChunk(const UdpRawPacket& raw){ fromPacket(raw); }
-
-    std::string pprintAsLetters() const{
-        std::string out;
-        out += "Hash: " + hashToHex(_fileHash) + " ChunkNum: " + std::to_string(_chunkNum) + "\n";
-        return out;
-    }
-    uint64_t _fileHash;
-    uint64_t _len;  // length of file in bytes
-    uint32_t _chunkNum;
-
-    std::array<uint8_t, CHUNK_BYTES> _chunk;
-};
-
-
-class UdpPayloadRequestFile: public UdpPayloadGeneral<UdpPayloadRequestFile>{
-  public:
-    UdpPayloadRequestFile(){ _command = Command::RequestFile; }
-    UdpPayloadRequestFile(const UdpRawPacket& raw){ fromPacket(raw); }
-
-    uint64_t _fileHash;
-};
-
-
-
-struct PeerId{
-    PeerId() = default;
-    PeerId(const std::string& ip, const uint32_t port): _ip(ip), _port(port){}
+    PeerId(const std::string& ip, const uint32_t port, std::bitset<MAX_SHARDS> shards): _ip(ip), _port(port), _shards(shards) { }
 
     // Used to include in set
     inline bool operator <(const PeerId& other) const{
@@ -117,18 +39,15 @@ struct PeerId{
         return std::strcmp(myString.c_str(), otherString.c_str());
     }
 
+    bool hasShard(const size_t shard) const{
+        return _shards[shard];
+    }
+
     std::string _ip;
     uint32_t _port;
+    std::bitset<MAX_SHARDS> _shards;
 };
 
-
-struct FileToSend{
-    FileToSend() = default;
-    FileToSend(const std::filesystem::path& path, const PeerId peerId) : _path(path), _peerId(peerId){}
-    
-    std::filesystem::path _path;
-    PeerId _peerId;
-};
 
 struct PacketBuffer{
     PacketBuffer(){
@@ -149,15 +68,22 @@ class Peer{
 
     Peer(const std::filesystem::path& receiveFolder, size_t callbackSet = 0U, size_t receivePort = DEFAULT_RECEIVE_PORT);
 
-    void sendFile(const std::filesystem::path& path, const PeerId& peerId = {"127.0.0.1", 9000});
+    ~Peer();
+
+    void sendFile(const std::filesystem::path& path);
+
+    void requestFile(const std::filesystem::path& path);
 
     void sendPing(const PeerId& pId);
 
+    void addPeerId(const PeerId& peerId);
+
+    void cycle(unsigned int cycles);
+
+  private:
     void sendPong(const PacketBuffer& packet);
 
-    void sendFileChunk(const std::filesystem::path& path, uint32_t chunkNum, const Chunk& chunk, const PeerId& peerId);
-
-    void sendRequestFile(const uint64_t fileHash, const PeerId& peerId);
+    void sendFileChunk(const std::filesystem::path& path, uint32_t chunkNum, const Chunk& chunk);
 
     void processRequestFile(const PacketBuffer& packet);
 
@@ -167,28 +93,30 @@ class Peer{
 
     void processDataOut();
 
-    void receiveFile(const std::filesystem::path& path);
-
     void bindSockets(size_t callbackSet = 0U, size_t receivePort = DEFAULT_RECEIVE_PORT);
-
-    void cycle(unsigned int cycles);
-
-    void addPeerId(const PeerId& peerId);
 
     PeerId getPeerByIp(const std::string& ip);
 
-    /** Returns number of bytes sent, or -ve value on error */
-    int sendPacket(UdpRawPacket& packet, const PeerId& peerId = {"127.0.0.1", 9000});
+    PeerId getPeerByShardNum(const uint8_t shardNum);
 
+    /** Returns number of bytes sent, or -ve value on error */
+    int sendPacket(UdpRawPacket& packet, const PeerId& peerId);
+
+    // Allow access to callbacks
+    template<size_t T>
+    friend class UvUdpCallbacks;
+
+    /** Callback from uvlib to allocate a new udp buffer */
     void allocInBuf(uv_handle_t* handle, size_t suggested_size, uv_buf_t* buf);
 
+    /** Callback from uvlib to process new udp data */
     void processNewUdp(uv_udp_t* handle, ssize_t nread, const uv_buf_t* buf, const struct sockaddr* addr, unsigned flags);
 
-    uv_loop_t* _pLoop;
+    uv_loop_t _uvLoop;
     uv_udp_t _sendSocket;
     uv_udp_t _recvSocket;
 
-    std::list<FileToSend> _filesToSend;
+    std::list<std::filesystem::path> _filesToSend;
 
     std::set<PeerId> _peerIds;
 

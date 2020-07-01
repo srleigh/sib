@@ -16,8 +16,7 @@ namespace fs = filesystem;
 
 
 Peer::Peer(){
-    _pLoop = uv_default_loop();
-    LOG_ASSERT(_pLoop != nullptr, "Could not create UV Loop");
+    uv_loop_init(&_uvLoop);
     _receiveFolder = fs::current_path().append("../test/p1/receive");
     _ticks = 0U;
     bindSockets();
@@ -25,27 +24,35 @@ Peer::Peer(){
 
 
 Peer::Peer(const std::filesystem::path& receiveFolder, const size_t callbackSet, const size_t receivePort){
-    _pLoop = uv_default_loop();
-    LOG_ASSERT(_pLoop != nullptr, "Could not create UV Loop");
+    uv_loop_init(&_uvLoop);
     _receiveFolder = receiveFolder;
     _ticks = 0U;
     bindSockets(callbackSet, receivePort);
 }
 
 
-void Peer::sendFile(const fs::path& path, const PeerId& peerId){
-    _filesToSend.emplace_back(path, peerId);
+Peer::~Peer(){
+    uv_loop_close(&_uvLoop);
+}
+
+void Peer::sendFile(const fs::path& path){
+    _filesToSend.emplace_back(path);
 }
 
 
-void Peer::receiveFile(const fs::path& path){
+void Peer::requestFile(const std::filesystem::path& path){
+    UdpPayloadRequestFile payload;
+    payload._fileHash = fileNameHash(path);
+    payload._shardNum = fileNameShard(path);
 
+    UdpRawPacket packetOut = payload.toRawPacket();
+    sendPacket(packetOut, getPeerByShardNum(payload._shardNum));
 }
 
 
 void Peer::cycle(unsigned int cycles){
     for (unsigned int i = 0; i < cycles; i++){
-        uv_run(_pLoop, UV_RUN_NOWAIT);
+        uv_run(&_uvLoop, UV_RUN_NOWAIT);
         processDataIn();
         processDataOut();
         _ticks++;
@@ -65,7 +72,20 @@ PeerId Peer::getPeerByIp(const std::string& ip){
         if (p._ip == ip)
             return p;
     }
-    return PeerId{ip, 0};
+    LOG_INFO(ip);
+    LOG_ASSERT(false, "Could not find peer with given ip");
+    return PeerId();
+}
+
+
+PeerId Peer::getPeerByShardNum(const uint8_t shardNum){
+    for (const auto& p : _peerIds){
+        if (p.hasShard(shardNum))
+            return p;
+    }
+    LOG_DBG(shardNum);
+    LOG_ASSERT(false, "Could not find peer with given shardNum");
+    return PeerId();
 }
 
 
@@ -117,34 +137,26 @@ void Peer::sendPong(const PacketBuffer& packetIn){
 }
 
 
-void Peer::sendFileChunk(const std::filesystem::path& path, const uint32_t chunkNum, const Chunk& chunk, const PeerId& peerId){
+void Peer::sendFileChunk(const std::filesystem::path& path, const uint32_t chunkNum, const Chunk& chunk){
     UdpPayloadChunk payload;
-    payload._fileHash = hexToHash(path.stem().string());
+    payload._fileHash = fileNameHash(path);
+    payload._shardNum = fileNameShard(path);
     payload._chunkNum = chunkNum;
     payload._chunk = chunk;
     payload._len = fs::file_size(path);
 
     UdpRawPacket packetOut = payload.toRawPacket();
-    sendPacket(packetOut, peerId);
+    sendPacket(packetOut, getPeerByShardNum(payload._shardNum));
     LOG_INFO("send chunk: " + to_string(chunkNum));
-}
-
-
-void Peer::sendRequestFile(const uint64_t fileHash, const PeerId& peerId){
-    UdpPayloadRequestFile payload;
-    payload._fileHash = fileHash;
-
-    UdpRawPacket packetOut = payload.toRawPacket();
-    sendPacket(packetOut, peerId);
 }
 
 
 void Peer::processRequestFile(const PacketBuffer& packet){
     UdpPayloadRequestFile payload((*packet._pUdpRawPacket));
     fs::path fileToSend = _receiveFolder;
-    fileToSend /= hashToHex(payload._fileHash);
+    fileToSend /= hashToHex(payload._fileHash) + "_" + std::to_string(payload._shardNum);
     PeerId pId = getPeerByIp(packet._senderId._ip);
-    sendFile(fileToSend, pId);
+    sendFile(fileToSend);
 }
 
 
@@ -152,13 +164,13 @@ void Peer::processSaveChunk(UdpRawPacket packetIn){
     UdpPayloadChunk payload(packetIn);
     vector<uint8_t> data(payload._chunk.begin(), payload._chunk.end());
     fs::path receiveFile = _receiveFolder;
-    receiveFile /= hashToHex(payload._fileHash);
+    receiveFile /= hashToHex(payload._fileHash) + "_" + std::to_string(payload._shardNum);
     const uint64_t byteOffset = payload._chunkNum * CHUNK_BYTES;
     if(byteOffset + data.size() > payload._len)
         data.resize(payload._len - byteOffset);  // don't write past end of file on on last chunk
     saveBytesToFile(data, receiveFile, byteOffset);
 
-    _chunker.setChunkFileBit(receiveFile, 1U, payload._chunkNum, payload._len);
+    _chunker.setChunkFileBit(receiveFile, ChunkStatus::Received, payload._chunkNum, payload._len);
 }
 
 
@@ -197,12 +209,12 @@ void Peer::processDataIn(){
 void Peer::processDataOut(){
     if(_filesToSend.size() == 0U)
         return;
-    const fs::path toSend = _filesToSend.front()._path;
+    const fs::path toSend = _filesToSend.front();
     LOG_INFO("Processing file out: " + toSend.string());
     const auto [chunkNum, chunk] = _chunker.getChunkToSend(toSend);
     if(chunkNum >= 0){
-        sendFileChunk(toSend, chunkNum, chunk, _filesToSend.front()._peerId);
-        _chunker.setChunkFileBit(toSend, 1, chunkNum, fs::file_size(toSend));
+        sendFileChunk(toSend, chunkNum, chunk);
+        _chunker.setChunkFileBit(toSend, ChunkStatus::Sent, chunkNum, fs::file_size(toSend));
     }
     else{
         _filesToSend.pop_front();
@@ -230,11 +242,12 @@ int Peer::sendPacket(UdpRawPacket& packet, const PeerId& peerId){
 }
 
 
-void Peer::bindSockets(const size_t callbackSet, const size_t receivePort){
-    (*callbackSets[callbackSet]._ppPeer) = this;  // redirect callback back to member functions of this object
+void Peer::bindSockets(const size_t callbackSet1, const size_t receivePort){
+    const auto& callbackSet = CallbackSet::newCallbackSet();
+    (*callbackSet._ppPeer) = this;  // redirect callback back to member functions of this object
 
     // receive
-    int ret = uv_udp_init(_pLoop, &_recvSocket);
+    int ret = uv_udp_init(&_uvLoop, &_recvSocket);
     if(ret < 0){
         const std::string errorName(uv_err_name(ret));
         const std::string errorMsg(uv_strerror(ret));
@@ -244,10 +257,10 @@ void Peer::bindSockets(const size_t callbackSet, const size_t receivePort){
     uv_ip4_addr("0.0.0.0", receivePort, &recv_addr);
     const int rBindResult = uv_udp_bind(&_recvSocket, (const struct sockaddr *)&recv_addr, UV_UDP_REUSEADDR);
     LOG_ASSERT(rBindResult == 0, "Could not bind recieve port");
-    uv_udp_recv_start(&_recvSocket, callbackSets[callbackSet]._pAllocInBuf, callbackSets[callbackSet]._pProcessNewUdp);
+    uv_udp_recv_start(&_recvSocket, callbackSet._pAllocInBuf, callbackSet._pProcessNewUdp);
 
     // send
-    uv_udp_init(_pLoop, &_sendSocket);
+    uv_udp_init(&_uvLoop, &_sendSocket);
     struct sockaddr_in send_addr;
     uv_ip4_addr("0.0.0.0", 0, &send_addr);   // random port
     const int sBindResult = uv_udp_bind(&_sendSocket, (const struct sockaddr *)&send_addr, UV_UDP_REUSEADDR);
@@ -290,21 +303,21 @@ void testSendFileTwoPeers(){
     
     const auto receiveFolderP1 = fs::current_path().append("../test/p1/receive");
     Peer p1(receiveFolderP1, 0, 9002U);
-    PeerId p1Id("127.0.0.1", 9002U);
+    PeerId p1Id("127.0.0.1", 9002U, 2);
 
     const auto receiveFolderP2 = fs::current_path().append("../test/p2/receive");
     Peer p2(receiveFolderP2, 1, 9001U);
-    PeerId p2Id("127.0.0.1", 9001U);
+    PeerId p2Id("127.0.0.1", 9001U, 1);
 
     p1.addPeerId(p2Id);
     p2.addPeerId(p1Id);
 
-    const fs::path fileToSend = fs::current_path().append("../test/p1/sync/7");
+    const fs::path fileToSend = fs::current_path().append("../test/p1/sync/7_1");
     fs::path chunkPath = fileToSend;
     chunkPath += "_chunks";
     fs::remove(chunkPath);
 
-    p1.sendFile(fileToSend, p2Id);
+    p1.sendFile(fileToSend);
     for (int i=0; i<200; i++){
         p1.cycle(1);
         p2.cycle(1);
@@ -332,21 +345,21 @@ void testRequestFile(){
     
     const auto receiveFolderP1 = fs::current_path().append("../test/p1/sync");
     Peer p1(receiveFolderP1, 0, 9003U);
-    PeerId p1Id("127.0.0.1", 9003U);
+    PeerId p1Id("127.0.0.1", 9003U, 1U);
 
     const auto receiveFolderP2 = fs::current_path().append("../test/p2/receive");
     Peer p2(receiveFolderP2, 1, 9004U);
-    PeerId p2Id("127.0.0.1", 9004U);
+    PeerId p2Id("127.0.0.1", 9004U, 1U);
 
     p1.addPeerId(p2Id);
     p2.addPeerId(p1Id);
 
-    const fs::path fileToSend = fs::current_path().append("../test/p1/sync/7");
+    const fs::path fileToSend = fs::current_path().append("../test/p1/sync/7_1");
     fs::path chunkPath = fileToSend;
     chunkPath += "_chunks";
     fs::remove(chunkPath);
 
-    p2.sendRequestFile(7, p1Id);
+    p2.requestFile(fileToSend);
     for (int i=0; i<200; i++){
         p1.cycle(1);
         p2.cycle(1);

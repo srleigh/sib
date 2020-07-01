@@ -58,7 +58,6 @@ make
 
 ## Todo
 # A
-- [ ] Chunk files for upload and download
 - [ ] Send whole dir
 - [ ] Save whole dir
 - [ ] Connect to another PC
@@ -79,6 +78,7 @@ make
 - [ ] Version control
 - [ ] Diff file changes to save space
 # Done
+- [x] Chunk files for upload and download
 - [x] Send packet to specific IP/port
 - [x] Make test with two peers
 - [x] Request whole file
