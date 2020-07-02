@@ -23,17 +23,29 @@ Peer::Peer(){
 }
 
 
-Peer::Peer(const std::filesystem::path& receiveFolder, const size_t callbackSet, const size_t receivePort){
+Peer::Peer(const std::filesystem::path& receiveFolder, const size_t receivePort, uint32_t myFingerPrint){
     uv_loop_init(&_uvLoop);
     _receiveFolder = receiveFolder;
     _ticks = 0U;
-    bindSockets(callbackSet, receivePort);
+    _myId._fingerPrint = myFingerPrint;
+    _myId._port = receivePort;
+    bindSockets(receivePort);
+}
+
+
+Peer::Peer(const std::filesystem::path& receiveFolder, const PeerId& myPeerId){
+    uv_loop_init(&_uvLoop);
+    _receiveFolder = receiveFolder;
+    _ticks = 0U;
+    _myId = myPeerId;
+    bindSockets(_myId._port);
 }
 
 
 Peer::~Peer(){
     uv_loop_close(&_uvLoop);
 }
+
 
 void Peer::sendFile(const fs::path& path){
     _filesToSend.emplace_back(path);
@@ -44,6 +56,7 @@ void Peer::requestFile(const std::filesystem::path& path){
     UdpPayloadRequestFile payload;
     payload._fileHash = fileNameHash(path);
     payload._shardNum = fileNameShard(path);
+    payload._fingerPrint = _myId._fingerPrint;
 
     UdpRawPacket packetOut = payload.toRawPacket();
     sendPacket(packetOut, getPeerByShardNum(payload._shardNum));
@@ -74,6 +87,23 @@ PeerId Peer::getPeerByIp(const std::string& ip){
     }
     LOG_INFO(ip);
     LOG_ASSERT(false, "Could not find peer with given ip");
+    return PeerId();
+}
+
+
+PeerId Peer::getPeerByPathOrShardNum(const std::filesystem::path& path, const uint8_t shardNum){
+    const uint32_t fingerPrint = fileNamePeer(path);
+    for (const auto& p : _peerIds){
+        if(p._fingerPrint == fingerPrint)
+            return p;
+    }
+    for (const auto& p : _peerIds){
+        if (p.hasShard(shardNum))
+            return p;
+    }
+    LOG_DBG(fingerPrint);
+    LOG_DBG(shardNum);
+    LOG_ASSERT(false, "Could not find peer with given finger print or shardNum");
     return PeerId();
 }
 
@@ -119,6 +149,7 @@ void Peer::sendPing(const PeerId& pId){
     UdpPayloadPing payload;
     payload._command = Command::Ping;
     payload._pingNum = 1U;
+    payload._fingerPrint = _myId._fingerPrint;
 
     UdpRawPacket packet = payload.toRawPacket();
     sendPacket(packet, pId);
@@ -129,6 +160,7 @@ void Peer::sendPong(const PacketBuffer& packetIn){
     LOG_INFO("Send pong");
     UdpPayloadPing payload;
     payload._command = Command::Pong;
+    payload._fingerPrint = _myId._fingerPrint;
     payload._pingNum = UdpPayloadPing((*packetIn._pUdpRawPacket))._pingNum;
     PeerId pId = getPeerByIp(packetIn._senderId._ip);
 
@@ -144,6 +176,7 @@ void Peer::sendFileChunk(const std::filesystem::path& path, const uint32_t chunk
     payload._chunkNum = chunkNum;
     payload._chunk = chunk;
     payload._len = fs::file_size(path);
+    payload._fingerPrint = _myId._fingerPrint;
 
     UdpRawPacket packetOut = payload.toRawPacket();
     sendPacket(packetOut, getPeerByShardNum(payload._shardNum));
@@ -154,8 +187,10 @@ void Peer::sendFileChunk(const std::filesystem::path& path, const uint32_t chunk
 void Peer::processRequestFile(const PacketBuffer& packet){
     UdpPayloadRequestFile payload((*packet._pUdpRawPacket));
     fs::path fileToSend = _receiveFolder;
+    fileToSend /= std::to_string(payload._fingerPrint);
     fileToSend /= hashToHex(payload._fileHash) + "_" + std::to_string(payload._shardNum);
-    PeerId pId = getPeerByIp(packet._senderId._ip);
+    LOG_DBG(payload._fingerPrint);
+    LOG_INFO(fileToSend);
     sendFile(fileToSend);
 }
 
@@ -164,6 +199,7 @@ void Peer::processSaveChunk(UdpRawPacket packetIn){
     UdpPayloadChunk payload(packetIn);
     vector<uint8_t> data(payload._chunk.begin(), payload._chunk.end());
     fs::path receiveFile = _receiveFolder;
+    receiveFile /= std::to_string(payload._fingerPrint);
     receiveFile /= hashToHex(payload._fileHash) + "_" + std::to_string(payload._shardNum);
     const uint64_t byteOffset = payload._chunkNum * CHUNK_BYTES;
     if(byteOffset + data.size() > payload._len)
@@ -242,7 +278,7 @@ int Peer::sendPacket(UdpRawPacket& packet, const PeerId& peerId){
 }
 
 
-void Peer::bindSockets(const size_t callbackSet1, const size_t receivePort){
+void Peer::bindSockets(const size_t receivePort){
     const auto& callbackSet = CallbackSet::newCallbackSet();
     (*callbackSet._ppPeer) = this;  // redirect callback back to member functions of this object
 
@@ -276,12 +312,12 @@ void testPing(){
     cout << "## Ping" << endl;
     Log::erase();
     
-    const fs::path receiveFolderP1 = fs::current_path().append("../test/p1/receive");
-    Peer p1(receiveFolderP1, 0, 9002U);
+    const fs::path receiveFolderP1 = fs::current_path().append("../test/p1/blob");
+    Peer p1(receiveFolderP1, 9002U);
     PeerId p1Id("127.0.0.1", 9002U);
     
-    const auto receiveFolderP2 = fs::current_path().append("../test/p2/receive");
-    Peer p2(receiveFolderP2, 1, 9001U);
+    const auto receiveFolderP2 = fs::current_path().append("../test/p2/blob");
+    Peer p2(receiveFolderP2, 9001U);
     PeerId p2Id("127.0.0.1", 9001U);
 
     p1.addPeerId(p2Id);
@@ -301,18 +337,20 @@ void testSendFileTwoPeers(){
     cout << "## SendFileTwoPeers" << endl;
     Log::erase();
     
-    const auto receiveFolderP1 = fs::current_path().append("../test/p1/receive");
-    Peer p1(receiveFolderP1, 0, 9002U);
+    const auto receiveFolderP1 = fs::current_path().append("../test/p1/blob");
     PeerId p1Id("127.0.0.1", 9002U, 2);
+    p1Id._fingerPrint = 1U;
+    Peer p1(receiveFolderP1, p1Id);
 
-    const auto receiveFolderP2 = fs::current_path().append("../test/p2/receive");
-    Peer p2(receiveFolderP2, 1, 9001U);
-    PeerId p2Id("127.0.0.1", 9001U, 1);
+    const auto receiveFolderP2 = fs::current_path().append("../test/p2/blob");
+    PeerId p2Id("127.0.0.1", 9004U, 1U);
+    p2Id._fingerPrint = 2U;
+    Peer p2(receiveFolderP2, p2Id);
 
     p1.addPeerId(p2Id);
     p2.addPeerId(p1Id);
 
-    const fs::path fileToSend = fs::current_path().append("../test/p1/sync/7_1");
+    const fs::path fileToSend = fs::current_path().append("../test/p1/blob/2/7_1");
     fs::path chunkPath = fileToSend;
     chunkPath += "_chunks";
     fs::remove(chunkPath);
@@ -324,6 +362,7 @@ void testSendFileTwoPeers(){
     }
 
     fs::path receivedFile = receiveFolderP2;
+    receivedFile /= "1";
     receivedFile /= fileToSend.stem();
     const bool filesAreSame = fileCompare(fileToSend, receivedFile);
     LOG_ASSERT(filesAreSame, "Send file does not match received");
@@ -343,18 +382,20 @@ void testRequestFile(){
     cout << "## RequestFile" << endl;
     Log::erase();
     
-    const auto receiveFolderP1 = fs::current_path().append("../test/p1/sync");
-    Peer p1(receiveFolderP1, 0, 9003U);
+    const auto receiveFolderP1 = fs::current_path().append("../test/p1/blob");
     PeerId p1Id("127.0.0.1", 9003U, 1U);
+    p1Id._fingerPrint = 1U;
+    Peer p1(receiveFolderP1, p1Id);
 
-    const auto receiveFolderP2 = fs::current_path().append("../test/p2/receive");
-    Peer p2(receiveFolderP2, 1, 9004U);
+    const auto receiveFolderP2 = fs::current_path().append("../test/p2/blob");
     PeerId p2Id("127.0.0.1", 9004U, 1U);
+    p2Id._fingerPrint = 2U;
+    Peer p2(receiveFolderP2, p2Id);
 
     p1.addPeerId(p2Id);
     p2.addPeerId(p1Id);
 
-    const fs::path fileToSend = fs::current_path().append("../test/p1/sync/7_1");
+    const fs::path fileToSend = fs::current_path().append("../test/p1/blob/2/7_1");
     fs::path chunkPath = fileToSend;
     chunkPath += "_chunks";
     fs::remove(chunkPath);
@@ -366,6 +407,7 @@ void testRequestFile(){
     }
 
     fs::path receivedFile = receiveFolderP2;
+    receivedFile /= "1";
     receivedFile /= fileToSend.stem();
     const bool filesAreSame = fileCompare(fileToSend, receivedFile);
     LOG_ASSERT(filesAreSame, "Send file does not match received");

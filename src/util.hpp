@@ -31,7 +31,7 @@ inline std::string pprintContainerBytes(const T& container){
 
 inline std::vector<uint8_t> loadFileAsBytes(std::filesystem::path p){
     const size_t length = std::filesystem::file_size(p);
-    std::ifstream f{p.string(), std::ios::binary | std::ios::in};
+    std::ifstream f(p.string(), std::ios::binary | std::ios::in);
     if (!f)
         LOG_ASSERT(false, "Can't open file: " + p.string());
     f.seekg(0U);
@@ -47,6 +47,7 @@ inline void saveBytesToFile(std::vector<uint8_t> data, std::filesystem::path p, 
     if(std::filesystem::exists(p))
         oldData = loadFileAsBytes(p);
 
+    std::filesystem::create_directories(p.parent_path());  // create folders if not exist
     std::ofstream myFile(p.string(), std::ios::binary | std::ios::out);
 
     myFile.seekp(0U);
@@ -91,5 +92,14 @@ inline uint64_t fileNameHash(const std::filesystem::path& p){
     return hexToHash(hashHex);
 }
 
+
+inline uint32_t fileNamePeer(const std::filesystem::path& p){
+    std::string pathStr = p.string();
+    const size_t lastSlash = pathStr.find_last_of('/');
+    const size_t secondLastSlash = pathStr.find_last_of('/', lastSlash);
+    const std::string peerName = pathStr.substr(secondLastSlash, lastSlash);
+    LOG_INFO("peerName: " + peerName);
+    return std::stoi(peerName);
+}
 
 

@@ -1,0 +1,83 @@
+#include "log.hpp"
+
+#include <iostream>
+#include <cassert>
+
+
+std::string Log::_messages;
+bool Log::_alwaysFlush;
+
+
+void Log::write(std::string message){
+    _messages += message;
+}
+
+
+void Log::flush(){
+    std::cout << _messages;
+    erase();
+}
+
+void Log::alwaysFlush(){
+    Log::_alwaysFlush = true;
+}
+
+
+void Log::dbgF(const std::string& var, const std::string& val, const std::string& fileLineFunc){
+    dbg(var, val, fileLineFunc);
+    flush();
+}
+
+
+void Log::dbg(const std::string& var, const std::string& val, const std::string& fileLineFunc){
+    const std::string msg = "DBG: " + var + ": " +  val;
+    write(Log::pad(msg) + fileLineFunc + "\n");
+    if(Log::_alwaysFlush) flush();
+}
+
+
+void Log::infoF(const std::string& msg, const std::string& fileLineFunc){
+    info(msg, fileLineFunc);
+    flush();
+}
+
+
+void Log::info(const std::string& info, const std::string& fileLineFunc){
+    const std::string msg = "INFO: " + info;
+    write(Log::pad(msg) + fileLineFunc + "\n");
+    if(Log::_alwaysFlush) flush();
+}
+
+
+void Log::error(const std::string& error, const std::string& fileLineFunc){
+    const std::string msg = "ERROR: " + error;
+    write(Log::pad(msg) + fileLineFunc + "\n");
+    if(Log::_alwaysFlush) flush();
+}
+
+
+void Log::assertMsg(const bool condition, const std::string& var, const std::string& assertMsg, const std::string& fileLineFunc){
+    if (!(condition)){
+        const std::string msg = "ASSERT: (" + var + ") " + assertMsg;
+        write(pad(msg) + fileLineFunc + "\n");
+        Log::flush();
+        assert(false);
+    }
+}
+
+
+std::string Log::pad(const std::string& msg){
+    constexpr size_t PAD_LEN = 80U;
+    std::string ret = msg;
+    if(msg.size() > PAD_LEN){
+        ret += "\n" + std::string(PAD_LEN, ' ' );
+    }else{
+        ret += std::string(PAD_LEN - msg.size(), ' ');
+    }
+    return ret;
+}
+
+
+void Log::erase(){
+    _messages.erase();
+}

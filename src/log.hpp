@@ -1,78 +1,41 @@
 #pragma once 
 
 #include <string>
-#include <iostream>
-#include <cassert>
 
 class Log{
   public:
     Log();
 
-    static void write(std::string message){
-        _messages += message;
-    }
+    static void write(std::string message);
 
-    static void flush(){
-        std::cout << _messages;
-        erase();
-    }
+    static void flush();
 
-    static void dbgF(const std::string& var, const std::string& val, const std::string& fileLineFunc){
-        dbg(var, val, fileLineFunc);
-        flush();
-    }
+    static void alwaysFlush();
 
-    static void dbg(const std::string& var, const std::string& val, const std::string& fileLineFunc){
-        const std::string msg = "DBG: " + var + ": " +  val;
-        write(pad(msg) + fileLineFunc + "\n");
-    }
+    static void dbgF(const std::string& var, const std::string& val, const std::string& fileLineFunc);
 
-    static void infoF(const std::string& msg, const std::string& fileLineFunc){
-        info(msg, fileLineFunc);
-        flush();
-    }
+    static void dbg(const std::string& var, const std::string& val, const std::string& fileLineFunc);
 
-    static void info(const std::string& info, const std::string& fileLineFunc){
-        const std::string msg = "INFO: " + info;
-        write(pad(msg) + fileLineFunc + "\n");
-    }
+    static void infoF(const std::string& msg, const std::string& fileLineFunc);
 
-    static void error(const std::string& error, const std::string& fileLineFunc){
-        const std::string msg = "ERROR: " + error;
-        write(pad(msg) + fileLineFunc + "\n");
-    }
+    static void info(const std::string& info, const std::string& fileLineFunc);
 
-    static void assertMsg(const bool condition, const std::string& var, const std::string& assertMsg, const std::string& fileLineFunc){
-        if (!(condition)){
-            const std::string msg = "ASSERT: (" + var + ") " + assertMsg;
-            write(pad(msg) + fileLineFunc + "\n");
-            Log::flush();
-            assert(false);
-        }
-    }
+    static void error(const std::string& error, const std::string& fileLineFunc);
 
-    static std::string pad(const std::string& msg){
-        constexpr size_t PAD_LEN = 80U;
-        std::string ret = msg;
-        if(msg.size() > PAD_LEN){
-            ret += "\n" + std::string(PAD_LEN, ' ' );
-        }else{
-            ret += std::string(PAD_LEN - msg.size(), ' ');
-        }
-        return ret;
-    }
+    static void assertMsg(const bool condition, const std::string& var, const std::string& assertMsg, const std::string& fileLineFunc);
 
-    static void erase(){
-        _messages.erase();
-    }
+    static std::string pad(const std::string& msg);
+
+    static void erase();
 
   private:
     static std::string _messages;
+    static bool _alwaysFlush;
 };
 
+#define FILENAME std::string(__FILE__).substr(std::string(__FILE__).find_last_of("/")+1, std::string(__FILE__).size())
 
-
-#define FILELINEFUNC "    [" + std::string(__FILE__) + ":" + std::to_string(__LINE__) + ", " + std::string(__func__) + "]"
+#define FILELINEFUNC "    [" + FILENAME + ":" + std::to_string(__LINE__) + ", " + std::string(__func__) + "]"
 
 // Print the name of the variable and the value
 #define LOG_DBG(val) \

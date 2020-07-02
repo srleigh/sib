@@ -10,9 +10,6 @@
 #include <cassert>
 
 
-std::string Log::_messages;
-
-
 int main() {
     testSchifra8BitAdapter();
     testController();

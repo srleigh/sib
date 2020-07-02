@@ -46,6 +46,7 @@ class PeerId{
     std::string _ip;
     uint32_t _port;
     std::bitset<MAX_SHARDS> _shards;
+    uint32_t _fingerPrint;  // unique identifier for every peer
 };
 
 
@@ -66,7 +67,9 @@ class Peer{
   public:
     Peer();
 
-    Peer(const std::filesystem::path& receiveFolder, size_t callbackSet = 0U, size_t receivePort = DEFAULT_RECEIVE_PORT);
+    Peer(const std::filesystem::path& receiveFolder, size_t receivePort = DEFAULT_RECEIVE_PORT, uint32_t myFingerPrint = 0U);
+
+    Peer(const std::filesystem::path& receiveFolder, const PeerId& myPeerId);
 
     ~Peer();
 
@@ -93,11 +96,13 @@ class Peer{
 
     void processDataOut();
 
-    void bindSockets(size_t callbackSet = 0U, size_t receivePort = DEFAULT_RECEIVE_PORT);
+    void bindSockets(size_t receivePort = DEFAULT_RECEIVE_PORT);
 
     PeerId getPeerByIp(const std::string& ip);
 
-    PeerId getPeerByShardNum(const uint8_t shardNum);
+    PeerId getPeerByPathOrShardNum(const std::filesystem::path& path, uint8_t shardNum);
+
+    PeerId getPeerByShardNum(uint8_t shardNum);
 
     /** Returns number of bytes sent, or -ve value on error */
     int sendPacket(UdpRawPacket& packet, const PeerId& peerId);
@@ -119,6 +124,8 @@ class Peer{
     std::list<std::filesystem::path> _filesToSend;
 
     std::set<PeerId> _peerIds;
+
+    PeerId _myId;
 
     /** Buffer for incoming udp packets
      *

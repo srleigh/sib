@@ -36,6 +36,14 @@
  - Would be something like:
    - Merge two file trees
    - In case of conflicts save both versions and append PC name to each conflicted file
+# Peer folder structure
+ - blob
+   - peerAccountFolder1
+       - hashHex_shardNum
+       - hashHex_shardNum_chunks
+   - peerAccountFolder2
+       - hashHex_shardNum
+       - hashHex_shardNum_chunks
  
 
 ## Setup
