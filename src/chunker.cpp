@@ -63,3 +63,7 @@ std::filesystem::path Chunker::chunkPath(const std::filesystem::path& p){
 }
 
 
+void Chunker::removeChunkFile(const std::filesystem::path& p){
+    if(hasChunkFile(p))
+        std::filesystem::remove(chunkPath(p));
+}

@@ -9,6 +9,7 @@
 #include <chrono>
 #include <thread>
 #include <iomanip>
+#include <stack>
 
 
 using namespace std;
@@ -71,6 +72,27 @@ void Peer::cycle(unsigned int cycles){
         _ticks++;
         LOG_DBG(_ticks);
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+}
+
+
+void Peer::cleanChunks(){
+    stack<string> dirsToTraverse;
+    dirsToTraverse.push(_receiveFolder);
+    while(dirsToTraverse.size() !=0){
+        const string dirToTraverse = dirsToTraverse.top();
+        dirsToTraverse.pop();
+        for (const auto& entry : filesystem::directory_iterator(dirToTraverse)) {
+            const auto filenameStr = entry.path().filename().string();
+            if (entry.is_directory()) {
+                dirsToTraverse.push(entry.path().string());
+            }
+            else if (entry.is_regular_file()) {
+                _chunker.removeChunkFile(entry.path());
+            }
+            else
+                LOG_ERROR("Unknown file type: " + filenameStr);
+        }
     }
 }
 
@@ -351,9 +373,8 @@ void testSendFileTwoPeers(){
     p2.addPeerId(p1Id);
 
     const fs::path fileToSend = fs::current_path().append("../test/p1/blob/2/7_1");
-    fs::path chunkPath = fileToSend;
-    chunkPath += "_chunks";
-    fs::remove(chunkPath);
+    p1.cleanChunks();
+    p2.cleanChunks();
 
     p1.sendFile(fileToSend);
     for (int i=0; i<200; i++){
@@ -368,11 +389,9 @@ void testSendFileTwoPeers(){
     LOG_ASSERT(filesAreSame, "Send file does not match received");
 
     // cleanup temp files
-    fs::path receivedChunks = receivedFile;
-    receivedChunks += "_chunks";
-    fs::remove(chunkPath);
     fs::remove(receivedFile);
-    fs::remove(receivedChunks);
+    p1.cleanChunks();
+    p2.cleanChunks();
 
     cout << "Test passed\n";
 }
@@ -396,9 +415,8 @@ void testRequestFile(){
     p2.addPeerId(p1Id);
 
     const fs::path fileToSend = fs::current_path().append("../test/p1/blob/2/7_1");
-    fs::path chunkPath = fileToSend;
-    chunkPath += "_chunks";
-    fs::remove(chunkPath);
+    p1.cleanChunks();
+    p2.cleanChunks();
 
     p2.requestFile(fileToSend);
     for (int i=0; i<200; i++){
@@ -413,11 +431,9 @@ void testRequestFile(){
     LOG_ASSERT(filesAreSame, "Send file does not match received");
 
     // cleanup temp files
-    fs::path receivedChunks = receivedFile;
-    receivedChunks += "_chunks";
-    fs::remove(chunkPath);
     fs::remove(receivedFile);
-    fs::remove(receivedChunks);
+    p1.cleanChunks();
+    p2.cleanChunks();
 
     cout << "Test passed\n";
 }

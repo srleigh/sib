@@ -1,12 +1,12 @@
 #pragma once
 
-
 #include <filesystem>
 #include <cstdint>
 #include <array>
 #include <utility>
 
-constexpr size_t CHUNK_BYTES = 400U;
+
+constexpr size_t CHUNK_BYTES = 400U;  // amount of file data sent in udp message
 
 enum class ChunkStatus: uint8_t{
     None = 0U,
@@ -30,4 +30,7 @@ class Chunker{
     std::string printChunkData(const std::filesystem::path& p);
 
     std::filesystem::path chunkPath(const std::filesystem::path& p);
+
+    void removeChunkFile(const std::filesystem::path& p);
 };
+

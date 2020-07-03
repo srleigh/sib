@@ -83,6 +83,8 @@ class Peer{
 
     void cycle(unsigned int cycles);
 
+    void cleanChunks();
+
   private:
     void sendPong(const PacketBuffer& packet);
 

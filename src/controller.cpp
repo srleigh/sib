@@ -31,21 +31,27 @@ Controller::Controller(){
 }
 
 
-void Controller::compressFile(const fs::path fPath, const fs::path outPath){
+Controller::Controller(const std::filesystem::path& receiveFolder, const PeerId& myPeerId): _peer(receiveFolder, myPeerId){
+    _pRSEncoder = make_unique<Schifra8BitAdapter>();
+    _pRSEncoder->init();
+}
+
+
+void Controller::compressFile(const fs::path& fPath, const fs::path outPath){
     LOG_INFO("Compressing " + fPath.string() + " to " + outPath.string());
     string command = "7z a " + outPath.string() + " " + fPath.string() + " > nul";
     system(command.c_str());
 }
 
 
-void Controller::decompressFile(const fs::path fPath, const fs::path outPath){
+void Controller::decompressFile(const fs::path& fPath, const fs::path outPath){
     LOG_INFO("Decompressing " + fPath.string() + " to " + outPath.string());
     string command = "7z e " + fPath.string() + " -o" + outPath.string() + " > nul";
     system(command.c_str());
 }
 
 
-void Controller::saveDir(const fs::path inPath, const fs::path outPath){
+void Controller::saveDir(const fs::path& inPath, const fs::path outPath){
     LOG_INFO("Saving directory: " + inPath.string() + " to: " + outPath.string());
     FileTree fileTree{inPath};
     for (const auto& [hash, fileInfo]: fileTree.get()){
@@ -60,7 +66,7 @@ void Controller::saveDir(const fs::path inPath, const fs::path outPath){
 }
 
 
-void Controller::loadDir(const fs::path inPath, const fs::path outPath){
+void Controller::loadDir(const fs::path& inPath, const fs::path outPath){
     LOG_INFO("Loading directory: " + inPath.string() + " to: " + outPath.string());
     FileTree fileTree;
     fileTree.loadFromFile(inPath);
@@ -77,7 +83,7 @@ void Controller::loadDir(const fs::path inPath, const fs::path outPath){
 }
 
 
-bool Controller::dirEqual(const fs::path inPath, const fs::path outPath){
+bool Controller::dirEqual(const fs::path& inPath, const fs::path outPath){
     LOG_INFO("In:");
     FileTree fileTreeIn{inPath};
     LOG_INFO(fileTreeIn.toString());
@@ -88,7 +94,7 @@ bool Controller::dirEqual(const fs::path inPath, const fs::path outPath){
 }
 
 
-void Controller::rSEncode(const fs::path inPath, const size_t shards){
+void Controller::rSEncode(const fs::path& inPath, const size_t shards){
     vector<uint8_t> inData = loadFileAsBytes(inPath);
     iReedSolomon::Error e{iReedSolomon::Error::None};
     const auto blocks = _pRSEncoder->encode(inData, e);
@@ -124,7 +130,7 @@ void Controller::rSEncode(const fs::path inPath, const size_t shards){
 }
 
 
-void Controller::rSDecode(const fs::path inPath, const size_t shards){
+void Controller::rSDecode(const fs::path& inPath, const size_t shards){
     const size_t blockSize = 255U;
     RSBlocks blocks;
     size_t numElementsCopied = 0U;
@@ -170,12 +176,12 @@ void Controller::rSDecode(const fs::path inPath, const size_t shards){
 }
 
 
-void Controller::sendShard(const std::filesystem::path inPath){
-
+void Controller::sendShard(const std::filesystem::path& p){
+    _peer.sendFile(p);
 }
 
 
-void Controller::receiveShard(const std::filesystem::path inPath){
+void Controller::receiveShard(const std::filesystem::path& inPath){
 
 }
 
@@ -189,9 +195,54 @@ void Controller::cycle(unsigned int cycles){
 
 
 
+void testSendShard(){
+    cout << "## SendShard\n";
+    Log::erase();
+
+
+    const auto receiveFolderP1 = fs::current_path().append("../test/p1/blob");
+    PeerId p1Id("127.0.0.1", 9003U, 1U);
+    p1Id._accountNum = 2U;
+    Controller ctrl1(receiveFolderP1, p1Id);
+
+    const auto receiveFolderP2 = fs::current_path().append("../test/p2/blob");
+    PeerId p2Id("127.0.0.1", 9004U, 1U);
+    p2Id._accountNum = 2U;
+    Controller ctrl2(receiveFolderP2, p2Id);
+
+    ctrl1.addPeerId(p2Id);
+    ctrl2.addPeerId(p1Id);
+
+    fs::path fileToSend = receiveFolderP1;
+    fileToSend /= "2/7_1";
+    ctrl1.cleanChunks();
+    ctrl2.cleanChunks();
+
+    ctrl1.sendShard(fileToSend);
+
+    for (int i=0; i<100; i++){
+        ctrl1.cycle(1);
+        ctrl2.cycle(1);
+    }
+
+    fs::path receivedFile = receiveFolderP2;
+    receivedFile /= "2";
+    receivedFile /= fileToSend.stem();
+    const bool filesAreSame = fileCompare(fileToSend, receivedFile);
+    LOG_ASSERT(filesAreSame, "Send file does not match received");
+
+    // cleanup temp files
+    fs::remove(receivedFile);
+    ctrl1.cleanChunks();
+    ctrl2.cleanChunks();
+
+    cout << "Test passed\n";
+}
+
+
 
 void testSaveAndLoadDir(){
-    cout << "## testSaveAndLoadDir\n";
+    cout << "## SaveAndLoadDir\n";
     Log::erase();
 
     // - record files in "test" folder to a json "table of contents"
@@ -215,7 +266,7 @@ void testSaveAndLoadDir(){
 
 
 void testRSEncode(){
-    cout << "## testRSEncode\n";
+    cout << "## RSEncode\n";
     Log::erase();
 
     const fs::path toEncode = fs::current_path().append("../test/scratch/compressed/451f13287e732e35.7z");
@@ -240,5 +291,6 @@ void testController(){
     cout << "\n### testController\n";
     testSaveAndLoadDir();
     testRSEncode();
+    testSendShard();
 }
 
