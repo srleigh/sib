@@ -23,6 +23,6 @@ struct CallbackSet{
     decltype(UvUdpCallbacks<0>::_pPeer) * const _ppPeer;
     bool _taken = false;
 
-    static CallbackSet newCallbackSet();
+    static CallbackSet* newCallbackSet();
 };
 

@@ -287,10 +287,30 @@ void testRSEncode(){
 }
 
 
+void testSyncThreePeers(){
+    cout << "## SyncThreePeers\n";
+    Log::erase();
+
+    const auto receiveFolderP4 = fs::current_path().append("../test/p4/blob");
+    PeerId p4Id("127.0.0.1", 9014U, 1U);
+    p4Id._accountNum = 4U;
+    Controller ctrl4(receiveFolderP4, p4Id);
+
+    const auto receiveFolderP2 = fs::current_path().append("../test/p2/blob");
+    PeerId p2Id("127.0.0.1", 9004U, 1U);
+    p2Id._accountNum = 2U;
+    Controller ctrl2(receiveFolderP2, p2Id);
+
+
+    cout << "Test passed\n";
+}
+
+
 void testController(){
     cout << "\n### testController\n";
     testSaveAndLoadDir();
     testRSEncode();
     testSendShard();
+    testSyncThreePeers();
 }
 

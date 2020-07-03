@@ -142,6 +142,8 @@ class Peer{
     Chunker _chunker;
 
     uint64_t _ticks;
+
+    CallbackSet* _pCallbackSet;
 };
 
 

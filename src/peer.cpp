@@ -45,6 +45,7 @@ Peer::Peer(const std::filesystem::path& receiveFolder, const PeerId& myPeerId){
 
 Peer::~Peer(){
     uv_loop_close(&_uvLoop);
+    _pCallbackSet->_taken = false;
 }
 
 
@@ -301,8 +302,8 @@ int Peer::sendPacket(UdpRawPacket& packet, const PeerId& peerId){
 
 
 void Peer::bindSockets(const size_t receivePort){
-    const auto& callbackSet = CallbackSet::newCallbackSet();
-    (*callbackSet._ppPeer) = this;  // redirect callback back to member functions of this object
+    _pCallbackSet = CallbackSet::newCallbackSet();
+    (*_pCallbackSet->_ppPeer) = this;  // redirect callback back to member functions of this object
 
     // receive
     int ret = uv_udp_init(&_uvLoop, &_recvSocket);
@@ -315,7 +316,7 @@ void Peer::bindSockets(const size_t receivePort){
     uv_ip4_addr("0.0.0.0", receivePort, &recv_addr);
     const int rBindResult = uv_udp_bind(&_recvSocket, (const struct sockaddr *)&recv_addr, UV_UDP_REUSEADDR);
     LOG_ASSERT(rBindResult == 0, "Could not bind recieve port");
-    uv_udp_recv_start(&_recvSocket, callbackSet._pAllocInBuf, callbackSet._pProcessNewUdp);
+    uv_udp_recv_start(&_recvSocket, _pCallbackSet->_pAllocInBuf, _pCallbackSet->_pProcessNewUdp);
 
     // send
     uv_udp_init(&_uvLoop, &_sendSocket);

@@ -48,11 +48,11 @@ std::array<CallbackSet, 10> callbackSets{{
 }};
 
 
-CallbackSet CallbackSet::newCallbackSet(){
+CallbackSet* CallbackSet::newCallbackSet(){
     for (auto& c : callbackSets){
         if (!c._taken){
             c._taken = true;
-            return c;
+            return &c;
         }
     }
     assert(false);  // cannot allocate another callback set!
