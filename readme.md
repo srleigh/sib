@@ -66,6 +66,7 @@ make
 
 ## Todo
 # A
+- [ ] Use git subrepo
 - [ ] Send whole dir
 - [ ] Save whole dir
 - [ ] Connect to another PC

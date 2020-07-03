@@ -46,7 +46,7 @@ class PeerId{
     std::string _ip;
     uint32_t _port;
     std::bitset<MAX_SHARDS> _shards;
-    uint32_t _fingerPrint;  // unique identifier for every peer
+    uint32_t _accountNum;  // unique identifier for every peer
 };
 
 

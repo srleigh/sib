@@ -3,3 +3,4 @@ src/build/
 *.swp
 src/testArchive.7z
 src/test/scratch/
+src/compile_commands.json

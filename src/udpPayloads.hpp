@@ -62,7 +62,7 @@ class UdpPayloadGeneral{
 
     uint8_t _version;
     Command _command;
-    uint32_t _fingerPrint;
+    uint32_t _accountNum;
 };
 
 
