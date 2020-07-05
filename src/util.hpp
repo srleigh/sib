@@ -80,7 +80,7 @@ inline bool fileCompare(std::filesystem::path p1, std::filesystem::path p2){
 
 
 inline uint8_t fileNameShard(const std::filesystem::path& p){
-    const std::string filename = p.stem();
+    const std::string filename = p.filename();
     const std::string shardString = filename.substr(filename.find('_')+1, filename.size());
     return std::stoi(shardString);
 }

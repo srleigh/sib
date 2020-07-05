@@ -5,7 +5,6 @@
 #include "util.hpp"
 #include "uv.h"
 
-#include <iostream>
 #include <chrono>
 #include <thread>
 #include <iomanip>
@@ -221,7 +220,8 @@ void Peer::sendFileChunk(const std::filesystem::path& path, const uint32_t chunk
 
     UdpRawPacket packetOut = payload.toRawPacket();
     sendPacket(packetOut, peerId);
-    LOG_INFO("send chunk: " + to_string(chunkNum));
+    LOG_INFO("Send chunk: " + to_string(chunkNum));
+    LOG_DBG(payload._shardNum);
 }
 
 
@@ -245,6 +245,7 @@ void Peer::processSaveChunk(UdpRawPacket packetIn){
     const uint64_t byteOffset = payload._chunkNum * CHUNK_BYTES;
     if(byteOffset + data.size() > payload._len)
         data.resize(payload._len - byteOffset);  // don't write past end of file on on last chunk
+    LOG_INFO("Saving chunk: " + receiveFile.string());
     saveBytesToFile(data, receiveFile, byteOffset);
 
     _chunker.setChunkFileBit(receiveFile, ChunkStatus::Received, payload._chunkNum, payload._len);
@@ -344,132 +345,6 @@ void Peer::bindSockets(const size_t receivePort){
     LOG_ASSERT(sBindResult == 0, "Could not bind send port");
     LOG_INFO("bound");
 }
-
-
-
-
-
-void testPing(){
-    cout << "## Ping" << endl;
-    Log::erase();
-    
-    const fs::path receiveFolderP1 = fs::current_path().append("../test/p1/blob");
-    Peer p1(receiveFolderP1, 9002U);
-    PeerId p1Id("127.0.0.1", 9002U);
-    
-    const auto receiveFolderP2 = fs::current_path().append("../test/p2/blob");
-    Peer p2(receiveFolderP2, 9001U);
-    PeerId p2Id("127.0.0.1", 9001U);
-
-    p1.addPeerId(p2Id);
-    p2.addPeerId(p1Id);
-
-    p1.sendPing(p2Id);
-    for (int i=0; i<20; i++){
-        p1.cycle(1);
-        p2.cycle(1);
-    }
-
-    cout << "Test passed\n";
-}
-
-
-void testSendFileTwoPeers(){
-    cout << "## SendFileTwoPeers" << endl;
-    Log::erase();
-    
-    const auto receiveFolderP1 = fs::current_path().append("../test/p1/blob");
-    PeerId p1Id("127.0.0.1", 9002U, 2);
-    p1Id._accountNum = 2U;
-    Peer p1(receiveFolderP1, p1Id);
-
-    const auto receiveFolderP2 = fs::current_path().append("../test/p2/blob");
-    PeerId p2Id("127.0.0.1", 9004U, 1U);
-    p2Id._accountNum = 2U;
-    Peer p2(receiveFolderP2, p2Id);
-
-    p1.addPeerId(p2Id);
-    p2.addPeerId(p1Id);
-
-    const fs::path fileToSend = fs::current_path().append("../test/p1/blob/2/7_1");
-    p1.cleanChunks();
-    p2.cleanChunks();
-
-    p1.sendFile(fileToSend);
-    for (int i=0; i<200; i++){
-        p1.cycle(1);
-        p2.cycle(1);
-    }
-
-    fs::path receivedFile = receiveFolderP2;
-    receivedFile /= "2";
-    receivedFile /= fileToSend.stem();
-    const bool filesAreSame = fileCompare(fileToSend, receivedFile);
-    LOG_ASSERT(filesAreSame, "Send file does not match received");
-
-    // cleanup temp files
-    fs::remove(receivedFile);
-    p1.cleanChunks();
-    p2.cleanChunks();
-
-    cout << "Test passed\n";
-}
-
-
-void testRequestFile(){
-    cout << "## RequestFile" << endl;
-    Log::erase();
-    
-    const auto receiveFolderP1 = fs::current_path().append("../test/p1/blob");
-    PeerId p1Id("127.0.0.1", 9003U, 1U);
-    p1Id._accountNum = 2U;
-    p1Id._peerNum = 1U;
-    Peer p1(receiveFolderP1, p1Id);
-
-    const auto receiveFolderP2 = fs::current_path().append("../test/p2/blob");
-    PeerId p2Id("127.0.0.1", 9004U, 1U);
-    p2Id._accountNum = 2U;
-    p2Id._peerNum = 2U;
-    Peer p2(receiveFolderP2, p2Id);
-
-    p1.addPeerId(p2Id);
-    p2.addPeerId(p1Id);
-
-    const fs::path fileToSend = fs::current_path().append("../test/p1/blob/2/7_1");
-    p1.cleanChunks();
-    p2.cleanChunks();
-
-    p2.requestFile(fileToSend);
-    for (int i=0; i<200; i++){
-        p1.cycle(1);
-        p2.cycle(1);
-    }
-
-    fs::path receivedFile = receiveFolderP2;
-    receivedFile /= "2";
-    receivedFile /= fileToSend.stem();
-    const bool filesAreSame = fileCompare(fileToSend, receivedFile);
-    LOG_ASSERT(filesAreSame, "Send file does not match received");
-
-    // cleanup temp files
-    fs::remove(receivedFile);
-    p1.cleanChunks();
-    p2.cleanChunks();
-
-    cout << "Test passed\n";
-}
-
-
-
-void testPeer(){
-    cout << "\n### Peer" << endl;
-    testPing();
-    testSendFileTwoPeers();
-    testRequestFile();
-}
-
-
-
 
 
 

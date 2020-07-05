@@ -66,9 +66,12 @@ make
 
 ## Todo
 # A
+- [ ] Fix memory corruption in sync 3 peers test
+- [ ] Cleanup accountNum logic
+- [ ] Cleanup download logic so it can take large files
 - [ ] Use git subrepo
-- [ ] Send whole dir
-- [ ] Save whole dir
+- [ ] Threading architecture (server always running, cli requests send UDP commands to local server?)
+- [ ] gtest
 - [ ] Connect to another PC
 - [ ] Peer management (how to keep track of multiple peers)
     - [ ] Save Peer IDs to file
@@ -76,7 +79,7 @@ make
 - [ ] Load shards from several peers
 - [ ] Encrypt also file name
 # B
-- [ ] DTLS UDP security
+- [ ] DTLS UDP security (Mbed TLS)
 - [ ] UDP message fingerprint
 - [ ] UDP hole punching (pwnnat?)
 - [ ] Congestion
@@ -87,6 +90,8 @@ make
 - [ ] Version control
 - [ ] Diff file changes to save space
 # Done
+- [x] Save whole dir
+- [x] Send whole dir
 - [x] Chunk files for upload and download
 - [x] Send packet to specific IP/port
 - [x] Make test with two peers

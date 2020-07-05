@@ -163,6 +163,3 @@ class Peer{
 
 
 
-
-void testPeer();
-

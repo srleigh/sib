@@ -19,11 +19,13 @@
 #include <sstream>
 #include <stack>
 #include <map>
+#include <thread>
 
 
 using namespace std;
 namespace fs = filesystem;
 
+std::atomic<bool> Controller::_shouldCycleThreaded;
 
 Controller::Controller(){
     _pRSEncoder = make_unique<Schifra8BitAdapter>();
@@ -37,14 +39,14 @@ Controller::Controller(const std::filesystem::path& receiveFolder, const PeerId&
 }
 
 
-void Controller::compressFile(const fs::path& fPath, const fs::path outPath){
+void Controller::compressFile(const fs::path& fPath, const fs::path& outPath){
     LOG_INFO("Compressing " + fPath.string() + " to " + outPath.string());
     string command = "7z a " + outPath.string() + " " + fPath.string() + " > nul";
     system(command.c_str());
 }
 
 
-void Controller::decompressFile(const fs::path& fPath, const fs::path outPath){
+void Controller::decompressFile(const fs::path& fPath, const fs::path& outPath){
     LOG_INFO("Decompressing " + fPath.string() + " to " + outPath.string());
     string command = "7z e " + fPath.string() + " -o" + outPath.string() + " > nul";
     system(command.c_str());
@@ -62,7 +64,17 @@ void Controller::saveDir(const fs::path& inPath, const fs::path outPath){
         hashedPath += ".7z";
         fileTree.setPadding(hash, filePadding(hashedPath));
     }
+
+    // Compress, encrypt, save file tree as well
     fileTree.writeToFile(inPath, outPath);
+    fs::path fileTreeCompressInPath = outPath;
+    fileTreeCompressInPath /= "fileTree.json";
+    fs::path fileTreeCompressOutPath = outPath;
+    std::string fileTreeHash = hashToHex(hashFile(fileTreeCompressInPath));
+    fileTreeCompressOutPath /= fileTreeHash;
+    compressFile(fileTreeCompressInPath, fileTreeCompressOutPath);
+
+    createHeadFile(fileTreeCompressOutPath);
 }
 
 
@@ -130,7 +142,7 @@ void Controller::rSEncode(const fs::path& inPath, const size_t shards){
 }
 
 
-void Controller::rSDecode(const fs::path& inPath, const size_t shards){
+void Controller::rSDecode(const fs::path& inPath, const size_t shards, const ssize_t padding){
     const size_t blockSize = 255U;
     RSBlocks blocks;
     size_t numElementsCopied = 0U;
@@ -168,10 +180,15 @@ void Controller::rSDecode(const fs::path& inPath, const size_t shards){
     LOG_ASSERT(e == iReedSolomon::Error::None, "Decoding failed");
 
     FileTree fileTree;
-    fileTree.loadFromFile(inPath.parent_path());
-    size_t hash = hexToHash(inPath.stem().string());
-    uint8_t padding = fileTree.get()[hash]._padding;
-    decodedData.resize(decodedData.size() - padding);
+    if(padding >= 0){
+        decodedData.resize(decodedData.size() - padding);
+    }
+    else if(fileTree.loadFromFile(inPath.parent_path())){
+        // remove padding if we find fileTree.json with the padding info
+        const size_t hash = hexToHash(inPath.stem().string());
+        const uint8_t fileTreePadding = fileTree.get()[hash]._padding;
+        decodedData.resize(decodedData.size() - fileTreePadding);
+    }
     saveBytesToFile(decodedData, inPath);
 }
 
@@ -181,8 +198,30 @@ void Controller::sendShard(const std::filesystem::path& p){
 }
 
 
-void Controller::receiveShard(const std::filesystem::path& inPath){
+void Controller::sendFile(const std::filesystem::path& p){
+    for (int shard = 0; shard < MAX_SHARDS; shard++){
+        std::filesystem::path shardPath = p;
+        shardPath += "_" + std::to_string(shard);
+        LOG_INFO("Sending shard: " + shardPath.string());
+        sendShard(shardPath);
+        cycle(5U);
+    }
+}
 
+
+void Controller::requestShard(const std::filesystem::path& p){
+    _peer.requestFile(p);
+}
+
+
+void Controller::requestFile(const std::filesystem::path& p){
+    for (int shard = 0; shard < MAX_SHARDS; shard++){
+        std::filesystem::path shardPath = p;
+        shardPath += "_" + std::to_string(shard);
+        LOG_INFO("Requesting shard: " + shardPath.string());
+        requestShard(shardPath);
+        cycle(5U);
+    }
 }
 
 
@@ -191,6 +230,120 @@ void Controller::cycle(unsigned int cycles){
 }
 
 
+void Controller::cycleNonBlocking(){
+    _shouldCycleThreaded = true;
+    _myThread = std::thread ([this]{
+            while(_shouldCycleThreaded){
+                cycle();    
+            }
+        });
+}
+
+
+void Controller::join(){
+    _shouldCycleThreaded = false;
+    _myThread.join();
+}
+
+
+void Controller::downloadDir(const std::filesystem::path& inPath, const std::filesystem::path& outPath){
+    std::filesystem::path headFile = inPath;
+    headFile /= "4/1";
+    requestFile(headFile);
+    cycle(50);
+    rSDecode(headFile, 8U, 0U);  // Head file always has 0 padding
+    const auto [fileTreeHash, fileTreePadding]  = readHeadFile(headFile);
+
+    std::filesystem::path fileTreePath = inPath;
+    fileTreePath /= "4/" + fileTreeHash;
+    requestFile(fileTreePath);
+    cycle(50);
+    rSDecode(fileTreePath, 8U, fileTreePadding);
+    std::filesystem::path fileTreePathDecompressIn = fileTreePath;
+    fileTreePathDecompressIn += ".7z";
+    std::filesystem::path fileTreePathDecompressOut = fileTreePath.parent_path();
+    std::filesystem::rename(fileTreePath, fileTreePathDecompressIn); 
+    decompressFile(fileTreePathDecompressIn, fileTreePathDecompressOut);
+
+    FileTree fileTree;
+    fileTree.loadFromFile(fileTreePathDecompressOut);
+    LOG_INFO(fileTree.toString());
+    for (const auto& [hashInt, fileInfo]: fileTree.get()){
+        std::filesystem::path decodePath = inPath;
+        decodePath /= "4/" + hashToHex(hashInt);
+        requestFile(decodePath);
+        cycle(50U);
+        rSDecode(decodePath);
+        std::filesystem::path decodePathWithExt = decodePath;
+        decodePathWithExt += ".7z";
+        std::filesystem::rename(decodePath, decodePathWithExt);
+    }
+
+    loadDir(fileTreePathDecompressOut, outPath);
+
+    LOG_ASSERT(false, "");
+}
+
+
+void Controller::uploadDir(const std::filesystem::path& inPath, const std::filesystem::path& outPath){
+    saveDir(inPath, outPath);
+    for (const auto& entry : filesystem::directory_iterator(outPath)) {
+        const auto filenameStr = entry.path().filename().string();
+        if (!entry.is_regular_file())
+            continue;
+        if (filenameStr.find("fileTree.json") != string::npos)
+            continue;
+        LOG_INFO("Encoding: " + entry.path().string());
+        rSEncode(entry.path());
+        sendFile(entry.path());
+    }
+}
+
+
+void Controller::createHeadFile(const fs::path& fileTreeCompressOutPath){
+    // File 1 is unencrypted text file and only content is hash of fileTree, and the padding of fileTree
+    const std::string fileTreeHash = fileTreeCompressOutPath.filename();
+    vector<uint8_t> headContents;
+    for (auto c : fileTreeHash)
+        headContents.push_back(static_cast<uint8_t>(c));
+    headContents.push_back(static_cast<uint8_t>(','));
+    fs::path fileTreeCompressOutPathWithExt = fileTreeCompressOutPath;
+    fileTreeCompressOutPathWithExt += ".7z";
+    for (auto c : std::to_string(filePadding(fileTreeCompressOutPathWithExt)))
+        headContents.push_back(static_cast<uint8_t>(c));
+    fs::path headPath = fileTreeCompressOutPath.parent_path();
+    headPath /= "1";
+    saveBytesToFile(headContents, headPath);
+    // Do manual padding on this file because we don't store the padding for this file anywhere
+    while(filePadding(headPath) != 0){
+        headContents = loadFileAsBytes(headPath);
+        headContents.push_back(static_cast<uint8_t>(' '));
+        saveBytesToFile(headContents, headPath);
+    }
+}
+
+
+std::pair<std::string, size_t> Controller::readHeadFile(const fs::path& headFilePath){
+    const vector<uint8_t> headContents = loadFileAsBytes(headFilePath);
+    std::string fileTreeHash;
+    std::string fileTreePadding;
+    bool noCommaYet = true;
+    for (auto c : headContents){
+        if (static_cast<char>(c) == ' ')
+            break;
+        if (static_cast<char>(c) == ','){
+            noCommaYet = false;
+            continue;
+        }
+        if(noCommaYet){
+            fileTreeHash += static_cast<char>(c);
+        }
+        else{
+            fileTreePadding += static_cast<char>(c);
+        }
+    }
+    return {fileTreeHash, std::stoi(fileTreePadding)};
+}
 
 
 
@@ -288,6 +441,9 @@ void testRSEncode(){
 
 
 void testSyncThreePeers(){
+    // Peer 4 has a file
+    // Peer 5 stores all shards of that file
+    // Peer 6 loads file from Peer 5
     cout << "## SyncThreePeers\n";
     Log::erase();
 
@@ -316,9 +472,26 @@ void testSyncThreePeers(){
     ctrl5.addPeerId(p6Id);
     ctrl6.addPeerId(p5Id);
 
-    ctrl4.saveDir(fs::current_path().append("../test/p4/sync"), receiveFolderP4);
+    fs::remove_all(receiveFolderP4);
+    fs::remove_all(receiveFolderP5);
+    fs::remove_all(receiveFolderP6);
+
+    ctrl5.cycleNonBlocking();
+
+    ctrl4.uploadDir(fs::current_path().append("../test/p4/sync"), receiveFolderP4);
+    for (int i = 0; i < 40; i++){
+        ctrl4.cycle();
+    }
+
+    ctrl6.downloadDir(receiveFolderP6, fs::current_path().append("../test/p6/sync"));
+    for (int i = 0; i < 40; i++){
+        ctrl6.cycle();
+    }
+
+    ctrl5.join();
 
 
+//    LOG_ASSERT(false, "died");
     cout << "Test passed\n";
 }
 

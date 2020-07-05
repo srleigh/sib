@@ -32,13 +32,13 @@ class FileTree{
 
       std::string toString() const;
 
-      /** Writes the file tree to a file named 1.json
-       *
-       * This name is also a valid hash number, so we can send it as any other shard
-       */
       void writeToFile(const std::filesystem::path basePath, const std::filesystem::path outPath);
 
-      void loadFromFile(const std::filesystem::path inPath);
+      /** Read a file tree from json file
+       *
+       * @return true if success
+       */
+      bool loadFromFile(const std::filesystem::path inPath);
         
       /** Compare that two directories are the same */
       bool compare(const FileTree& other, std::filesystem::path basePathMine, std::filesystem::path basePathOther) const;

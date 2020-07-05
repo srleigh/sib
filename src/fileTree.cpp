@@ -91,23 +91,26 @@ void FileTree::writeToFile(const fs::path basePath, const fs::path outPath){
     json j = fileTreeToJson(_fTMap, basePath);
     ofstream myFile;
     fs::path myFilePath = outPath;
-    myFilePath /= "1.json";
+    myFilePath /= "fileTree.json";
     myFile.open(myFilePath.string());
     myFile << j;
     myFile.close();
     LOG_INFO("Saving complete");
 }
 
-void FileTree::loadFromFile(const fs::path inPath){
+bool FileTree::loadFromFile(const fs::path inPath){
     json j;
     fs::path fTree = inPath;
-    fTree /= "1.json";
+    fTree /= "fileTree.json";
+    if(!std::filesystem::exists(fTree))
+        return false;
     ifstream f(fTree.string().c_str());
     f >> j;
 
     _fTMap.clear();
     _fTMap = jsonToFileTree(j);
     LOG_INFO("Load from file finished");
+    return true;
 }
 
 bool FileTree::compare(const FileTree& other, fs::path basePathMine, fs::path basePathOther) const{

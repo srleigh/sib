@@ -2,7 +2,7 @@
 #include "schifra8BitAdapterTest.hpp"
 #include "controller.hpp"
 #include "log.hpp"
-#include "peer.hpp"
+#include "peerTest.hpp"
 #include "uvUdpTest.hpp"
 
 
