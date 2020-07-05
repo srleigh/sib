@@ -98,7 +98,8 @@ class UdpPayloadRequestFile: public UdpPayloadGeneral<UdpPayloadRequestFile>{
     UdpPayloadRequestFile(){ _command = Command::RequestFile; }
     UdpPayloadRequestFile(const UdpRawPacket& raw){ fromPacket(raw); }
 
-    uint8_t _shardNum;
     uint64_t _fileHash;
+    uint32_t _peerNum;
+    uint8_t _shardNum;
 };
 

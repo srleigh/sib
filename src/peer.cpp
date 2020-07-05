@@ -50,7 +50,13 @@ Peer::~Peer(){
 
 
 void Peer::sendFile(const fs::path& path){
-    _filesToSend.emplace_back(path);
+    const PeerId pId = getPeerByShardNum(fileNameShard(path));
+    sendFile(path, pId);
+}
+
+
+void Peer::sendFile(const fs::path& path, const PeerId& peerId){
+    _filesToSend.emplace_back(path, peerId);
 }
 
 
@@ -59,6 +65,7 @@ void Peer::requestFile(const std::filesystem::path& path){
     payload._fileHash = fileNameHash(path);
     payload._shardNum = fileNameShard(path);
     payload._accountNum = _myId._accountNum;
+    payload._peerNum = _myId._peerNum;
 
     UdpRawPacket packetOut = payload.toRawPacket();
     sendPacket(packetOut, getPeerByShardNum(payload._shardNum));
@@ -142,6 +149,17 @@ PeerId Peer::getPeerByShardNum(const uint8_t shardNum){
 }
 
 
+PeerId Peer::getPeerByPeerNum(const uint32_t peerNum){
+    for (const auto& p : _peerIds){
+        if (p._peerNum == peerNum)
+            return p;
+    }
+    LOG_DBG(peerNum);
+    LOG_ASSERT(false, "Could not find peer with given peerNum");
+    return PeerId();
+}
+
+
 void Peer::allocInBuf(uv_handle_t* handle, size_t suggested_size, uv_buf_t* buf){
     LOG_INFO("alloc");
     PacketBuffer newBuf;
@@ -192,7 +210,7 @@ void Peer::sendPong(const PacketBuffer& packetIn){
 }
 
 
-void Peer::sendFileChunk(const std::filesystem::path& path, const uint32_t chunkNum, const Chunk& chunk){
+void Peer::sendFileChunk(const std::filesystem::path& path, const uint32_t chunkNum, const Chunk& chunk, const PeerId& peerId){
     UdpPayloadChunk payload;
     payload._fileHash = fileNameHash(path);
     payload._shardNum = fileNameShard(path);
@@ -202,7 +220,7 @@ void Peer::sendFileChunk(const std::filesystem::path& path, const uint32_t chunk
     payload._accountNum = _myId._accountNum;
 
     UdpRawPacket packetOut = payload.toRawPacket();
-    sendPacket(packetOut, getPeerByShardNum(payload._shardNum));
+    sendPacket(packetOut, peerId);
     LOG_INFO("send chunk: " + to_string(chunkNum));
 }
 
@@ -214,7 +232,7 @@ void Peer::processRequestFile(const PacketBuffer& packet){
     fileToSend /= hashToHex(payload._fileHash) + "_" + std::to_string(payload._shardNum);
     LOG_DBG(payload._accountNum);
     LOG_INFO(fileToSend);
-    sendFile(fileToSend);
+    sendFile(fileToSend, getPeerByPeerNum(payload._peerNum));
 }
 
 
@@ -268,11 +286,11 @@ void Peer::processDataIn(){
 void Peer::processDataOut(){
     if(_filesToSend.size() == 0U)
         return;
-    const fs::path toSend = _filesToSend.front();
+    const fs::path toSend = _filesToSend.front()._filePath;
     LOG_INFO("Processing file out: " + toSend.string());
     const auto [chunkNum, chunk] = _chunker.getChunkToSend(toSend);
     if(chunkNum >= 0){
-        sendFileChunk(toSend, chunkNum, chunk);
+        sendFileChunk(toSend, chunkNum, chunk, _filesToSend.front()._peerId);
         _chunker.setChunkFileBit(toSend, ChunkStatus::Sent, chunkNum, fs::file_size(toSend));
     }
     else{
@@ -405,11 +423,13 @@ void testRequestFile(){
     const auto receiveFolderP1 = fs::current_path().append("../test/p1/blob");
     PeerId p1Id("127.0.0.1", 9003U, 1U);
     p1Id._accountNum = 2U;
+    p1Id._peerNum = 1U;
     Peer p1(receiveFolderP1, p1Id);
 
     const auto receiveFolderP2 = fs::current_path().append("../test/p2/blob");
     PeerId p2Id("127.0.0.1", 9004U, 1U);
     p2Id._accountNum = 2U;
+    p2Id._peerNum = 2U;
     Peer p2(receiveFolderP2, p2Id);
 
     p1.addPeerId(p2Id);

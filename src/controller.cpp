@@ -292,14 +292,31 @@ void testSyncThreePeers(){
     Log::erase();
 
     const auto receiveFolderP4 = fs::current_path().append("../test/p4/blob");
-    PeerId p4Id("127.0.0.1", 9014U, 1U);
+    PeerId p4Id("127.0.0.1", 9014U);
     p4Id._accountNum = 4U;
+    p4Id._peerNum = 4U;
     Controller ctrl4(receiveFolderP4, p4Id);
 
-    const auto receiveFolderP2 = fs::current_path().append("../test/p2/blob");
-    PeerId p2Id("127.0.0.1", 9004U, 1U);
-    p2Id._accountNum = 2U;
-    Controller ctrl2(receiveFolderP2, p2Id);
+    const auto receiveFolderP5 = fs::current_path().append("../test/p5/blob");
+    auto shards = std::bitset<8U>();
+    shards.set();
+    PeerId p5Id("127.0.0.1", 9015U, shards);  // peer 5 stores all shards.  Other peers store none
+    p5Id._accountNum = 4U;
+    p5Id._peerNum = 5U;
+    Controller ctrl5(receiveFolderP5, p5Id);
+
+    const auto receiveFolderP6 = fs::current_path().append("../test/p6/blob");
+    PeerId p6Id("127.0.0.1", 9016U);
+    p6Id._accountNum = 4U;
+    p6Id._peerNum = 6U;
+    Controller ctrl6(receiveFolderP6, p6Id);
+
+    ctrl4.addPeerId(p5Id);
+    ctrl5.addPeerId(p4Id);
+    ctrl5.addPeerId(p6Id);
+    ctrl6.addPeerId(p5Id);
+
+    ctrl4.saveDir(fs::current_path().append("../test/p4/sync"), receiveFolderP4);
 
 
     cout << "Test passed\n";

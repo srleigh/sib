@@ -91,7 +91,7 @@ void FileTree::writeToFile(const fs::path basePath, const fs::path outPath){
     json j = fileTreeToJson(_fTMap, basePath);
     ofstream myFile;
     fs::path myFilePath = outPath;
-    myFilePath /= "fileTree.json";
+    myFilePath /= "1.json";
     myFile.open(myFilePath.string());
     myFile << j;
     myFile.close();
@@ -101,7 +101,7 @@ void FileTree::writeToFile(const fs::path basePath, const fs::path outPath){
 void FileTree::loadFromFile(const fs::path inPath){
     json j;
     fs::path fTree = inPath;
-    fTree /= "fileTree.json";
+    fTree /= "1.json";
     ifstream f(fTree.string().c_str());
     f >> j;
 

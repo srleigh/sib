@@ -46,7 +46,8 @@ class PeerId{
     std::string _ip;
     uint32_t _port;
     std::bitset<MAX_SHARDS> _shards;
-    uint32_t _accountNum;  // unique identifier for every peer
+    uint32_t _accountNum;  // unique identifier for every account
+    uint32_t _peerNum;  // unique identifier for every peer
 };
 
 
@@ -63,6 +64,15 @@ struct PacketBuffer{
 };
 
 
+struct FilePeerPair{
+    FilePeerPair() = default;
+    FilePeerPair(const std::filesystem::path& p, const PeerId& pId): _filePath(p), _peerId(pId){};
+
+    std::filesystem::path _filePath;
+    PeerId _peerId;
+};
+
+
 class Peer{
   public:
     Peer();
@@ -73,7 +83,10 @@ class Peer{
 
     ~Peer();
 
+    /** Looks at shardNum, and sends to peer storing those shards */
     void sendFile(const std::filesystem::path& path);
+
+    void sendFile(const std::filesystem::path& path, const PeerId& peerId);
 
     void requestFile(const std::filesystem::path& path);
 
@@ -88,7 +101,7 @@ class Peer{
   private:
     void sendPong(const PacketBuffer& packet);
 
-    void sendFileChunk(const std::filesystem::path& path, uint32_t chunkNum, const Chunk& chunk);
+    void sendFileChunk(const std::filesystem::path& path, uint32_t chunkNum, const Chunk& chunk, const PeerId& peerId);
 
     void processRequestFile(const PacketBuffer& packet);
 
@@ -105,6 +118,8 @@ class Peer{
     PeerId getPeerByPathOrShardNum(const std::filesystem::path& path, uint8_t shardNum);
 
     PeerId getPeerByShardNum(uint8_t shardNum);
+
+    PeerId getPeerByPeerNum(uint32_t peerNum);
 
     /** Returns number of bytes sent, or -ve value on error */
     int sendPacket(UdpRawPacket& packet, const PeerId& peerId);
@@ -123,7 +138,7 @@ class Peer{
     uv_udp_t _sendSocket;
     uv_udp_t _recvSocket;
 
-    std::list<std::filesystem::path> _filesToSend;
+    std::list<FilePeerPair> _filesToSend;
 
     std::set<PeerId> _peerIds;
 
