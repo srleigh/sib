@@ -1,0 +1,12 @@
+; DO NOT EDIT (unless you know what you are doing)
+;
+; This subdirectory is a git "subrepo", and this file is maintained by the
+; git-subrepo command. See https://github.com/git-commands/git-subrepo#readme
+;
+[subrepo]
+	remote = https://github.com/ArashPartow/schifra.git
+	branch = master
+	commit = fcaa50ee488143c8f2713c21b9c290baba859181
+	parent = 7f9142051e827119acb97b44e80a0ed49f0faccf
+	method = merge
+	cmdver = 0.4.1
