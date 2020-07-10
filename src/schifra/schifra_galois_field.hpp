@@ -44,11 +44,11 @@ namespace schifra
       {
       public:
 
-         field(const int  pwr, const std::size_t primpoly_deg, const unsigned int* primitive_poly);
-        ~field();
+         inline field(const int  pwr, const std::size_t primpoly_deg, const unsigned int* primitive_poly);
+         inline ~field();
 
-         bool operator==(const field& gf) const;
-         bool operator!=(const field& gf) const;
+         inline bool operator==(const field& gf) const;
+         inline bool operator!=(const field& gf) const;
 
          inline field_symbol index(const field_symbol value) const
          {
@@ -197,12 +197,12 @@ namespace schifra
          field_symbol gen_exp       (const field_symbol& a, const std::size_t&  n) const;
          field_symbol gen_inverse   (const field_symbol& val) const;
 
-         std::size_t create_array(char buffer_[],
+         inline std::size_t create_array(char buffer_[],
                                   const std::size_t& length,
                                   const std::size_t offset,
                                   field_symbol** array);
 
-         std::size_t create_2d_array(char buffer_[],
+         inline std::size_t create_2d_array(char buffer_[],
                                      std::size_t row_cnt, std::size_t col_cnt,
                                      const std::size_t offset,
                                      field_symbol*** array);
@@ -416,7 +416,7 @@ namespace schifra
          return alpha_to_[normalize(field_size_ - index_of_[val])];
       }
 
-      std::size_t field::create_array(char buffer[],
+      inline std::size_t field::create_array(char buffer[],
                                       const std::size_t& length,
                                       const std::size_t offset,
                                       field_symbol** array)
@@ -426,7 +426,7 @@ namespace schifra
          return row_size + offset;
       }
 
-      std::size_t field::create_2d_array(char buffer[],
+      inline std::size_t field::create_2d_array(char buffer[],
                                          std::size_t row_cnt, std::size_t col_cnt,
                                          const std::size_t offset,
                                          field_symbol*** array)
