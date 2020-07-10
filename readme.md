@@ -52,6 +52,8 @@
 // sudo apt install libssh2-1-dev
 sudo apt install g++-8
 sudo apt install gcc-8
+git subrepo is used for managing library dependencies.  You shouldn't need to install git subrepo, unless you need to change something with those libs
+https://github.com/ingydotnet/git-subrepo
 
 
 ## Build
@@ -69,7 +71,6 @@ make
 - [ ] Fix memory corruption in sync 3 peers test
 - [ ] Cleanup accountNum logic
 - [ ] Cleanup download logic so it can take large files
-- [ ] Use git subrepo
 - [ ] Threading architecture (server always running, cli requests send UDP commands to local server?)
 - [ ] gtest
 - [ ] Connect to another PC
@@ -90,6 +91,7 @@ make
 - [ ] Version control
 - [ ] Diff file changes to save space
 # Done
+- [x] Use git subrepo
 - [x] Save whole dir
 - [x] Send whole dir
 - [x] Chunk files for upload and download
