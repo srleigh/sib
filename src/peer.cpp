@@ -19,6 +19,8 @@ Peer::Peer(){
     uv_loop_init(&_uvLoop);
     _receiveFolder = fs::current_path().append("../test/p1/receive");
     _ticks = 0U;
+    _downloading = false;
+    _fileTreeHash = "";
     bindSockets();
 }
 
@@ -29,6 +31,8 @@ Peer::Peer(const std::filesystem::path& receiveFolder, const size_t receivePort,
     _ticks = 0U;
     _myId._accountNum = myFingerPrint;
     _myId._port = receivePort;
+    _downloading = false;
+    _fileTreeHash = "";
     bindSockets(receivePort);
 }
 
@@ -38,6 +42,8 @@ Peer::Peer(const std::filesystem::path& receiveFolder, const PeerId& myPeerId){
     _receiveFolder = receiveFolder;
     _ticks = 0U;
     _myId = myPeerId;
+    _downloading = false;
+    _fileTreeHash = "";
     bindSockets(_myId._port);
 }
 
@@ -220,7 +226,7 @@ void Peer::sendFileChunk(const std::filesystem::path& path, const uint32_t chunk
 
     UdpRawPacket packetOut = payload.toRawPacket();
     sendPacket(packetOut, peerId);
-    LOG_INFO("Send chunk: " + to_string(chunkNum));
+    LOG_INFO("Peer port: " + std::to_string(_myId._port) + " Send chunk: " + to_string(chunkNum));
     LOG_DBG(payload._shardNum);
 }
 
@@ -241,14 +247,59 @@ void Peer::processSaveChunk(UdpRawPacket packetIn){
     vector<uint8_t> data(payload._chunk.begin(), payload._chunk.end());
     fs::path receiveFile = _receiveFolder;
     receiveFile /= std::to_string(payload._accountNum);
-    receiveFile /= hashToHex(payload._fileHash) + "_" + std::to_string(payload._shardNum);
+    receiveFile /= hashToHex(payload._fileHash);
+    const fs::path receiveBase = receiveFile;
+    receiveFile += "_" + std::to_string(payload._shardNum);
     const uint64_t byteOffset = payload._chunkNum * CHUNK_BYTES;
     if(byteOffset + data.size() > payload._len)
         data.resize(payload._len - byteOffset);  // don't write past end of file on on last chunk
+
     LOG_INFO("Saving chunk: " + receiveFile.string());
     saveBytesToFile(data, receiveFile, byteOffset);
-
     _chunker.setChunkFileBit(receiveFile, ChunkStatus::Received, payload._chunkNum, payload._len);
+
+    if(!_downloading)
+        return;
+
+    
+    if(_controller.isHeadFile(receiveFile)){
+        LOG_INFO("Is head file");
+        std::tie(_fileTreeHash, _fileTreePadding) = _controller.readHeadFile(receiveFile);
+        LOG_INFO(_fileTreeHash);
+        for (int shard = 0; shard < 8; shard++){
+            const auto filename = _fileTreeHash + "_" + std::to_string(shard);
+            requestFile(filename);
+        }
+    }else if (hashToHex(payload._fileHash) == _fileTreeHash && _chunker.allShardsFullyReceived(receiveBase)){
+        const auto paths = _controller.getAllPathsInFileTree(receiveBase, _fileTreePadding);
+        for (const auto& p : paths){
+            requestFile(p);
+            LOG_INFO("Request from file tree: " + p.string());
+        }
+    }else if (_chunker.allShardsFullyReceived(receiveBase)){
+        LOG_INFO(_fileTreeHash);
+        LOG_INFO("Received complete file");
+        _controller.loadOneFile(receiveBase, _syncFolder);
+    }
+}
+
+
+void Peer::processUpload(UdpRawPacket packetIn){
+    UdpPayloadUploadDownloadDir payload(packetIn);
+    const auto inPath = std::filesystem::path(reinterpret_cast<char*>(payload._dir));
+    _controller.uploadDir(_syncFolder, _receiveFolder);
+    const auto fileToUpload = _controller.getAnyFilesToUpload();
+    for (const auto& f : fileToUpload){
+        sendFile(f);
+        LOG_INFO("File to send: " + f.string());
+    }
+}
+
+
+void Peer::processDownload(UdpRawPacket packetIn){
+    UdpPayloadUploadDownloadDir payload(packetIn);
+    requestFile("1");
+    _downloading = true;
 }
 
 

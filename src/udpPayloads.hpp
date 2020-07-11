@@ -13,7 +13,9 @@ enum class Command: uint8_t{
     Ping = 1U,
     Pong = 2U,
     SaveChunk = 3U,
-    RequestFile = 4U
+    RequestFile = 4U,
+    UploadDir = 5U,
+    DownloadDir = 6U
 };
 
 
@@ -24,6 +26,8 @@ inline std::string toString(const Command c){
         case Command::Pong: return {"Pong"};
         case Command::SaveChunk: return {"SaveChunk"};
         case Command::RequestFile: return {"RequestFile"};
+        case Command::UploadDir: return {"UploadDir"};
+        case Command::DownloadDir: return {"DownloadDir"};
     }
     return {"Unknown"};
 }
@@ -101,5 +105,15 @@ class UdpPayloadRequestFile: public UdpPayloadGeneral<UdpPayloadRequestFile>{
     uint64_t _fileHash;
     uint32_t _peerNum;
     uint8_t _shardNum;
+};
+
+
+
+class UdpPayloadUploadDownloadDir: public UdpPayloadGeneral<UdpPayloadRequestFile>{
+  public:
+    UdpPayloadUploadDownloadDir() = default;
+    UdpPayloadUploadDownloadDir(const UdpRawPacket& raw){ fromPacket(raw); }
+
+    uint8_t _dir [CHUNK_BYTES];
 };
 

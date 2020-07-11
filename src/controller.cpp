@@ -5,7 +5,6 @@
 #include "iReedSolomon.hpp"
 #include "log.hpp"
 #include "util.hpp"
-#include "peer.hpp"
 
 
 #include <sys/stat.h>
@@ -25,15 +24,13 @@
 using namespace std;
 namespace fs = filesystem;
 
-std::atomic<bool> Controller::_shouldCycleThreaded;
-
 Controller::Controller(){
     _pRSEncoder = make_unique<Schifra8BitAdapter>();
     _pRSEncoder->init();
 }
 
 
-Controller::Controller(const std::filesystem::path& receiveFolder, const PeerId& myPeerId): _peer(receiveFolder, myPeerId){
+Controller::Controller(const std::filesystem::path& receiveFolder){
     _pRSEncoder = make_unique<Schifra8BitAdapter>();
     _pRSEncoder->init();
 }
@@ -55,7 +52,7 @@ void Controller::decompressFile(const fs::path& fPath, const fs::path& outPath){
 
 void Controller::saveDir(const fs::path& inPath, const fs::path outPath){
     LOG_INFO("Saving directory: " + inPath.string() + " to: " + outPath.string());
-    FileTree fileTree{inPath};
+    FileTree fileTree(inPath);
     for (const auto& [hash, fileInfo]: fileTree.get()){
         const auto& path = fileInfo._path;
         fs::path hashedPath = outPath;
@@ -95,6 +92,16 @@ void Controller::loadDir(const fs::path& inPath, const fs::path outPath){
 }
 
 
+void Controller::loadOneFile(const fs::path& inPath, const fs::path outPath){
+    rSDecode(inPath, 8U);
+    auto compressPath = inPath;
+    compressPath += ".7z";
+    auto decompressPath = outPath;
+    fs::copy_file(inPath, compressPath);
+    decompressFile(compressPath, decompressPath);
+}
+
+
 bool Controller::dirEqual(const fs::path& inPath, const fs::path outPath){
     LOG_INFO("In:");
     FileTree fileTreeIn{inPath};
@@ -106,7 +113,8 @@ bool Controller::dirEqual(const fs::path& inPath, const fs::path outPath){
 }
 
 
-void Controller::rSEncode(const fs::path& inPath, const size_t shards){
+std::vector<std::filesystem::path> Controller::rSEncode(const fs::path& inPath, const size_t shards){
+    std::vector<std::filesystem::path> shardsPathsOut;
     vector<uint8_t> inData = loadFileAsBytes(inPath);
     iReedSolomon::Error e{iReedSolomon::Error::None};
     const auto blocks = _pRSEncoder->encode(inData, e);
@@ -138,7 +146,9 @@ void Controller::rSEncode(const fs::path& inPath, const size_t shards){
         shardPath += "_" + std::to_string(shard);
         LOG_DBG(shardVec[shard].size());
         saveBytesToFile(shardVec[shard], shardPath);
+        shardsPathsOut.push_back(shardPath);
     }
+    return shardsPathsOut;
 }
 
 
@@ -193,110 +203,127 @@ void Controller::rSDecode(const fs::path& inPath, const size_t shards, const ssi
 }
 
 
-void Controller::sendShard(const std::filesystem::path& p){
-    _peer.sendFile(p);
+std::vector<std::filesystem::path> Controller::getAnyFilesToDownload(){
+    const std::vector<std::filesystem::path> ret = _filesToDownload;
+    _filesToDownload.clear();
+    return ret;
 }
 
 
-void Controller::sendFile(const std::filesystem::path& p){
-    for (int shard = 0; shard < MAX_SHARDS; shard++){
-        std::filesystem::path shardPath = p;
-        shardPath += "_" + std::to_string(shard);
-        LOG_INFO("Sending shard: " + shardPath.string());
-        sendShard(shardPath);
-        cycle(5U);
-    }
+std::vector<std::filesystem::path> Controller::getAnyFilesToUpload(){
+    const std::vector<std::filesystem::path> ret = _filesToUpload;
+    _filesToUpload.clear();
+    return ret;
 }
 
-
-void Controller::requestShard(const std::filesystem::path& p){
-    _peer.requestFile(p);
-}
-
-
-void Controller::requestFile(const std::filesystem::path& p){
-    for (int shard = 0; shard < MAX_SHARDS; shard++){
-        std::filesystem::path shardPath = p;
-        shardPath += "_" + std::to_string(shard);
-        LOG_INFO("Requesting shard: " + shardPath.string());
-        requestShard(shardPath);
-        cycle(5U);
-    }
-}
-
-
-void Controller::cycle(unsigned int cycles){
-    _peer.cycle(cycles);
-}
-
-
-void Controller::cycleNonBlocking(){
-    _shouldCycleThreaded = true;
-    _myThread = std::thread ([this]{
-            while(_shouldCycleThreaded){
-                cycle();    
-            }
-        });
-}
-
-
-void Controller::join(){
-    _shouldCycleThreaded = false;
-    _myThread.join();
-}
-
-
-void Controller::downloadDir(const std::filesystem::path& inPath, const std::filesystem::path& outPath){
-    std::filesystem::path headFile = inPath;
-    headFile /= "4/1";
-    requestFile(headFile);
-    cycle(50);
-    rSDecode(headFile, 8U, 0U);  // Head file always has 0 padding
-    const auto [fileTreeHash, fileTreePadding]  = readHeadFile(headFile);
-
-    std::filesystem::path fileTreePath = inPath;
-    fileTreePath /= "4/" + fileTreeHash;
-    requestFile(fileTreePath);
-    cycle(50);
+std::vector<std::filesystem::path> Controller::getAllPathsInFileTree(const std::filesystem::path& fileTreePath, const size_t fileTreePadding){
     rSDecode(fileTreePath, 8U, fileTreePadding);
     std::filesystem::path fileTreePathDecompressIn = fileTreePath;
     fileTreePathDecompressIn += ".7z";
     std::filesystem::path fileTreePathDecompressOut = fileTreePath.parent_path();
     std::filesystem::rename(fileTreePath, fileTreePathDecompressIn); 
+    LOG_INFO("fileTreePath: " + fileTreePath.string());
     decompressFile(fileTreePathDecompressIn, fileTreePathDecompressOut);
 
     FileTree fileTree;
     fileTree.loadFromFile(fileTreePathDecompressOut);
     LOG_INFO(fileTree.toString());
+    std::vector<std::filesystem::path> filePathsOut;
     for (const auto& [hashInt, fileInfo]: fileTree.get()){
-        std::filesystem::path decodePath = inPath;
+        std::filesystem::path decodePath = fileTreePath.parent_path();
         decodePath /= "4/" + hashToHex(hashInt);
-        requestFile(decodePath);
-        cycle(50U);
-        rSDecode(decodePath);
-        std::filesystem::path decodePathWithExt = decodePath;
-        decodePathWithExt += ".7z";
-        std::filesystem::rename(decodePath, decodePathWithExt);
+        for (int shard = 0; shard < 8; shard++){
+            std::filesystem::path shardPath = decodePath; 
+            shardPath += "_" + std::to_string(shard);
+            filePathsOut.push_back(shardPath);
+        }
     }
-
-    loadDir(fileTreePathDecompressOut, outPath);
-
-    LOG_ASSERT(false, "");
+    return filePathsOut;
 }
+
+
+//void Controller::downloadDir(const std::filesystem::path& inPath, const std::filesystem::path& outPath){
+//    std::filesystem::path headFile = inPath;
+//    headFile /= "4/1";
+//    requestFile(headFile);
+//    cycle(50);
+//    rSDecode(headFile, 8U, 0U);  // Head file always has 0 padding
+//    const auto [fileTreeHash, fileTreePadding]  = readHeadFile(headFile);
+//
+//    std::filesystem::path fileTreePath = inPath;
+//    fileTreePath /= "4/" + fileTreeHash;
+//    requestFile(fileTreePath);
+//    cycle(50);
+//    rSDecode(fileTreePath, 8U, fileTreePadding);
+//    std::filesystem::path fileTreePathDecompressIn = fileTreePath;
+//    fileTreePathDecompressIn += ".7z";
+//    std::filesystem::path fileTreePathDecompressOut = fileTreePath.parent_path();
+//    std::filesystem::rename(fileTreePath, fileTreePathDecompressIn); 
+//    decompressFile(fileTreePathDecompressIn, fileTreePathDecompressOut);
+//
+//    FileTree fileTree;
+//    fileTree.loadFromFile(fileTreePathDecompressOut);
+//    LOG_INFO(fileTree.toString());
+//    for (const auto& [hashInt, fileInfo]: fileTree.get()){
+//        std::filesystem::path decodePath = inPath;
+//        decodePath /= "4/" + hashToHex(hashInt);
+//        requestFile(decodePath);
+//        cycle(50U);
+//        rSDecode(decodePath);
+//        std::filesystem::path decodePathWithExt = decodePath;
+//        decodePathWithExt += ".7z";
+//        std::filesystem::rename(decodePath, decodePathWithExt);
+//    }
+//
+//    loadDir(fileTreePathDecompressOut, outPath);
+//
+//    LOG_ASSERT(false, "");
+//}
 
 
 void Controller::uploadDir(const std::filesystem::path& inPath, const std::filesystem::path& outPath){
     saveDir(inPath, outPath);
-    for (const auto& entry : filesystem::directory_iterator(outPath)) {
-        const auto filenameStr = entry.path().filename().string();
-        if (!entry.is_regular_file())
-            continue;
-        if (filenameStr.find("fileTree.json") != string::npos)
-            continue;
-        LOG_INFO("Encoding: " + entry.path().string());
-        rSEncode(entry.path());
-        sendFile(entry.path());
+    FileTree fileTree;
+    fileTree.loadFromFile(outPath);
+    LOG_INFO(fileTree.toString());
+    const auto doEncode = [&](const auto& hashInt){
+        fs::path hashedPath = outPath;
+        hashedPath /= hashToHex(hashInt); 
+        fs::path shardBase = hashedPath;
+        LOG_INFO("Encoding: " + hashedPath.string());
+        hashedPath += ".7z";
+        std::filesystem::rename(hashedPath, shardBase);
+        rSEncode(shardBase);
+        for (int shard = 0; shard < 8; shard++){
+            fs::path shardPath = shardBase;
+            shardPath += "_" + std::to_string(shard);
+            _filesToUpload.push_back(shardPath);
+        }
+    };
+
+    for (const auto& [hashInt, fileInfo]: fileTree.get()){
+        doEncode(hashInt);
     }
+
+    auto fileTreePath = outPath;
+    fileTreePath /= "fileTree.json";
+    const auto fileTreeHash = hashFile(fileTreePath);
+    doEncode(fileTreeHash);
+
+    // copy head file for every shard so every peer will have a copy
+    auto headPath = outPath;
+    headPath /= "1";
+    for (int shard = 0; shard < 8; shard++){
+        auto headShard = headPath;
+        headShard += "_" + std::to_string(shard);
+        fs::copy_file(headPath, headShard);
+        _filesToUpload.push_back(headShard);
+    }
+}
+
+
+bool Controller::isHeadFile(const std::filesystem::path& headFilePath){
+    return (fileNameHash(headFilePath) == 1U);
 }
 
 
@@ -348,49 +375,49 @@ std::pair<std::string, size_t> Controller::readHeadFile(const fs::path& headFile
 
 
 
-void testSendShard(){
-    cout << "## SendShard\n";
-    Log::erase();
-
-
-    const auto receiveFolderP1 = fs::current_path().append("../test/p1/blob");
-    PeerId p1Id("127.0.0.1", 9003U, 1U);
-    p1Id._accountNum = 2U;
-    Controller ctrl1(receiveFolderP1, p1Id);
-
-    const auto receiveFolderP2 = fs::current_path().append("../test/p2/blob");
-    PeerId p2Id("127.0.0.1", 9004U, 1U);
-    p2Id._accountNum = 2U;
-    Controller ctrl2(receiveFolderP2, p2Id);
-
-    ctrl1.addPeerId(p2Id);
-    ctrl2.addPeerId(p1Id);
-
-    fs::path fileToSend = receiveFolderP1;
-    fileToSend /= "2/7_1";
-    ctrl1.cleanChunks();
-    ctrl2.cleanChunks();
-
-    ctrl1.sendShard(fileToSend);
-
-    for (int i=0; i<100; i++){
-        ctrl1.cycle(1);
-        ctrl2.cycle(1);
-    }
-
-    fs::path receivedFile = receiveFolderP2;
-    receivedFile /= "2";
-    receivedFile /= fileToSend.stem();
-    const bool filesAreSame = fileCompare(fileToSend, receivedFile);
-    LOG_ASSERT(filesAreSame, "Send file does not match received");
-
-    // cleanup temp files
-    fs::remove(receivedFile);
-    ctrl1.cleanChunks();
-    ctrl2.cleanChunks();
-
-    cout << "Test passed\n";
-}
+//void testSendShard(){
+//    cout << "## SendShard\n";
+//    Log::erase();
+//
+//
+//    const auto receiveFolderP1 = fs::current_path().append("../test/p1/blob");
+//    PeerId p1Id("127.0.0.1", 9003U, 1U);
+//    p1Id._accountNum = 2U;
+//    Controller ctrl1(receiveFolderP1, p1Id);
+//
+//    const auto receiveFolderP2 = fs::current_path().append("../test/p2/blob");
+//    PeerId p2Id("127.0.0.1", 9004U, 1U);
+//    p2Id._accountNum = 2U;
+//    Controller ctrl2(receiveFolderP2, p2Id);
+//
+//    ctrl1.addPeerId(p2Id);
+//    ctrl2.addPeerId(p1Id);
+//
+//    fs::path fileToSend = receiveFolderP1;
+//    fileToSend /= "2/7_1";
+//    ctrl1.cleanChunks();
+//    ctrl2.cleanChunks();
+//
+//    ctrl1.sendShard(fileToSend);
+//
+//    for (int i=0; i<100; i++){
+//        ctrl1.cycle(1);
+//        ctrl2.cycle(1);
+//    }
+//
+//    fs::path receivedFile = receiveFolderP2;
+//    receivedFile /= "2";
+//    receivedFile /= fileToSend.stem();
+//    const bool filesAreSame = fileCompare(fileToSend, receivedFile);
+//    LOG_ASSERT(filesAreSame, "Send file does not match received");
+//
+//    // cleanup temp files
+//    fs::remove(receivedFile);
+//    ctrl1.cleanChunks();
+//    ctrl2.cleanChunks();
+//
+//    cout << "Test passed\n";
+//}
 
 
 
@@ -440,67 +467,11 @@ void testRSEncode(){
 }
 
 
-void testSyncThreePeers(){
-    // Peer 4 has a file
-    // Peer 5 stores all shards of that file
-    // Peer 6 loads file from Peer 5
-    cout << "## SyncThreePeers\n";
-    Log::erase();
-
-    const auto receiveFolderP4 = fs::current_path().append("../test/p4/blob");
-    PeerId p4Id("127.0.0.1", 9014U);
-    p4Id._accountNum = 4U;
-    p4Id._peerNum = 4U;
-    Controller ctrl4(receiveFolderP4, p4Id);
-
-    const auto receiveFolderP5 = fs::current_path().append("../test/p5/blob");
-    auto shards = std::bitset<8U>();
-    shards.set();
-    PeerId p5Id("127.0.0.1", 9015U, shards);  // peer 5 stores all shards.  Other peers store none
-    p5Id._accountNum = 4U;
-    p5Id._peerNum = 5U;
-    Controller ctrl5(receiveFolderP5, p5Id);
-
-    const auto receiveFolderP6 = fs::current_path().append("../test/p6/blob");
-    PeerId p6Id("127.0.0.1", 9016U);
-    p6Id._accountNum = 4U;
-    p6Id._peerNum = 6U;
-    Controller ctrl6(receiveFolderP6, p6Id);
-
-    ctrl4.addPeerId(p5Id);
-    ctrl5.addPeerId(p4Id);
-    ctrl5.addPeerId(p6Id);
-    ctrl6.addPeerId(p5Id);
-
-    fs::remove_all(receiveFolderP4);
-    fs::remove_all(receiveFolderP5);
-    fs::remove_all(receiveFolderP6);
-
-    ctrl5.cycleNonBlocking();
-
-    ctrl4.uploadDir(fs::current_path().append("../test/p4/sync"), receiveFolderP4);
-    for (int i = 0; i < 40; i++){
-        ctrl4.cycle();
-    }
-
-    ctrl6.downloadDir(receiveFolderP6, fs::current_path().append("../test/p6/sync"));
-    for (int i = 0; i < 40; i++){
-        ctrl6.cycle();
-    }
-
-    ctrl5.join();
-
-
-//    LOG_ASSERT(false, "died");
-    cout << "Test passed\n";
-}
-
 
 void testController(){
     cout << "\n### testController\n";
     testSaveAndLoadDir();
     testRSEncode();
-    testSendShard();
-    testSyncThreePeers();
+//    testSendShard();
 }
 

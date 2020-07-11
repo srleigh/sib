@@ -32,5 +32,9 @@ class Chunker{
     std::filesystem::path chunkPath(const std::filesystem::path& p);
 
     void removeChunkFile(const std::filesystem::path& p);
+
+    bool isFullyReceived(const std::filesystem::path& p);
+
+    bool allShardsFullyReceived(const std::filesystem::path& p);
 };
 

@@ -1,20 +1,18 @@
 #pragma once
 
 #include "iReedSolomon.hpp"
-#include "peer.hpp"
 
 #include <filesystem>
 #include <memory>
 #include <cstdint>
-#include <atomic>
-#include <thread>
+#include <vector>
 
 
 class Controller{
   public:
     Controller();
 
-    Controller(const std::filesystem::path& receiveFolder, const PeerId& myPeerId);
+    Controller(const std::filesystem::path& receiveFolder);
 
     /** Compress a file using 7z */
     void compressFile(const std::filesystem::path& fPath, const std::filesystem::path& outPath);
@@ -35,47 +33,37 @@ class Controller{
     /** Compare that contents to two directories are equal */
     bool dirEqual(const std::filesystem::path& inPath, const std::filesystem::path outPath);
 
+    void loadOneFile(const std::filesystem::path& inPath, const std::filesystem::path outPath);
+
     /** RS encode a file into blocks
      *
      * Split each block into roughly equal sized shards
      */
-    void rSEncode(const std::filesystem::path& inPath, size_t shards = MAX_SHARDS);
+    std::vector<std::filesystem::path> rSEncode(const std::filesystem::path& inPath, size_t shards = 8U);
 
     /** Find local shards of the given file and decode it
      *
      * Padding is added before encoding, and the amount of padding is stored in the file tree.  If the file tree is not
      * available, then no padding will be removed after decoding.
      */
-    void rSDecode(const std::filesystem::path& inPath, size_t shards = MAX_SHARDS, ssize_t padding = -1);
+    void rSDecode(const std::filesystem::path& inPath, size_t shards = 8U, ssize_t padding = -1);
 
-    /** Send a shard to a peer */
-    void sendShard(const std::filesystem::path& p);
+    std::vector<std::filesystem::path> getAnyFilesToDownload();
 
-    void sendFile(const std::filesystem::path& p);
+    std::vector<std::filesystem::path> getAnyFilesToUpload();
+    
+    std::vector<std::filesystem::path> getAllPathsInFileTree(const std::filesystem::path& fileTreePath, size_t fileTreePadding);
 
-    /** Request a shard from a peer
-     *
-     *  Will look at last number of path to find shardNum, and query peer that should store those shards
-     **/
-    void requestShard(const std::filesystem::path& p);
-
-    void requestFile(const std::filesystem::path& p);
-
-    void cycle(unsigned int cycles = 1U);
-
-    void cycleNonBlocking();
-
-    /** Will also stop all other non-blocking cycling Controllers */
-    void join();
-
-    void addPeerId(const PeerId& peerId){ _peer.addPeerId(peerId); }
-
-    void cleanChunks(){ _peer.cleanChunks(); }
-
-    void downloadDir(const std::filesystem::path& inPath, const std::filesystem::path& outPath);
+//    void downloadDir(const std::filesystem::path& inPath, const std::filesystem::path& outPath);
 
     void uploadDir(const std::filesystem::path& inPath, const std::filesystem::path& outPath);
 
+    bool isHeadFile(const std::filesystem::path& headFilePath);
+
+    void createHeadFile(const std::filesystem::path& fileTreeCompressOutPath);
+
+    /** Returns hash of fileTree, and padding of fileTree */
+    std::pair<std::string, size_t> readHeadFile(const std::filesystem::path& headFilePath);
 
   private:
     /** Pointer to a Reed-Solomon encoder.
@@ -83,16 +71,10 @@ class Controller{
      * Pointer to interface to make it easy to switch to other encoders.
      */
     std::unique_ptr<iReedSolomon> _pRSEncoder;
-   
-    Peer _peer; 
 
-    static std::atomic<bool> _shouldCycleThreaded;
+    std::vector<std::filesystem::path> _filesToUpload;
 
-    std::thread _myThread;
-
-    void createHeadFile(const std::filesystem::path& fileTreeCompressOutPath);
-
-    std::pair<std::string, size_t> readHeadFile(const std::filesystem::path& headFilePath);
+    std::vector<std::filesystem::path> _filesToDownload;
 };
 
 

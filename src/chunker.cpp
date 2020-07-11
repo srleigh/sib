@@ -67,3 +67,26 @@ void Chunker::removeChunkFile(const std::filesystem::path& p){
     if(hasChunkFile(p))
         std::filesystem::remove(chunkPath(p));
 }
+
+
+bool Chunker::isFullyReceived(const std::filesystem::path& p){
+    if(!hasChunkFile(p))
+        return false;
+    const auto chunkData = loadFileAsBytes(chunkPath(p));
+    for (const auto chunkStatus: chunkData){
+        if (!(chunkStatus & static_cast<uint8_t>(ChunkStatus::Received)))
+            return false;
+    }
+    return true;
+}
+
+bool Chunker::allShardsFullyReceived(const std::filesystem::path& p){
+    for (int shard = 0; shard < 8; shard++){
+        std::filesystem::path shardPath = p; 
+        shardPath += "_" + std::to_string(shard);
+        if(!isFullyReceived(shardPath))
+            return false;
+    }
+    return true;
+}
+

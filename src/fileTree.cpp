@@ -47,6 +47,8 @@ FileTree::FileTree(const fs::path dirPath){
 
 /** Get a hash and path to each file in the given path */
 void FileTree::build(const fs::path dirPath){
+    LOG_INFO("Starting building filetree");
+    LOG_INFO(dirPath.string());
     _fTMap.clear();
     stack<string> dirsToTraverse;
     dirsToTraverse.push(dirPath);
@@ -65,6 +67,7 @@ void FileTree::build(const fs::path dirPath){
                 LOG_ERROR("Unknown file type: " + filenameStr);
         }
     }
+    LOG_INFO("Done building filetree");
 }
 
 string FileTree::toString () const {

@@ -5,6 +5,7 @@
 #include "chunker.hpp"
 #include "hash.hpp"
 #include "uvUdpCallbacks.hpp"
+#include "controller.hpp"
 
 #include <filesystem>
 #include <list>
@@ -94,9 +95,14 @@ class Peer{
 
     void addPeerId(const PeerId& peerId);
 
-    void cycle(unsigned int cycles);
+    void cycle(unsigned int cycles = 1U);
 
     void cleanChunks();
+
+    /** Add all files in toSend folder to filesToSend queue */
+    void processUpload(UdpRawPacket packetIn);
+
+    void processDownload(UdpRawPacket packetIn);
 
   private:
     void sendPong(const PacketBuffer& packet);
@@ -154,11 +160,20 @@ class Peer{
 
     std::filesystem::path _receiveFolder;  // folder to save new files in
 
+  public:
+    std::filesystem::path _syncFolder;  // folder to synchronized (has user files)
+
     Chunker _chunker;
 
     uint64_t _ticks;
 
     CallbackSet* _pCallbackSet;
+
+    Controller _controller;
+
+    std::string _fileTreeHash;
+    size_t _fileTreePadding;
+    bool _downloading;
 };
 
 

@@ -44,6 +44,11 @@
    - peerAccountFolder2
        - hashHex_shardNum
        - hashHex_shardNum_chunks
+# How to upload a folder
+ - compress, sync, encode, shard each file into peerAccountFolder
+ - read fileTree.json and send every shard 
+   - Later we can read old fileTree.json and only send new shards
+ - Once all shards are uploaded then send the head file (to replace current head)
  
 
 ## Setup
@@ -68,7 +73,7 @@ make
 
 ## Todo
 # A
-- [ ] Fix memory corruption in sync 3 peers test
+- [ ] Peer CLI
 - [ ] Cleanup accountNum logic
 - [ ] Cleanup download logic so it can take large files
 - [ ] Threading architecture (server always running, cli requests send UDP commands to local server?)
@@ -79,8 +84,8 @@ make
 - [ ] Distributed shards to several peers
 - [ ] Load shards from several peers
 - [ ] Encrypt also file name
-# B
 - [ ] DTLS UDP security (Mbed TLS)
+# B
 - [ ] UDP message fingerprint
 - [ ] UDP hole punching (pwnnat?)
 - [ ] Congestion
@@ -91,6 +96,7 @@ make
 - [ ] Version control
 - [ ] Diff file changes to save space
 # Done
+- [x] Fix memory corruption in sync 3 peers test
 - [x] Use git subrepo
 - [x] Save whole dir
 - [x] Send whole dir
