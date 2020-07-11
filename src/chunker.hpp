@@ -19,22 +19,22 @@ using Chunk = std::array<uint8_t, CHUNK_BYTES>;
 /**  Maintain file chunks */
 class Chunker{
   public:
-    bool hasChunkFile(const std::filesystem::path& p);
+    static bool hasChunkFile(const std::filesystem::path& p);
 
-    void initChunkFile(const std::filesystem::path& p, size_t bytes = 0U);
+    static void initChunkFile(const std::filesystem::path& p, size_t bytes = 0U);
 
-    void setChunkFileBit(const std::filesystem::path& p, const ChunkStatus status, size_t chunkNum, uint64_t bytes);
+    static void setChunkFileBit(const std::filesystem::path& p, const ChunkStatus status, size_t chunkNum, uint64_t bytes);
 
-    std::pair<ssize_t, Chunk> getChunkToSend(const std::filesystem::path& p);
+    static std::pair<ssize_t, Chunk> getChunkToSend(const std::filesystem::path& p);
 
-    std::string printChunkData(const std::filesystem::path& p);
+    static std::string printChunkData(const std::filesystem::path& p);
 
-    std::filesystem::path chunkPath(const std::filesystem::path& p);
+    static std::filesystem::path chunkPath(const std::filesystem::path& p);
 
-    void removeChunkFile(const std::filesystem::path& p);
+    static void removeChunkFile(const std::filesystem::path& p);
 
-    bool isFullyReceived(const std::filesystem::path& p);
+    static bool isFullyReceived(const std::filesystem::path& p);
 
-    bool allShardsFullyReceived(const std::filesystem::path& p);
+    static bool allShardsFullyReceived(const std::filesystem::path& p);
 };
 

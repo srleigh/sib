@@ -5,6 +5,7 @@
 #include "iReedSolomon.hpp"
 #include "log.hpp"
 #include "util.hpp"
+#include "chunker.hpp"
 
 
 #include <sys/stat.h>
@@ -16,9 +17,6 @@
 #include <filesystem>
 #include <string>
 #include <sstream>
-#include <stack>
-#include <map>
-#include <thread>
 
 
 using namespace std;
@@ -27,12 +25,69 @@ namespace fs = filesystem;
 Controller::Controller(){
     _pRSEncoder = make_unique<Schifra8BitAdapter>();
     _pRSEncoder->init();
+    _nextDownloadHash = "";
 }
 
 
 Controller::Controller(const std::filesystem::path& receiveFolder){
     _pRSEncoder = make_unique<Schifra8BitAdapter>();
     _pRSEncoder->init();
+    _nextDownloadHash = "";
+}
+
+
+void Controller::beginDownload(){
+    _nextDownloadHash = "1";
+}
+
+
+FileList Controller::cycle(const FileList& receivedFiles){
+    FileList toDownload;
+    if (_nextDownloadHash == "1"){
+        toDownload.push_back(_nextDownloadHash);
+        _nextDownloadHash = "";
+    }
+
+    fs::path headFilePath;
+    fs::path fileTreePath;
+    std::string fileTreeHash = "";
+    size_t fileTreePadding;
+
+    if(receivedFiles.size() !=0 && getHeadFile(receivedFiles[0].parent_path(), headFilePath)){
+        std::tie(fileTreeHash, fileTreePadding) = readHeadFile(headFilePath);
+        fileTreePath = receivedFiles[0].parent_path();
+        fileTreePath /= fileTreeHash;
+    }
+
+    for (const auto& r : receivedFiles){
+        if(isHeadFile(r)){
+            LOG_INFO("Is head file");
+            std::tie(fileTreeHash, fileTreePadding) = readHeadFile(r);
+            LOG_INFO(fileTreeHash);
+            for (int shard = 0; shard < 8; shard++){
+                const auto filename = fileTreeHash + "_" + std::to_string(shard);
+                toDownload.push_back(filename);
+            }
+        }
+        else if (r == fileTreePath){
+            // We now have a head file and fileTree
+            const auto paths = getAllPathsInFileTree(fileTreePath, fileTreePadding);
+            for (const auto& p : paths){
+                toDownload.push_back(p);
+                LOG_INFO("Request from file tree: " + p.string());
+            }
+        }
+        else if(r != headFilePath){
+            auto syncFolder = r.parent_path().parent_path();
+            syncFolder /= "sync";
+            auto baseFilePath = r.parent_path();
+            baseFilePath /= hashToHex(fileNameHash(r));
+            LOG_INFO("Received complete file: " + baseFilePath.string());
+            loadOneFile(baseFilePath, syncFolder);
+        }
+    }
+
+    return toDownload;
 }
 
 
@@ -319,6 +374,18 @@ void Controller::uploadDir(const std::filesystem::path& inPath, const std::files
         fs::copy_file(headPath, headShard);
         _filesToUpload.push_back(headShard);
     }
+}
+
+
+bool Controller::getHeadFile(const std::filesystem::path& searchPath, std::filesystem::path& headFilePath){
+    for (int shard = 0; shard < 8; shard++){
+        headFilePath = searchPath;
+        headFilePath /= "1_" + std::to_string(shard);
+        if (std::filesystem::exists(headFilePath))
+            return true;
+    }
+    headFilePath = "";
+    return false;
 }
 
 

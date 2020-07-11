@@ -158,12 +158,13 @@ class Peer{
      */
     std::map<const uint8_t*, PacketBuffer> _udpPacketBuffer;
 
+    std::vector<std::filesystem::path> _filesReceived;
+    
     std::filesystem::path _receiveFolder;  // folder to save new files in
 
   public:
     std::filesystem::path _syncFolder;  // folder to synchronized (has user files)
 
-    Chunker _chunker;
 
     uint64_t _ticks;
 

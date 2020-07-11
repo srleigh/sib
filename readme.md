@@ -49,6 +49,14 @@
  - read fileTree.json and send every shard 
    - Later we can read old fileTree.json and only send new shards
  - Once all shards are uploaded then send the head file (to replace current head)
+# How to download a folder
+ - Peer gets process download packet
+ - Peer notifies controller
+ - Next cycle controller requests head packet
+ - Peer updates controller in every cycle when a new file is finished downloading
+ - When controller sees head is done, he reads it and requests fileTree
+ - When controller sees fileTree is received he reads filetree and requests all files
+ - When controller sees all files in filetree are received he decompresses
  
 
 ## Setup

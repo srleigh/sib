@@ -7,12 +7,18 @@
 #include <cstdint>
 #include <vector>
 
+using FileList = std::vector<std::filesystem::path>;
 
 class Controller{
   public:
+
     Controller();
 
     Controller(const std::filesystem::path& receiveFolder);
+
+    void beginDownload();
+
+    FileList cycle(const FileList& receivedFiles);
 
     /** Compress a file using 7z */
     void compressFile(const std::filesystem::path& fPath, const std::filesystem::path& outPath);
@@ -39,7 +45,7 @@ class Controller{
      *
      * Split each block into roughly equal sized shards
      */
-    std::vector<std::filesystem::path> rSEncode(const std::filesystem::path& inPath, size_t shards = 8U);
+    FileList rSEncode(const std::filesystem::path& inPath, size_t shards = 8U);
 
     /** Find local shards of the given file and decode it
      *
@@ -48,15 +54,17 @@ class Controller{
      */
     void rSDecode(const std::filesystem::path& inPath, size_t shards = 8U, ssize_t padding = -1);
 
-    std::vector<std::filesystem::path> getAnyFilesToDownload();
+    FileList getAnyFilesToDownload();
 
-    std::vector<std::filesystem::path> getAnyFilesToUpload();
+    FileList getAnyFilesToUpload();
     
-    std::vector<std::filesystem::path> getAllPathsInFileTree(const std::filesystem::path& fileTreePath, size_t fileTreePadding);
+    FileList getAllPathsInFileTree(const std::filesystem::path& fileTreePath, size_t fileTreePadding);
 
 //    void downloadDir(const std::filesystem::path& inPath, const std::filesystem::path& outPath);
 
     void uploadDir(const std::filesystem::path& inPath, const std::filesystem::path& outPath);
+
+    bool getHeadFile(const std::filesystem::path& searchPath, std::filesystem::path& headFilePath);
 
     bool isHeadFile(const std::filesystem::path& headFilePath);
 
@@ -72,9 +80,11 @@ class Controller{
      */
     std::unique_ptr<iReedSolomon> _pRSEncoder;
 
-    std::vector<std::filesystem::path> _filesToUpload;
+    FileList _filesToUpload;
 
-    std::vector<std::filesystem::path> _filesToDownload;
+    FileList _filesToDownload;
+
+    std::string _nextDownloadHash;
 };
 
 
