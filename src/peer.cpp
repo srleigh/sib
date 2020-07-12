@@ -1,8 +1,8 @@
-
 #include "peer.hpp"
 #include "log.hpp"
 #include "hash.hpp"
 #include "util.hpp"
+#include "blob.hpp"
 #include "uv.h"
 
 #include <chrono>
@@ -49,7 +49,7 @@ Peer::~Peer(){
 
 
 void Peer::sendFile(const fs::path& path){
-    const uint8_t shardNum = fileNameShard(path);
+    const uint8_t shardNum = Blob(path).shard();
     if(shardNum == 0U){  // files with shard 0 should go to all peers
         for (const auto& p: _peerIds)
             sendFile(path, p);
@@ -66,10 +66,10 @@ void Peer::sendFile(const fs::path& path, const PeerId& peerId){
 }
 
 
-void Peer::requestFile(const std::filesystem::path& path){
+void Peer::requestFile(const Blob& blob){
     UdpPayloadRequestFile payload;
-    payload._fileHash = fileNameHash(path);
-    payload._shardNum = fileNameShard(path);
+    payload._fileHash = blob.hash();
+    payload._shardNum = blob.shard();
     payload._accountNum = _myId._accountNum;
     payload._peerNum = _myId._peerNum;
 
@@ -83,7 +83,7 @@ void Peer::cycle(unsigned int cycles){
         uv_run(&_uvLoop, UV_RUN_NOWAIT);
         processDataIn();
         processDataOut();
-        std::vector<std::filesystem::path> filesToDownload = _controller.cycle(_filesReceived);
+        std::vector<Blob> filesToDownload = _controller.cycle(_filesReceived);
         for (const auto& f: filesToDownload)
             requestFile(f);
         _filesReceived.clear();
@@ -106,7 +106,8 @@ void Peer::cleanChunks(){
                 dirsToTraverse.push(entry.path().string());
             }
             else if (entry.is_regular_file()) {
-                Chunker::removeChunkFile(entry.path());
+                Blob b(entry.path());
+                b.removeChunkFile();
             }
             else
                 LOG_ERROR("Unknown file type: " + filenameStr);
@@ -220,13 +221,13 @@ void Peer::sendPong(const PacketBuffer& packetIn){
 }
 
 
-void Peer::sendFileChunk(const std::filesystem::path& path, const uint32_t chunkNum, const Chunk& chunk, const PeerId& peerId){
+void Peer::sendFileChunk(const Blob& blob, const uint32_t chunkNum, const Chunk& chunk, const PeerId& peerId){
     UdpPayloadChunk payload;
-    payload._fileHash = fileNameHash(path);
-    payload._shardNum = fileNameShard(path);
+    payload._fileHash = blob.hash();
+    payload._shardNum = blob.shard();
     payload._chunkNum = chunkNum;
     payload._chunk = chunk;
-    payload._len = fs::file_size(path);
+    payload._len = fs::file_size(blob.path());
     payload._accountNum = _myId._accountNum;
 
     UdpRawPacket packetOut = payload.toRawPacket();
@@ -261,9 +262,10 @@ void Peer::processSaveChunk(UdpRawPacket packetIn){
 
     LOG_INFO("Saving chunk: " + receiveFile.string() + " Peer port: " + std::to_string(_myId._port));
     saveBytesToFile(data, receiveFile, byteOffset);
-    Chunker::setChunkFileBit(receiveFile, ChunkStatus::Received, payload._chunkNum, payload._len);
+    Blob b(receiveFile);
+    b.setChunkFileBit(ChunkStatus::Received, payload._chunkNum, payload._len);
 
-    if (Chunker::allShardsFullyReceived(receiveBase)){
+    if (b.allShardsFullyReceived()){
         _filesReceived.push_back(receiveBase);
     }
 }
@@ -328,10 +330,11 @@ void Peer::processDataOut(){
         return;
     const fs::path toSend = _filesToSend.front()._filePath;
     LOG_INFO("Processing file out: " + toSend.string());
-    const auto [chunkNum, chunk] = Chunker::getChunkToSend(toSend);
+    Blob b(toSend);
+    const auto [chunkNum, chunk] = b.getChunkToSend();
     if(chunkNum >= 0){
-        sendFileChunk(toSend, chunkNum, chunk, _filesToSend.front()._peerId);
-        Chunker::setChunkFileBit(toSend, ChunkStatus::Sent, chunkNum, fs::file_size(toSend));
+        sendFileChunk(b, chunkNum, chunk, _filesToSend.front()._peerId);
+        b.setChunkFileBit(ChunkStatus::Sent, chunkNum, fs::file_size(toSend));
     }
     else{
         _filesToSend.pop_front();

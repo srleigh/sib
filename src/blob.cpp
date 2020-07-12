@@ -5,6 +5,7 @@
 #include "util.hpp"
 #include "fileTree.hpp"
 #include "hash.hpp"
+#include "chunker.hpp"
 
 #include <string>
 #include <vector>
@@ -13,6 +14,7 @@
 
 
 std::unique_ptr<iReedSolomon> Blob::_pRSEncoder;
+
 
 
 Blob::Blob(){
@@ -91,7 +93,7 @@ std::vector<std::filesystem::path> Blob::encode(const size_t shards){
 }
 
 
-void Blob::decode(const size_t shards, const ssize_t padding){
+void Blob::decode(const size_t shards, const ssize_t padding) const{
     const size_t blockSize = 255U;
     RSBlocks blocks;
     size_t numElementsCopied = 0U;
@@ -143,7 +145,7 @@ void Blob::decode(const size_t shards, const ssize_t padding){
 
 
 std::vector<std::filesystem::path> Blob::getShardPaths(){
-    const std::string myHashHex = hashToHex(fileNameHash(_path));
+    const std::string myHashHex = hashToHex(Blob(_path).hash());
     std::vector<std::filesystem::path> shardPaths;
     for (int shard = 1; shard <= 8; shard++){
         auto shardPath = _path.parent_path();
@@ -154,7 +156,44 @@ std::vector<std::filesystem::path> Blob::getShardPaths(){
 }
 
 
+uint8_t Blob::shard() const{
+    const std::string filename = _path.filename();
+    const std::string shardString = filename.substr(filename.find('_')+1, filename.size());
+    return std::stoi(shardString);
+}
 
+
+uint64_t Blob::hash() const{
+    const std::string filename = _path.stem();
+    const std::string hashHex = filename.substr(0, filename.find('_'));
+    return hexToHash(hashHex);
+}
+
+
+void Blob::removeChunkFile(){
+    Chunker::removeChunkFile(_path);
+}
+
+
+void Blob::setChunkFileBit(const ChunkStatus status, const size_t chunkNum, const uint64_t bytes){
+    Chunker::setChunkFileBit(_path, status, chunkNum, bytes);
+}
+
+
+std::pair<ssize_t, Chunk> Blob::getChunkToSend(){
+    return Chunker::getChunkToSend(_path);
+}
+
+
+bool Blob::allShardsFullyReceived(){
+    return Chunker::allShardsFullyReceived(baseBlob().path());
+}
+
+Blob Blob::baseBlob() const{
+    std::filesystem::path basePath = _path.parent_path();
+    basePath /= hashToHex(hash());
+    return Blob(basePath);
+}
 
 
 

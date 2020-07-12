@@ -6,6 +6,7 @@
 #include "hash.hpp"
 #include "uvUdpCallbacks.hpp"
 #include "controller.hpp"
+#include "blob.hpp"
 
 #include <filesystem>
 #include <list>
@@ -89,7 +90,7 @@ class Peer{
 
     void sendFile(const std::filesystem::path& path, const PeerId& peerId);
 
-    void requestFile(const std::filesystem::path& path);
+    void requestFile(const Blob& blob);
 
     void sendPing(const PeerId& pId);
 
@@ -107,7 +108,7 @@ class Peer{
   private:
     void sendPong(const PacketBuffer& packet);
 
-    void sendFileChunk(const std::filesystem::path& path, uint32_t chunkNum, const Chunk& chunk, const PeerId& peerId);
+    void sendFileChunk(const Blob& blob, uint32_t chunkNum, const Chunk& chunk, const PeerId& peerId);
 
     void processRequestFile(const PacketBuffer& packet);
 
@@ -158,7 +159,7 @@ class Peer{
      */
     std::map<const uint8_t*, PacketBuffer> _udpPacketBuffer;
 
-    std::vector<std::filesystem::path> _filesReceived;
+    std::vector<Blob> _filesReceived;
     
     std::filesystem::path _receiveFolder;  // folder to save new files in
 

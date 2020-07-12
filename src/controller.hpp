@@ -1,5 +1,7 @@
 #pragma once
 
+#include "blob.hpp"
+
 #include <filesystem>
 #include <cstdint>
 #include <vector>
@@ -15,7 +17,7 @@ class Controller{
 
     void beginDownload();
 
-    FileList cycle(const FileList& receivedFiles);
+    std::vector<Blob> cycle(const std::vector<Blob>& receivedFiles);
 
     /** Compress all files in a directory to the outPath
      *
@@ -29,7 +31,7 @@ class Controller{
     /** Compare that contents to two directories are equal */
     bool dirEqual(const std::filesystem::path& inPath, const std::filesystem::path outPath);
 
-    void loadOneFile(const std::filesystem::path& inPath, const std::filesystem::path outPath);
+    void loadOneFile(const Blob& blob, const std::filesystem::path outPath);
 
     FileList getAnyFilesToDownload();
 

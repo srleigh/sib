@@ -79,20 +79,6 @@ inline bool fileCompare(std::filesystem::path p1, std::filesystem::path p2){
 }
 
 
-inline uint8_t fileNameShard(const std::filesystem::path& p){
-    const std::string filename = p.filename();
-    const std::string shardString = filename.substr(filename.find('_')+1, filename.size());
-    return std::stoi(shardString);
-}
-
-
-inline uint64_t fileNameHash(const std::filesystem::path& p){
-    const std::string filename = p.stem();
-    const std::string hashHex = filename.substr(0, filename.find('_'));
-    return hexToHash(hashHex);
-}
-
-
 inline uint32_t fileNamePeer(const std::filesystem::path& p){
     std::string pathStr = p.string();
     const size_t lastSlash = pathStr.find_last_of('/');

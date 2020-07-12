@@ -35,12 +35,13 @@ void Controller::beginDownload(){
 }
 
 
-FileList Controller::cycle(const FileList& receivedFiles){
-    FileList toDownload;
+std::vector<Blob> Controller::cycle(const std::vector<Blob>& receivedFiles){
+    std::vector<Blob> toDownload;
     if(_nextDownloadHash == "")
         return toDownload;
     if (_nextDownloadHash == "1"){
-        toDownload.push_back("1_0");
+        Blob b("1_0");
+        toDownload.push_back(b);
         _nextDownloadHash = "2";
     }
 
@@ -49,25 +50,25 @@ FileList Controller::cycle(const FileList& receivedFiles){
     std::string fileTreeHash = "";
     size_t fileTreePadding;
 
-    if(receivedFiles.size() !=0 && getHeadFile(receivedFiles[0].parent_path(), headFilePath)){
+    if(receivedFiles.size() !=0 && getHeadFile(receivedFiles[0].path().parent_path(), headFilePath)){
         std::tie(fileTreeHash, fileTreePadding) = readHeadFile(headFilePath);
-        fileTreePath = receivedFiles[0].parent_path();
+        fileTreePath = receivedFiles[0].path().parent_path();
         fileTreePath /= fileTreeHash;
     }
 
     for (const auto& r : receivedFiles){
-        if(isHeadFile(r)){
+        if(isHeadFile(r.path())){
             LOG_INFO("Is head file");
-            auto headFileShardPath = r;
+            auto headFileShardPath = r.path();
             headFileShardPath += "_0";
-            fs::copy_file(headFileShardPath, r);
-            std::tie(fileTreeHash, fileTreePadding) = readHeadFile(r);
+            fs::copy_file(headFileShardPath, r.path());
+            std::tie(fileTreeHash, fileTreePadding) = readHeadFile(r.path());
             LOG_INFO(fileTreeHash);
             Blob b(fileTreeHash);
             for (const auto& p: b.getShardPaths())
                 toDownload.push_back(p);
         }
-        else if (r == fileTreePath){
+        else if (r.path() == fileTreePath){
             // We now have a head file and fileTree
             const auto paths = getAllPathsInFileTree(fileTreePath, fileTreePadding);
             for (const auto& p : paths){
@@ -75,13 +76,11 @@ FileList Controller::cycle(const FileList& receivedFiles){
                 LOG_INFO("Request from file tree: " + p.string());
             }
         }
-        else if(r != headFilePath){
-            auto syncFolder = r.parent_path().parent_path().parent_path();
+        else if(r.path() != headFilePath){
+            auto syncFolder = r.path().parent_path().parent_path().parent_path();
             syncFolder /= "sync";
-            auto baseFilePath = r.parent_path();
-            baseFilePath /= hashToHex(fileNameHash(r));
-            LOG_INFO("Received complete file: " + baseFilePath.string());
-            loadOneFile(baseFilePath, syncFolder);
+            LOG_INFO("Received complete file: " + r.baseBlob().path().string());
+            loadOneFile(r.baseBlob(), syncFolder);
         }
     }
 
@@ -134,13 +133,12 @@ void Controller::loadDir(const fs::path& inPath, const fs::path outPath){
 }
 
 
-void Controller::loadOneFile(const fs::path& inPath, const fs::path outPath){
-    Blob b1(inPath);
-    b1.decode(8U);
-    auto compressPath = inPath;
+void Controller::loadOneFile(const Blob& blob, const fs::path outPath){
+    blob.decode(8U);
+    auto compressPath = blob.path();
     compressPath += ".7z";
     auto decompressPath = outPath;
-    fs::copy_file(inPath, compressPath);
+    fs::copy_file(blob.path(), compressPath);
     Blob b(compressPath);
     b.decompress(decompressPath);
 }
@@ -242,7 +240,7 @@ bool Controller::getHeadFile(const std::filesystem::path& searchPath, std::files
 
 
 bool Controller::isHeadFile(const std::filesystem::path& headFilePath){
-    return (fileNameHash(headFilePath) == 1U);
+    return (Blob(headFilePath).hash() == 1U);
 }
 
 
