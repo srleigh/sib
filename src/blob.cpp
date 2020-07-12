@@ -49,7 +49,8 @@ void Blob::compress(const std::filesystem::path& fromPath){
 
 void Blob::decompress(const std::filesystem::path& toPath){
     LOG_INFO("Decompressing " + _path.string() + " to " + toPath.string());
-    std::string command = "7z e " + _path.string() + " -o" + toPath.string() + " > nul";
+    // aoa = overwrite
+    std::string command = "7z e " + _path.string() + " -o" + toPath.string() + " -aoa > nul";
     system(command.c_str());
 }
 

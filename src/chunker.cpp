@@ -72,6 +72,8 @@ void Chunker::removeChunkFile(const std::filesystem::path& p){
 bool Chunker::isFullyReceived(const std::filesystem::path& p){
     if(!hasChunkFile(p))
         return false;
+    if(!std::filesystem::exists(p))
+        return false;
     const auto chunkData = loadFileAsBytes(chunkPath(p));
     for (const auto chunkStatus: chunkData){
         if (!(chunkStatus & static_cast<uint8_t>(ChunkStatus::Received)))

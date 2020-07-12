@@ -54,6 +54,26 @@ std::vector<Blob> Controller::cycle(const std::vector<Blob>& receivedFiles){
         std::tie(fileTreeHash, fileTreePadding) = readHeadFile(headFilePath);
         fileTreePath = receivedFiles[0].path().parent_path();
         fileTreePath /= fileTreeHash;
+
+        Blob fileTreeBlob(fileTreePath);
+        if (fileTreeBlob.allShardsFullyReceived()){
+            LOG_INFO("Checking if all downloads are complete");
+            bool allDownloaded = true;
+            const auto paths = getAllPathsInFileTree(fileTreePath, fileTreePadding);
+            for (const auto& p : paths){
+                LOG_INFO("Checking path: " + p.string());
+                Blob b(p);
+                if(!b.allShardsFullyReceived()){
+                    allDownloaded = false;
+                    break;
+                }
+            }
+            if (allDownloaded){
+                _nextDownloadHash = "";
+                return toDownload;
+            }
+        }
+        LOG_INFO("Still waiting for more downloads");
     }
 
     for (const auto& r : receivedFiles){

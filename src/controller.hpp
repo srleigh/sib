@@ -39,8 +39,6 @@ class Controller{
     
     FileList getAllPathsInFileTree(const std::filesystem::path& fileTreePath, size_t fileTreePadding);
 
-//    void downloadDir(const std::filesystem::path& inPath, const std::filesystem::path& outPath);
-
     void uploadDir(const std::filesystem::path& inPath, const std::filesystem::path& outPath);
 
     bool getHeadFile(const std::filesystem::path& searchPath, std::filesystem::path& headFilePath);
