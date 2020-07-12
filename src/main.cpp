@@ -4,6 +4,7 @@
 #include "log.hpp"
 #include "peerTest.hpp"
 #include "uvUdpTest.hpp"
+#include "blob.hpp"
 
 
 #include <iostream>
@@ -11,6 +12,7 @@
 
 
 int main() {
+    testBlob();
     testSchifra8BitAdapter();
     testController();
     testPeer();

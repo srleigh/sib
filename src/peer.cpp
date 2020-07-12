@@ -19,8 +19,6 @@ Peer::Peer(){
     uv_loop_init(&_uvLoop);
     _receiveFolder = fs::current_path().append("../test/p1/receive");
     _ticks = 0U;
-    _downloading = false;
-    _fileTreeHash = "";
     bindSockets();
 }
 
@@ -31,8 +29,6 @@ Peer::Peer(const std::filesystem::path& receiveFolder, const size_t receivePort,
     _ticks = 0U;
     _myId._accountNum = myFingerPrint;
     _myId._port = receivePort;
-    _downloading = false;
-    _fileTreeHash = "";
     bindSockets(receivePort);
 }
 
@@ -42,8 +38,6 @@ Peer::Peer(const std::filesystem::path& receiveFolder, const PeerId& myPeerId){
     _receiveFolder = receiveFolder;
     _ticks = 0U;
     _myId = myPeerId;
-    _downloading = false;
-    _fileTreeHash = "";
     bindSockets(_myId._port);
 }
 
@@ -55,8 +49,15 @@ Peer::~Peer(){
 
 
 void Peer::sendFile(const fs::path& path){
-    const PeerId pId = getPeerByShardNum(fileNameShard(path));
-    sendFile(path, pId);
+    const uint8_t shardNum = fileNameShard(path);
+    if(shardNum == 0U){  // files with shard 0 should go to all peers
+        for (const auto& p: _peerIds)
+            sendFile(path, p);
+    }
+    else{
+        const PeerId pId = getPeerByShardNum(shardNum);
+        sendFile(path, pId);
+    }
 }
 
 
@@ -83,6 +84,8 @@ void Peer::cycle(unsigned int cycles){
         processDataIn();
         processDataOut();
         std::vector<std::filesystem::path> filesToDownload = _controller.cycle(_filesReceived);
+        for (const auto& f: filesToDownload)
+            requestFile(f);
         _filesReceived.clear();
         _ticks++;
         LOG_DBG(_ticks);
@@ -146,6 +149,8 @@ PeerId Peer::getPeerByPathOrShardNum(const std::filesystem::path& path, const ui
 
 
 PeerId Peer::getPeerByShardNum(const uint8_t shardNum){
+    if (shardNum == 0U)
+        return (*_peerIds.begin());
     for (const auto& p : _peerIds){
         if (p.hasShard(shardNum))
             return p;
@@ -168,7 +173,6 @@ PeerId Peer::getPeerByPeerNum(const uint32_t peerNum){
 
 
 void Peer::allocInBuf(uv_handle_t* handle, size_t suggested_size, uv_buf_t* buf){
-    LOG_INFO("alloc");
     PacketBuffer newBuf;
     uint8_t* ptrData = newBuf._pUdpRawPacket->data();
     _udpPacketBuffer.emplace(std::make_pair(ptrData, std::move(newBuf)));
@@ -180,7 +184,6 @@ void Peer::allocInBuf(uv_handle_t* handle, size_t suggested_size, uv_buf_t* buf)
 void Peer::processNewUdp(uv_udp_t* handle, ssize_t nread, const uv_buf_t* buf, const struct sockaddr* addr, unsigned flags){
     if(buf == nullptr || buf->base == nullptr || buf->len == 0)
         return;
-    LOG_INFO("newUdp");
     const auto packetIdx = reinterpret_cast<uint8_t*>(buf->base);
     _udpPacketBuffer[packetIdx]._readyToProcess = true;
 
@@ -188,7 +191,7 @@ void Peer::processNewUdp(uv_udp_t* handle, ssize_t nread, const uv_buf_t* buf, c
         return;
     char sender[17] = { 0 };
     uv_ip4_name((const struct sockaddr_in*) addr, sender, 16);
-    LOG_INFO("sender name: " + string(sender));
+    LOG_INFO("New Udp.  Sender name: " + string(sender));
     _udpPacketBuffer[packetIdx]._senderId._ip = std::string(sender);
 }
 
@@ -228,7 +231,7 @@ void Peer::sendFileChunk(const std::filesystem::path& path, const uint32_t chunk
 
     UdpRawPacket packetOut = payload.toRawPacket();
     sendPacket(packetOut, peerId);
-    LOG_INFO("Peer port: " + std::to_string(_myId._port) + " Send chunk: " + to_string(chunkNum));
+    LOG_INFO("Send chunk: " + to_string(chunkNum) + " Peer port: " + std::to_string(_myId._port));
     LOG_DBG(payload._shardNum);
 }
 
@@ -256,7 +259,7 @@ void Peer::processSaveChunk(UdpRawPacket packetIn){
     if(byteOffset + data.size() > payload._len)
         data.resize(payload._len - byteOffset);  // don't write past end of file on on last chunk
 
-    LOG_INFO("Saving chunk: " + receiveFile.string());
+    LOG_INFO("Saving chunk: " + receiveFile.string() + " Peer port: " + std::to_string(_myId._port));
     saveBytesToFile(data, receiveFile, byteOffset);
     Chunker::setChunkFileBit(receiveFile, ChunkStatus::Received, payload._chunkNum, payload._len);
 
@@ -284,7 +287,6 @@ void Peer::processDownload(UdpRawPacket packetIn){
 
 
 void Peer::processDataIn(){
-    LOG_DBG(_udpPacketBuffer.size());
     const uint8_t* key = nullptr;
     for (const auto& [k, val] : _udpPacketBuffer){
         if(val._readyToProcess){
@@ -296,7 +298,7 @@ void Peer::processDataIn(){
         return;
     UdpRawPacket packet = *(_udpPacketBuffer[key]._pUdpRawPacket);
     Command c = packet.command();
-    LOG_INFO("Processing command: " + toString(c));
+    LOG_INFO("Processing command: " + toString(c) + " Peer port: " + std::to_string(_myId._port));
 
     switch(c){
         case Command::Ping:

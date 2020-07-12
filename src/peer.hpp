@@ -28,7 +28,7 @@ class PeerId{
 
     PeerId(const std::string& ip, const uint32_t port, const uint8_t shardNum): _ip(ip), _port(port){
         _shards.reset();
-        _shards.set(shardNum);
+        _shards.set(shardNum-1);
     }
 
     PeerId(const std::string& ip, const uint32_t port, std::bitset<MAX_SHARDS> shards): _ip(ip), _port(port), _shards(shards) { }
@@ -41,7 +41,7 @@ class PeerId{
     }
 
     bool hasShard(const size_t shard) const{
-        return _shards[shard];
+        return _shards[shard-1];
     }
 
     std::string _ip;
@@ -171,10 +171,6 @@ class Peer{
     CallbackSet* _pCallbackSet;
 
     Controller _controller;
-
-    std::string _fileTreeHash;
-    size_t _fileTreePadding;
-    bool _downloading;
 };
 
 

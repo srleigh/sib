@@ -81,7 +81,12 @@ bool Chunker::isFullyReceived(const std::filesystem::path& p){
 }
 
 bool Chunker::allShardsFullyReceived(const std::filesystem::path& p){
-    for (int shard = 0; shard < 8; shard++){
+    auto oneShardPath = p;
+    oneShardPath += "_0";
+    if (std::filesystem::exists(oneShardPath))
+        return true;
+
+    for (int shard = 1; shard <= 8; shard++){
         std::filesystem::path shardPath = p; 
         shardPath += "_" + std::to_string(shard);
         if(!isFullyReceived(shardPath))

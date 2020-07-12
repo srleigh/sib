@@ -67,7 +67,7 @@ void Log::assertMsg(const bool condition, const std::string& var, const std::str
 
 
 std::string Log::pad(const std::string& msg){
-    constexpr size_t PAD_LEN = 80U;
+    constexpr size_t PAD_LEN = 100U;
     std::string ret = msg;
     if(msg.size() > PAD_LEN){
         ret += "\n" + std::string(PAD_LEN, ' ' );

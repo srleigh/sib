@@ -45,6 +45,7 @@ FileTree::FileTree(const fs::path dirPath){
     build(dirPath);
 }
 
+
 /** Get a hash and path to each file in the given path */
 void FileTree::build(const fs::path dirPath){
     LOG_INFO("Starting building filetree");
@@ -70,6 +71,7 @@ void FileTree::build(const fs::path dirPath){
     LOG_INFO("Done building filetree");
 }
 
+
 string FileTree::toString () const {
     string out;
     out+= "# File Tree Contents\n";
@@ -81,14 +83,17 @@ string FileTree::toString () const {
     return out;
 }
 
+
 FTMap FileTree::get() const {
     return _fTMap;
 }
+
 
 void FileTree::setPadding(size_t hash, uint8_t padding)
 {
     _fTMap[hash]._padding = padding;
 }
+
 
 void FileTree::writeToFile(const fs::path basePath, const fs::path outPath){
     json j = fileTreeToJson(_fTMap, basePath);
@@ -100,6 +105,7 @@ void FileTree::writeToFile(const fs::path basePath, const fs::path outPath){
     myFile.close();
     LOG_INFO("Saving complete");
 }
+
 
 bool FileTree::loadFromFile(const fs::path inPath){
     json j;
@@ -115,6 +121,7 @@ bool FileTree::loadFromFile(const fs::path inPath){
     LOG_INFO("Load from file finished");
     return true;
 }
+
 
 bool FileTree::compare(const FileTree& other, fs::path basePathMine, fs::path basePathOther) const{
     const FTMap fTOther = other.get();
