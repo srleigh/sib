@@ -33,9 +33,10 @@ Peer::Peer(const std::filesystem::path& receiveFolder, const size_t receivePort,
 }
 
 
-Peer::Peer(const std::filesystem::path& receiveFolder, const PeerId& myPeerId){
+Peer::Peer(const std::filesystem::path& receiveFolder, const std::filesystem::path& syncFolder, const PeerId& myPeerId){
     uv_loop_init(&_uvLoop);
     _receiveFolder = receiveFolder;
+    _syncFolder = syncFolder;
     _ticks = 0U;
     _myId = myPeerId;
     bindSockets(_myId._port);

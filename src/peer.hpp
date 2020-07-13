@@ -81,7 +81,7 @@ class Peer{
 
     Peer(const std::filesystem::path& receiveFolder, size_t receivePort = DEFAULT_RECEIVE_PORT, uint32_t myFingerPrint = 0U);
 
-    Peer(const std::filesystem::path& receiveFolder, const PeerId& myPeerId);
+    Peer(const std::filesystem::path& receiveFolder, const std::filesystem::path& syncFolder, const PeerId& myPeerId);
 
     ~Peer();
 
@@ -161,11 +161,10 @@ class Peer{
 
     std::vector<Blob> _filesReceived;
     
+  public:
     std::filesystem::path _receiveFolder;  // folder to save new files in
 
-  public:
     std::filesystem::path _syncFolder;  // folder to synchronized (has user files)
-
 
     uint64_t _ticks;
 

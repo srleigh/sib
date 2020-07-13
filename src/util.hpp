@@ -41,6 +41,10 @@ inline std::vector<uint8_t> loadFileAsBytes(std::filesystem::path p){
 }
 
 
+inline void createDirsRecursive(const std::filesystem::path& p){
+    std::filesystem::create_directories(p);
+}
+
 inline void saveBytesToFile(std::vector<uint8_t> data, std::filesystem::path p, const size_t offset = 0){
     std::vector<uint8_t> oldData;
     // For some reason when I try to modify file it often truncates.  So I just copy whole old file for now

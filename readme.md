@@ -71,39 +71,42 @@ https://github.com/ingydotnet/git-subrepo
 
 ## Build
 To build and run tests:
-cd src
-mkdir build
-cd build
-cmake ../
-make
-./out
+cd src && ./build.sh
 
 
 ## Todo
 # A
-- [ ] Peer CLI
-- [ ] Cleanup accountNum logic
-- [ ] Cleanup download logic so it can take large files
-- [ ] Threading architecture (server always running, cli requests send UDP commands to local server?)
-- [ ] gtest
+- [ ] fix folderTest
+- [ ] CLI
 - [ ] Connect to another PC
 - [ ] Peer management (how to keep track of multiple peers)
-    - [ ] Save Peer IDs to file
-- [ ] Distributed shards to several peers
-- [ ] Load shards from several peers
+    - [ ] Save Peer IDs to file and upload to all peers
 - [ ] Encrypt also file name
+- [ ] Make socket interface to easily switch socket libs
 - [ ] DTLS UDP security (Mbed TLS)
+- [ ] Handle two peers both uploading changes
 # B
+- [ ] gtest
+- [ ] Threading architecture (server always running, cli requests send UDP commands to local server?)
+- [ ] Add chaos monkey for testing
+- [ ] Cleanup accountNum logic
 - [ ] UDP message fingerprint
 - [ ] UDP hole punching (pwnnat?)
-- [ ] Congestion
+- [ ] Congestion control
 - [ ] Relay (if hole punching fails)
 - [ ] Over 128 peers (>8 bit RS codes)
 - [ ] Peer discovery
 - [ ] Watch for file changes
 - [ ] Version control
 - [ ] Diff file changes to save space
+- [ ] Profile
+- [ ] Code coverage
+- [ ] Run unit tests and coverage on github
+- [ ] Encryption/compression lib instead of 7z from commandline
 # Done
+- [x] Cleanup download logic so it can take large files
+- [x] Distributed shards to several peers
+- [x] Load shards from several peers
 - [x] Fix memory corruption in sync 3 peers test
 - [x] Use git subrepo
 - [x] Save whole dir
