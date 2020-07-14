@@ -8,6 +8,7 @@
 #include <iterator>
 #include <fstream>
 #include <iostream>
+#include <cstdint>
 
 
 template<typename T>
@@ -75,8 +76,15 @@ inline uint8_t filePadding(std::filesystem::path p, const size_t dataLength = 12
 
 
 inline bool fileCompare(std::filesystem::path p1, std::filesystem::path p2){
-    if (!std::filesystem::exists(p1) || !std::filesystem::exists(p2))
+    if(!std::filesystem::exists(p1)){
+        LOG_ERROR("File doesn't exists: " + p1.string());
         return false;
+    }
+    if(!std::filesystem::exists(p2)){
+        LOG_ERROR("File doesn't exists: " + p2.string());
+        return false;
+    }
+
     const auto data1 = loadFileAsBytes(p1);
     const auto data2 = loadFileAsBytes(p2);
     return ((data1.size() == data2.size()) && (data1 == data2));
@@ -90,6 +98,18 @@ inline uint32_t fileNamePeer(const std::filesystem::path& p){
     const std::string peerName = pathStr.substr(secondLastSlash, lastSlash);
     LOG_INFO("peerName: " + peerName);
     return std::stoi(peerName);
+}
+
+
+inline void writeSmallFile(const std::filesystem::path& p){
+    LOG_INFO("Writing small file to: " + p.string());
+    auto parent = p.parent_path();
+    createDirsRecursive(parent);
+    const std::string s = "This is a small sample file";
+    std::vector<uint8_t> bytes;
+    for (const auto c: s)
+        bytes.push_back(static_cast<uint8_t>(c));
+    saveBytesToFile(bytes, p);
 }
 
 

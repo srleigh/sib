@@ -97,10 +97,14 @@ std::vector<Blob> Controller::cycle(const std::vector<Blob>& receivedFiles){
             }
         }
         else if(r.path() != headFilePath){
-            auto syncFolder = r.path().parent_path().parent_path().parent_path();
-            syncFolder /= "sync";
+            const auto fileTree = getFileTree(fileTreePath, fileTreePadding);
             LOG_INFO("Received complete file: " + r.baseBlob().path().string());
-            loadOneFile(r.baseBlob(), syncFolder);
+            for (const auto& p: fileTree.get()[r.hash()]._paths){
+                auto loadFilePath = r.path().parent_path().parent_path().parent_path();
+                loadFilePath /= "sync";
+                loadFilePath /= p;
+                loadOneFile(r.baseBlob(), loadFilePath);
+            }
         }
     }
 
@@ -112,7 +116,7 @@ void Controller::saveDir(const fs::path& inPath, const fs::path outPath){
     LOG_INFO("Saving directory: " + inPath.string() + " to: " + outPath.string());
     FileTree fileTree(inPath);
     for (const auto& [hash, fileInfo]: fileTree.get()){
-        const auto& path = fileInfo._path;
+        const auto& path = fileInfo._paths[0];
         fs::path hashedPath = outPath;
         hashedPath /= hashToHex(hash); 
         Blob b(hashedPath);
@@ -141,13 +145,14 @@ void Controller::loadDir(const fs::path& inPath, const fs::path outPath){
     fileTree.loadFromFile(inPath);
     LOG_INFO(fileTree.toString());
     for (const auto& [hashInt, fileInfo]: fileTree.get()){
-        const auto& path = fileInfo._path;
-        auto compressPath = inPath;
-        compressPath /= hashToHex(hashInt) + ".7z";
-        auto decompressPath = outPath;
-        decompressPath /= path.parent_path();
-        Blob b(compressPath);
-        b.decompress(decompressPath);
+        for (const auto& path: fileInfo._paths){
+            auto compressPath = inPath;
+            compressPath /= hashToHex(hashInt) + ".7z";
+            auto decompressPath = outPath;
+            decompressPath /= path;
+            Blob b(compressPath);
+            b.decompress(decompressPath);
+        }
     }
     LOG_INFO("Loading complete");
 }
@@ -186,6 +191,24 @@ std::vector<std::filesystem::path> Controller::getAnyFilesToUpload(){
     const std::vector<std::filesystem::path> ret = _filesToUpload;
     _filesToUpload.clear();
     return ret;
+}
+
+
+FileTree Controller::getFileTree(const std::filesystem::path& fileTreePath, const size_t fileTreePadding){
+    Blob b1(fileTreePath);
+    b1.decode(8U, fileTreePadding);
+    std::filesystem::path fileTreePathDecompressIn = fileTreePath;
+    fileTreePathDecompressIn += ".7z";
+    std::filesystem::path fileTreePathDecompressOut = fileTreePath.parent_path();
+    std::filesystem::rename(fileTreePath, fileTreePathDecompressIn); 
+    LOG_INFO("fileTreePath: " + fileTreePath.string());
+    Blob b(fileTreePathDecompressIn);
+    b.decompress(fileTreePathDecompressOut);
+
+    FileTree fileTree;
+    fileTree.loadFromFile(fileTreePathDecompressOut);
+    LOG_INFO(fileTree.toString());
+    return fileTree;
 }
 
 

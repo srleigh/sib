@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <iostream>
 #include <string>
+#include <algorithm>
 
 using namespace std;
 namespace fs = filesystem;
@@ -20,10 +21,13 @@ using nlohmann::json;
 json fileTreeToJson(const FTMap& fileTree, const fs::path basePath){
     json j;
     for (const auto& [hash, fileInfo]: fileTree){
-        const auto& path = fileInfo._path;
+        std::vector<std::string> paths;
+        for (const auto& path: fileInfo._paths){
+            const auto relPath = fs::relative(path, basePath);
+            paths.push_back(relPath);
+        }
         const auto& padding = fileInfo._padding;
-        const auto relPath = fs::relative(path, basePath);
-        j[hashToHex(hash)] = {{"path", relPath.string()}, {"padding", padding}};
+        j[hashToHex(hash)] = {{"paths", paths}, {"padding", padding}};
     }
     return j;
 }
@@ -32,10 +36,15 @@ FTMap jsonToFileTree(const json& j){
     FTMap fTMap;
     for (const auto& [hashHex, fileInfo]: j.items()){
         const size_t hashInt = hexToHash(hashHex);
-        const fs::path path{fileInfo["path"]};
         const uint8_t padding{fileInfo["padding"]};
+        for (const auto& path: fileInfo["paths"]){
+            if(fTMap.count(hashInt) == 0){
+                fTMap[hashInt] = FileInfo{path, padding};
+            } else{
+                fTMap[hashInt]._paths.push_back(path);
+            }
+        }
         LOG_DBG(hashInt);
-        fTMap[hashInt] = FileInfo{path, padding};
     }
     return fTMap;
 }
@@ -62,10 +71,15 @@ void FileTree::build(const fs::path dirPath){
                 dirsToTraverse.push(entry.path().string());
             }
             else if (entry.is_regular_file()) {
-                _fTMap[hashFile(entry.path())] = FileInfo(entry.path(), 0U);
+                if(_fTMap.count(hashFile(entry.path())) == 0){
+                    _fTMap[hashFile(entry.path())] = FileInfo(entry.path(), 0U);
+                }else{
+                    _fTMap[hashFile(entry.path())]._paths.push_back(entry.path());
+                }
             }
-            else
+            else{
                 LOG_ERROR("Unknown file type: " + filenameStr);
+            }
         }
     }
     LOG_INFO("Done building filetree");
@@ -76,8 +90,9 @@ string FileTree::toString () const {
     string out;
     out+= "# File Tree Contents\n";
     for (const auto& [hash, fileInfo]: _fTMap){
-        const auto& path = fileInfo._path;
-        out+= hashToHex(hash) + ": " + path.string() + "\n";
+        for (const auto& path : fileInfo._paths){
+            out+= hashToHex(hash) + ": " + path.string() + "\n";
+        }
     }
     out += "\n";
     return out;
@@ -124,19 +139,29 @@ bool FileTree::loadFromFile(const fs::path inPath){
 
 
 bool FileTree::compare(const FileTree& other, fs::path basePathMine, fs::path basePathOther) const{
+    const auto hasRelPath = [](const fs::path& compare, const fs::path& basePath, const std::vector<fs::path>& paths){
+       for (const auto& p: paths){
+            const auto relPathOther = fs::relative(p, basePath);
+            if(relPathOther == compare)
+                return true;
+       }
+       return false;
+    };
+
     const FTMap fTOther = other.get();
     for (const auto& [hashInt, fileInfo]: fTOther){
-        const auto& path = fileInfo._path;
         const auto it = _fTMap.find(hashInt);
         if (it == _fTMap.end()){
             LOG_INFO("Hash in other not found in mine.  Hash: " + hashToHex(hashInt));
             return false;
         }
-        const auto relPathMine = fs::relative((*it).second._path, basePathMine);
-        const auto relPathOther = fs::relative(path, basePathOther);
-        if(relPathMine != relPathOther){
-            LOG_INFO("Relative paths not matching.  Mine: " + relPathMine.string() + " Other: " + relPathOther.string());
-            return false;
+        const auto& myFileInfo = (*it);
+        for (const auto& path: myFileInfo.second._paths){
+            const auto relPathMine = fs::relative(path, basePathMine);
+            if(!hasRelPath(relPathMine, basePathOther, fileInfo._paths)){
+                LOG_INFO("Relative paths not matching.  Mine: " + relPathMine.string());
+                return false;
+            }
         }
     }
     return true;

@@ -41,7 +41,13 @@ Blob::Blob(const std::filesystem::path& path){
 
 
 void Blob::compress(const std::filesystem::path& fromPath){
-    LOG_INFO("Compressing " + fromPath.string() + " to " + _path.string());
+    auto temp = _path.parent_path();
+    temp /= "temp";
+    std::filesystem::create_directories(temp.parent_path());
+    if(std::filesystem::exists(temp))
+        std::filesystem::remove(temp);
+    std::filesystem::copy(fromPath, temp);
+    LOG_INFO("Compressing " + temp.string() + " to " + _path.string());
     std::string command = "7z a " + _path.string() + " " + fromPath.string() + " > nul";
     system(command.c_str());
 }
@@ -49,8 +55,11 @@ void Blob::compress(const std::filesystem::path& fromPath){
 
 void Blob::decompress(const std::filesystem::path& toPath){
     LOG_INFO("Decompressing " + _path.string() + " to " + toPath.string());
+    auto temp = _path.parent_path();
     // aoa = overwrite
-    std::string command = "7z e " + _path.string() + " -o" + toPath.string() + " -aoa > nul";
+    std::string command = "7z e " + _path.string() + " -o" + temp.string() + " -aoa > nul";
+    std::filesystem::create_directories(toPath.parent_path());
+    std::filesystem::copy(temp, toPath);
     system(command.c_str());
 }
 
@@ -202,8 +211,9 @@ void testRSEncode(){
     std::cout << "## RSEncode\n";
     Log::erase();
 
-    const std::filesystem::path toEncode = std::filesystem::current_path().append("../test/scratch/compressed/451f13287e732e35.7z");
-    std::filesystem::path beforeEncoding = std::filesystem::current_path().append("../test/scratch/compressed/451f13287e732e35.7z");
+    const std::filesystem::path toEncode = std::filesystem::current_path().append("../test/scratch/sampleFile.txt");
+    std::filesystem::path beforeEncoding = std::filesystem::current_path().append("../test/scratch/sampleFile.txt");
+    writeSmallFile(toEncode);
     beforeEncoding += "_beforeEncoding";
     LOG_INFO("Encoding...");
     Blob b(toEncode);
@@ -213,7 +223,8 @@ void testRSEncode(){
     LOG_INFO("Decoding...");
     b.decode();
     const auto dataIn = loadFileAsBytes(beforeEncoding);
-    const auto dataOut = loadFileAsBytes(toEncode);
+    auto dataOut = loadFileAsBytes(toEncode);
+    dataOut.resize(dataIn.size());  // decoding will have extra padding that we don't care about
     LOG_ASSERT(dataIn == dataOut, "Encoded and decoded data mismatch");
 
     std::cout << "Test passed\n";

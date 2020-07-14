@@ -1,6 +1,7 @@
 #pragma once
 
 #include "blob.hpp"
+#include "fileTree.hpp"
 
 #include <filesystem>
 #include <cstdint>
@@ -37,6 +38,8 @@ class Controller{
 
     FileList getAnyFilesToUpload();
     
+    FileTree getFileTree(const std::filesystem::path& fileTreePath, size_t fileTreePadding);
+
     FileList getAllPathsInFileTree(const std::filesystem::path& fileTreePath, size_t fileTreePadding);
 
     void uploadDir(const std::filesystem::path& inPath, const std::filesystem::path& outPath);

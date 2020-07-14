@@ -4,14 +4,17 @@
 #include <map>
 #include <string>
 #include <cstdint>
+#include <vector>
 
 
 struct FileInfo{
     FileInfo() = default;
-    FileInfo(const std::filesystem::path path, const uint8_t padding): _path{path}, _padding{padding}{}
+    FileInfo(const std::filesystem::path path, const uint8_t padding): _padding{padding}{
+        _paths.push_back(path); 
+    }
 
-    std::filesystem::path _path;  // full path to the file
-    uint8_t _padding;             // how much padding is required to the file to reach 255 block sizes
+    std::vector<std::filesystem::path> _paths;  // full paths to all files with this hash
+    uint8_t _padding;  // how much padding is required to the file to reach 255 block sizes
 };
 
 // hash, full path

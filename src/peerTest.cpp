@@ -10,18 +10,6 @@ using namespace std;
 namespace fs = filesystem;
 
 
-void writeSmallFile(const fs::path& p){
-    LOG_INFO("Writing small file to: " + p.string());
-    auto parent = p.parent_path();
-    createDirsRecursive(parent);
-    const std::string s = "This is a small sample file";
-    vector<uint8_t> bytes;
-    for (const auto c: s)
-        bytes.push_back(static_cast<uint8_t>(c));
-    saveBytesToFile(bytes, p);
-}
-
-
 void writeLargeFile(const fs::path& p, const size_t numBytes){
     LOG_INFO("Writing large file to: " + p.string());
     auto parent = p.parent_path();
@@ -338,7 +326,7 @@ void testFolders(){
 
     UdpPayloadUploadDownloadDir payload;
     s.get(0).processUpload(payload.toRawPacket());
-    LOG_ASSERT(false, "***");
+    //LOG_ASSERT(false, "***");
     s.cycle(50);
 
     s.get(1).processDownload(payload.toRawPacket());
@@ -365,7 +353,7 @@ void testPeer(){
     testRequestFile();
     testSyncThreePeers();
     testManyPeers();
-//    testFolders();  // todo: fixme
+    testFolders();  // todo: fixme
     testSyncLargeFile();
 }
 
