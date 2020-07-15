@@ -97,11 +97,17 @@ std::vector<Blob> Controller::cycle(const std::vector<Blob>& receivedFiles){
             }
         }
         else if(r.path() != headFilePath){
-            const auto fileTree = getFileTree(fileTreePath, fileTreePadding);
+            const FileTree fileTree = getFileTree(fileTreePath, fileTreePadding);
             LOG_INFO("Received complete file: " + r.baseBlob().path().string());
-            for (const auto& p: fileTree.get()[r.hash()]._paths){
+            LOG_INFO("FileTree: " + fileTree.toString());
+            LOG_INFO("r.hash: " + std::to_string(r.hash()));
+            const FileInfo fileInfo = fileTree.get()[r.hash()];
+            LOG_INFO("fileInfo._path[0]" + fileInfo._paths[0].string());
+            for (const auto& p: fileInfo._paths){
+                LOG_INFO("p: " + p.string());
                 auto loadFilePath = r.path().parent_path().parent_path().parent_path();
                 loadFilePath /= "sync";
+                LOG_INFO("loadFilePath: " + loadFilePath.string() + " p: " + p.string());
                 loadFilePath /= p;
                 loadOneFile(r.baseBlob(), loadFilePath);
             }
@@ -163,6 +169,8 @@ void Controller::loadOneFile(const Blob& blob, const fs::path outPath){
     auto compressPath = blob.path();
     compressPath += ".7z";
     auto decompressPath = outPath;
+    if(fs::exists(compressPath))
+        fs::remove(compressPath);
     fs::copy_file(blob.path(), compressPath);
     Blob b(compressPath);
     b.decompress(decompressPath);
@@ -200,13 +208,14 @@ FileTree Controller::getFileTree(const std::filesystem::path& fileTreePath, cons
     std::filesystem::path fileTreePathDecompressIn = fileTreePath;
     fileTreePathDecompressIn += ".7z";
     std::filesystem::path fileTreePathDecompressOut = fileTreePath.parent_path();
+    fileTreePathDecompressOut /= "fileTree.json";
     std::filesystem::rename(fileTreePath, fileTreePathDecompressIn); 
     LOG_INFO("fileTreePath: " + fileTreePath.string());
     Blob b(fileTreePathDecompressIn);
     b.decompress(fileTreePathDecompressOut);
 
     FileTree fileTree;
-    fileTree.loadFromFile(fileTreePathDecompressOut);
+    fileTree.loadFromFile(fileTreePathDecompressOut.parent_path());
     LOG_INFO(fileTree.toString());
     return fileTree;
 }
@@ -218,13 +227,14 @@ std::vector<std::filesystem::path> Controller::getAllPathsInFileTree(const std::
     std::filesystem::path fileTreePathDecompressIn = fileTreePath;
     fileTreePathDecompressIn += ".7z";
     std::filesystem::path fileTreePathDecompressOut = fileTreePath.parent_path();
+    fileTreePathDecompressOut /= "fileTree.json";
     std::filesystem::rename(fileTreePath, fileTreePathDecompressIn); 
     LOG_INFO("fileTreePath: " + fileTreePath.string());
     Blob b(fileTreePathDecompressIn);
     b.decompress(fileTreePathDecompressOut);
 
     FileTree fileTree;
-    fileTree.loadFromFile(fileTreePathDecompressOut);
+    fileTree.loadFromFile(fileTreePathDecompressOut.parent_path());
     LOG_INFO(fileTree.toString());
     std::vector<std::filesystem::path> filePathsOut;
     for (const auto& [hashInt, fileInfo]: fileTree.get()){
@@ -348,6 +358,16 @@ void testSaveAndLoadDir(){
     const fs::path fromDir = fs::current_path().append("../test/testDir");
     const fs::path intermediateDir = fs::current_path().append("../test/scratch/compressed");
     const fs::path toDir = fs::current_path().append("../test/scratch/decompressed");
+    
+    fs::remove_all(fromDir);
+    fs::remove_all(intermediateDir);
+    fs::remove_all(toDir);
+    fs::create_directories(fromDir);
+    fs::create_directories(intermediateDir);
+    fs::create_directories(toDir);
+    writeSmallFile(fromDir.string() + "/levela.txt");
+    writeSmallFile(fromDir.string() + "/subDir/levelb.txt");
+
     fs::remove_all(intermediateDir);
     fs::remove_all(toDir);
 

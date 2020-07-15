@@ -49,6 +49,7 @@ void Blob::compress(const std::filesystem::path& fromPath){
     std::filesystem::copy(fromPath, temp);
     LOG_INFO("Compressing " + temp.string() + " to " + _path.string());
     std::string command = "7z a " + _path.string() + " " + fromPath.string() + " > nul";
+    std::filesystem::remove(temp);
     system(command.c_str());
 }
 
@@ -56,11 +57,16 @@ void Blob::compress(const std::filesystem::path& fromPath){
 void Blob::decompress(const std::filesystem::path& toPath){
     LOG_INFO("Decompressing " + _path.string() + " to " + toPath.string());
     auto temp = _path.parent_path();
-    // aoa = overwrite
-    std::string command = "7z e " + _path.string() + " -o" + temp.string() + " -aoa > nul";
-    std::filesystem::create_directories(toPath.parent_path());
-    std::filesystem::copy(temp, toPath);
+    temp /= "temp";
+    if(std::filesystem::exists(temp))
+        std::filesystem::remove(temp);
+    std::string command = "7z e " + _path.string() + " -so > " + temp.string();
     system(command.c_str());
+    std::filesystem::create_directories(toPath.parent_path());
+    if(std::filesystem::exists(toPath))
+        std::filesystem::remove(toPath);
+    std::filesystem::copy(temp, toPath);
+    std::filesystem::remove(temp);
 }
 
 

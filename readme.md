@@ -61,8 +61,6 @@
 
 ## Setup
 // sudo apt install p7zip-full
-// sudo apt install libssh2-1
-// sudo apt install libssh2-1-dev
 sudo apt install g++-8
 sudo apt install gcc-8
 git subrepo is used for managing library dependencies.  You shouldn't need to install git subrepo, unless you need to change something with those libs
@@ -76,17 +74,16 @@ cd src && ./build.sh
 
 ## Todo
 # A
-- [ ] fix folderTest
 - [ ] CLI
+- [ ] Delete unused files on peers (head files also store all blob hashes, and hash to previous head.  one overall head file.  can only update overall head file by referencing your current head file.  Majority rules?)
 - [ ] Connect to another PC
 - [ ] Peer management (how to keep track of multiple peers)
     - [ ] Save Peer IDs to file and upload to all peers
-- [ ] Encrypt also file name
 - [ ] Make socket interface to easily switch socket libs
-- [ ] DTLS UDP security (Mbed TLS)
-- [ ] Handle two peers both uploading changes
+    - [ ] DTLS UDP security (Mbed TLS, gnuTLS, openssl?)
 # B
 - [ ] gtest
+- [ ] Handle two peers both uploading changes
 - [ ] Threading architecture (server always running, cli requests send UDP commands to local server?)
 - [ ] Add chaos monkey for testing
 - [ ] Cleanup accountNum logic
@@ -95,6 +92,7 @@ cd src && ./build.sh
 - [ ] Congestion control
 - [ ] Relay (if hole punching fails)
 - [ ] Over 128 peers (>8 bit RS codes)
+- [ ] Encryption/compression lib instead of 7z from commandline
 - [ ] Peer discovery
 - [ ] Watch for file changes
 - [ ] Version control
@@ -102,8 +100,10 @@ cd src && ./build.sh
 - [ ] Profile
 - [ ] Code coverage
 - [ ] Run unit tests and coverage on github
-- [ ] Encryption/compression lib instead of 7z from commandline
+
 # Done
+- [x] Encrypt also file name
+- [x] fix folderTest
 - [x] Cleanup download logic so it can take large files
 - [x] Distributed shards to several peers
 - [x] Load shards from several peers
