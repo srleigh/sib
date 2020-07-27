@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.10)
 
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++17")
 #set(CMAKE_C_COMPILER gcc-8)
-set(CMAKE_CXX_COMPILER g++-8)
+#set(CMAKE_CXX_COMPILER g++-8)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 add_subdirectory("libuv")
@@ -13,5 +13,5 @@ include_directories("./schifra")
 file(GLOB SOURCES "*.cpp")
 #file(GLOB SOURCES "./schifra/*.cpp")  No need to build anything in schifra because it is all in templated headers
 add_executable(out ${SOURCES})
-target_link_libraries(out curl stdc++fs uv_a)
+target_link_libraries(out stdc++fs uv_a)
 #set_property(TARGET out PROPERTY INTERPROCEDURAL_OPTIMIZATION TRUE)

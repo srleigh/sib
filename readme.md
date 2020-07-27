@@ -60,9 +60,7 @@
  
 
 ## Setup
-// sudo apt install p7zip-full
-sudo apt install g++-8
-sudo apt install gcc-8
+In ubuntu 20 LTS: $ sudo apt install cmake build-essential -y
 git subrepo is used for managing library dependencies.  You shouldn't need to install git subrepo, unless you need to change something with those libs
 https://github.com/ingydotnet/git-subrepo
 
