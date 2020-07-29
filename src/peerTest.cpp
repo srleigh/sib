@@ -29,6 +29,7 @@ void writeLargeFile(const fs::path& p, const size_t numBytes){
 
 
 std::list<Peer> createManyPeers(std::vector<std::bitset<8U>> peerShards){
+    static int pNumGlobal = 1;  // used to prevent re-usage of ports
     LOG_INFO("Creating " + std::to_string(peerShards.size()) + " peers");
     std::list<Peer> peers;
     std::vector<PeerId> peerIds;
@@ -39,13 +40,14 @@ std::list<Peer> createManyPeers(std::vector<std::bitset<8U>> peerShards){
         createDirsRecursive(syncDir);
         fs::remove_all(receiveFolder);
         fs::remove_all(syncDir);
-        PeerId pId("127.0.0.1", 9000 + pNum);
+        PeerId pId("127.0.0.1", 8000 + pNum + pNumGlobal);
         pId._accountNum = 4U;
         pId._peerNum = pNum;
         pId._shards = peerShards[pNum];
         peers.emplace_back(receiveFolder, syncDir, pId);
         peerIds.push_back(pId);
     }
+    pNumGlobal += peerShards.size();
     
     LOG_INFO("Connecting all peers with each other");
     for (auto& p: peers){
@@ -180,25 +182,24 @@ void testRequestFile(){
     const auto syncDirP1 = fs::current_path().append("../test/p1/sync");
     PeerId p1Id("127.0.0.1", 9003U, 1U);
     p1Id._accountNum = 2U;
-    p1Id._peerNum = 1U;
     Peer p1(receiveFolderP1, syncDirP1, p1Id);
 
     const auto receiveFolderP2 = fs::current_path().append("../test/p2/blob");
     const auto syncDirP2 = fs::current_path().append("../test/p2/sync");
-    PeerId p2Id("127.0.0.1", 9004U, 1U);
+    PeerId p2Id("127.0.0.1", 9005U, 2U);
     p2Id._accountNum = 2U;
-    p2Id._peerNum = 2U;
     Peer p2(receiveFolderP2, syncDirP2, p2Id);
 
     p1.addPeerId(p2Id);
     p2.addPeerId(p1Id);
 
     const fs::path fileToSend = fs::current_path().append("../test/p1/blob/2/7_1");
+    writeSmallFile(fileToSend);
     p1.cleanChunks();
     p2.cleanChunks();
 
     p2.requestFile(fileToSend);
-    for (int i=0; i<200; i++){
+    for (int i=0; i<100; i++){
         p1.cycle(1);
         p2.cycle(1);
     }

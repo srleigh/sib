@@ -89,7 +89,7 @@ void Peer::cycle(unsigned int cycles){
             requestFile(f);
         _filesReceived.clear();
         _ticks++;
-        LOG_DBG(_ticks);
+        LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Ticks: " + std::to_string(_ticks));
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 }
@@ -193,7 +193,7 @@ void Peer::processNewUdp(uv_udp_t* handle, ssize_t nread, const uv_buf_t* buf, c
         return;
     char sender[17] = { 0 };
     uv_ip4_name((const struct sockaddr_in*) addr, sender, 16);
-    LOG_INFO("New Udp.  Sender name: " + string(sender));
+    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] New Udp.  Sender name: " + string(sender));
     _udpPacketBuffer[packetIdx]._senderId._ip = std::string(sender);
 }
 
@@ -210,7 +210,7 @@ void Peer::sendPing(const PeerId& pId){
 
 
 void Peer::sendPong(const PacketBuffer& packetIn){
-    LOG_INFO("Send pong");
+    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Send pong");
     UdpPayloadPing payload;
     payload._command = Command::Pong;
     payload._accountNum = _myId._accountNum;
@@ -233,7 +233,7 @@ void Peer::sendFileChunk(const Blob& blob, const uint32_t chunkNum, const Chunk&
 
     UdpRawPacket packetOut = payload.toRawPacket();
     sendPacket(packetOut, peerId);
-    LOG_INFO("Send chunk: " + to_string(chunkNum) + " Peer port: " + std::to_string(_myId._port));
+    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Send chunk: " + to_string(chunkNum) + " Peer port: " + std::to_string(_myId._port));
     LOG_DBG(payload._shardNum);
 }
 
@@ -261,12 +261,13 @@ void Peer::processSaveChunk(UdpRawPacket packetIn){
     if(byteOffset + data.size() > payload._len)
         data.resize(payload._len - byteOffset);  // don't write past end of file on on last chunk
 
-    LOG_INFO("Saving chunk: " + receiveFile.string() + " Peer port: " + std::to_string(_myId._port));
+    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Saving chunk: " + receiveFile.string() + " Peer port: " + std::to_string(_myId._port));
     saveBytesToFile(data, receiveFile, byteOffset);
     Blob b(receiveFile);
     b.setChunkFileBit(ChunkStatus::Received, payload._chunkNum, payload._len);
 
     if (b.allShardsFullyReceived()){
+        LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Fully received file: " + receiveFile.string());
         _filesReceived.push_back(receiveBase);
     }
 }
@@ -278,7 +279,7 @@ void Peer::processUpload(UdpRawPacket packetIn){
     const auto fileToUpload = _controller.getAnyFilesToUpload();
     for (const auto& f : fileToUpload){
         sendFile(f);
-        LOG_INFO("File to send: " + f.string());
+        LOG_INFO("[" + std::to_string(_myId._peerNum) + "] File to send: " + f.string());
     }
 }
 
@@ -301,7 +302,8 @@ void Peer::processDataIn(){
         return;
     UdpRawPacket packet = *(_udpPacketBuffer[key]._pUdpRawPacket);
     Command c = packet.command();
-    LOG_INFO("Processing command: " + toString(c) + " Peer port: " + std::to_string(_myId._port));
+    
+    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Processing command: " + toString(c) + " Peer port: " + std::to_string(_myId._port));
 
     switch(c){
         case Command::Ping:
@@ -330,7 +332,7 @@ void Peer::processDataOut(){
     if(_filesToSend.size() == 0U)
         return;
     const fs::path toSend = _filesToSend.front()._filePath;
-    LOG_INFO("Processing file out: " + toSend.string());
+    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Processing file out: " + toSend.string());
     Blob b(toSend);
     const auto [chunkNum, chunk] = b.getChunkToSend();
     if(chunkNum >= 0){
@@ -386,7 +388,7 @@ void Peer::bindSockets(const size_t receivePort){
     uv_ip4_addr("0.0.0.0", 0, &send_addr);   // random port
     const int sBindResult = uv_udp_bind(&_sendSocket, (const struct sockaddr *)&send_addr, UV_UDP_REUSEADDR);
     LOG_ASSERT(sBindResult == 0, "Could not bind send port");
-    LOG_INFO("bound");
+    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Bound");
 }
 
 

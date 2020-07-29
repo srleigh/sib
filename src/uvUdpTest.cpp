@@ -48,7 +48,7 @@ void testUvUdpSockets(){
 
     uv_udp_init(loop, &recv_socket);
     struct sockaddr_in recv_addr;
-    uv_ip4_addr("0.0.0.0", 8000, &recv_addr);
+    uv_ip4_addr("0.0.0.0", 7000, &recv_addr);
     int bindResult = uv_udp_bind(&recv_socket, (const struct sockaddr *)&recv_addr, UV_UDP_REUSEADDR);
     LOG_DBG(bindResult);
     uv_udp_recv_start(&recv_socket, my_alloc_cb, my_udp_recv_cb);
@@ -65,7 +65,7 @@ void testUvUdpSockets(){
     bindResult = uv_udp_bind(&send_socket, (const struct sockaddr *)&send_addr1, UV_UDP_REUSEADDR);
     LOG_DBG(bindResult);
     struct sockaddr_in to_addr;
-    uv_ip4_addr("127.0.0.1", 8000, &to_addr);
+    uv_ip4_addr("127.0.0.1", 7000, &to_addr);
     uv_udp_send(&send_req, &send_socket, &msg, 1, (const struct sockaddr *)&to_addr, my_udp_send_cb);
 
     for (int i = 0; i < 10; i++){

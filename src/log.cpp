@@ -30,7 +30,7 @@ void Log::dbgF(const std::string& var, const std::string& val, const std::string
 
 
 void Log::dbg(const std::string& var, const std::string& val, const std::string& fileLineFunc){
-    const std::string msg = "DBG: " + var + ": " +  val;
+    const std::string msg = "DBG   : " + var + ": " +  val;
     write(Log::pad(msg) + fileLineFunc + "\n");
     if(Log::_alwaysFlush) flush();
 }
@@ -43,14 +43,14 @@ void Log::infoF(const std::string& msg, const std::string& fileLineFunc){
 
 
 void Log::info(const std::string& info, const std::string& fileLineFunc){
-    const std::string msg = "INFO: " + info;
+    const std::string msg = "INFO  : " + info;
     write(Log::pad(msg) + fileLineFunc + "\n");
     if(Log::_alwaysFlush) flush();
 }
 
 
 void Log::error(const std::string& error, const std::string& fileLineFunc){
-    const std::string msg = "ERROR: " + error;
+    const std::string msg = "ERROR : " + error;
     write(Log::pad(msg) + fileLineFunc + "\n");
     if(Log::_alwaysFlush) flush();
 }

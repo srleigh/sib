@@ -60,7 +60,7 @@
  
 
 ## Setup
-In ubuntu 20 LTS: $ sudo apt install cmake build-essential -y
+In ubuntu 20 LTS: $ sudo apt install cmake build-essential p7zip-full -y
 git subrepo is used for managing library dependencies.  You shouldn't need to install git subrepo, unless you need to change something with those libs
 https://github.com/ingydotnet/git-subrepo
 
@@ -80,6 +80,7 @@ cd src && ./build.sh
 - [ ] Make socket interface to easily switch socket libs
     - [ ] DTLS UDP security (Mbed TLS, gnuTLS, openssl?)
 # B
+- [ ] Reed-Solomon benchmark
 - [ ] gtest
 - [ ] Handle two peers both uploading changes
 - [ ] Threading architecture (server always running, cli requests send UDP commands to local server?)
