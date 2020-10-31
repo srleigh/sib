@@ -34,8 +34,8 @@ std::list<Peer> createManyPeers(std::vector<std::bitset<8U>> peerShards){
     std::list<Peer> peers;
     std::vector<PeerId> peerIds;
     for (int pNum = 0; pNum < peerShards.size(); pNum++){
-        const auto receiveFolder = fs::current_path().append("../test/p" + std::to_string(pNum) + "/blob");
-        const auto syncDir = fs::current_path().append("../test/p" + std::to_string(pNum) + "/sync");
+        const auto receiveFolder = fs::current_path().append("test/p" + std::to_string(pNum) + "/blob");
+        const auto syncDir = fs::current_path().append("test/p" + std::to_string(pNum) + "/sync");
         createDirsRecursive(receiveFolder);
         createDirsRecursive(syncDir);
         fs::remove_all(receiveFolder);
@@ -104,11 +104,11 @@ void testPing(){
     cout << "## Ping" << endl;
     Log::erase();
     
-    const fs::path receiveFolderP1 = fs::current_path().append("../test/p1/blob");
+    const fs::path receiveFolderP1 = fs::current_path().append("test/p1/blob");
     Peer p1(receiveFolderP1, 9002U);
     PeerId p1Id("127.0.0.1", 9002U);
     
-    const auto receiveFolderP2 = fs::current_path().append("../test/p2/blob");
+    const auto receiveFolderP2 = fs::current_path().append("test/p2/blob");
     Peer p2(receiveFolderP2, 9001U);
     PeerId p2Id("127.0.0.1", 9001U);
 
@@ -129,16 +129,16 @@ void testSendFileTwoPeers(){
     cout << "## SendFileTwoPeers" << endl;
     Log::erase();
     
-    const auto receiveFolderP1 = fs::current_path().append("../test/p1/blob");
-    const auto syncDirP1 = fs::current_path().append("../test/p1/sync");
+    const auto receiveFolderP1 = fs::current_path().append("test/p1/blob");
+    const auto syncDirP1 = fs::current_path().append("test/p1/sync");
     createDirsRecursive(receiveFolderP1);
     createDirsRecursive(syncDirP1);
     PeerId p1Id("127.0.0.1", 9002U, 2);
     p1Id._accountNum = 2U;
     Peer p1(receiveFolderP1, syncDirP1, p1Id);
 
-    const auto receiveFolderP2 = fs::current_path().append("../test/p2/blob");
-    const auto syncDirP2 = fs::current_path().append("../test/p2/sync");
+    const auto receiveFolderP2 = fs::current_path().append("test/p2/blob");
+    const auto syncDirP2 = fs::current_path().append("test/p2/sync");
     createDirsRecursive(receiveFolderP2);
     createDirsRecursive(syncDirP2);
     PeerId p2Id("127.0.0.1", 9004U, 1U);
@@ -148,7 +148,7 @@ void testSendFileTwoPeers(){
     p1.addPeerId(p2Id);
     p2.addPeerId(p1Id);
 
-    const fs::path fileToSend = fs::current_path().append("../test/p1/blob/2/7_1");
+    const fs::path fileToSend = fs::current_path().append("test/p1/blob/2/7_1");
     writeSmallFile(fileToSend);
     p1.cleanChunks();
     p2.cleanChunks();
@@ -178,14 +178,14 @@ void testRequestFile(){
     cout << "## RequestFile" << endl;
     Log::erase();
     
-    const auto receiveFolderP1 = fs::current_path().append("../test/p1/blob");
-    const auto syncDirP1 = fs::current_path().append("../test/p1/sync");
+    const auto receiveFolderP1 = fs::current_path().append("test/p1/blob");
+    const auto syncDirP1 = fs::current_path().append("test/p1/sync");
     PeerId p1Id("127.0.0.1", 9003U, 1U);
     p1Id._accountNum = 2U;
     Peer p1(receiveFolderP1, syncDirP1, p1Id);
 
-    const auto receiveFolderP2 = fs::current_path().append("../test/p2/blob");
-    const auto syncDirP2 = fs::current_path().append("../test/p2/sync");
+    const auto receiveFolderP2 = fs::current_path().append("test/p2/blob");
+    const auto syncDirP2 = fs::current_path().append("test/p2/sync");
     PeerId p2Id("127.0.0.1", 9005U, 2U);
     p2Id._accountNum = 2U;
     Peer p2(receiveFolderP2, syncDirP2, p2Id);
@@ -193,7 +193,7 @@ void testRequestFile(){
     p1.addPeerId(p2Id);
     p2.addPeerId(p1Id);
 
-    const fs::path fileToSend = fs::current_path().append("../test/p1/blob/2/7_1");
+    const fs::path fileToSend = fs::current_path().append("test/p1/blob/2/7_1");
     writeSmallFile(fileToSend);
     p1.cleanChunks();
     p2.cleanChunks();

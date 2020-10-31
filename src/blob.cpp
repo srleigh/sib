@@ -217,8 +217,8 @@ void testRSEncode(){
     std::cout << "## RSEncode\n";
     Log::erase();
 
-    const std::filesystem::path toEncode = std::filesystem::current_path().append("../test/scratch/sampleFile.txt");
-    std::filesystem::path beforeEncoding = std::filesystem::current_path().append("../test/scratch/sampleFile.txt");
+    const std::filesystem::path toEncode = std::filesystem::current_path().append("test/scratch/sampleFile.txt");
+    std::filesystem::path beforeEncoding = std::filesystem::current_path().append("test/scratch/sampleFile.txt");
     writeSmallFile(toEncode);
     beforeEncoding += "_beforeEncoding";
     LOG_INFO("Encoding...");

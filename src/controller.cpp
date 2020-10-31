@@ -355,9 +355,9 @@ void testSaveAndLoadDir(){
     // - unzip "table of contents"
     // - unzip all files from "compressed" folder to "decompressed" folder
     // - original "test" folder and "decompressed" folder should be identical
-    const fs::path fromDir = fs::current_path().append("../test/testDir");
-    const fs::path intermediateDir = fs::current_path().append("../test/scratch/compressed");
-    const fs::path toDir = fs::current_path().append("../test/scratch/decompressed");
+    const fs::path fromDir = fs::current_path().append("test/testDir");
+    const fs::path intermediateDir = fs::current_path().append("test/scratch/compressed");
+    const fs::path toDir = fs::current_path().append("test/scratch/decompressed");
     
     fs::remove_all(fromDir);
     fs::remove_all(intermediateDir);
