@@ -311,7 +311,6 @@ void testManyPeers(){
 }
 
 
-// Currently doesn't work because tree contains duplicate files with identical hashes.  FileTree can't handle this (hashes are keys, so only last is kept)
 void testFolders(){
     cout << "## Folders\n";
     Log::erase();
@@ -327,7 +326,6 @@ void testFolders(){
 
     UdpPayloadUploadDownloadDir payload;
     s.get(0).processUpload(payload.toRawPacket());
-    //LOG_ASSERT(false, "***");
     s.cycle(50);
 
     s.get(1).processDownload(payload.toRawPacket());
@@ -354,7 +352,7 @@ void testPeer(){
     testRequestFile();
     testSyncThreePeers();
     testManyPeers();
-    testFolders();  // todo: fixme
+    testFolders();
     testSyncLargeFile();
 }
 

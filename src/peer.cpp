@@ -80,7 +80,7 @@ void Peer::requestFile(const Blob& blob){
 
 
 void Peer::cycle(unsigned int cycles){
-    for (unsigned int i = 0; i < cycles; i++){
+    for (int i = 0; i < cycles; i++){
         uv_run(&_uvLoop, UV_RUN_NOWAIT);
         processDataIn();
         processDataOut();
