@@ -7,11 +7,34 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 add_subdirectory("libuv")
 
-
 include_directories(.)
 include_directories("./schifra")
-file(GLOB SOURCES "*.cpp")
-#file(GLOB SOURCES "./schifra/*.cpp")  No need to build anything in schifra because it is all in templated headers
-add_executable(unitTest ${SOURCES})
+add_executable(unitTest 
+    blob.cpp
+    chunker.cpp
+    controller.cpp
+    fileTree.cpp
+    hash.cpp
+    log.cpp
+    peer.cpp
+    peerTest.cpp
+    schifra8BitAdapterTest.cpp
+    testMain.cpp
+    uvUdpCallbacks.cpp
+    uvUdpTest.cpp
+)
 target_link_libraries(unitTest stdc++fs uv_a)
 #set_property(TARGET out PROPERTY INTERPROCEDURAL_OPTIMIZATION TRUE)
+
+add_executable(sib 
+    blob.cpp
+    chunker.cpp
+    cli.cpp
+    controller.cpp
+    fileTree.cpp
+    hash.cpp
+    log.cpp
+    peer.cpp
+    uvUdpCallbacks.cpp
+)
+target_link_libraries(sib stdc++fs uv_a)

@@ -21,6 +21,16 @@ struct FileInfo{
 using FTMap = std::map<size_t, FileInfo>;
 
 
+/** Encodes and processes a file tree
+ *
+ * Info encoded:
+ *   - relative paths
+ *   - file names
+ *   - hashes of file contents
+ *
+ * Can be used with file contents to rebuild a file tree.
+ * Can also be used to compare two directories.
+ * */
 class FileTree{
   public:
       FileTree() = default;

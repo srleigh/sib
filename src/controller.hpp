@@ -9,6 +9,7 @@
 
 using FileList = std::vector<std::filesystem::path>;
 
+/** Manage local file system */
 class Controller{
   public:
 
