@@ -16,6 +16,7 @@ add_executable(unitTest
     fileTree.cpp
     hash.cpp
     log.cpp
+    net.cpp
     peer.cpp
     peerTest.cpp
     schifra8BitAdapterTest.cpp
@@ -34,6 +35,7 @@ add_executable(sib
     fileTree.cpp
     hash.cpp
     log.cpp
+    net.cpp
     peer.cpp
     uvUdpCallbacks.cpp
 )

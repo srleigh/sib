@@ -5,6 +5,7 @@
 #include "peerTest.hpp"
 #include "uvUdpTest.hpp"
 #include "blob.hpp"
+#include "net.hpp"
 
 
 #include <iostream>
@@ -12,6 +13,7 @@
 
 
 int main() {
+    testNet();
     testBlob();
     testSchifra8BitAdapter();
     testController();

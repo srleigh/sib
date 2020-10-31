@@ -16,7 +16,6 @@ namespace fs = filesystem;
 
 
 Peer::Peer(){
-    uv_loop_init(&_uvLoop);
     _receiveFolder = fs::current_path().append("../test/p1/receive");
     _ticks = 0U;
     bindSockets();
@@ -24,7 +23,6 @@ Peer::Peer(){
 
 
 Peer::Peer(const std::filesystem::path& receiveFolder, const size_t receivePort, uint32_t myFingerPrint){
-    uv_loop_init(&_uvLoop);
     _receiveFolder = receiveFolder;
     _ticks = 0U;
     _myId._accountNum = myFingerPrint;
@@ -34,7 +32,6 @@ Peer::Peer(const std::filesystem::path& receiveFolder, const size_t receivePort,
 
 
 Peer::Peer(const std::filesystem::path& receiveFolder, const std::filesystem::path& syncFolder, const PeerId& myPeerId){
-    uv_loop_init(&_uvLoop);
     _receiveFolder = receiveFolder;
     _syncFolder = syncFolder;
     _ticks = 0U;
@@ -44,8 +41,8 @@ Peer::Peer(const std::filesystem::path& receiveFolder, const std::filesystem::pa
 
 
 Peer::~Peer(){
-    uv_loop_close(&_uvLoop);
-    _pCallbackSet->_taken = false;
+//    uv_loop_close(&_uvLoop);
+//    _pCallbackSet->_taken = false;
 }
 
 
@@ -81,7 +78,8 @@ void Peer::requestFile(const Blob& blob){
 
 void Peer::cycle(unsigned int cycles){
     for (int i = 0; i < cycles; i++){
-        uv_run(&_uvLoop, UV_RUN_NOWAIT);
+        //uv_run(&_uvLoop, UV_RUN_NOWAIT);
+	_net.cycle();
         processDataIn();
         processDataOut();
         std::vector<Blob> filesToDownload = _controller.cycle(_filesReceived);
@@ -171,30 +169,6 @@ PeerId Peer::getPeerByPeerNum(const uint32_t peerNum){
     LOG_DBG(peerNum);
     LOG_ASSERT(false, "Could not find peer with given peerNum");
     return PeerId();
-}
-
-
-void Peer::allocInBuf(uv_handle_t* handle, size_t suggested_size, uv_buf_t* buf){
-    PacketBuffer newBuf;
-    uint8_t* ptrData = newBuf._pUdpRawPacket->data();
-    _udpPacketBuffer.emplace(std::make_pair(ptrData, std::move(newBuf)));
-    buf->base = reinterpret_cast<char*>(ptrData);
-    buf->len = MAX_UPD_PACKET_SIZE;
-}
-
-
-void Peer::processNewUdp(uv_udp_t* handle, ssize_t nread, const uv_buf_t* buf, const struct sockaddr* addr, unsigned flags){
-    if(buf == nullptr || buf->base == nullptr || buf->len == 0)
-        return;
-    const auto packetIdx = reinterpret_cast<uint8_t*>(buf->base);
-    _udpPacketBuffer[packetIdx]._readyToProcess = true;
-
-    if(addr == nullptr)
-        return;
-    char sender[17] = { 0 };
-    uv_ip4_name((const struct sockaddr_in*) addr, sender, 16);
-    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] New Udp.  Sender name: " + string(sender));
-    _udpPacketBuffer[packetIdx]._senderId._ip = std::string(sender);
 }
 
 
@@ -292,7 +266,7 @@ void Peer::processDownload(UdpRawPacket packetIn){
 
 void Peer::processDataIn(){
     const uint8_t* key = nullptr;
-    for (const auto& [k, val] : _udpPacketBuffer){
+    for (const auto& [k, val] : _net._udpPacketBuffer){
         if(val._readyToProcess){
             key = k;
             break;
@@ -300,20 +274,20 @@ void Peer::processDataIn(){
     }
     if (key == nullptr)
         return;
-    UdpRawPacket packet = *(_udpPacketBuffer[key]._pUdpRawPacket);
+    UdpRawPacket packet = *(_net._udpPacketBuffer[key]._pUdpRawPacket);
     Command c = packet.command();
     
     LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Processing command: " + toString(c) + " Peer port: " + std::to_string(_myId._port));
 
     switch(c){
         case Command::Ping:
-            sendPong(_udpPacketBuffer[key]);
+            sendPong(_net._udpPacketBuffer[key]);
             break;
         case Command::SaveChunk:
             processSaveChunk(packet);
             break;
         case Command::RequestFile:
-            processRequestFile(_udpPacketBuffer[key]);
+            processRequestFile(_net._udpPacketBuffer[key]);
             break;
         case Command::UploadDir:
             processUpload(packet);
@@ -324,7 +298,7 @@ void Peer::processDataIn(){
         default:
             break;
     }
-    _udpPacketBuffer.erase(key);  // always delete packet even if processing failed?
+    _net._udpPacketBuffer.erase(key);  // always delete packet even if processing failed?
 }
 
 
@@ -346,49 +320,51 @@ void Peer::processDataOut(){
 
 
 int Peer::sendPacket(UdpRawPacket& packet, const PeerId& peerId){
-    uv_buf_t msg;
-    msg.base = reinterpret_cast<char*>(packet.data());
-    msg.len = MAX_UPD_PACKET_SIZE;
-    struct sockaddr_in to_addr;
-    uv_ip4_addr(peerId._ip.c_str(), peerId._port, &to_addr);
-    const int bytesSent = uv_udp_try_send(&_sendSocket, &msg, 1, (const struct sockaddr *)&to_addr);
-    LOG_DBG(bytesSent);
-    LOG_INFO(peerId._ip);
-    LOG_DBG(peerId._port);
-    if(bytesSent < 0){
-        const std::string errorName(uv_err_name(bytesSent));
-        const std::string errorMsg(uv_strerror(bytesSent));
-        LOG_ASSERT(false, "Send failed: " + errorName + ": " + errorMsg);
-    }
     addPeerId(peerId);  // add to known peers if not already
-    return bytesSent;
+    return _net.sendPacket(packet, peerId);
+//    uv_buf_t msg;
+//    msg.base = reinterpret_cast<char*>(packet.data());
+//    msg.len = MAX_UPD_PACKET_SIZE;
+//    struct sockaddr_in to_addr;
+//    uv_ip4_addr(peerId._ip.c_str(), peerId._port, &to_addr);
+//    const int bytesSent = uv_udp_try_send(&_sendSocket, &msg, 1, (const struct sockaddr *)&to_addr);
+//    LOG_DBG(bytesSent);
+//    LOG_INFO(peerId._ip);
+//    LOG_DBG(peerId._port);
+//    if(bytesSent < 0){
+//        const std::string errorName(uv_err_name(bytesSent));
+//        const std::string errorMsg(uv_strerror(bytesSent));
+//        LOG_ASSERT(false, "Send failed: " + errorName + ": " + errorMsg);
+//    }
+    //return bytesSent;
 }
 
 
 void Peer::bindSockets(const size_t receivePort){
-    _pCallbackSet = CallbackSet::newCallbackSet();
-    (*_pCallbackSet->_ppPeer) = this;  // redirect callback back to member functions of this object
-
-    // receive
-    int ret = uv_udp_init(&_uvLoop, &_recvSocket);
-    if(ret < 0){
-        const std::string errorName(uv_err_name(ret));
-        const std::string errorMsg(uv_strerror(ret));
-        LOG_ASSERT(false, "Send failed: " + errorName + ": " + errorMsg);
-    }
-    struct sockaddr_in recv_addr;
-    uv_ip4_addr("0.0.0.0", receivePort, &recv_addr);
-    const int rBindResult = uv_udp_bind(&_recvSocket, (const struct sockaddr *)&recv_addr, UV_UDP_REUSEADDR);
-    LOG_ASSERT(rBindResult == 0, "Could not bind recieve port");
-    uv_udp_recv_start(&_recvSocket, _pCallbackSet->_pAllocInBuf, _pCallbackSet->_pProcessNewUdp);
-
-    // send
-    uv_udp_init(&_uvLoop, &_sendSocket);
-    struct sockaddr_in send_addr;
-    uv_ip4_addr("0.0.0.0", 0, &send_addr);   // random port
-    const int sBindResult = uv_udp_bind(&_sendSocket, (const struct sockaddr *)&send_addr, UV_UDP_REUSEADDR);
-    LOG_ASSERT(sBindResult == 0, "Could not bind send port");
-    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Bound");
+    _net.bindSockets(receivePort);
+//    _pCallbackSet = CallbackSet::newCallbackSet();
+//    (*_pCallbackSet->_ppPeer) = this;  // redirect callback back to member functions of this object
+//
+//    // receive
+//    int ret = uv_udp_init(&_uvLoop, &_recvSocket);
+//    if(ret < 0){
+//        const std::string errorName(uv_err_name(ret));
+//        const std::string errorMsg(uv_strerror(ret));
+//        LOG_ASSERT(false, "Send failed: " + errorName + ": " + errorMsg);
+//    }
+//    struct sockaddr_in recv_addr;
+//    uv_ip4_addr("0.0.0.0", receivePort, &recv_addr);
+//    const int rBindResult = uv_udp_bind(&_recvSocket, (const struct sockaddr *)&recv_addr, UV_UDP_REUSEADDR);
+//    LOG_ASSERT(rBindResult == 0, "Could not bind recieve port");
+//    uv_udp_recv_start(&_recvSocket, _pCallbackSet->_pAllocInBuf, _pCallbackSet->_pProcessNewUdp);
+//
+//    // send
+//    uv_udp_init(&_uvLoop, &_sendSocket);
+//    struct sockaddr_in send_addr;
+//    uv_ip4_addr("0.0.0.0", 0, &send_addr);   // random port
+//    const int sBindResult = uv_udp_bind(&_sendSocket, (const struct sockaddr *)&send_addr, UV_UDP_REUSEADDR);
+//    LOG_ASSERT(sBindResult == 0, "Could not bind send port");
+//    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Bound");
 }
 
 
