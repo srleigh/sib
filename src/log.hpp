@@ -8,8 +8,10 @@ class Log{
 
     static void write(std::string message);
 
+    /** Write messages to std out */
     static void flush();
 
+    /** Always write messages to std out */
     static void alwaysFlush();
 
     static void dbgF(const std::string& var, const std::string& val, const std::string& fileLineFunc);

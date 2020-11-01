@@ -74,8 +74,9 @@ cd src && ./build.sh
 # A
 - [ ] CLI
   - [ ] Basic command line arguments
-  - [ ] Exe command to start peer server
-  - [ ] Another exe command to send commands as udp packets to local peer server
+  - [x] Exe command to start peer server
+  - [x] Another exe command to send commands as udp packets to local peer server
+  - [ ] Test client server exe commands
 - [ ] Delete unused files on peers (head files also store all blob hashes, and hash to previous head.  one overall head file.  can only update overall head file by referencing your current head file.  Majority rules?)
 - [ ] Connect to another PC
 - [ ] Peer management (how to keep track of multiple peers)
@@ -84,7 +85,6 @@ cd src && ./build.sh
 - [ ] Reed-Solomon benchmark
 - [ ] gtest
 - [ ] Handle two peers both uploading changes
-- [ ] Threading architecture (server always running, cli requests send UDP commands to local server?)
 - [ ] Add chaos monkey for testing
 - [ ] Cleanup accountNum logic
 - [ ] UDP message fingerprint
@@ -103,6 +103,7 @@ cd src && ./build.sh
 - [ ] DTLS UDP security (Mbed TLS, gnuTLS, openssl?)
 
 # Done
+- [x] Threading architecture (server always running, cli requests send UDP commands to local server?)
 - [x] Make socket interface to easily switch socket libs
 - [x] Encrypt also file name
 - [x] fix folderTest

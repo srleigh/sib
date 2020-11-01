@@ -7,18 +7,16 @@
 #include "uvUdpTest.hpp"
 #include "blob.hpp"
 #include "net.hpp"
-
+#include "client.hpp"
 
 #include <iostream>
 #include <cassert>
 #include <chrono>
 
-
-
-
 int main() {
     const auto startTime = std::chrono::system_clock::now(); 
 
+    testClient();
     testCli();
     testNet();
     testBlob();
