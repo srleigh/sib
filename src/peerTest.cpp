@@ -251,7 +251,7 @@ void testSyncThreePeers(){
 void testSyncLargeFile(){
     // Peer 0 has a large file
     // Peer 1 stores all shards of that file
-    // Peer 2 loads file from Peer 5
+    // Peer 2 loads file from Peer 1
     cout << "## SyncLargeFile\n";
     Log::erase();
    

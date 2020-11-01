@@ -10,9 +10,14 @@
 
 #include <iostream>
 #include <cassert>
+#include <chrono>
+
+
 
 
 int main() {
+    const auto startTime = std::chrono::system_clock::now(); 
+
     testNet();
     testBlob();
     testSchifra8BitAdapter();
@@ -22,6 +27,11 @@ int main() {
     // It has some memory corruption issue.  I am too lazy to fix right now, so I just put it last
     testUvUdpSockets();
     std::cout << "\n### All Tests passed!\n";
+
+    const auto endTime = std::chrono::system_clock::now(); 
+    const std::chrono::duration<double> elapsed_seconds = endTime - startTime;
+    std::cout << "Total time: " << elapsed_seconds.count() << "s\n";
+
     return 0;
 }
 

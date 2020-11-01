@@ -7,6 +7,8 @@
 
 Net::Net(){
     uv_loop_init(&_uvLoop);
+    _pCallbackSet = CallbackSet::newCallbackSet();
+    (*_pCallbackSet->_ppNet) = this;  // redirect callback back to member functions of this object
 }
 
 
@@ -52,9 +54,6 @@ PacketBuffer Net::receivePacket(){
 
 
 void Net::bindSockets(const size_t receivePort){
-    _pCallbackSet = CallbackSet::newCallbackSet();
-    (*_pCallbackSet->_ppNet) = this;  // redirect callback back to member functions of this object
-
     // receive
     int ret = uv_udp_init(&_uvLoop, &_recvSocket);
     if(ret < 0){

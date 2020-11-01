@@ -88,7 +88,6 @@ void Peer::cycle(unsigned int cycles){
         _filesReceived.clear();
         _ticks++;
         LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Ticks: " + std::to_string(_ticks));
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 }
 
