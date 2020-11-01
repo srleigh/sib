@@ -78,8 +78,6 @@ cd src && ./build.sh
 - [ ] Connect to another PC
 - [ ] Peer management (how to keep track of multiple peers)
     - [ ] Save Peer IDs to file and upload to all peers
-- [ ] Make socket interface to easily switch socket libs
-    - [ ] DTLS UDP security (Mbed TLS, gnuTLS, openssl?)
 # B
 - [ ] Reed-Solomon benchmark
 - [ ] gtest
@@ -100,8 +98,10 @@ cd src && ./build.sh
 - [ ] Profile
 - [ ] Code coverage
 - [ ] Run unit tests and coverage on github
+- [ ] DTLS UDP security (Mbed TLS, gnuTLS, openssl?)
 
 # Done
+- [x] Make socket interface to easily switch socket libs
 - [x] Encrypt also file name
 - [x] fix folderTest
 - [x] Cleanup download logic so it can take large files
