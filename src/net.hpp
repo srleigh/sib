@@ -55,6 +55,19 @@ struct PacketBuffer{
         _pUdpRawPacket = std::make_unique<UdpRawPacket>();
     }
 
+    PacketBuffer(const PacketBuffer& other){
+	_readyToProcess = other._readyToProcess;
+	_senderId = other._senderId;
+        _pUdpRawPacket = std::make_unique<UdpRawPacket>(*other._pUdpRawPacket);
+    }
+
+    // these move semantics kinda suck.  Is there a way to design this class without a pointer?
+    PacketBuffer(PacketBuffer&& other){
+	_readyToProcess = other._readyToProcess;
+	_senderId = other._senderId;
+        _pUdpRawPacket = std::move(other._pUdpRawPacket);
+    }
+
     bool _readyToProcess;
     PeerId _senderId;
     std::unique_ptr<UdpRawPacket> _pUdpRawPacket;
@@ -68,8 +81,10 @@ class Net{
     ~Net();
     void cycle();
     int sendPacket(UdpRawPacket& packet, const PeerId& peerId);
-    void bindSockets(const size_t receivePort);
+    PacketBuffer receivePacket();
+    void bindSockets(const size_t receivePort = DEFAULT_RECEIVE_PORT);
 
+  private:
     // Allow access to callbacks
     template<size_t T>
     friend class UvUdpCallbacks;
@@ -87,9 +102,8 @@ class Net{
 
     /** Buffer for incoming udp packets
      *
-     * Key is pointer to UdpRawPacket data.  This is so the c callback can find this packet quickly give only the raw udp data pointer.
-     * pair.first is true when packet is filled and ready to process
-     * pair.second is the actual packet
+     * Key is pointer to UdpRawPacket data.
+     * This is so the C callback can find this packet quickly give only the raw udp data pointer.
      */
     std::map<const uint8_t*, PacketBuffer> _udpPacketBuffer;
 };

@@ -18,7 +18,7 @@ namespace fs = filesystem;
 Peer::Peer(){
     _receiveFolder = fs::current_path().append("../test/p1/receive");
     _ticks = 0U;
-    bindSockets();
+    _net.bindSockets();
 }
 
 
@@ -27,7 +27,7 @@ Peer::Peer(const std::filesystem::path& receiveFolder, const size_t receivePort,
     _ticks = 0U;
     _myId._accountNum = myFingerPrint;
     _myId._port = receivePort;
-    bindSockets(receivePort);
+    _net.bindSockets(receivePort);
 }
 
 
@@ -36,7 +36,7 @@ Peer::Peer(const std::filesystem::path& receiveFolder, const std::filesystem::pa
     _syncFolder = syncFolder;
     _ticks = 0U;
     _myId = myPeerId;
-    bindSockets(_myId._port);
+    _net.bindSockets(_myId._port);
 }
 
 
@@ -265,29 +265,23 @@ void Peer::processDownload(UdpRawPacket packetIn){
 
 
 void Peer::processDataIn(){
-    const uint8_t* key = nullptr;
-    for (const auto& [k, val] : _net._udpPacketBuffer){
-        if(val._readyToProcess){
-            key = k;
-            break;
-        }
-    }
-    if (key == nullptr)
-        return;
-    UdpRawPacket packet = *(_net._udpPacketBuffer[key]._pUdpRawPacket);
+    PacketBuffer newPacketBuf = _net.receivePacket();
+    if (!newPacketBuf._readyToProcess)
+	return;
+    UdpRawPacket packet = *(newPacketBuf._pUdpRawPacket);
     Command c = packet.command();
     
     LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Processing command: " + toString(c) + " Peer port: " + std::to_string(_myId._port));
 
     switch(c){
         case Command::Ping:
-            sendPong(_net._udpPacketBuffer[key]);
+            sendPong(newPacketBuf);
             break;
         case Command::SaveChunk:
             processSaveChunk(packet);
             break;
         case Command::RequestFile:
-            processRequestFile(_net._udpPacketBuffer[key]);
+            processRequestFile(newPacketBuf);
             break;
         case Command::UploadDir:
             processUpload(packet);
@@ -298,7 +292,6 @@ void Peer::processDataIn(){
         default:
             break;
     }
-    _net._udpPacketBuffer.erase(key);  // always delete packet even if processing failed?
 }
 
 
@@ -322,50 +315,9 @@ void Peer::processDataOut(){
 int Peer::sendPacket(UdpRawPacket& packet, const PeerId& peerId){
     addPeerId(peerId);  // add to known peers if not already
     return _net.sendPacket(packet, peerId);
-//    uv_buf_t msg;
-//    msg.base = reinterpret_cast<char*>(packet.data());
-//    msg.len = MAX_UPD_PACKET_SIZE;
-//    struct sockaddr_in to_addr;
-//    uv_ip4_addr(peerId._ip.c_str(), peerId._port, &to_addr);
-//    const int bytesSent = uv_udp_try_send(&_sendSocket, &msg, 1, (const struct sockaddr *)&to_addr);
-//    LOG_DBG(bytesSent);
-//    LOG_INFO(peerId._ip);
-//    LOG_DBG(peerId._port);
-//    if(bytesSent < 0){
-//        const std::string errorName(uv_err_name(bytesSent));
-//        const std::string errorMsg(uv_strerror(bytesSent));
-//        LOG_ASSERT(false, "Send failed: " + errorName + ": " + errorMsg);
-//    }
-    //return bytesSent;
 }
 
 
-void Peer::bindSockets(const size_t receivePort){
-    _net.bindSockets(receivePort);
-//    _pCallbackSet = CallbackSet::newCallbackSet();
-//    (*_pCallbackSet->_ppPeer) = this;  // redirect callback back to member functions of this object
-//
-//    // receive
-//    int ret = uv_udp_init(&_uvLoop, &_recvSocket);
-//    if(ret < 0){
-//        const std::string errorName(uv_err_name(ret));
-//        const std::string errorMsg(uv_strerror(ret));
-//        LOG_ASSERT(false, "Send failed: " + errorName + ": " + errorMsg);
-//    }
-//    struct sockaddr_in recv_addr;
-//    uv_ip4_addr("0.0.0.0", receivePort, &recv_addr);
-//    const int rBindResult = uv_udp_bind(&_recvSocket, (const struct sockaddr *)&recv_addr, UV_UDP_REUSEADDR);
-//    LOG_ASSERT(rBindResult == 0, "Could not bind recieve port");
-//    uv_udp_recv_start(&_recvSocket, _pCallbackSet->_pAllocInBuf, _pCallbackSet->_pProcessNewUdp);
-//
-//    // send
-//    uv_udp_init(&_uvLoop, &_sendSocket);
-//    struct sockaddr_in send_addr;
-//    uv_ip4_addr("0.0.0.0", 0, &send_addr);   // random port
-//    const int sBindResult = uv_udp_bind(&_sendSocket, (const struct sockaddr *)&send_addr, UV_UDP_REUSEADDR);
-//    LOG_ASSERT(sBindResult == 0, "Could not bind send port");
-//    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Bound");
-}
 
 
 

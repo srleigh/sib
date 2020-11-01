@@ -72,8 +72,6 @@ class Peer{
 
     void processDataOut();
 
-    void bindSockets(size_t receivePort = DEFAULT_RECEIVE_PORT);
-
     PeerId getPeerByIp(const std::string& ip);
 
     PeerId getPeerByPathOrShardNum(const std::filesystem::path& path, uint8_t shardNum);

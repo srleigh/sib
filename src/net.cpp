@@ -39,6 +39,18 @@ int Net::sendPacket(UdpRawPacket& packet, const PeerId& peerId){
 }
 
 
+PacketBuffer Net::receivePacket(){
+    for (const auto& [k, val] : _udpPacketBuffer){
+        if(val._readyToProcess){
+	    PacketBuffer copyOut = val;
+	    _udpPacketBuffer.erase(k);  // always delete packet even if processing failed?
+	    return copyOut;
+        }
+    }
+    return PacketBuffer();
+}
+
+
 void Net::bindSockets(const size_t receivePort){
     _pCallbackSet = CallbackSet::newCallbackSet();
     (*_pCallbackSet->_ppNet) = this;  // redirect callback back to member functions of this object
