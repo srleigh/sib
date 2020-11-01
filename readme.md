@@ -74,6 +74,8 @@ cd src && ./build.sh
 # A
 - [ ] CLI
   - [ ] Basic command line arguments
+  - [ ] Exe command to start peer server
+  - [ ] Another exe command to send commands as udp packets to local peer server
 - [ ] Delete unused files on peers (head files also store all blob hashes, and hash to previous head.  one overall head file.  can only update overall head file by referencing your current head file.  Majority rules?)
 - [ ] Connect to another PC
 - [ ] Peer management (how to keep track of multiple peers)
