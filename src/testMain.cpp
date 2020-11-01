@@ -1,4 +1,5 @@
 #include "hash.hpp"
+#include "cli.hpp"
 #include "schifra8BitAdapterTest.hpp"
 #include "controller.hpp"
 #include "log.hpp"
@@ -18,6 +19,7 @@
 int main() {
     const auto startTime = std::chrono::system_clock::now(); 
 
+    testCli();
     testNet();
     testBlob();
     testSchifra8BitAdapter();

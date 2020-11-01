@@ -40,12 +40,6 @@ Peer::Peer(const std::filesystem::path& receiveFolder, const std::filesystem::pa
 }
 
 
-Peer::~Peer(){
-//    uv_loop_close(&_uvLoop);
-//    _pCallbackSet->_taken = false;
-}
-
-
 void Peer::sendFile(const fs::path& path){
     const uint8_t shardNum = Blob(path).shard();
     if(shardNum == 0U){  // files with shard 0 should go to all peers
@@ -78,7 +72,6 @@ void Peer::requestFile(const Blob& blob){
 
 void Peer::cycle(unsigned int cycles){
     for (int i = 0; i < cycles; i++){
-        //uv_run(&_uvLoop, UV_RUN_NOWAIT);
 	_net.cycle();
         processDataIn();
         processDataOut();

@@ -37,8 +37,6 @@ class Peer{
 
     Peer(const std::filesystem::path& receiveFolder, const std::filesystem::path& syncFolder, const PeerId& myPeerId);
 
-    ~Peer();
-
     /** Looks at shardNum, and sends to peer storing those shards */
     void sendFile(const std::filesystem::path& path);
 
