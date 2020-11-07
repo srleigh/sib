@@ -1,8 +1,10 @@
 
 #include "cli.hpp"
+#include "client.hpp"
 
 #include <iostream>
 #include <bitset>
+#include <string>
 
 
 int main(int argc, char* argv[]) {
@@ -26,10 +28,18 @@ int main(int argc, char* argv[]) {
         const int receivePort = std::stoi(std::string(argv[2]));
         std::cout << "  Receive port: " << receivePort << std::endl;
         const int peerNum = std::stoi(std::string(argv[3]));
-        std::cout << "  Peer Num: " << peerNum << std::endl;
+        std::cout << "  Peer num: " << peerNum << std::endl;
         const int accountNum = std::stoi(std::string(argv[4]));
-        std::cout << "  Account Num: " << accountNum << std::endl;
+        std::cout << "  Account num: " << accountNum << std::endl;
+        const int peerPort = std::stoi(std::string(argv[5]));
+        std::cout << "  Peer port: " << accountNum << std::endl;
+        const std::string peerIp = std::string(argv[6]);
+        std::cout << "  Peer Ip: " << peerIp << std::endl;
 
+        Client client(receivePort);
+        PeerId pId(peerIp, peerPort);
+        client.setPeer(pId);
+        client.sendExitCommand();
     }
     else{
 	std::cout << "arglist: server [receivePort] [shards] [peerNum] [accountNum]\n";
