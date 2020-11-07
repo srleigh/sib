@@ -32,6 +32,8 @@ int Net::sendPacket(UdpRawPacket& packet, const PeerId& peerId){
     LOG_DBG(bytesSent);
     LOG_INFO(peerId._ip);
     LOG_DBG(peerId._port);
+    LOG_INFO("" + std::to_string(bytesSent) + " bytes sent to peer " +
+            peerId._ip + ":" + std::to_string(peerId._port));
     if(bytesSent < 0){
         const std::string errorName(uv_err_name(bytesSent));
         const std::string errorMsg(uv_strerror(bytesSent));
@@ -73,7 +75,17 @@ void Net::bindSockets(const size_t receivePort){
     uv_ip4_addr("0.0.0.0", 0, &send_addr);   // random port
     const int sBindResult = uv_udp_bind(&_sendSocket, (const struct sockaddr *)&send_addr, UV_UDP_REUSEADDR);
     LOG_ASSERT(sBindResult == 0, "Could not bind send port");
-    //LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Bound");
+
+    if(sBindResult == 0 && rBindResult == 0){
+        LOG_INFO("Bound to sockets success.  Receive port: " + std::to_string(receivePort));
+    }
+    else
+    {
+        LOG_ERROR(std::string("Failed to bind sockets.") +
+               "  Receive port: " + std::to_string(receivePort) +
+               "  libuv receive socket error code: " + uv_err_name(rBindResult) +
+               "  libuv send socket error code: " + uv_err_name(sBindResult));
+    }
 }
 
 

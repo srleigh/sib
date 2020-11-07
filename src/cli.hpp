@@ -1,6 +1,4 @@
 #pragma once
 #include <bitset>
 
-int runServer(const int receivePort, const std::bitset<8U> shards, const int peerNum, const int accountNum);
-
-void testCli();
+int runServer(int receivePort, std::bitset<8U> shards, int peerNum, int accountNum, int cycles = 1U);

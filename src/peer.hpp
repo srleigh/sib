@@ -48,7 +48,8 @@ class Peer{
 
     void addPeerId(const PeerId& peerId);
 
-    void cycle(unsigned int cycles = 1U);
+    /** Returns non-zero on error */
+    int cycle(unsigned int cycles = 1U);
 
     void cleanChunks();
 
@@ -66,7 +67,8 @@ class Peer{
 
     void processSaveChunk(UdpRawPacket packetIn);
 
-    void processDataIn();
+    /** Returns non-zero on exit command */
+    int processDataIn();
 
     void processDataOut();
 

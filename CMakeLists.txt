@@ -13,6 +13,7 @@ add_executable(unitTest
     src/blob.cpp
     src/chunker.cpp
     src/cli.cpp
+    src/cliTest.cpp
     src/client.cpp
     src/controller.cpp
     src/fileTree.cpp

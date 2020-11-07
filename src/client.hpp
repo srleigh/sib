@@ -6,6 +6,7 @@ class Client{
     Client(int receivePort);
     void setPeer(const PeerId& peerId);
     void sendUploadCommand();
+    void sendExitCommand();
   private:
     Net _net;
     PeerId _peerId;

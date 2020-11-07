@@ -3,10 +3,16 @@
 
 #include <iostream>
 #include <filesystem>
+#include <thread>
 
 
-int runServer(const int receivePort, const std::bitset<8U> shards, const int peerNum, const int accountNum){
+int runServer(const int receivePort,
+        const std::bitset<8U> shards,
+        const int peerNum,
+        const int accountNum,
+        const int cycles){
     Log::erase();
+    std::cout << "Starting server...\n";
     std::cout << "Creating temp directories...\n";
     const auto receiveFolder = std::filesystem::current_path().append("sibTemp/blob");
     const auto syncDir = std::filesystem::current_path().append("sibTemp/sync");
@@ -23,16 +29,14 @@ int runServer(const int receivePort, const std::bitset<8U> shards, const int pee
     Peer peer(receiveFolder, syncDir, pId);
 
     std::cout << "Running peer...\n";
-    Log::flush();
-    peer.cycle();
-    Log::flush();
+    for (int currentCycle = 0; currentCycle < cycles; currentCycle++){
+        const int ret = peer.cycle();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        if (ret !=0){
+            return ret;
+        }
+    }
 
     std::cout << "Closing...\n";
     return 0;
-}
-
-
-void testCli(){
-    std::cout << "\n### testCli\n";
-    runServer(9000, std::bitset<8U>("11110000"), 1, 1);
 }

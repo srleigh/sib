@@ -1,5 +1,5 @@
 #include "hash.hpp"
-#include "cli.hpp"
+#include "cliTest.hpp"
 #include "schifra8BitAdapterTest.hpp"
 #include "controller.hpp"
 #include "log.hpp"

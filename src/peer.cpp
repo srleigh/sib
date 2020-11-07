@@ -70,10 +70,13 @@ void Peer::requestFile(const Blob& blob){
 }
 
 
-void Peer::cycle(unsigned int cycles){
+int Peer::cycle(unsigned int cycles){
     for (int i = 0; i < cycles; i++){
 	_net.cycle();
-        processDataIn();
+        int ret = processDataIn();
+        if (ret!=0){
+            return ret;
+        }
         processDataOut();
         std::vector<Blob> filesToDownload = _controller.cycle(_filesReceived);
         for (const auto& f: filesToDownload)
@@ -82,6 +85,7 @@ void Peer::cycle(unsigned int cycles){
         _ticks++;
         LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Ticks: " + std::to_string(_ticks));
     }
+    return 0;
 }
 
 
@@ -256,10 +260,10 @@ void Peer::processDownload(UdpRawPacket packetIn){
 }
 
 
-void Peer::processDataIn(){
+int Peer::processDataIn(){
     PacketBuffer newPacketBuf = _net.receivePacket();
     if (!newPacketBuf._readyToProcess)
-	return;
+	return 0;
     UdpRawPacket packet = *(newPacketBuf._pUdpRawPacket);
     Command c = packet.command();
     
@@ -268,21 +272,23 @@ void Peer::processDataIn(){
     switch(c){
         case Command::Ping:
             sendPong(newPacketBuf);
-            break;
+            return 0;
         case Command::SaveChunk:
             processSaveChunk(packet);
-            break;
+            return 0;
         case Command::RequestFile:
             processRequestFile(newPacketBuf);
-            break;
+            return 0;
         case Command::UploadDir:
             processUpload(packet);
-            break;
+            return 0;
         case Command::DownloadDir:
             processDownload(packet);
-            break;
+            return 0;
+        case Command::Exit:
+            return 1;
         default:
-            break;
+            return 0;
     }
 }
 

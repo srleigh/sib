@@ -15,7 +15,8 @@ enum class Command: uint8_t{
     SaveChunk = 3U,
     RequestFile = 4U,
     UploadDir = 5U,
-    DownloadDir = 6U
+    DownloadDir = 6U,
+    Exit = 7U
 };
 
 
@@ -28,6 +29,7 @@ inline std::string toString(const Command c){
         case Command::RequestFile: return {"RequestFile"};
         case Command::UploadDir: return {"UploadDir"};
         case Command::DownloadDir: return {"DownloadDir"};
+        case Command::Exit: return {"Exit"};
     }
     return {"Unknown"};
 }
@@ -117,3 +119,8 @@ class UdpPayloadUploadDownloadDir: public UdpPayloadGeneral<UdpPayloadRequestFil
     uint8_t _dir [CHUNK_BYTES];
 };
 
+class UdpPayloadExit: public UdpPayloadGeneral<UdpPayloadExit>{
+    public:
+    UdpPayloadExit(){ _command = Command::Exit; }
+    UdpPayloadExit(const UdpRawPacket& raw){ fromPacket(raw); }
+};

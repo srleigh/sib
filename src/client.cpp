@@ -1,4 +1,5 @@
 #include "client.hpp"
+#include "log.hpp"
 #include <iostream>
 
 
@@ -15,9 +16,26 @@ void Client::setPeer(const PeerId& peerId){
 void Client::sendUploadCommand(){
     UdpPayloadUploadDownloadDir payload;
     auto rawPacket = payload.toRawPacket();
-    _net.sendPacket(rawPacket, _peerId);
+    const int bytesSent = _net.sendPacket(rawPacket, _peerId);
+    if(bytesSent == MAX_UPD_PACKET_SIZE){
+        LOG_INFO("Client sent upload command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
+    }
+    else{
+        LOG_INFO("Client failed to send upload command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
+    }
 }
 
+void Client::sendExitCommand(){
+    UdpPayloadExit payload;
+    auto rawPacket = payload.toRawPacket();
+    const int bytesSent = _net.sendPacket(rawPacket, _peerId);
+    if(bytesSent == MAX_UPD_PACKET_SIZE){
+        LOG_INFO("Client sent exit command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
+    }
+    else{
+        LOG_INFO("Client failed to send exit command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
+    }
+}
 
 void testClient(){
     std::cout << "\n### Client\n";
