@@ -15,7 +15,11 @@ void testInitServer(){
     Log::erase();
     const auto receiveFolder = std::filesystem::current_path().append("sibTemp/blob");
     const auto syncDir = std::filesystem::current_path().append("sibTemp/sync");
-    runServer(9200, std::bitset<8U>("11110000"), 1, 1, receiveFolder, syncDir, 1);
+    PeerId pId("127.0.0.1", 9200);
+    pId._accountNum = 1;
+    pId._peerNum = 1;
+    pId._shards = std::bitset<8U>("11110000");
+    runServer(pId, receiveFolder, syncDir, {}, 1);
     std::cout << "Test passed\n";
 }
 
@@ -33,7 +37,11 @@ void testInitServerAndClient(){
     auto serverThread = [](){
         const auto receiveFolder = std::filesystem::current_path().append("sibTemp/blob");
         const auto syncDir = std::filesystem::current_path().append("sibTemp/sync");
-        runServer(7100, std::bitset<8U>("11110000"), 1, 1, receiveFolder, syncDir, 200000);
+        PeerId pId("127.0.0.1", 7100);
+        pId._accountNum = 1;
+        pId._peerNum = 1;
+        pId._shards = std::bitset<8U>("11110000");
+        runServer(pId, receiveFolder, syncDir, {}, 100000);
     };
     auto clientThread = [](){
         Client client(7101);
@@ -44,8 +52,7 @@ void testInitServerAndClient(){
 
     auto serverHandle = std::async(std::launch::async, serverThread);
     std::this_thread::sleep_for(std::chrono::milliseconds(100));  // give some time for server to start up
-    auto clientHandle = std::async(std::launch::async, clientThread);
-    //clientThread();  // can switch server to main thread to debug easier
+    clientThread();
 
     const auto status = serverHandle.wait_for(std::chrono::seconds(1));
     if (status != std::future_status::ready) {
@@ -59,49 +66,43 @@ void testSyncTwoPeers(){
     std::cout << "## SyncTwoPeers\n";
     Log::erase();
 
+    PeerId pId1("127.0.0.1", 7201);
+    pId1._accountNum = 1;
+    pId1._peerNum = 1;
+    pId1._shards = std::bitset<8U>("11110000");
+
+    PeerId pId2("127.0.0.1", 7202);
+    pId2._accountNum = 1;
+    pId2._peerNum = 2;
+    pId2._shards = std::bitset<8U>("00001111");
+
     const auto syncDir1 = std::filesystem::current_path().append("sibTemp/sync1");
     auto serverThread1 = [&](){
-        const auto receiveFolder1 = std::filesystem::current_path().append("sibTemp/blob1");
-        runServer(7201, std::bitset<8U>("11110000"), 1, 1, receiveFolder1, syncDir1, 200000);
+        const auto receiveFolder = std::filesystem::current_path().append("sibTemp/blob1");
+        runServer(pId1, receiveFolder, syncDir1, {pId2}, 100000);
     };
     const auto syncDir2 = std::filesystem::current_path().append("sibTemp/sync2");
     auto serverThread2 = [&](){
-        const auto receiveFolder2 = std::filesystem::current_path().append("sibTemp/blob2");
-        runServer(7202, std::bitset<8U>("00001111"), 1, 1, receiveFolder2, syncDir2, 200000);
-    };
-    auto clientThreadUpload = [](){
-        Client client(7203);
-        PeerId pId("127.0.0.1", 7201);
-        client.setPeer(pId);
-        client.sendUploadCommand();
-    };
-    auto clientThreadExit1 = [](){
-        Client client(7203);
-        PeerId pId("127.0.0.1", 7201);
-        client.setPeer(pId);
-        client.sendExitCommand();
-    };
-    auto clientThreadExit2 = [](){
-        Client client(7203);
-        PeerId pId("127.0.0.1", 7202);
-        client.setPeer(pId);
-        client.sendExitCommand();
+        const auto receiveFolder = std::filesystem::current_path().append("sibTemp/blob2");
+        runServer(pId2, receiveFolder, syncDir2, {pId1}, 100000);
     };
 
-    //auto serverHandle1 = std::thread(serverThread1);
-    //auto serverHandle2 = std::thread(serverThread2);
     auto serverHandle1 = std::async(std::launch::async, serverThread1);
     auto serverHandle2 = std::async(std::launch::async, serverThread2);
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));  // give some time for server to start up
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));  // give some time for servers to start up
 
-    writeSmallFile(syncDir1.string() + "/SyncTwoPeers.txt");
+    std::filesystem::path sendFile = syncDir1;
+    sendFile /= "SyncTwoPeers.txt";
+    writeSmallFile(sendFile);
 
-    auto clientHandle = std::async(std::launch::async, clientThreadUpload);
+    Client client(7203);
+    client.setPeer({"127.0.0.1", 7201});
+    client.sendUploadCommand();
     std::this_thread::sleep_for(std::chrono::milliseconds(100));  // give some time for file transfer
-    //clientThreadUpload();  // can switch server to main thread to debug easier
 
-    clientThreadExit1();
-    clientThreadExit2();
+    client.sendExitCommand();
+    client.setPeer({"127.0.0.1", 7202});
+    client.sendExitCommand();
     const auto status1 = serverHandle1.wait_for(std::chrono::seconds(1));
     if (status1 != std::future_status::ready) {
         LOG_ASSERT(false, "Server thread 1 didn't exit");
@@ -110,6 +111,11 @@ void testSyncTwoPeers(){
     if (status2 != std::future_status::ready) {
         LOG_ASSERT(false, "Server thread 2 didn't exit");
     }
+
+    std::filesystem::path receivedFile = syncDir2;
+    receivedFile /= "SyncTwoPeers.txt";
+    const bool filesAreSame = fileCompare(sendFile, receivedFile);
+    LOG_ASSERT(filesAreSame, "Send file does not match received");
 
     std::cout << "Test passed\n";
 }

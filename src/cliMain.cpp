@@ -16,8 +16,8 @@ int main(int argc, char* argv[]) {
         ("s,shards", "Shards eg. 11110000", cxxopts::value<std::string>())
         ("c,command", "Command [exit,...]", cxxopts::value<std::string>())
         ("n,peer-num", "Peer number", cxxopts::value<int>()->default_value("1"))
-        ("f,folder", "Receive folder", cxxopts::value<std::string>()->default_value("./defaultReceive"))
-        ("t,temp", "Temp folder", cxxopts::value<std::string>()->default_value("./defaultTemp"))
+        ("f,folder", "Sync folder", cxxopts::value<std::string>()->default_value("./sync"))
+        ("b,blob", "Blob folder", cxxopts::value<std::string>()->default_value("./blob"))
         ("h,help", "Print usage")
         ;
     auto result = options.parse(argc, argv);
@@ -38,7 +38,12 @@ int main(int argc, char* argv[]) {
         const int accountNum = 1;
         const auto receiveFolder = std::filesystem::current_path().append("sibTemp/blob");
         const auto syncDir = std::filesystem::current_path().append("sibTemp/sync");
-        return runServer(receivePort, shards, peerNum, accountNum, receiveFolder, syncDir, 100000);
+
+        PeerId pId("127.0.0.1", receivePort);
+        pId._accountNum = accountNum;
+        pId._peerNum = peerNum;
+        pId._shards = shards;
+        return runServer(pId, receiveFolder, syncDir, {}, 100000);
     }
     else{ 
         std::cout << "\nStarting client\n";

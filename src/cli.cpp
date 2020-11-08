@@ -6,12 +6,11 @@
 #include <thread>
 
 
-int runServer(const int receivePort,
-        const std::bitset<8U> shards,
-        const int peerNum,
-        const int accountNum,
+int runServer(
+        const PeerId& myPeerId,
         const std::filesystem::path& receiveFolder,
         const std::filesystem::path& syncDir,
+        const std::vector<PeerId>& peers,
         const int cycles){
     Log::erase();
     std::cout << "Starting server...\n";
@@ -22,11 +21,10 @@ int runServer(const int receivePort,
     std::filesystem::remove_all(syncDir);
 
     std::cout << "Initializing peer...\n";
-    PeerId pId("127.0.0.1", receivePort);
-    pId._accountNum = accountNum;
-    pId._peerNum = peerNum;
-    pId._shards = shards;
-    Peer peer(receiveFolder, syncDir, pId);
+    Peer peer(receiveFolder, syncDir, myPeerId);
+    for (const auto& p : peers){
+        peer.addPeerId(p);
+    }
 
     std::cout << "Running peer...\n";
     for (int currentCycle = 0; currentCycle < cycles; currentCycle++){
