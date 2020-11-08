@@ -15,6 +15,7 @@ void Client::setPeer(const PeerId& peerId){
 
 void Client::sendUploadCommand(){
     UdpPayloadUploadDownloadDir payload;
+    payload._command =  Command::UploadDir;
     auto rawPacket = payload.toRawPacket();
     const int bytesSent = _net.sendPacket(rawPacket, _peerId);
     if(bytesSent == MAX_UPD_PACKET_SIZE){
@@ -22,6 +23,19 @@ void Client::sendUploadCommand(){
     }
     else{
         LOG_INFO("Client failed to send upload command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
+    }
+}
+
+void Client::sendDownloadCommand(){
+    UdpPayloadUploadDownloadDir payload;
+    payload._command =  Command::DownloadDir;
+    auto rawPacket = payload.toRawPacket();
+    const int bytesSent = _net.sendPacket(rawPacket, _peerId);
+    if(bytesSent == MAX_UPD_PACKET_SIZE){
+        LOG_INFO("Client sent download command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
+    }
+    else{
+        LOG_INFO("Client failed to send download command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
     }
 }
 

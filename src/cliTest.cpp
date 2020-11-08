@@ -69,12 +69,12 @@ void testSyncTwoPeers(){
     PeerId pId1("127.0.0.1", 7201);
     pId1._accountNum = 1;
     pId1._peerNum = 1;
-    pId1._shards = std::bitset<8U>("11110000");
+    pId1._shards = std::bitset<8U>("00000000");
 
     PeerId pId2("127.0.0.1", 7202);
     pId2._accountNum = 1;
     pId2._peerNum = 2;
-    pId2._shards = std::bitset<8U>("00001111");
+    pId2._shards = std::bitset<8U>("11111111");
 
     const auto syncDir1 = std::filesystem::current_path().append("sibTemp/sync1");
     auto serverThread1 = [&](){
@@ -98,10 +98,14 @@ void testSyncTwoPeers(){
     Client client(7203);
     client.setPeer({"127.0.0.1", 7201});
     client.sendUploadCommand();
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));  // give some time for file transfer
+    std::this_thread::sleep_for(std::chrono::milliseconds(1000));  // give some time for file transfer
+
+    client.setPeer({"127.0.0.1", 7202});
+    client.sendDownloadCommand();
+    std::this_thread::sleep_for(std::chrono::milliseconds(1000));  // give some time for file transfer
 
     client.sendExitCommand();
-    client.setPeer({"127.0.0.1", 7202});
+    client.setPeer({"127.0.0.1", 7201});
     client.sendExitCommand();
     const auto status1 = serverHandle1.wait_for(std::chrono::seconds(1));
     if (status1 != std::future_status::ready) {
