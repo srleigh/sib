@@ -1,4 +1,5 @@
 #include "peer.hpp"
+#include "client.hpp"
 #include "util.hpp"
 
 #include <iostream>
@@ -38,5 +39,16 @@ int runServer(const int receivePort,
     }
 
     std::cout << "Closing...\n";
+    return 0;
+}
+
+
+int runClient(const int receivePort, const int peerPort, const std::string& command){
+    Client client(receivePort);
+    PeerId pId("127.0.0.1", 9000);
+    client.setPeer(pId);
+    if(command == "exit"){
+        client.sendExitCommand();
+    }
     return 0;
 }
