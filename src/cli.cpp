@@ -3,7 +3,6 @@
 #include "util.hpp"
 
 #include <iostream>
-#include <filesystem>
 #include <thread>
 
 
@@ -11,12 +10,12 @@ int runServer(const int receivePort,
         const std::bitset<8U> shards,
         const int peerNum,
         const int accountNum,
+        const std::filesystem::path& receiveFolder,
+        const std::filesystem::path& syncDir,
         const int cycles){
     Log::erase();
     std::cout << "Starting server...\n";
     std::cout << "Creating temp directories...\n";
-    const auto receiveFolder = std::filesystem::current_path().append("sibTemp/blob");
-    const auto syncDir = std::filesystem::current_path().append("sibTemp/sync");
     createDirsRecursive(receiveFolder);
     createDirsRecursive(syncDir);
     std::filesystem::remove_all(receiveFolder);

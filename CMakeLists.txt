@@ -48,3 +48,4 @@ add_executable(sib
     src/uvUdpCallbacks.cpp
 )
 target_link_libraries(sib stdc++fs uv_a)
+target_compile_definitions(sib PRIVATE O3)

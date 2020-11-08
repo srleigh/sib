@@ -5,6 +5,7 @@
 #include <iostream>
 #include <bitset>
 #include <string>
+#include <filesystem>
 
 
 int main(int argc, char* argv[]) {
@@ -15,6 +16,8 @@ int main(int argc, char* argv[]) {
         ("s,shards", "Shards eg. 11110000", cxxopts::value<std::string>())
         ("c,command", "Command [exit,...]", cxxopts::value<std::string>())
         ("n,peer-num", "Peer number", cxxopts::value<int>()->default_value("1"))
+        ("f,folder", "Receive folder", cxxopts::value<std::string>()->default_value("./defaultReceive"))
+        ("t,temp", "Temp folder", cxxopts::value<std::string>()->default_value("./defaultTemp"))
         ("h,help", "Print usage")
         ;
     auto result = options.parse(argc, argv);
@@ -33,7 +36,9 @@ int main(int argc, char* argv[]) {
         const int peerNum = result["peer-num"].as<int>();
         std::cout << "  Peer Num: " << peerNum << std::endl;
         const int accountNum = 1;
-        return runServer(receivePort, shards, peerNum, accountNum, 100000);
+        const auto receiveFolder = std::filesystem::current_path().append("sibTemp/blob");
+        const auto syncDir = std::filesystem::current_path().append("sibTemp/sync");
+        return runServer(receivePort, shards, peerNum, accountNum, receiveFolder, syncDir, 100000);
     }
     else{ 
         std::cout << "\nStarting client\n";
