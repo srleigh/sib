@@ -1,0 +1,12 @@
+; DO NOT EDIT (unless you know what you are doing)
+;
+; This subdirectory is a git "subrepo", and this file is maintained by the
+; git-subrepo command. See https://github.com/git-commands/git-subrepo#readme
+;
+[subrepo]
+	remote = https://github.com/jarro2783/cxxopts
+	branch = master
+	commit = 66b52e6cc9f3f2429dcb01ddb90b6c2f156ac67f
+	parent = 11e2477350876c65f5e53184d699ebfb032887d7
+	method = merge
+	cmdver = 0.4.1
