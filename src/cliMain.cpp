@@ -1,51 +1,52 @@
-
 #include "cli.hpp"
 #include "client.hpp"
 
+#include "cxxopts.hpp"
 #include <iostream>
 #include <bitset>
 #include <string>
 
 
-void printHelp(){
-    std::cout << "arglist: server [receivePort] [shards] [peerNum] [accountNum]\n";
-    std::cout << "eg: ./sib server 9001 11110000 1 1\n\n";
-    std::cout << "arglist: client [receivePort] [peerNum] [accountNum]\n";
-    std::cout << "eg: ./sib client 9001 1 1\n\n";
-}
-
 int main(int argc, char* argv[]) {
+    cxxopts::Options options("sib", "Backup files on friends' computers");
+    options.add_options()
+        ("r,server", "start server")
+        ("p,port", "Receiving port", cxxopts::value<int>()->default_value("9000"))
+        ("s,shards", "Shards eg. 11110000", cxxopts::value<std::string>())
+        ("c,command", "Command [exit,...]", cxxopts::value<std::string>())
+        ("n,peer-num", "Peer number", cxxopts::value<int>()->default_value("1"))
+        ("h,help", "Print usage")
+        ;
+    auto result = options.parse(argc, argv);
 
-    if (argc < 2){
-        printHelp();
+    if (result.count("help"))
+    {
+        std::cout << options.help() << std::endl;
         return 0;
-    }
-    if(std::string(argv[1]) == "server"){
+    } else if(result.count("server")){
         std::cout << "\nStarting server\n";
         std::cout << "Args\n";
-        const int receivePort = std::stoi(std::string(argv[2]));
+        const int receivePort = result["port"].as<int>();
         std::cout << "  Receive port: " << receivePort << std::endl;
-        const std::bitset<8U> shards{std::string(argv[3])};
+        const std::bitset<8U> shards{result["shards"].as<std::string>()};
         std::cout << "  Shards: " << shards.to_string() << std::endl;
-        const int peerNum = std::stoi(std::string(argv[4]));
+        const int peerNum = result["peer-num"].as<int>();
         std::cout << "  Peer Num: " << peerNum << std::endl;
         const int accountNum = 1;
         return runServer(receivePort, shards, peerNum, accountNum, 100000);
     }
-    if(std::string(argv[1]) == "client"){
+    else{ 
         std::cout << "\nStarting client\n";
         std::cout << "Args\n";
-        const std::string command = std::string(argv[2]);
+        const std::string command = result["command"].as<std::string>();
         std::cout << "  Command: " << command << std::endl;
         const int receivePort = 9001;
         std::cout << "  Receive port: " << receivePort << std::endl;
-        const int peerPort = 9000;
+        const int peerPort = result["port"].as<int>();
         std::cout << "  Peer port: " << peerPort << std::endl;
         const std::string peerIp = "127.0.0.1";
         std::cout << "  Peer Ip: " << peerIp << std::endl;
         return runClient(receivePort, peerPort, command);
     }
-    printHelp();
-    return 0;
 }
 

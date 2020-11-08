@@ -5,10 +5,13 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++17")
 #set(CMAKE_CXX_COMPILER g++-8)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-add_subdirectory("src/libuv")
+# Dependencies
+add_subdirectory("src/libuv")  # platform independent sockets (also file change notifications?)
+include_directories("src/schifra")  # Reed-Solomon encoding
+include_directories("src/cxxopts/include")  # command line parsing
 
 include_directories("src")
-include_directories("src/schifra")
+
 add_executable(unitTest 
     src/blob.cpp
     src/chunker.cpp

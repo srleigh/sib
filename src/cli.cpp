@@ -49,6 +49,8 @@ int runClient(const int receivePort, const int peerPort, const std::string& comm
     client.setPeer(pId);
     if(command == "exit"){
         client.sendExitCommand();
+    } else if (command == "upload"){
+        client.sendUploadCommand();
     }
     return 0;
 }
