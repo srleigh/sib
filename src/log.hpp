@@ -1,6 +1,7 @@
 #pragma once 
 
 #include <string>
+#include <mutex>
 
 class Log{
   public:
@@ -33,6 +34,8 @@ class Log{
   private:
     static std::string _messages;
     static bool _alwaysFlush;
+    static std::mutex _mutex;  // for thead safe logging
+
 };
 
 #define FILENAME std::string(__FILE__).substr(std::string(__FILE__).find_last_of("/")+1, std::string(__FILE__).size())

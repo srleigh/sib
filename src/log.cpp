@@ -6,19 +6,23 @@
 
 std::string Log::_messages;
 bool Log::_alwaysFlush;
+std::mutex Log::_mutex;
 
 
 void Log::write(std::string message){
+    const std::lock_guard<std::mutex> lock(_mutex);
     _messages += message;
 }
 
 
 void Log::flush(){
+    const std::lock_guard<std::mutex> lock(_mutex);
     std::cout << _messages;
     erase();
 }
 
 void Log::alwaysFlush(){
+    const std::lock_guard<std::mutex> lock(_mutex);
     Log::_alwaysFlush = true;
 }
 
@@ -79,5 +83,6 @@ std::string Log::pad(const std::string& msg){
 
 
 void Log::erase(){
+    const std::lock_guard<std::mutex> lock(_mutex);
     _messages.erase();
 }

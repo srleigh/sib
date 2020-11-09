@@ -65,6 +65,7 @@ void Peer::requestFile(const Blob& blob){
     payload._accountNum = _myId._accountNum;
     payload._peerNum = _myId._peerNum;
 
+    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Requesting file: " + std::to_string(payload._fileHash) + "_" + std::to_string(payload._shardNum));
     UdpRawPacket packetOut = payload.toRawPacket();
     sendPacket(packetOut, getPeerByShardNum(payload._shardNum));
 }
