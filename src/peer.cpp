@@ -22,8 +22,7 @@ Peer::Peer(){
 }
 
 
-Peer::Peer(const std::filesystem::path& receiveFolder, const size_t receivePort, uint32_t myFingerPrint)
-{
+Peer::Peer(const std::filesystem::path& receiveFolder, const size_t receivePort, uint32_t myFingerPrint){
     _receiveFolder = receiveFolder;
     _ticks = 0U;
     _myId._accountNum = myFingerPrint;
@@ -33,7 +32,7 @@ Peer::Peer(const std::filesystem::path& receiveFolder, const size_t receivePort,
 
 
 Peer::Peer(const std::filesystem::path& receiveFolder, const std::filesystem::path& syncFolder, const PeerId& myPeerId):
-    _controller(receiveFolder, syncFolder)
+    _controller(syncFolder)
 {
     _receiveFolder = receiveFolder;
     _syncFolder = syncFolder;

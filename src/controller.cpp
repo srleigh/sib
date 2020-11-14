@@ -25,7 +25,7 @@ Controller::Controller(){
 }
 
 
-Controller::Controller(const std::filesystem::path& receiveFolder, const std::filesystem::path& syncFolder){
+Controller::Controller(const std::filesystem::path& syncFolder){
     _nextDownloadHash = "";
     _syncFolder = syncFolder;
 }

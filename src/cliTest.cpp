@@ -1,5 +1,4 @@
 #include "cli.hpp"
-#include "client.hpp"
 #include "log.hpp"
 #include "util.hpp"
 
@@ -9,6 +8,15 @@
 #include <thread>
 #include <filesystem>
 
+
+void testClient(){
+    std::cout << "## Client\n";
+    Client client(9100);
+    PeerId peerId;
+    client.setPeer(peerId);
+    client.sendUploadCommand();
+    std::cout << "Test passed\n";
+}
 
 void testInitServer(){
     std::cout << "## InitServer\n";
@@ -134,16 +142,7 @@ void testSyncTwoPeers(){
 
     std::cout << "Test passed\n";
 }
-   
 
-void testClient(){
-    std::cout << "\n## Client\n";
-    Client client(9100);
-    PeerId peerId;
-    client.setPeer(peerId);
-    client.sendUploadCommand();
-    std::cout << "Test passed\n";
-}
 
 void testCli(){
     std::cout << "\n### testCli\n";

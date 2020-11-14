@@ -72,12 +72,6 @@ cd src && ./build.sh
 
 ## Todo
 # A
-- [ ] CLI
-  - [x] Basic command line arguments
-  - [x] Exe command to start peer server
-  - [x] Another exe command to send commands as udp packets to local peer server
-  - [ ] Test client upload command
-  - [ ] Test client download command
 - [ ] Delete unused files on peers (head files also store all blob hashes, and hash to previous head.  one overall head file.  can only update overall head file by referencing your current head file.  Majority rules?)
 - [ ] Connect to another PC
 - [ ] Peer management (how to keep track of multiple peers)
@@ -104,6 +98,12 @@ cd src && ./build.sh
 - [ ] DTLS UDP security (Mbed TLS, gnuTLS, openssl?)
 
 # Done
+- [x] CLI
+  - [x] Basic command line arguments
+  - [x] Exe command to start peer server
+  - [x] Another exe command to send commands as udp packets to local peer server
+  - [x] Test client upload command
+  - [x] Test client download command
 - [x] Threading architecture (server always running, cli requests send UDP commands to local server?)
 - [x] Make socket interface to easily switch socket libs
 - [x] Encrypt also file name

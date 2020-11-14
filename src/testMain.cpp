@@ -7,7 +7,6 @@
 #include "uvUdpTest.hpp"
 #include "blob.hpp"
 #include "net.hpp"
-#include "client.hpp"
 
 #include <iostream>
 #include <cassert>

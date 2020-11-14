@@ -4,6 +4,8 @@
 #include <filesystem>
 #include <vector>
 
+int cliMain(int argc, char* argv[]);
+
 int runServer(
         const PeerId& myPeerId,
         const std::filesystem::path& receiveFolder,

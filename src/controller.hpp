@@ -15,7 +15,7 @@ class Controller{
 
     Controller();
 
-    Controller(const std::filesystem::path& receiveFolder, const std::filesystem::path& syncFolder);
+    Controller(const std::filesystem::path& syncFolder);
 
     void beginDownload();
 
