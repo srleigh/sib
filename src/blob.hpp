@@ -49,6 +49,8 @@ class Blob{
 
     bool allShardsFullyReceived();
 
+    bool allShardsFullySent();
+
     Blob baseBlob() const;
 
   private:

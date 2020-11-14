@@ -19,10 +19,6 @@ using Chunk = std::array<uint8_t, CHUNK_BYTES>;
 /**  Maintain file chunks */
 class Chunker{
   public:
-    static bool hasChunkFile(const std::filesystem::path& p);
-
-    static void initChunkFile(const std::filesystem::path& p, size_t bytes = 0U);
-
     static void setChunkFileBit(const std::filesystem::path& p, const ChunkStatus status, size_t chunkNum, uint64_t bytes);
 
     static std::pair<ssize_t, Chunk> getChunkToSend(const std::filesystem::path& p);
@@ -33,8 +29,14 @@ class Chunker{
 
     static void removeChunkFile(const std::filesystem::path& p);
 
-    static bool isFullyReceived(const std::filesystem::path& p);
+    static bool allShardsFullyStatus(const std::filesystem::path& p, const ChunkStatus status);
 
-    static bool allShardsFullyReceived(const std::filesystem::path& p);
+  private:
+    static bool everyChunkStatus(const std::filesystem::path& p, const ChunkStatus status);
+
+    static bool hasChunkFile(const std::filesystem::path& p);
+
+    static void initChunkFile(const std::filesystem::path& p, size_t bytes = 0U);
+
 };
 

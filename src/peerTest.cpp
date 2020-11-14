@@ -31,6 +31,8 @@ void writeLargeFile(const fs::path& p, const size_t numBytes){
 std::list<Peer> createManyPeers(std::vector<std::bitset<8U>> peerShards){
     static int pNumGlobal = 1;  // used to prevent re-usage of ports
     LOG_INFO("Creating " + std::to_string(peerShards.size()) + " peers");
+    auto testFolder = fs::current_path().append("test");
+    fs::remove_all(testFolder);
     std::list<Peer> peers;
     std::vector<PeerId> peerIds;
     for (int pNum = 0; pNum < peerShards.size(); pNum++){
@@ -222,7 +224,7 @@ void testRequestFile(){
 void testSyncThreePeers(){
     // Peer 0 has a file
     // Peer 1 stores all shards of that file
-    // Peer 2 loads file from Peer 5
+    // Peer 2 loads file from Peer 1
     cout << "## SyncThreePeers\n";
     Log::erase();
    

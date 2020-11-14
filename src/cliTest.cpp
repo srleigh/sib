@@ -136,7 +136,7 @@ void testSyncTwoPeers(){
         LOG_ASSERT(false, "Server thread 3 didn't exit");
     }
 
-    std::filesystem::path receivedFile = syncDir2;
+    std::filesystem::path receivedFile = syncDir3;
     receivedFile /= "SyncTwoPeers.txt";
     const bool filesAreSame = fileCompare(sendFile, receivedFile);
     LOG_ASSERT(filesAreSame, "Send file does not match received");

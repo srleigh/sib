@@ -202,7 +202,11 @@ std::pair<ssize_t, Chunk> Blob::getChunkToSend(){
 
 
 bool Blob::allShardsFullyReceived(){
-    return Chunker::allShardsFullyReceived(baseBlob().path());
+    return Chunker::allShardsFullyStatus(baseBlob().path(), ChunkStatus::Received);
+}
+
+bool Blob::allShardsFullySent(){
+    return Chunker::allShardsFullyStatus(baseBlob().path(), ChunkStatus::Sent);
 }
 
 Blob Blob::baseBlob() const{

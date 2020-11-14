@@ -54,6 +54,7 @@ void Peer::sendFile(const fs::path& path){
 
 
 void Peer::sendFile(const fs::path& path, const PeerId& peerId){
+    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] File to send: " + path.string() + ", Peer: " + std::to_string(peerId._peerNum));
     _filesToSend.emplace_back(path, peerId);
 }
 
@@ -250,13 +251,13 @@ void Peer::processUpload(UdpRawPacket packetIn){
     const auto fileToUpload = _controller.getAnyFilesToUpload();
     for (const auto& f : fileToUpload){
         sendFile(f);
-        LOG_INFO("[" + std::to_string(_myId._peerNum) + "] File to send: " + f.string());
     }
 }
 
 
 void Peer::processDownload(UdpRawPacket packetIn){
     UdpPayloadUploadDownloadDir payload(packetIn);
+    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Beginning download");
     _controller.beginDownload();
 }
 
@@ -301,11 +302,15 @@ void Peer::processDataOut(){
     LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Processing file out: " + toSend.string());
     Blob b(toSend);
     const auto [chunkNum, chunk] = b.getChunkToSend();
-    if(chunkNum >= 0){
-        sendFileChunk(b, chunkNum, chunk, _filesToSend.front()._peerId);
-        b.setChunkFileBit(ChunkStatus::Sent, chunkNum, fs::file_size(toSend));
+    if(chunkNum < 0){
+        _filesToSend.pop_front();
+        return;
     }
-    else{
+    sendFileChunk(b, chunkNum, chunk, _filesToSend.front()._peerId);
+    b.setChunkFileBit(ChunkStatus::Sent, chunkNum, fs::file_size(toSend));
+    if(b.allShardsFullySent()){
+        LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Finished sending file: " + toSend.string());
+        b.removeChunkFile();
         _filesToSend.pop_front();
     }
 }

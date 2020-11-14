@@ -68,32 +68,35 @@ void Chunker::removeChunkFile(const std::filesystem::path& p){
         std::filesystem::remove(chunkPath(p));
 }
 
-
-bool Chunker::isFullyReceived(const std::filesystem::path& p){
+bool Chunker::everyChunkStatus(const std::filesystem::path& p, const ChunkStatus status){
+    LOG_INFO(printChunkData(p));
     if(!hasChunkFile(p))
         return false;
     if(!std::filesystem::exists(p))
         return false;
     const auto chunkData = loadFileAsBytes(chunkPath(p));
     for (const auto chunkStatus: chunkData){
-        if (!(chunkStatus & static_cast<uint8_t>(ChunkStatus::Received)))
+        if (!(chunkStatus & static_cast<uint8_t>(status)))
             return false;
     }
     return true;
 }
 
-bool Chunker::allShardsFullyReceived(const std::filesystem::path& p){
+bool Chunker::allShardsFullyStatus(const std::filesystem::path& p, const ChunkStatus status){
     auto oneShardPath = p;
     oneShardPath += "_0";
-    if (std::filesystem::exists(oneShardPath))
-        return true;
+    if (std::filesystem::exists(oneShardPath)){
+        return everyChunkStatus(oneShardPath, status);
+    }
 
     for (int shard = 1; shard <= 8; shard++){
         std::filesystem::path shardPath = p; 
         shardPath += "_" + std::to_string(shard);
-        if(!isFullyReceived(shardPath))
+        if(!everyChunkStatus(shardPath, status))
             return false;
     }
+
     return true;
 }
+
 
