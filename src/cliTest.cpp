@@ -8,7 +8,7 @@
 #include <thread>
 #include <filesystem>
 
-
+namespace{
 void testClient(){
     std::cout << "## Client\n";
     Client client(9100);
@@ -71,8 +71,8 @@ void testInitServerAndClient(){
     std::cout << "Test passed\n";
 }
 
-void testSyncTwoPeers(){
-    std::cout << "## SyncTwoPeers\n";
+void testSyncThreePeers(){
+    std::cout << "## SyncThreePeers\n";
     Log::erase();
     const auto sibTemp = std::filesystem::current_path().append("sibTemp");
     std::filesystem::remove_all(sibTemp);
@@ -105,7 +105,7 @@ void testSyncTwoPeers(){
     std::this_thread::sleep_for(std::chrono::milliseconds(100));  // give some time for servers to start up
 
     std::filesystem::path sendFile = syncDir1;
-    sendFile /= "SyncTwoPeers.txt";
+    sendFile /= "SyncThreePeers.txt";
     writeSmallFile(sendFile);
 
     Client client(portBase+4);
@@ -136,7 +136,7 @@ void testSyncTwoPeers(){
     }
 
     std::filesystem::path receivedFile = syncDir3;
-    receivedFile /= "SyncTwoPeers.txt";
+    receivedFile /= "SyncThreePeers.txt";
     const bool filesAreSame = fileCompare(sendFile, receivedFile);
     LOG_ASSERT(filesAreSame, "Send file does not match received");
 
@@ -144,11 +144,45 @@ void testSyncTwoPeers(){
 }
 
 
+void callMain(std::vector<std::string> args){
+    int argc = args.size() + 1;
+    const char* argv[args.size()+1];
+    
+    for (int i = 0; i<args.size(); i++)
+        argv[i+1] = args[i].c_str();
+    cliMain(argc, argv);
+}
+
+
+void testCliPrintHelp(){
+    std::cout << "## CliPrintHelp\n";
+    Log::erase();
+
+    callMain({"-h"});
+
+    std::cout << "Test passed\n";
+}
+
+void testCliStartStopServer(){
+    std::cout << "## CliStartStopServer\n";
+    Log::erase();
+    
+    callMain({"--server", "--shards", "11110000"});
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    callMain({"--command", "exit"});    
+
+    std::cout << "Test passed\n";
+}
+
+}  // namespace
+
 void testCli(){
     std::cout << "\n### testCli\n";
+    testCliPrintHelp();
     testClient();
     testInitServer();
     testInitClient();
+    testCliStartStopServer();
     testInitServerAndClient();
-    testSyncTwoPeers();
+    testSyncThreePeers();
 }

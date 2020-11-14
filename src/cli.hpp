@@ -4,7 +4,7 @@
 #include <filesystem>
 #include <vector>
 
-int cliMain(int argc, char* argv[]);
+int cliMain(int argc, const char* argv[]);
 
 int runServer(
         const PeerId& myPeerId,
@@ -17,7 +17,7 @@ int runClient(int receivePort, int peerPort, const std::string& command);
 
 class Client{
   public:
-    Client(int receivePort);
+    Client(int receivePort = 5928);
     void setPeer(const PeerId& peerId);
     void sendUploadCommand();
     void sendDownloadCommand();
