@@ -27,7 +27,11 @@ class PeerId{
         _shards.set(shardNum-1);
     }
 
-    PeerId(const std::string& ip, const uint32_t port, std::bitset<MAX_SHARDS> shards): _ip(ip), _port(port), _shards(shards) { }
+    PeerId(const std::string& ip, const uint32_t port, std::bitset<MAX_SHARDS> shards):
+        _ip(ip), _port(port), _shards(shards) { }
+
+    PeerId(const std::string& ip, const uint32_t port, std::bitset<MAX_SHARDS> shards, const uint32_t peerNum):
+        _ip(ip), _port(port), _shards(shards), _peerNum(peerNum) { }
 
     // Used to include in set
     inline bool operator <(const PeerId& other) const{
@@ -43,7 +47,7 @@ class PeerId{
     std::string _ip;
     uint32_t _port;
     std::bitset<MAX_SHARDS> _shards;
-    uint32_t _accountNum;  // unique identifier for every account
+    uint32_t _accountNum = 1U;  // unique identifier for every account
     uint32_t _peerNum;  // unique identifier for every peer
 };
 

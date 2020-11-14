@@ -16,7 +16,6 @@
 int main() {
     const auto startTime = std::chrono::system_clock::now(); 
 
-    testClient();
     testCli();
     testNet();
     testBlob();

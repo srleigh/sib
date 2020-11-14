@@ -71,20 +71,9 @@ void testSyncTwoPeers(){
 
     unsigned int portBase = 7700;
 
-    PeerId pId1("127.0.0.1", portBase+1);
-    pId1._accountNum = 1;
-    pId1._peerNum = 1;
-    pId1._shards = std::bitset<8U>("00000000");
-
-    PeerId pId2("127.0.0.1", portBase+2);
-    pId2._accountNum = 1;
-    pId2._peerNum = 2;
-    pId2._shards = std::bitset<8U>("11111111");
-
-    PeerId pId3("127.0.0.1", portBase+3);
-    pId3._accountNum = 1;
-    pId3._peerNum = 3;
-    pId3._shards = std::bitset<8U>("00000000");
+    PeerId pId1("127.0.0.1", portBase+1, std::bitset<8U>("00000000"), 1U);
+    PeerId pId2("127.0.0.1", portBase+2, std::bitset<8U>("11111111"), 2U);
+    PeerId pId3("127.0.0.1", portBase+3, std::bitset<8U>("00000000"), 3U);
 
     const auto syncDir1 = std::filesystem::current_path().append("sibTemp/sync1");
     auto serverThread1 = [=](){
@@ -147,8 +136,18 @@ void testSyncTwoPeers(){
 }
    
 
+void testClient(){
+    std::cout << "\n## Client\n";
+    Client client(9100);
+    PeerId peerId;
+    client.setPeer(peerId);
+    client.sendUploadCommand();
+    std::cout << "Test passed\n";
+}
+
 void testCli(){
     std::cout << "\n### testCli\n";
+    testClient();
     testInitServer();
     testInitClient();
     testInitServerAndClient();

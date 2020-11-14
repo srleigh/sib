@@ -12,3 +12,15 @@ int runServer(
         int cycles = 1U);
 
 int runClient(int receivePort, int peerPort, const std::string& command);
+
+class Client{
+  public:
+    Client(int receivePort);
+    void setPeer(const PeerId& peerId);
+    void sendUploadCommand();
+    void sendDownloadCommand();
+    void sendExitCommand();
+  private:
+    Net _net;
+    PeerId _peerId;
+};
