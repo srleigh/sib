@@ -136,7 +136,6 @@ void testSyncThreePeers(){
     receivedFile /= "SyncThreePeers.txt";
     const bool filesAreSame = fileCompare(sendFile, receivedFile);
     LOG_ASSERT(filesAreSame, "Send file does not match received");
-    LOG_ASSERT(false, "poop");
 
     std::cout << "Test passed\n";
 }
