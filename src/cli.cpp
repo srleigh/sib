@@ -39,7 +39,7 @@ int cliMain(int argc, const char* argv[]){
         const auto receiveFolder = std::filesystem::current_path().append("sibTemp/blob");
         const auto syncDir = std::filesystem::current_path().append("sibTemp/sync");
         if(args["log"].as<std::string>() == "info"){
-            Log::alwaysFlush();
+            //Log::alwaysFlush();
         }
 
         PeerId pId("127.0.0.1", receivePort);
@@ -98,7 +98,7 @@ int runServer(
 
 int runClient(const int receivePort, const int peerPort, const std::string& command){
     Client client(receivePort);
-    PeerId pId("127.0.0.1", 9000);
+    PeerId pId("127.0.0.1", peerPort);
     client.setPeer(pId);
     if(command == "exit"){
         client.sendExitCommand();

@@ -18,7 +18,7 @@ void Log::write(std::string message){
 void Log::flush(){
     const std::lock_guard<std::mutex> lock(_mutex);
     std::cout << _messages;
-    erase();
+    _messages.erase();
 }
 
 void Log::alwaysFlush(){

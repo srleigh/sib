@@ -123,22 +123,20 @@ void testSyncThreePeers(){
     client.setPeer({"127.0.0.1", portBase+2});
     client.sendExitCommand();
     const auto status1 = serverHandle1.wait_for(std::chrono::seconds(1));
-    if (status1 != std::future_status::ready) {
+    if (status1 != std::future_status::ready)
         LOG_ASSERT(false, "Server thread 1 didn't exit");
-    }
     const auto status2 = serverHandle2.wait_for(std::chrono::seconds(1));
-    if (status2 != std::future_status::ready) {
+    if (status2 != std::future_status::ready)
         LOG_ASSERT(false, "Server thread 2 didn't exit");
-    }
     const auto status3 = serverHandle3.wait_for(std::chrono::seconds(1));
-    if (status3 != std::future_status::ready) {
+    if (status3 != std::future_status::ready)
         LOG_ASSERT(false, "Server thread 3 didn't exit");
-    }
 
     std::filesystem::path receivedFile = syncDir3;
     receivedFile /= "SyncThreePeers.txt";
     const bool filesAreSame = fileCompare(sendFile, receivedFile);
     LOG_ASSERT(filesAreSame, "Send file does not match received");
+    LOG_ASSERT(false, "poop");
 
     std::cout << "Test passed\n";
 }
@@ -154,22 +152,30 @@ void callMain(std::vector<std::string> args){
 }
 
 
+auto callMainThreaded(std::vector<std::string> args) -> auto{
+    return std::async(std::launch::async, callMain, args);
+}
+
+
 void testCliPrintHelp(){
     std::cout << "## CliPrintHelp\n";
     Log::erase();
-
     callMain({"-h"});
-
     std::cout << "Test passed\n";
 }
+
 
 void testCliStartStopServer(){
     std::cout << "## CliStartStopServer\n";
     Log::erase();
     
-    callMain({"--server", "--shards", "11110000"});
+    auto serverHandle = callMainThreaded({"--server", "--shards", "11110000", "--port", "9910"});
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    callMain({"--command", "exit"});    
+    callMain({"--command", "exit", "--port", "9910"});    
+
+    auto status = serverHandle.wait_for(std::chrono::seconds(1));
+    if (status != std::future_status::ready)
+        LOG_ASSERT(false, "Server thread didn't exit");
 
     std::cout << "Test passed\n";
 }

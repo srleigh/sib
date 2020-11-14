@@ -249,7 +249,9 @@ void Peer::processSaveChunk(UdpRawPacket packetIn){
 
 void Peer::processUpload(UdpRawPacket packetIn){
     UdpPayloadUploadDownloadDir payload(packetIn);
-    _controller.uploadDir(_syncFolder, _receiveFolder);
+    fs::path receiveFolder = _receiveFolder;
+    receiveFolder /= std::to_string(_myId._accountNum);
+    _controller.uploadDir(_syncFolder, receiveFolder);
     const auto fileToUpload = _controller.getAnyFilesToUpload();
     for (const auto& f : fileToUpload){
         sendFile(f);
@@ -257,8 +259,7 @@ void Peer::processUpload(UdpRawPacket packetIn){
 }
 
 
-void Peer::processDownload(UdpRawPacket packetIn){
-    UdpPayloadUploadDownloadDir payload(packetIn);
+void Peer::processDownload(UdpRawPacket){
     LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Beginning download");
     _controller.beginDownload();
 }
