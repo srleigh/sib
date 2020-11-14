@@ -15,7 +15,7 @@ class Controller{
 
     Controller();
 
-    Controller(const std::filesystem::path& receiveFolder);
+    Controller(const std::filesystem::path& receiveFolder, const std::filesystem::path& syncFolder);
 
     void beginDownload();
 
@@ -33,6 +33,7 @@ class Controller{
     /** Compare that contents to two directories are equal */
     bool dirEqual(const std::filesystem::path& inPath, const std::filesystem::path outPath);
 
+    /** Decode, decompress, and copy blob to outPath */
     void loadOneFile(const Blob& blob, const std::filesystem::path outPath);
 
     FileList getAnyFilesToDownload();
@@ -60,6 +61,8 @@ class Controller{
     FileList _filesToDownload;
 
     std::string _nextDownloadHash;
+
+    std::filesystem::path _syncFolder;
 };
 
 

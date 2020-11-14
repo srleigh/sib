@@ -25,8 +25,9 @@ Controller::Controller(){
 }
 
 
-Controller::Controller(const std::filesystem::path& receiveFolder){
+Controller::Controller(const std::filesystem::path& receiveFolder, const std::filesystem::path& syncFolder){
     _nextDownloadHash = "";
+    _syncFolder = syncFolder;
 }
 
 
@@ -105,9 +106,8 @@ std::vector<Blob> Controller::cycle(const std::vector<Blob>& receivedFiles){
             LOG_INFO("fileInfo._path[0]" + fileInfo._paths[0].string());
             for (const auto& p: fileInfo._paths){
                 LOG_INFO("p: " + p.string());
-                auto loadFilePath = r.path().parent_path().parent_path().parent_path();
-                loadFilePath /= "sync";
-                LOG_INFO("loadFilePath: " + loadFilePath.string() + " p: " + p.string());
+                LOG_INFO("loadFilePath: " + _syncFolder.string() + " p: " + p.string());
+                auto loadFilePath = _syncFolder;
                 loadFilePath /= p;
                 loadOneFile(r.baseBlob(), loadFilePath);
             }

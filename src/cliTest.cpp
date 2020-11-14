@@ -66,6 +66,8 @@ void testInitServerAndClient(){
 void testSyncTwoPeers(){
     std::cout << "## SyncTwoPeers\n";
     Log::erase();
+    const auto sibTemp = std::filesystem::current_path().append("sibTemp");
+    std::filesystem::remove_all(sibTemp);
 
     unsigned int portBase = 7700;
 
@@ -150,5 +152,5 @@ void testCli(){
     testInitServer();
     testInitClient();
     testInitServerAndClient();
-    //testSyncTwoPeers();
+    testSyncTwoPeers();
 }
