@@ -29,9 +29,6 @@ int Net::sendPacket(UdpRawPacket& packet, const PeerId& peerId){
     struct sockaddr_in to_addr;
     uv_ip4_addr(peerId._ip.c_str(), peerId._port, &to_addr);
     const int bytesSent = uv_udp_try_send(&_sendSocket, &msg, 1, (const struct sockaddr *)&to_addr);
-    LOG_DBG(bytesSent);
-    LOG_INFO(peerId._ip);
-    LOG_DBG(peerId._port);
     LOG_INFO("" + std::to_string(bytesSent) + " bytes sent to peer " +
             peerId._ip + ":" + std::to_string(peerId._port));
     if(bytesSent < 0){

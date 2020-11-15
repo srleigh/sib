@@ -6,7 +6,6 @@
 #include "uv.h"
 
 #include <chrono>
-#include <thread>
 #include <iomanip>
 #include <stack>
 
@@ -16,14 +15,17 @@ namespace fs = filesystem;
 
 
 Peer::Peer(){
-    _receiveFolder = fs::current_path().append("../test/p1/receive");
+    _syncFolder = fs::current_path().append("../test/p1/sync");
     _ticks = 0U;
     _net.bindSockets();
 }
 
 
-Peer::Peer(const std::filesystem::path& receiveFolder, const size_t receivePort, uint32_t myFingerPrint){
-    _receiveFolder = receiveFolder;
+Peer::Peer(const std::filesystem::path& syncFolder, const size_t receivePort, uint32_t myFingerPrint){
+    _syncFolder = syncFolder;
+    auto receiveFolder = syncFolder;
+    receiveFolder = receiveFolder.append(".sib/blob");
+    createDirsRecursive(receiveFolder);
     _ticks = 0U;
     _myId._accountNum = myFingerPrint;
     _myId._port = receivePort;
@@ -31,10 +33,12 @@ Peer::Peer(const std::filesystem::path& receiveFolder, const size_t receivePort,
 }
 
 
-Peer::Peer(const std::filesystem::path& receiveFolder, const std::filesystem::path& syncFolder, const PeerId& myPeerId):
+Peer::Peer(const std::filesystem::path& syncFolder, const PeerId& myPeerId):
     _controller(syncFolder)
 {
-    _receiveFolder = receiveFolder;
+    auto receiveFolder = syncFolder;
+    receiveFolder = receiveFolder.append(".sib/blob");
+    createDirsRecursive(receiveFolder);
     _syncFolder = syncFolder;
     _ticks = 0U;
     _myId = myPeerId;
@@ -95,7 +99,9 @@ int Peer::cycle(unsigned int cycles){
 
 void Peer::cleanChunks(){
     stack<string> dirsToTraverse;
-    dirsToTraverse.push(_receiveFolder);
+    auto receiveFolder = _syncFolder;
+    receiveFolder = receiveFolder.append(".sib/blob");
+    dirsToTraverse.push(receiveFolder);
     while(dirsToTraverse.size() !=0){
         const string dirToTraverse = dirsToTraverse.top();
         dirsToTraverse.pop();
@@ -214,7 +220,8 @@ void Peer::sendFileChunk(const Blob& blob, const uint32_t chunkNum, const Chunk&
 
 void Peer::processRequestFile(const PacketBuffer& packet){
     UdpPayloadRequestFile payload((*packet._pUdpRawPacket));
-    fs::path fileToSend = _receiveFolder;
+    auto fileToSend = _syncFolder;
+    fileToSend  = fileToSend.append(".sib/blob");
     fileToSend /= std::to_string(payload._accountNum);
     fileToSend /= hashToHex(payload._fileHash) + "_" + std::to_string(payload._shardNum);
     LOG_DBG(payload._accountNum);
@@ -226,7 +233,8 @@ void Peer::processRequestFile(const PacketBuffer& packet){
 void Peer::processSaveChunk(UdpRawPacket packetIn){
     UdpPayloadChunk payload(packetIn);
     vector<uint8_t> data(payload._chunk.begin(), payload._chunk.end());
-    fs::path receiveFile = _receiveFolder;
+    auto receiveFile = _syncFolder;
+    receiveFile = receiveFile.append(".sib/blob");
     receiveFile /= std::to_string(payload._accountNum);
     receiveFile /= hashToHex(payload._fileHash);
     const fs::path receiveBase = receiveFile;
@@ -249,7 +257,8 @@ void Peer::processSaveChunk(UdpRawPacket packetIn){
 
 void Peer::processUpload(UdpRawPacket packetIn){
     UdpPayloadUploadDownloadDir payload(packetIn);
-    fs::path receiveFolder = _receiveFolder;
+    auto receiveFolder = _syncFolder;
+    receiveFolder = receiveFolder.append(".sib/blob");
     receiveFolder /= std::to_string(_myId._accountNum);
     _controller.uploadDir(_syncFolder, receiveFolder);
     const auto fileToUpload = _controller.getAnyFilesToUpload();

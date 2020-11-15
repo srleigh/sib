@@ -6,3 +6,6 @@ compile_commands.json
 src/testArchive.7z
 src/test/scratch/
 src/compile_commands.json
+nul
+sibTemp/
+test/

@@ -36,17 +36,17 @@ std::list<Peer> createManyPeers(std::vector<std::bitset<8U>> peerShards){
     std::list<Peer> peers;
     std::vector<PeerId> peerIds;
     for (int pNum = 0; pNum < peerShards.size(); pNum++){
-        const auto receiveFolder = fs::current_path().append("test/p" + std::to_string(pNum) + "/blob");
+        //const auto receiveFolder = fs::current_path().append("test/p" + std::to_string(pNum) + "/blob");
         const auto syncDir = fs::current_path().append("test/p" + std::to_string(pNum) + "/sync");
-        createDirsRecursive(receiveFolder);
+        //createDirsRecursive(receiveFolder);
         createDirsRecursive(syncDir);
-        fs::remove_all(receiveFolder);
+        //fs::remove_all(receiveFolder);
         fs::remove_all(syncDir);
         PeerId pId("127.0.0.1", 8000 + pNum + pNumGlobal);
         pId._accountNum = 4U;
         pId._peerNum = pNum;
         pId._shards = peerShards[pNum];
-        peers.emplace_back(receiveFolder, syncDir, pId);
+        peers.emplace_back(syncDir, pId);
         peerIds.push_back(pId);
     }
     pNumGlobal += peerShards.size();
@@ -83,17 +83,14 @@ class Swarm{
 
 
     void cycle(const size_t cycles){
-        for(int i = 0; i < cycles; i++){
-            for (auto& p: _peers){
+        for(int i = 0; i < cycles; i++)
+            for (auto& p: _peers)
                 p.cycle();
-            }
-        }
     }
 
     ~Swarm(){
         for(auto& p: _peers){
             p.cleanChunks();
-            fs::remove_all(p._receiveFolder);
             fs::remove_all(p._syncFolder);
         }
     }
@@ -131,26 +128,20 @@ void testSendFileTwoPeers(){
     cout << "## SendFileTwoPeers" << endl;
     Log::erase();
     
-    const auto receiveFolderP1 = fs::current_path().append("test/p1/blob");
     const auto syncDirP1 = fs::current_path().append("test/p1/sync");
-    createDirsRecursive(receiveFolderP1);
-    createDirsRecursive(syncDirP1);
-    PeerId p1Id("127.0.0.1", 9002U, 2);
+    PeerId p1Id("127.0.0.1", 9092U, 2);
     p1Id._accountNum = 2U;
-    Peer p1(receiveFolderP1, syncDirP1, p1Id);
+    Peer p1(syncDirP1, p1Id);
 
-    const auto receiveFolderP2 = fs::current_path().append("test/p2/blob");
     const auto syncDirP2 = fs::current_path().append("test/p2/sync");
-    createDirsRecursive(receiveFolderP2);
-    createDirsRecursive(syncDirP2);
-    PeerId p2Id("127.0.0.1", 9004U, 1U);
+    PeerId p2Id("127.0.0.1", 9094U, 1U);
     p2Id._accountNum = 2U;
-    Peer p2(receiveFolderP2, syncDirP2, p2Id);
+    Peer p2(syncDirP2, p2Id);
 
     p1.addPeerId(p2Id);
     p2.addPeerId(p1Id);
 
-    const fs::path fileToSend = fs::current_path().append("test/p1/blob/2/7_1");
+    const fs::path fileToSend = fs::current_path().append("test/p1/sync/.sib/blob/2/7_1");
     writeSmallFile(fileToSend);
     p1.cleanChunks();
     p2.cleanChunks();
@@ -161,8 +152,8 @@ void testSendFileTwoPeers(){
         p2.cycle(1);
     }
 
-    fs::path receivedFile = receiveFolderP2;
-    receivedFile /= "2";
+    fs::path receivedFile = syncDirP2;
+    receivedFile /= ".sib/blob/2";
     receivedFile /= fileToSend.stem();
     const bool filesAreSame = fileCompare(fileToSend, receivedFile);
     LOG_ASSERT(filesAreSame, "Send file does not match received");
@@ -180,17 +171,15 @@ void testRequestFile(){
     cout << "## RequestFile" << endl;
     Log::erase();
     
-    const auto receiveFolderP1 = fs::current_path().append("test/p1/blob");
     const auto syncDirP1 = fs::current_path().append("test/p1/sync");
     PeerId p1Id("127.0.0.1", 9003U, 1U);
     p1Id._accountNum = 2U;
-    Peer p1(receiveFolderP1, syncDirP1, p1Id);
+    Peer p1(syncDirP1, p1Id);
 
-    const auto receiveFolderP2 = fs::current_path().append("test/p2/blob");
     const auto syncDirP2 = fs::current_path().append("test/p2/sync");
     PeerId p2Id("127.0.0.1", 9005U, 2U);
     p2Id._accountNum = 2U;
-    Peer p2(receiveFolderP2, syncDirP2, p2Id);
+    Peer p2(syncDirP2, p2Id);
 
     p1.addPeerId(p2Id);
     p2.addPeerId(p1Id);
@@ -206,8 +195,8 @@ void testRequestFile(){
         p2.cycle(1);
     }
 
-    fs::path receivedFile = receiveFolderP2;
-    receivedFile /= "2";
+    fs::path receivedFile = syncDirP2;
+    receivedFile /= ".sib/blob/2";
     receivedFile /= fileToSend.stem();
     const bool filesAreSame = fileCompare(fileToSend, receivedFile);
     LOG_ASSERT(filesAreSame, "Send file does not match received");

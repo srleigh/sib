@@ -8,7 +8,6 @@ int cliMain(int argc, const char* argv[]);
 
 int runServer(
         const PeerId& myPeerId,
-        const std::filesystem::path& receiveFolder,
         const std::filesystem::path& syncDir,
         const std::vector<PeerId>& peers = {},
         int cycles = 1U);

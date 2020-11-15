@@ -16,7 +16,6 @@ int cliMain(int argc, const char* argv[]){
         ("c,command", "Command [exit, upload, ...]", cxxopts::value<std::string>())
         ("n,peer-num", "Peer number", cxxopts::value<int>()->default_value("1"))
         ("f,folder", "Sync folder", cxxopts::value<std::string>()->default_value("./sync"))
-        ("b,blob", "Blob folder", cxxopts::value<std::string>()->default_value("./blob"))
         ("l,log", "Log level", cxxopts::value<std::string>()->default_value("info"))
         ("h,help", "Print usage")
         ;
@@ -36,7 +35,6 @@ int cliMain(int argc, const char* argv[]){
         const int peerNum = args["peer-num"].as<int>();
         std::cout << "  Peer Num: " << peerNum << std::endl;
         const int accountNum = 1;
-        const auto receiveFolder = std::filesystem::current_path().append("sibTemp/blob");
         const auto syncDir = std::filesystem::current_path().append("sibTemp/sync");
         if(args["log"].as<std::string>() == "info"){
             //Log::alwaysFlush();
@@ -46,7 +44,7 @@ int cliMain(int argc, const char* argv[]){
         pId._accountNum = accountNum;
         pId._peerNum = peerNum;
         pId._shards = shards;
-        return runServer(pId, receiveFolder, syncDir, {}, 100000);
+        return runServer(pId, syncDir, {}, 100000);
     } else{ 
         std::cout << "\nStarting client\n";
         std::cout << "Args\n";
@@ -64,20 +62,17 @@ int cliMain(int argc, const char* argv[]){
 
 int runServer(
         const PeerId& myPeerId,
-        const std::filesystem::path& receiveFolder,
         const std::filesystem::path& syncDir,
         const std::vector<PeerId>& peers,
         const int cycles){
     Log::erase();
     LOG_INFO("Starting server...");
     LOG_INFO("Creating temp directories...");
-    createDirsRecursive(receiveFolder);
     createDirsRecursive(syncDir);
-    std::filesystem::remove_all(receiveFolder);
     std::filesystem::remove_all(syncDir);
 
     LOG_INFO("Initializing peer...");
-    Peer peer(receiveFolder, syncDir, myPeerId);
+    Peer peer(syncDir, myPeerId);
     for (const auto& p : peers){
         peer.addPeerId(p);
     }
