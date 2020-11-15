@@ -1,4 +1,5 @@
 #include "blob.hpp"
+#include "fileUtil.hpp"
 #include "log.hpp"
 #include "iReedSolomon.hpp"
 #include "schifra8BitAdapter.hpp"
@@ -223,7 +224,7 @@ void testRSEncode(){
 
     const std::filesystem::path toEncode = std::filesystem::current_path().append("test/scratch/sampleFile.txt");
     std::filesystem::path beforeEncoding = std::filesystem::current_path().append("test/scratch/sampleFile.txt");
-    writeSmallFile(toEncode);
+    writeRandomFile(toEncode);
     beforeEncoding += "_beforeEncoding";
     LOG_INFO("Encoding...");
     Blob b(toEncode);

@@ -1,4 +1,5 @@
 #include "peer.hpp"
+#include "fileUtil.hpp"
 #include "log.hpp"
 #include "hash.hpp"
 #include "util.hpp"

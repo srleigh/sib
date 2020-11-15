@@ -1,4 +1,5 @@
 #include "chunker.hpp"
+#include "fileUtil.hpp"
 #include "util.hpp"
 #include "log.hpp"
 

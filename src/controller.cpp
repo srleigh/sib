@@ -1,4 +1,5 @@
 #include "controller.hpp"
+#include "fileUtil.hpp"
 #include "hash.hpp"
 #include "fileTree.hpp"
 #include "log.hpp"
@@ -222,19 +223,7 @@ FileTree Controller::getFileTree(const std::filesystem::path& fileTreePath, cons
 
 
 std::vector<std::filesystem::path> Controller::getAllPathsInFileTree(const std::filesystem::path& fileTreePath, const size_t fileTreePadding){
-    Blob b1(fileTreePath);
-    b1.decode(8U, fileTreePadding);
-    std::filesystem::path fileTreePathDecompressIn = fileTreePath;
-    fileTreePathDecompressIn += ".7z";
-    std::filesystem::path fileTreePathDecompressOut = fileTreePath.parent_path();
-    fileTreePathDecompressOut /= "fileTree.json";
-    std::filesystem::rename(fileTreePath, fileTreePathDecompressIn); 
-    LOG_INFO("fileTreePath: " + fileTreePath.string());
-    Blob b(fileTreePathDecompressIn);
-    b.decompress(fileTreePathDecompressOut);
-
-    FileTree fileTree;
-    fileTree.loadFromFile(fileTreePathDecompressOut.parent_path());
+    FileTree fileTree = getFileTree(fileTreePath, fileTreePadding);
     LOG_INFO(fileTree.toString());
     std::vector<std::filesystem::path> filePathsOut;
     for (const auto& [hashInt, fileInfo]: fileTree.get()){
@@ -365,8 +354,8 @@ void testSaveAndLoadDir(){
     fs::create_directories(fromDir);
     fs::create_directories(intermediateDir);
     fs::create_directories(toDir);
-    writeSmallFile(fromDir.string() + "/levela.txt");
-    writeSmallFile(fromDir.string() + "/subDir/levelb.txt");
+    writeRandomFile(fromDir.string() + "/levela.txt");
+    writeRandomFile(fromDir.string() + "/subDir/levelb.txt");
 
     fs::remove_all(intermediateDir);
     fs::remove_all(toDir);

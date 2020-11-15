@@ -1,4 +1,5 @@
 #include "cli.hpp"
+#include "fileUtil.hpp"
 #include "peer.hpp"
 #include "log.hpp"
 #include "util.hpp"

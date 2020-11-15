@@ -22,6 +22,7 @@ add_executable(unitTest
     src/cliTest.cpp
     src/controller.cpp
     src/fileTree.cpp
+    src/fileUtil.cpp
     src/hash.cpp
     src/log.cpp
     src/net.cpp
@@ -43,6 +44,7 @@ add_executable(sib
     src/cliMain.cpp
     src/controller.cpp
     src/fileTree.cpp
+    src/fileUtil.cpp
     src/hash.cpp
     src/log.cpp
     src/net.cpp

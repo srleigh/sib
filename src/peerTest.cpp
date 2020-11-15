@@ -1,31 +1,16 @@
 #include "peerTest.hpp"
+#include "fileUtil.hpp"
 #include "peer.hpp"
 #include "log.hpp"
 #include "hash.hpp"
 #include "util.hpp"
 
 #include <cstdlib>
+#include <iostream>
 
 using namespace std;
 namespace fs = filesystem;
 
-
-void writeLargeFile(const fs::path& p, const size_t numBytes){
-    LOG_INFO("Writing large file to: " + p.string());
-    auto parent = p.parent_path();
-    createDirsRecursive(parent);
-    vector<uint8_t> bytes;
-    for (int i=0; i< numBytes; i++){
-        if ((i%100) == 0){
-            bytes.push_back(13);  // write new line
-            bytes.push_back(10);
-        }
-        // make random data so it doesn't compress well
-        const uint8_t b = (rand()%10) + 48;  // translate to ascii digits
-        bytes.push_back(b);
-    }
-    saveBytesToFile(bytes, p);
-}
 
 
 std::list<Peer> createManyPeers(std::vector<std::bitset<8U>> peerShards){
@@ -36,11 +21,8 @@ std::list<Peer> createManyPeers(std::vector<std::bitset<8U>> peerShards){
     std::list<Peer> peers;
     std::vector<PeerId> peerIds;
     for (int pNum = 0; pNum < peerShards.size(); pNum++){
-        //const auto receiveFolder = fs::current_path().append("test/p" + std::to_string(pNum) + "/blob");
-        const auto syncDir = fs::current_path().append("test/p" + std::to_string(pNum) + "/sync");
-        //createDirsRecursive(receiveFolder);
+        const auto syncDir = cwd().append("test/p" + std::to_string(pNum) + "/sync");
         createDirsRecursive(syncDir);
-        //fs::remove_all(receiveFolder);
         fs::remove_all(syncDir);
         PeerId pId("127.0.0.1", 8000 + pNum + pNumGlobal);
         pId._accountNum = 4U;
@@ -103,11 +85,11 @@ void testPing(){
     cout << "## Ping" << endl;
     Log::erase();
     
-    const fs::path receiveFolderP1 = fs::current_path().append("test/p1/blob");
+    const fs::path receiveFolderP1 = cwd().append("test/p1/blob");
     Peer p1(receiveFolderP1, 9002U);
     PeerId p1Id("127.0.0.1", 9002U);
     
-    const auto receiveFolderP2 = fs::current_path().append("test/p2/blob");
+    const auto receiveFolderP2 = cwd().append("test/p2/blob");
     Peer p2(receiveFolderP2, 9001U);
     PeerId p2Id("127.0.0.1", 9001U);
 
@@ -128,12 +110,12 @@ void testSendFileTwoPeers(){
     cout << "## SendFileTwoPeers" << endl;
     Log::erase();
     
-    const auto syncDirP1 = fs::current_path().append("test/p1/sync");
+    const auto syncDirP1 = cwd().append("test/p1/sync");
     PeerId p1Id("127.0.0.1", 9092U, 2);
     p1Id._accountNum = 2U;
     Peer p1(syncDirP1, p1Id);
 
-    const auto syncDirP2 = fs::current_path().append("test/p2/sync");
+    const auto syncDirP2 = cwd().append("test/p2/sync");
     PeerId p2Id("127.0.0.1", 9094U, 1U);
     p2Id._accountNum = 2U;
     Peer p2(syncDirP2, p2Id);
@@ -142,7 +124,7 @@ void testSendFileTwoPeers(){
     p2.addPeerId(p1Id);
 
     const fs::path fileToSend = fs::current_path().append("test/p1/sync/.sib/blob/2/7_1");
-    writeSmallFile(fileToSend);
+    writeRandomFile(fileToSend);
     p1.cleanChunks();
     p2.cleanChunks();
 
@@ -152,9 +134,7 @@ void testSendFileTwoPeers(){
         p2.cycle(1);
     }
 
-    fs::path receivedFile = syncDirP2;
-    receivedFile /= ".sib/blob/2";
-    receivedFile /= fileToSend.stem();
+    const auto receivedFile = createPath({syncDirP2, ".sib/blob/2", fileToSend.stem()});
     const bool filesAreSame = fileCompare(fileToSend, receivedFile);
     LOG_ASSERT(filesAreSame, "Send file does not match received");
 
@@ -171,12 +151,12 @@ void testRequestFile(){
     cout << "## RequestFile" << endl;
     Log::erase();
     
-    const auto syncDirP1 = fs::current_path().append("test/p1/sync");
+    const auto syncDirP1 = cwd().append("test/p1/sync");
     PeerId p1Id("127.0.0.1", 9003U, 1U);
     p1Id._accountNum = 2U;
     Peer p1(syncDirP1, p1Id);
 
-    const auto syncDirP2 = fs::current_path().append("test/p2/sync");
+    const auto syncDirP2 = cwd().append("test/p2/sync");
     PeerId p2Id("127.0.0.1", 9005U, 2U);
     p2Id._accountNum = 2U;
     Peer p2(syncDirP2, p2Id);
@@ -184,8 +164,8 @@ void testRequestFile(){
     p1.addPeerId(p2Id);
     p2.addPeerId(p1Id);
 
-    const fs::path fileToSend = fs::current_path().append("test/p1/blob/2/7_1");
-    writeSmallFile(fileToSend);
+    const fs::path fileToSend = cwd().append("test/p1/sync/.sib/blob/2/7_1");
+    writeRandomFile(fileToSend);
     p1.cleanChunks();
     p2.cleanChunks();
 
@@ -195,9 +175,7 @@ void testRequestFile(){
         p2.cycle(1);
     }
 
-    fs::path receivedFile = syncDirP2;
-    receivedFile /= ".sib/blob/2";
-    receivedFile /= fileToSend.stem();
+    const auto receivedFile  = createPath({syncDirP2, ".sib/blob/2", fileToSend.stem()});
     const bool filesAreSame = fileCompare(fileToSend, receivedFile);
     LOG_ASSERT(filesAreSame, "Send file does not match received");
 
@@ -219,7 +197,7 @@ void testSyncThreePeers(){
    
     std::vector<std::bitset<8U>> peerShards {std::bitset<8U>("00000000"), std::bitset<8U>("11111111"), std::bitset<8U>("00000000")};
     Swarm s(peerShards);
-    writeSmallFile(s.get(0)._syncFolder.string() + "/sampleFile.txt");
+    writeRandomFile(s.get(0)._syncFolder.string() + "/sampleFile.txt");
 
     UdpPayloadUploadDownloadDir payload;
     s.get(0).processUpload(payload.toRawPacket());
@@ -228,10 +206,8 @@ void testSyncThreePeers(){
     s.get(2).processDownload(payload.toRawPacket());
     s.cycle(50);
 
-    fs::path sendFile = s.get(0)._syncFolder;
-    sendFile /= "sampleFile.txt";
-    fs::path receivedFile = s.get(2)._syncFolder;
-    receivedFile /= "sampleFile.txt";
+    const auto sendFile = createPath({s.get(0)._syncFolder.string(), "sampleFile.txt"});
+    const auto receivedFile = createPath({s.get(2)._syncFolder.string(), "sampleFile.txt"});
     const bool filesAreSame = fileCompare(sendFile, receivedFile);
     LOG_ASSERT(filesAreSame, "Send file does not match received");
 
@@ -248,7 +224,7 @@ void testSyncLargeFile(){
    
     std::vector<std::bitset<8U>> peerShards {std::bitset<8U>("00000000"), std::bitset<8U>("11111111"), std::bitset<8U>("00000000")};
     Swarm s(peerShards);
-    writeLargeFile(s.get(0)._syncFolder.string() + "/sampleLarge.txt", 100000);  // 100k
+    writeRandomFile(s.get(0)._syncFolder.string() + "/sampleLarge.txt", 100000);  // 100k
 
     UdpPayloadUploadDownloadDir payload;
     s.get(0).processUpload(payload.toRawPacket());
@@ -282,7 +258,7 @@ void testManyPeers(){
         std::bitset<8U>("00001000"),
         std::bitset<8U>("00000111")};
     Swarm s(peerShards);
-    writeSmallFile(s.get(0)._syncFolder.string() + "/sampleFile.txt");
+    writeRandomFile(s.get(0)._syncFolder.string() + "/sampleFile.txt");
 
     UdpPayloadUploadDownloadDir payload;
     s.get(0).processUpload(payload.toRawPacket());
@@ -313,7 +289,7 @@ void testFolders(){
     Swarm s(peerShards);
     std::vector<std::string> filenames = {std::string("/level1.txt"), std::string("/b/level2.txt"), std::string("/b/c/level3.txt")};
     for (const auto& f: filenames)
-        writeSmallFile(s.get(0)._syncFolder.string() + f);
+        writeRandomFile(s.get(0)._syncFolder.string() + f);
 
     UdpPayloadUploadDownloadDir payload;
     s.get(0).processUpload(payload.toRawPacket());

@@ -1,4 +1,5 @@
 #include "cli.hpp"
+#include "fileUtil.hpp"
 #include "log.hpp"
 #include "util.hpp"
 
@@ -106,7 +107,7 @@ void testSyncThreePeers(){
 
     std::filesystem::path sendFile = syncDir1;
     sendFile /= "SyncThreePeers.txt";
-    writeSmallFile(sendFile);
+    writeRandomFile(sendFile);
 
     Client client(g_portBase+4);
     client.setPeer({"127.0.0.1", g_portBase+1});
