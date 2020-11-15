@@ -4,6 +4,7 @@
 #include "log.hpp"
 #include "hash.hpp"
 #include "util.hpp"
+#include "testFixture.hpp"
 
 #include <cstdlib>
 #include <iostream>
@@ -102,7 +103,7 @@ void testPing(){
         p2.cycle(1);
     }
 
-    cout << "Test passed\n";
+    testTearDown();
 }
 
 
@@ -143,7 +144,7 @@ void testSendFileTwoPeers(){
     p1.cleanChunks();
     p2.cleanChunks();
 
-    cout << "Test passed\n";
+    testTearDown();
 }
 
 
@@ -184,7 +185,7 @@ void testRequestFile(){
     p1.cleanChunks();
     p2.cleanChunks();
 
-    cout << "Test passed\n";
+    testTearDown();
 }
 
 
@@ -211,7 +212,7 @@ void testSyncThreePeers(){
     const bool filesAreSame = fileCompare(sendFile, receivedFile);
     LOG_ASSERT(filesAreSame, "Send file does not match received");
 
-    cout << "Test passed\n";
+    testTearDown();
 }
 
 
@@ -240,7 +241,7 @@ void testSyncLargeFile(){
     const bool filesAreSame = fileCompare(sendFile, receivedFile);
     LOG_ASSERT(filesAreSame, "Send file does not match received");
 
-    cout << "Test passed\n";
+    testTearDown();
 }
 
 
@@ -274,7 +275,7 @@ void testManyPeers(){
     const bool filesAreSame = fileCompare(sendFile, receivedFile);
     LOG_ASSERT(filesAreSame, "Send file does not match received");
 
-    cout << "Test passed\n";
+    testTearDown();
 }
 
 
@@ -293,10 +294,10 @@ void testFolders(){
 
     UdpPayloadUploadDownloadDir payload;
     s.get(0).processUpload(payload.toRawPacket());
-    s.cycle(50);
+    s.cycle(100);
 
     s.get(1).processDownload(payload.toRawPacket());
-    s.cycle(50);
+    s.cycle(100);
 
 
     for (const auto& f: filenames){
@@ -308,7 +309,7 @@ void testFolders(){
         LOG_ASSERT(filesAreSame, "Send file does not match received");
     }
 
-    cout << "Test passed\n";
+    testTearDown();
 }
 
 

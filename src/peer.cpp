@@ -102,6 +102,8 @@ void Peer::cleanChunks(){
     stack<string> dirsToTraverse;
     auto receiveFolder = _syncFolder;
     receiveFolder = receiveFolder.append(".sib/blob");
+    if(!std::filesystem::exists(receiveFolder))
+        return;  // no chunks because whole folder doesn't exist
     dirsToTraverse.push(receiveFolder);
     while(dirsToTraverse.size() !=0){
         const string dirToTraverse = dirsToTraverse.top();

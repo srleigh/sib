@@ -2,6 +2,7 @@
 #include "uvUdpTest.hpp"
 #include "uv.h"
 #include "log.hpp"
+#include "testFixture.hpp"
 
 #include <vector>
 #include <iostream>
@@ -34,8 +35,7 @@ static void my_udp_send_cb(uv_udp_send_t* req, int status){}
 
 
 void testUvUdpSockets(){
-    cout << "\n### testUvUdpSockets" << endl;
-    Log::erase();
+    testSetup("testUvUdpSockets");
 
     uv_loop_t *loop;
     uv_udp_t send_socket;
@@ -74,5 +74,5 @@ void testUvUdpSockets(){
     }
     uv_loop_close(loop);
     LOG_ASSERT(myDataIn == myDataOut, "Data not sent through socket");
-    cout << "Test passed\n";
+    testTearDown();
 }
