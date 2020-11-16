@@ -27,6 +27,8 @@ add_executable(unitTest
     src/log.cpp
     src/net.cpp
     src/peer.cpp
+    src/peerId.cpp
+    src/peerIdTest.cpp
     src/peerTest.cpp
     src/schifra8BitAdapterTest.cpp
     src/testMain.cpp
@@ -49,6 +51,7 @@ add_executable(sib
     src/log.cpp
     src/net.cpp
     src/peer.cpp
+    src/peerId.cpp
     src/uvUdpCallbacks.cpp
 )
 target_link_libraries(sib PRIVATE stdc++fs uv_a)

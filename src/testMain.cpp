@@ -4,6 +4,7 @@
 #include "controller.hpp"
 #include "log.hpp"
 #include "peerTest.hpp"
+#include "peerIdTest.hpp"
 #include "uvUdpTest.hpp"
 #include "blob.hpp"
 #include "net.hpp"
@@ -15,6 +16,7 @@
 int main() {
     const auto startTime = std::chrono::system_clock::now(); 
 
+    testPeerId();
     testPeer();
     testCli();
     testNet();

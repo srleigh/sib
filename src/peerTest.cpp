@@ -314,7 +314,7 @@ void testFolders(){
 
 
 void testPeer(){
-    cout << "\n### Peer" << endl;
+    cout << "\n### Peer\n";
     testPing();
     testSendFileTwoPeers();
     testRequestFile();

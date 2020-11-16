@@ -125,7 +125,7 @@ void Peer::cleanChunks(){
 
 
 void Peer::addPeerId(const PeerId& peerId){
-    _peerIds.insert(peerId);
+    _peerIds.push_back(peerId);
 }
 
 

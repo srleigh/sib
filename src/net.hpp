@@ -3,53 +3,13 @@
 #include "uv.h"
 #include "uvUdpCallbacks.hpp"
 #include "udpPayloads.hpp"
+#include "peerId.hpp"
 
 #include <map>
 #include <bitset>
 #include <cstring>
 #include <memory>
 
-
-constexpr size_t MAX_SHARDS = 8U;
-
-
-
-class PeerId{
-  public:
-    PeerId() { _shards.reset(); }
-
-    PeerId(const std::string& ip, const uint32_t port): _ip(ip), _port(port){
-       _shards.reset();
-    }
-
-    PeerId(const std::string& ip, const uint32_t port, const uint8_t shardNum): _ip(ip), _port(port){
-        _shards.reset();
-        _shards.set(shardNum-1);
-    }
-
-    PeerId(const std::string& ip, const uint32_t port, std::bitset<MAX_SHARDS> shards):
-        _ip(ip), _port(port), _shards(shards) { }
-
-    PeerId(const std::string& ip, const uint32_t port, std::bitset<MAX_SHARDS> shards, const uint32_t peerNum):
-        _ip(ip), _port(port), _shards(shards), _peerNum(peerNum) { }
-
-    // Used to include in set
-    inline bool operator <(const PeerId& other) const{
-        const std::string myString(_ip + std::to_string(_port));
-        const std::string otherString(other._ip + std::to_string(other._port));
-        return std::strcmp(myString.c_str(), otherString.c_str());
-    }
-
-    bool hasShard(const size_t shard) const{
-        return _shards[shard-1];
-    }
-
-    std::string _ip;
-    uint32_t _port;
-    std::bitset<MAX_SHARDS> _shards;
-    uint32_t _accountNum = 1U;  // unique identifier for every account
-    uint32_t _peerNum;  // unique identifier for every peer
-};
 
 
 struct PacketBuffer{

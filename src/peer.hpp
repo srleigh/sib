@@ -14,10 +14,8 @@
 #include <cstring>
 #include <map>
 #include <memory>
-#include <set>
 #include <bitset>
-
-
+#include <vector>
 
 
 struct FilePeerPair{
@@ -85,7 +83,7 @@ class Peer{
 
     std::list<FilePeerPair> _filesToSend;
 
-    std::set<PeerId> _peerIds;
+    std::vector<PeerId> _peerIds;
 
     PeerId _myId;
 
