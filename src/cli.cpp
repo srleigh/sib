@@ -74,8 +74,21 @@ int runServer(
 
     LOG_INFO("Initializing peer...");
     Peer peer(syncDir, myPeerId);
-    for (const auto& p : peers){
-        peer.addPeerId(p);
+
+    if (peers.size() == 0){
+        std::vector<PeerId> defaultPeers;
+        defaultPeers.emplace_back("127.0.0.1", 9511, std::bitset<MAX_SHARDS>("11000000"), 1);
+        defaultPeers.emplace_back("127.0.0.1", 9512, std::bitset<MAX_SHARDS>("00110000"), 2);
+        defaultPeers.emplace_back("127.0.0.1", 9513, std::bitset<MAX_SHARDS>("00001110"), 3);
+        defaultPeers.emplace_back("127.0.0.1", 9514, std::bitset<MAX_SHARDS>("00000001"), 4);
+        const auto peerIdJsonPath = createPath({syncDir.string() , ".sib", "peerIds.json"});
+        PeerId::writeToJson(defaultPeers, peerIdJsonPath);
+        for (const auto& p : defaultPeers)
+            peer.addPeerId(p);
+    }
+    else{
+        for (const auto& p : peers)
+            peer.addPeerId(p);
     }
 
     LOG_INFO("Running peer...");
