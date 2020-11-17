@@ -201,6 +201,10 @@ std::pair<ssize_t, Chunk> Blob::getChunkToSend(){
     return Chunker::getChunkToSend(_path);
 }
 
+ Chunk Blob::getChunk(const uint32_t chunkNum){
+    return Chunker::getChunk(_path, chunkNum);
+}
+
 
 bool Blob::allShardsFullyReceived(){
     return Chunker::allShardsFullyStatus(baseBlob().path(), ChunkStatus::Received);

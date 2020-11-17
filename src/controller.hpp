@@ -56,6 +56,9 @@ class Controller{
     std::pair<std::string, size_t> readHeadFile(const std::filesystem::path& headFilePath);
 
   private:
+
+void processNewHeadFile(const std::filesystem::path& headFilePath, std::vector<Blob>& toDownload);
+
     FileList _filesToUpload;
 
     FileList _filesToDownload;

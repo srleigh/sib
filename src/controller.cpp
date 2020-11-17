@@ -37,6 +37,21 @@ void Controller::beginDownload(){
 }
 
 
+void Controller::processNewHeadFile(const std::filesystem::path& headFilePath, std::vector<Blob>& toDownload){
+    LOG_INFO("Processing new head file");
+    auto headFileShardPath = createPath({headFilePath.string() + "_0"});
+    fs::copy_file(headFileShardPath, headFilePath);
+    std::string fileTreeHash = "";
+    size_t fileTreePadding;
+    std::tie(fileTreeHash, fileTreePadding) = readHeadFile(headFilePath);
+    LOG_INFO(fileTreeHash);
+    Blob b(fileTreeHash);
+    // Request all shards of fileTree
+    for (const auto& p: b.getShardPaths())
+        toDownload.push_back(p);
+}
+
+
 std::vector<Blob> Controller::cycle(const std::vector<Blob>& receivedFiles){
     std::vector<Blob> toDownload;
     if(_nextDownloadHash == "")
@@ -46,13 +61,15 @@ std::vector<Blob> Controller::cycle(const std::vector<Blob>& receivedFiles){
         toDownload.push_back(b);
         _nextDownloadHash = "2";
     }
+    if(receivedFiles.size() == 0)
+        return toDownload;
 
     fs::path headFilePath;
     fs::path fileTreePath;
-    std::string fileTreeHash = "";
     size_t fileTreePadding;
 
-    if(receivedFiles.size() !=0 && getHeadFile(receivedFiles[0].path().parent_path(), headFilePath)){
+    if(getHeadFile(receivedFiles[0].path().parent_path(), headFilePath)){
+        std::string fileTreeHash;
         std::tie(fileTreeHash, fileTreePadding) = readHeadFile(headFilePath);
         fileTreePath = receivedFiles[0].path().parent_path();
         fileTreePath /= fileTreeHash;
@@ -80,15 +97,7 @@ std::vector<Blob> Controller::cycle(const std::vector<Blob>& receivedFiles){
 
     for (const auto& r : receivedFiles){
         if(isHeadFile(r.path())){
-            LOG_INFO("Is head file");
-            auto headFileShardPath = r.path();
-            headFileShardPath += "_0";
-            fs::copy_file(headFileShardPath, r.path());
-            std::tie(fileTreeHash, fileTreePadding) = readHeadFile(r.path());
-            LOG_INFO(fileTreeHash);
-            Blob b(fileTreeHash);
-            for (const auto& p: b.getShardPaths())
-                toDownload.push_back(p);
+            processNewHeadFile(r.path(), toDownload);
         }
         else if (r.path() == fileTreePath){
             // We now have a head file and fileTree

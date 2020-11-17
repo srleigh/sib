@@ -18,12 +18,15 @@
 #include <vector>
 
 
+constexpr static uint32_t UNDEFINED_CHUNK = std::numeric_limits<uint32_t>::max();
 struct FilePeerPair{
     FilePeerPair() = default;
-    FilePeerPair(const std::filesystem::path& p, const PeerId& pId): _filePath(p), _peerId(pId){};
+    FilePeerPair(const std::filesystem::path& p, const PeerId& pId, const uint32_t chunkNum = UNDEFINED_CHUNK):
+        _filePath(p), _peerId(pId), _chunkNum(chunkNum){};
 
     std::filesystem::path _filePath;
     PeerId _peerId;
+    uint32_t _chunkNum = UNDEFINED_CHUNK;
 };
 
 
@@ -38,7 +41,7 @@ class Peer{
     /** Looks at shardNum, and sends to peer storing those shards */
     void sendFile(const std::filesystem::path& path);
 
-    void sendFile(const std::filesystem::path& path, const PeerId& peerId);
+    void sendFile(const std::filesystem::path& path, const PeerId& peerId, uint32_t chunkNum = UNDEFINED_CHUNK);
 
     void requestFile(const Blob& blob);
 
@@ -62,6 +65,8 @@ class Peer{
     void sendFileChunk(const Blob& blob, uint32_t chunkNum, const Chunk& chunk, const PeerId& peerId);
 
     void processRequestFile(const PacketBuffer& packet);
+
+    void processRequestChunk(const PacketBuffer& packet);
 
     void processSaveChunk(UdpRawPacket packetIn);
 

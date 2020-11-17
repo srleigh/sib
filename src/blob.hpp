@@ -45,6 +45,8 @@ class Blob{
 
     std::pair<ssize_t, Chunk> getChunkToSend();
 
+    Chunk getChunk(uint32_t chunkNum);
+
     std::filesystem::path path() const { return _path; }
 
     bool allShardsFullyReceived();

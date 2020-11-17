@@ -60,9 +60,12 @@ void Peer::sendFile(const fs::path& path){
 }
 
 
-void Peer::sendFile(const fs::path& path, const PeerId& peerId){
-    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] File to send: " + path.string() + ", Peer: " + std::to_string(peerId._peerNum));
-    _filesToSend.emplace_back(path, peerId);
+void Peer::sendFile(const fs::path& path, const PeerId& peerId, const uint32_t chunkNum){
+    LOG_INFO("[" + std::to_string(_myId._peerNum) + "]" + 
+            " File to send: " + path.string() + "," + 
+            " Peer: " + std::to_string(peerId._peerNum) + ", " +
+            " Chunk: " + std::to_string(chunkNum));
+    _filesToSend.emplace_back(path, peerId, chunkNum);
 }
 
 
@@ -232,6 +235,18 @@ void Peer::processRequestFile(const PacketBuffer& packet){
     sendFile(fileToSend, getPeerByPeerNum(payload._peerNum));
 }
 
+void Peer::processRequestChunk(const PacketBuffer& packet){
+    UdpPayloadRequestChunk payload((*packet._pUdpRawPacket));
+    auto fileToSend = _syncFolder;
+    fileToSend  = fileToSend.append(".sib/blob");
+    fileToSend /= std::to_string(payload._accountNum);
+    fileToSend /= hashToHex(payload._fileHash) + "_" + std::to_string(payload._shardNum);
+    const uint32_t chunkNum = payload._chunkNum;
+    LOG_DBG(payload._accountNum);
+    LOG_INFO(fileToSend);
+    sendFile(fileToSend, getPeerByPeerNum(payload._peerNum), chunkNum);
+}
+
 
 void Peer::processSaveChunk(UdpRawPacket packetIn){
     UdpPayloadChunk payload(packetIn);
@@ -302,6 +317,11 @@ int Peer::processDataIn(){
         case Command::DownloadDir:
             processDownload(packet);
             return 0;
+        case Command::NotifyNewFile:
+            return 0;
+        case Command::RequestChunk:
+            processRequestChunk(newPacketBuf);
+            return 0;
         case Command::Exit:
             return 1;
         default:
@@ -314,14 +334,29 @@ void Peer::processDataOut(){
     if(_filesToSend.size() == 0U)
         return;
     const fs::path toSend = _filesToSend.front()._filePath;
+
     LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Processing file out: " + toSend.string());
     Blob b(toSend);
-    const auto [chunkNum, chunk] = b.getChunkToSend();
+    ssize_t chunkNum = _filesToSend.front()._chunkNum;
+    Chunk chunk; 
+    if(chunkNum == UNDEFINED_CHUNK){
+        std::tie(chunkNum, chunk) = b.getChunkToSend();
+    }
+    else{
+        chunk = b.getChunk(chunkNum);
+        sendFileChunk(b, chunkNum, chunk, _filesToSend.front()._peerId);
+        _filesToSend.pop_front();
+        return;
+        // todo logic after is deprecated
+    }
+    
     if(chunkNum < 0){
         _filesToSend.pop_front();
         return;
     }
-    sendFileChunk(b, chunkNum, chunk, _filesToSend.front()._peerId);
+
+    if(_filesToSend.front()._peerId._peerNum != _myId._peerNum)
+        sendFileChunk(b, chunkNum, chunk, _filesToSend.front()._peerId);
     b.setChunkFileBit(ChunkStatus::Sent, chunkNum, fs::file_size(toSend));
     if(b.allShardsFullySent()){
         LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Finished sending file: " + toSend.string());

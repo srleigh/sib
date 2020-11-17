@@ -41,11 +41,18 @@ std::pair<ssize_t, Chunk> Chunker::getChunkToSend(const std::filesystem::path& p
        chunkToSend++;
     if(chunkToSend == chunkData.size())
         return {-1, chunk}; // no more chunks to send
-    const size_t byteOffset = chunkToSend * CHUNK_BYTES;    
+    chunk = getChunk(p, chunkToSend);
+    return {chunkToSend, chunk};
+}
+
+
+Chunk Chunker::getChunk(const std::filesystem::path& p, const uint32_t chunkNum){
+    Chunk chunk;
+    const size_t byteOffset = chunkNum * CHUNK_BYTES;    
     const auto fileData = loadFileAsBytes(p);
     for (size_t i = 0; i < CHUNK_BYTES && (i+byteOffset < fileData.size()); i++)
         chunk[i] = fileData[i+byteOffset];
-    return {chunkToSend, chunk};
+    return chunk;
 }
 
 

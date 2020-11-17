@@ -246,18 +246,17 @@ void testSyncLargeFile(){
 
 
 void testManyPeers(){
-    cout << "## ManyPeers\n";
-    Log::erase();
+    testSetup("ManyPeers");
    
     std::vector<std::bitset<8U>> peerShards {
-        std::bitset<8U>("00000000"),
+        std::bitset<8U>("00000000"),  // todo: keep one shard here and make test pass
         std::bitset<8U>("00000000"),
         std::bitset<8U>("10000000"),
         std::bitset<8U>("01000000"),
         std::bitset<8U>("00100000"),
         std::bitset<8U>("00010000"),
-        std::bitset<8U>("00001000"),
-        std::bitset<8U>("00000111")};
+        std::bitset<8U>("00001100"),
+        std::bitset<8U>("00000011")};
     Swarm s(peerShards);
     writeRandomFile(s.get(0)._syncFolder.string() + "/sampleFile.txt");
 

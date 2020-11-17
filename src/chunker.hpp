@@ -11,7 +11,7 @@ constexpr size_t CHUNK_BYTES = 400U;  // amount of file data sent in udp message
 enum class ChunkStatus: uint8_t{
     None = 0U,
     Received = 1U,
-    Sent = 1U << 1
+    Sent = 1U << 1  // todo remove this
 };
 
 using Chunk = std::array<uint8_t, CHUNK_BYTES>;
@@ -22,6 +22,8 @@ class Chunker{
     static void setChunkFileBit(const std::filesystem::path& p, const ChunkStatus status, size_t chunkNum, uint64_t bytes);
 
     static std::pair<ssize_t, Chunk> getChunkToSend(const std::filesystem::path& p);
+
+    static Chunk getChunk(const std::filesystem::path& p, uint32_t chunkNum);
 
     static std::string printChunkData(const std::filesystem::path& p);
 
