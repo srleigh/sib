@@ -25,6 +25,8 @@ class Chunker{
 
     static Chunk getChunk(const std::filesystem::path& p, uint32_t chunkNum);
 
+    static size_t getNumChunks(const std::filesystem::path& p);
+
     static std::string printChunkData(const std::filesystem::path& p);
 
     static std::filesystem::path chunkPath(const std::filesystem::path& p);

@@ -66,6 +66,12 @@ class Peer{
 
     void processRequestFile(const PacketBuffer& packet);
 
+    void requestChunks(const Blob& b, uint32_t peerNum, const size_t totalChunks);
+
+    void processNotifyNewFile(const PacketBuffer& packet);
+
+    void sendNotifyNewFile(const std::filesystem::path& path);
+
     void processRequestChunk(const PacketBuffer& packet);
 
     void processSaveChunk(UdpRawPacket packetIn);

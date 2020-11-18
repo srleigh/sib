@@ -47,6 +47,8 @@ class Blob{
 
     Chunk getChunk(uint32_t chunkNum);
 
+    size_t getNumChunks() const;
+
     std::filesystem::path path() const { return _path; }
 
     bool allShardsFullyReceived();

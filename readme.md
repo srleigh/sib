@@ -75,6 +75,7 @@ cd src && ./build.sh
 - [ ] Peers only keep trace of received data, not sent data
     They only send few number of notifications to tell other peers to pull their data (more like client/server)
     Remove ChunkStatus::Sent
+    ProcessRequestFile shall return a notifyNewFile instead of any chunks
 - [ ] Peer management (how to keep track of multiple peers)
     - [ ] Save Peer IDs to file and upload to all peers
 - [ ] Unit tests are getting pretty slow.  Logging slowdown?

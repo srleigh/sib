@@ -120,7 +120,9 @@ class UdpPayloadNotifyNewFile: public UdpPayloadGeneral<UdpPayloadNotifyNewFile>
     UdpPayloadNotifyNewFile(const UdpRawPacket& raw){ fromPacket(raw); }
 
     uint64_t _fileHash;
+    uint32_t _accountNum;
     uint32_t _peerNum;
+    uint32_t _chunks;
     uint8_t _shardNum;
 };
 

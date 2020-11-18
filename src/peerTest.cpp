@@ -107,9 +107,8 @@ void testPing(){
 }
 
 
-void testSendFileTwoPeers(){
-    cout << "## SendFileTwoPeers" << endl;
-    Log::erase();
+void testSendChunkTwoPeers(){
+    testSetup("SendFileTwoPeers");
     
     const auto syncDirP1 = cwd().append("test/p1/sync");
     PeerId p1Id("127.0.0.1", 9092U, 2);
@@ -129,7 +128,7 @@ void testSendFileTwoPeers(){
     p1.cleanChunks();
     p2.cleanChunks();
 
-    p1.sendFile(fileToSend);
+    p1.sendFile(fileToSend, p2Id, 0);
     for (int i=0; i<200; i++){
         p1.cycle(1);
         p2.cycle(1);
@@ -138,52 +137,6 @@ void testSendFileTwoPeers(){
     const auto receivedFile = createPath({syncDirP2, ".sib/blob/2", fileToSend.stem()});
     const bool filesAreSame = fileCompare(fileToSend, receivedFile);
     LOG_ASSERT(filesAreSame, "Send file does not match received");
-
-    // cleanup temp files
-    fs::remove(receivedFile);
-    p1.cleanChunks();
-    p2.cleanChunks();
-
-    testTearDown();
-}
-
-
-void testRequestFile(){
-    cout << "## RequestFile" << endl;
-    Log::erase();
-    
-    const auto syncDirP1 = cwd().append("test/p1/sync");
-    PeerId p1Id("127.0.0.1", 9003U, 1U);
-    p1Id._accountNum = 2U;
-    Peer p1(syncDirP1, p1Id);
-
-    const auto syncDirP2 = cwd().append("test/p2/sync");
-    PeerId p2Id("127.0.0.1", 9005U, 2U);
-    p2Id._accountNum = 2U;
-    Peer p2(syncDirP2, p2Id);
-
-    p1.addPeerId(p2Id);
-    p2.addPeerId(p1Id);
-
-    const fs::path fileToSend = cwd().append("test/p1/sync/.sib/blob/2/7_1");
-    writeRandomFile(fileToSend);
-    p1.cleanChunks();
-    p2.cleanChunks();
-
-    p2.requestFile(fileToSend);
-    for (int i=0; i<100; i++){
-        p1.cycle(1);
-        p2.cycle(1);
-    }
-
-    const auto receivedFile  = createPath({syncDirP2, ".sib/blob/2", fileToSend.stem()});
-    const bool filesAreSame = fileCompare(fileToSend, receivedFile);
-    LOG_ASSERT(filesAreSame, "Send file does not match received");
-
-    // cleanup temp files
-    fs::remove(receivedFile);
-    p1.cleanChunks();
-    p2.cleanChunks();
 
     testTearDown();
 }
@@ -249,14 +202,14 @@ void testManyPeers(){
     testSetup("ManyPeers");
    
     std::vector<std::bitset<8U>> peerShards {
-        std::bitset<8U>("00000000"),  // todo: keep one shard here and make test pass
-        std::bitset<8U>("00000000"),
+        std::bitset<8U>("00000001"),
+        std::bitset<8U>("00000010"),
         std::bitset<8U>("10000000"),
         std::bitset<8U>("01000000"),
         std::bitset<8U>("00100000"),
         std::bitset<8U>("00010000"),
         std::bitset<8U>("00001100"),
-        std::bitset<8U>("00000011")};
+        std::bitset<8U>("00000000")};
     Swarm s(peerShards);
     writeRandomFile(s.get(0)._syncFolder.string() + "/sampleFile.txt");
 
@@ -315,8 +268,7 @@ void testFolders(){
 void testPeer(){
     cout << "\n### Peer\n";
     testPing();
-    testSendFileTwoPeers();
-    testRequestFile();
+    testSendChunkTwoPeers();
     testSyncThreePeers();
     testManyPeers();
     testFolders();
