@@ -91,11 +91,8 @@ int Peer::cycle(unsigned int cycles){
         }
         processDataOut();
         std::vector<Blob> filesToDownload = _controller.cycle(_filesReceived);
-        for (const auto& f: filesToDownload){
-            //Blob b(f);
-            //requestChunks(b, getPeerByShardNum(b.shard())._peerNum);
+        for (const auto& f: filesToDownload)
             requestFile(f);
-        }
         _filesReceived.clear();
         _ticks++;
         LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Ticks: " + std::to_string(_ticks));
@@ -235,7 +232,7 @@ void Peer::processRequestFile(const PacketBuffer& packet){
     fileToSend /= hashToHex(payload._fileHash) + "_" + std::to_string(payload._shardNum);
     LOG_DBG(payload._accountNum);
     LOG_INFO(fileToSend);
-    sendFile(fileToSend, getPeerByPeerNum(payload._peerNum));
+    sendNotifyNewFile(fileToSend, getPeerByPeerNum(payload._peerNum));
 }
 
 
@@ -273,6 +270,11 @@ void Peer::processNotifyNewFile(const PacketBuffer& packet){
 
 void Peer::sendNotifyNewFile(const fs::path& path){
     Blob b(path);
+    sendNotifyNewFile(path, getPeerByShardNum(b.shard()));
+}
+
+void Peer::sendNotifyNewFile(const fs::path& path, const PeerId& peerId){
+    Blob b(path);
     UdpPayloadNotifyNewFile payload;
     payload._accountNum = _myId._accountNum;
     payload._peerNum = _myId._peerNum;
@@ -280,7 +282,7 @@ void Peer::sendNotifyNewFile(const fs::path& path){
     payload._shardNum = b.shard();
     payload._chunks = b.getNumChunks();
     UdpRawPacket packetOut = payload.toRawPacket();
-    sendPacket(packetOut, getPeerByShardNum(payload._shardNum));
+    sendPacket(packetOut, peerId);
 }
 
 
@@ -394,22 +396,6 @@ void Peer::processDataOut(){
         sendFileChunk(b, chunkNum, chunk, _filesToSend.front()._peerId);
         _filesToSend.pop_front();
         return;
-    }
-
-    // todo logic after is deprecated
-    std::tie(chunkNum, chunk) = b.getChunkToSend();
-    if(chunkNum < 0){
-        _filesToSend.pop_front();
-        return;
-    }
-
-    if(_filesToSend.front()._peerId._peerNum != _myId._peerNum)
-        sendFileChunk(b, chunkNum, chunk, _filesToSend.front()._peerId);
-    b.setChunkFileBit(ChunkStatus::Sent, chunkNum, fs::file_size(toSend));
-    if(b.allShardsFullySent()){
-        LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Finished sending file: " + toSend.string());
-        b.removeChunkFile();
-        _filesToSend.pop_front();
     }
 }
 

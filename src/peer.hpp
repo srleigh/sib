@@ -19,14 +19,14 @@
 
 
 constexpr static uint32_t UNDEFINED_CHUNK = std::numeric_limits<uint32_t>::max();
-struct FilePeerPair{
-    FilePeerPair() = default;
-    FilePeerPair(const std::filesystem::path& p, const PeerId& pId, const uint32_t chunkNum = UNDEFINED_CHUNK):
+
+struct ChunkPeerPair{
+    ChunkPeerPair(const std::filesystem::path& p, const PeerId& pId, const uint32_t chunkNum):
         _filePath(p), _peerId(pId), _chunkNum(chunkNum){};
 
-    std::filesystem::path _filePath;
-    PeerId _peerId;
-    uint32_t _chunkNum = UNDEFINED_CHUNK;
+    const std::filesystem::path _filePath;
+    const PeerId _peerId;
+    const uint32_t _chunkNum;
 };
 
 
@@ -72,6 +72,8 @@ class Peer{
 
     void sendNotifyNewFile(const std::filesystem::path& path);
 
+    void sendNotifyNewFile(const std::filesystem::path& path, const PeerId& peerId);
+
     void processRequestChunk(const PacketBuffer& packet);
 
     void processSaveChunk(UdpRawPacket packetIn);
@@ -92,7 +94,7 @@ class Peer{
     /** Returns number of bytes sent, or -ve value on error */
     int sendPacket(UdpRawPacket& packet, const PeerId& peerId);
 
-    std::list<FilePeerPair> _filesToSend;
+    std::list<ChunkPeerPair> _filesToSend;
 
     std::vector<PeerId> _peerIds;
 

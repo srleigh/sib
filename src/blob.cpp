@@ -196,11 +196,6 @@ void Blob::setChunkFileBit(const ChunkStatus status, const size_t chunkNum, cons
     Chunker::setChunkFileBit(_path, status, chunkNum, bytes);
 }
 
-
-std::pair<ssize_t, Chunk> Blob::getChunkToSend(){
-    return Chunker::getChunkToSend(_path);
-}
-
 Chunk Blob::getChunk(const uint32_t chunkNum){
     return Chunker::getChunk(_path, chunkNum);
 }
@@ -211,10 +206,6 @@ size_t Blob::getNumChunks() const{
 
 bool Blob::allShardsFullyReceived(){
     return Chunker::allShardsFullyStatus(baseBlob().path(), ChunkStatus::Received);
-}
-
-bool Blob::allShardsFullySent(){
-    return Chunker::allShardsFullyStatus(baseBlob().path(), ChunkStatus::Sent);
 }
 
 Blob Blob::baseBlob() const{

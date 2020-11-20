@@ -31,21 +31,6 @@ void Chunker::setChunkFileBit(const fs::path& p, const ChunkStatus status, const
 }
 
 
-std::pair<ssize_t, Chunk> Chunker::getChunkToSend(const std::filesystem::path& p){
-    Chunk chunk;
-    if(!hasChunkFile(p))
-        initChunkFile(p);
-    const auto chunkData = loadFileAsBytes(chunkPath(p));
-    size_t chunkToSend = 0;
-    while(chunkToSend < chunkData.size() && (chunkData[chunkToSend] & static_cast<uint8_t>(ChunkStatus::Sent)))
-       chunkToSend++;
-    if(chunkToSend == chunkData.size())
-        return {-1, chunk}; // no more chunks to send
-    chunk = getChunk(p, chunkToSend);
-    return {chunkToSend, chunk};
-}
-
-
 Chunk Chunker::getChunk(const std::filesystem::path& p, const uint32_t chunkNum){
     Chunk chunk;
     const size_t byteOffset = chunkNum * CHUNK_BYTES;    
@@ -84,7 +69,7 @@ void Chunker::removeChunkFile(const std::filesystem::path& p){
 }
 
 bool Chunker::everyChunkStatus(const std::filesystem::path& p, const ChunkStatus status){
-    LOG_INFO(printChunkData(p));
+    //LOG_INFO(printChunkData(p));
     if(!hasChunkFile(p))
         return false;
     if(!std::filesystem::exists(p))

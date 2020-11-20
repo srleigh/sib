@@ -155,10 +155,10 @@ void testSyncThreePeers(){
 
     UdpPayloadUploadDownloadDir payload;
     s.get(0).processUpload(payload.toRawPacket());
-    s.cycle(50);
+    s.cycle(100);
 
     s.get(2).processDownload(payload.toRawPacket());
-    s.cycle(50);
+    s.cycle(100);
 
     const auto sendFile = createPath({s.get(0)._syncFolder.string(), "sampleFile.txt"});
     const auto receivedFile = createPath({s.get(2)._syncFolder.string(), "sampleFile.txt"});
@@ -185,7 +185,7 @@ void testSyncLargeFile(){
     s.cycle(500);
 
     s.get(2).processDownload(payload.toRawPacket());
-    s.cycle(500);
+    s.cycle(1500);
 
     fs::path sendFile = s.get(0)._syncFolder;
     sendFile /= "sampleLarge.txt";
@@ -218,7 +218,7 @@ void testManyPeers(){
     s.cycle(50);
 
     s.get(1).processDownload(payload.toRawPacket());
-    s.cycle(50);
+    s.cycle(100);
 
     fs::path sendFile = s.get(0)._syncFolder;
     sendFile /= "sampleFile.txt";
@@ -249,7 +249,7 @@ void testFolders(){
     s.cycle(100);
 
     s.get(1).processDownload(payload.toRawPacket());
-    s.cycle(100);
+    s.cycle(200);
 
 
     for (const auto& f: filenames){

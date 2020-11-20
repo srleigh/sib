@@ -43,8 +43,6 @@ class Blob{
 
     void setChunkFileBit(ChunkStatus status, size_t chunkNum, uint64_t bytes);
 
-    std::pair<ssize_t, Chunk> getChunkToSend();
-
     Chunk getChunk(uint32_t chunkNum);
 
     size_t getNumChunks() const;
@@ -52,8 +50,6 @@ class Blob{
     std::filesystem::path path() const { return _path; }
 
     bool allShardsFullyReceived();
-
-    bool allShardsFullySent();
 
     Blob baseBlob() const;
 

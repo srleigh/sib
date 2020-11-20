@@ -72,17 +72,15 @@ cd src && ./build.sh
 
 ## Todo
 # A
-- [ ] Peers only keep trace of received data, not sent data
-    They only send few number of notifications to tell other peers to pull their data (more like client/server)
-    Remove ChunkStatus::Sent
-    ProcessRequestFile shall return a notifyNewFile instead of any chunks
 - [ ] Peer management (how to keep track of multiple peers)
     - [ ] Save Peer IDs to file and upload to all peers
-- [ ] Unit tests are getting pretty slow.  Logging slowdown?
+- [ ] Unit tests are getting pretty slow.  Probably not logger
 - [ ] Delete unused files on peers (head files also store all blob hashes, and hash to previous head.  one overall head file.  can only update overall head file by referencing your current head file.  Majority rules?)
 - [ ] Connect to another PC
-# B
 - [ ] Reed-Solomon benchmark
+- [ ] Test recovery with missing shards
+# B
+- [ ] Clean up controller.cpp (name even sucks)
 - [ ] gtest
 - [ ] Handle two peers both uploading changes
 - [ ] Add chaos monkey for testing
@@ -103,6 +101,10 @@ cd src && ./build.sh
 - [ ] DTLS UDP security (Mbed TLS, gnuTLS, openssl?)
 
 # Done
+- [x] Peers only keep trace of received data, not sent data
+    They only send few number of notifications to tell other peers to pull their data (more like client/server)
+    Remove ChunkStatus::Sent
+    ProcessRequestFile shall return a notifyNewFile instead of any chunks
 - [x] CLI
   - [x] Basic command line arguments
   - [x] Exe command to start peer server
