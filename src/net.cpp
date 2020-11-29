@@ -74,7 +74,7 @@ void Net::bindSockets(const size_t receivePort){
     LOG_ASSERT(sBindResult == 0, "Could not bind send port");
 
     if(sBindResult == 0 && rBindResult == 0){
-        LOG_INFO("Bound to sockets success.  Receive port: " + std::to_string(receivePort));
+        LOG_USRMSG("Bound to sockets success.  Receive port: " + std::to_string(receivePort));
     }
     else
     {

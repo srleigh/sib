@@ -13,10 +13,10 @@ int cliMain(int argc, const char* argv[]){
     options.add_options()
         ("s,server", "start server")
         ("p,port", "Receiving port", cxxopts::value<int>()->default_value("9000"))
-        ("c,command", "Command [exit, upload, ...]", cxxopts::value<std::string>())
+        ("c,command", "Command [exit, upload, download]", cxxopts::value<std::string>())
         ("n,peer-num", "Peer number", cxxopts::value<int>()->default_value("0"))
         ("f,folder", "Sync folder", cxxopts::value<std::string>()->default_value("./sync"))
-        ("l,log", "Log level", cxxopts::value<std::string>()->default_value("info"))
+        ("l,log", "Log level [debug, info, usermsg, error, none]", cxxopts::value<std::string>()->default_value("usermsg"))
         ("h,help", "Print usage")
         ;
     auto args = options.parse(argc, argv);
@@ -28,15 +28,30 @@ int cliMain(int argc, const char* argv[]){
     } else if(args.count("server")){
         std::cout << "\nStarting server\n";
         std::cout << "Args\n";
-        const int receivePort = args["port"].as<int>();
-        std::cout << "  Receive port: " << receivePort << std::endl;
         const int peerNum = args["peer-num"].as<int>();
         std::cout << "  Peer Num: " << peerNum << std::endl;
-        const int accountNum = 1;
-        const auto syncDir = std::filesystem::current_path().append("sibTemp/sync");
-        if(args["log"].as<std::string>() == "info"){
-            //Log::alwaysFlush();
+        const auto syncDir = std::filesystem::path{args["folder"].as<std::string>()};
+        std::cout << "  Sync dir: " << syncDir.string() << std::endl;
+        const std::string logLevel = args["log"].as<std::string>();
+        std::cout << "  Log level: " << logLevel << std::endl;
+
+        if(logLevel == "debug"){
+            Log::setLogLevel(LogLevel::Debug);
         }
+        else if(logLevel == "info"){
+            Log::setLogLevel(LogLevel::Info);
+        }
+        else if(logLevel == "usermsg"){
+            Log::setLogLevel(LogLevel::UserMsg);
+        }
+        else if(logLevel == "error"){
+            Log::setLogLevel(LogLevel::Error);
+        }
+        else if(logLevel == "none"){
+            Log::setLogLevel(LogLevel::None);
+        }
+        if(logLevel != "none")
+            Log::alwaysFlush();
 
         return runServer(peerNum, syncDir, {}, 100000);
     } else{ 
@@ -55,40 +70,37 @@ int cliMain(int argc, const char* argv[]){
 }
 
 
-int runServer( const int myPeerId, const std::filesystem::path& syncDir,
+int runServer(const int myPeerNum, const std::filesystem::path& syncDir,
         const std::vector<PeerId>& peerIds, const int cycles){
     Log::erase();
-    LOG_INFO("Starting server...");
-    LOG_INFO("Creating temp directories...");
-    createDirsRecursive(syncDir);
-    std::filesystem::remove_all(syncDir);
+    LOG_USRMSG("Starting server...");
+    LOG_USRMSG("Creating temp directories...");
     createDirsRecursive(createPath({syncDir.string(), ".sib"}));
 
-    LOG_INFO("Initializing peer...");
+    LOG_USRMSG("Initializing peer...");
     const auto peerIdJsonPath = createPath({syncDir.string() , ".sib", "2"});
     if(peerIds.size() != 0){
         PeerId::writeToJson(peerIds, peerIdJsonPath);
     }
     else if(std::filesystem::exists(peerIdJsonPath)){
-        LOG_INFO("Found existing peer ID json");
+        LOG_USRMSG("Found existing peer ID json");
     }
     else {
-        LOG_INFO("Using testing default of four peers");
+        LOG_USRMSG("Using testing default of four peers");
         auto defaultPeers = PeerId::createDefaultPeerIds(4);
         PeerId::writeToJson(defaultPeers, peerIdJsonPath);
     }
-    Peer peer(syncDir, myPeerId);
+    Peer peer(syncDir, myPeerNum);
 
-    LOG_INFO("Running peer...");
+    LOG_USRMSG("Running peer...");
     for (int currentCycle = 0; currentCycle < cycles; currentCycle++){
         const int ret = peer.cycle();
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        if (ret !=0){
-            return ret;
-        }
+        if (ret !=0)
+            break;
     }
 
-    LOG_INFO("Closing...");
+    LOG_USRMSG("Closing...");
     return 0;
 }
 
@@ -100,6 +112,8 @@ int runClient(const int receivePort, const int peerPort, const std::string& comm
     if(command == "exit"){
         client.sendExitCommand();
     } else if (command == "upload"){
+        client.sendUploadCommand();
+    } else if (command == "download"){
         client.sendUploadCommand();
     }
     return 0;

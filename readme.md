@@ -75,6 +75,8 @@ cd src && ./build.sh
 
 ## Todo
 # A
+- [ ] Can we convert all file notifications to just sending the first file chunk instead?  Peer can see that this is new file and request other chunks
+    - [ ] Fixes bug where peer requests a file before another peer has it yet?
 - [ ] Unit tests are getting pretty slow.  Probably not logger
 - [ ] Delete unused files on peers (head files also store all blob hashes, and hash to previous head.  one overall head file.  can only update overall head file by referencing your current head file.  Majority rules?)
 - [ ] Connect to another PC

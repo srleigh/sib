@@ -96,6 +96,8 @@ int Peer::cycle(unsigned int cycles){
         _filesReceived.clear();
         _ticks++;
         LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Ticks: " + std::to_string(_ticks));
+        if (_ticks % 1000 == 0)
+            LOG_USRMSG("[" + std::to_string(_myId._peerNum) + "] Ticks: " + std::to_string(_ticks));
     }
     return 0;
 }
@@ -270,7 +272,15 @@ void Peer::processNotifyNewFile(const PacketBuffer& packet){
 
 void Peer::sendNotifyNewFile(const fs::path& path){
     Blob b(path);
-    sendNotifyNewFile(path, getPeerByShardNum(b.shard()));
+    if(b.shard() == 0){
+        for (const auto& p: _peerIds){
+            if (_myId._peerNum == p._peerNum)
+                continue;
+            sendNotifyNewFile(path, p);
+        }
+    }else{
+        sendNotifyNewFile(path, getPeerByShardNum(b.shard()));
+    }
 }
 
 void Peer::sendNotifyNewFile(const fs::path& path, const PeerId& peerId){
@@ -282,6 +292,8 @@ void Peer::sendNotifyNewFile(const fs::path& path, const PeerId& peerId){
     payload._shardNum = b.shard();
     payload._chunks = b.getNumChunks();
     UdpRawPacket packetOut = payload.toRawPacket();
+    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Sending notification for file: " + path.string() +
+            " to peer: " + std::to_string(peerId._peerNum));
     sendPacket(packetOut, peerId);
 }
 
@@ -289,7 +301,7 @@ void Peer::sendNotifyNewFile(const fs::path& path, const PeerId& peerId){
 void Peer::processRequestChunk(const PacketBuffer& packet){
     UdpPayloadRequestChunk payload((*packet._pUdpRawPacket));
     auto fileToSend = _syncFolder;
-    fileToSend  = fileToSend.append(".sib/blob");
+    fileToSend = fileToSend.append(".sib/blob");
     fileToSend /= std::to_string(payload._accountNum);
     fileToSend /= hashToHex(payload._fileHash) + "_" + std::to_string(payload._shardNum);
     const uint32_t chunkNum = payload._chunkNum;
@@ -354,6 +366,7 @@ int Peer::processDataIn(){
 
     switch(c){
         case Command::Ping:
+            LOG_USRMSG("[" + std::to_string(_myId._peerNum) + "] Received ping");
             sendPong(newPacketBuf);
             return 0;
         case Command::SaveChunk:
@@ -363,9 +376,11 @@ int Peer::processDataIn(){
             processRequestFile(newPacketBuf);
             return 0;
         case Command::UploadDir:
+            LOG_USRMSG("[" + std::to_string(_myId._peerNum) + "] Received upload dir command");
             processUpload(packet);
             return 0;
         case Command::DownloadDir:
+            LOG_USRMSG("[" + std::to_string(_myId._peerNum) + "] Received download dir command");
             processDownload(packet);
             return 0;
         case Command::NotifyNewFile:
@@ -375,6 +390,7 @@ int Peer::processDataIn(){
             processRequestChunk(newPacketBuf);
             return 0;
         case Command::Exit:
+            LOG_USRMSG("[" + std::to_string(_myId._peerNum) + "] Received exit command");
             return 1;
         default:
             return 0;

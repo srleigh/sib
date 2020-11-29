@@ -3,6 +3,7 @@
 #include "hash.hpp"
 #include "util.hpp"
 #include "log.hpp"
+#include "fileUtil.hpp"
 #include "json/single_include/nlohmann/json.hpp"
 
 #include <stack>
@@ -67,7 +68,10 @@ void FileTree::build(const fs::path dirPath){
         dirsToTraverse.pop();
         for (const auto& entry : filesystem::directory_iterator(dirToTraverse)) {
             const auto filenameStr = entry.path().filename().string();
-            if (entry.is_directory() && (filenameStr != dirPath.string() + ".sib")) {
+            if (entry.is_directory() && (entry.path() == createPath({dirPath.string(), ".sib"}))) {
+                // do nothing, ignore .sib folder
+            }
+            else if (entry.is_directory()) {
                 dirsToTraverse.push(entry.path().string());
             }
             else if (entry.is_regular_file()) {

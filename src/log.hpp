@@ -3,11 +3,21 @@
 #include <string>
 #include <mutex>
 
+enum LogLevel : uint8_t{
+    Debug = 4,
+    Info = 3,
+    UserMsg = 2,
+    Error = 1,
+    None = 0
+};
+
 class Log{
   public:
     Log();
 
-    static void write(std::string message);
+    static void write(LogLevel logLevel, std::string message);
+
+    static void setLogLevel(LogLevel logLevel);
 
     /** Write messages to std out */
     static void flush();
@@ -23,6 +33,8 @@ class Log{
 
     static void info(const std::string& info, const std::string& fileLineFunc);
 
+    static void usrMsg(const std::string& info, const std::string& fileLineFunc);
+
     static void error(const std::string& error, const std::string& fileLineFunc);
 
     static void assertMsg(const bool condition, const std::string& var, const std::string& assertMsg, const std::string& fileLineFunc);
@@ -34,6 +46,8 @@ class Log{
   private:
     static std::string _messages;
     static bool _alwaysFlush;
+  public:
+    static LogLevel _logLevel;
     static std::mutex _mutex;  // for thead safe logging
 
 };
@@ -57,6 +71,9 @@ class Log{
 
 #define LOG_INFO_F(val) \
     Log::infoF(val, FILELINEFUNC);
+
+#define LOG_USRMSG(val) \
+    Log::usrMsg(val, FILELINEFUNC);
 
 #define LOG_ERROR(val) \
     Log::error(val, FILELINEFUNC);
