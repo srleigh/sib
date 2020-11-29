@@ -13,32 +13,18 @@ using namespace std;
 namespace fs = filesystem;
 
 
-
-std::list<Peer> createManyPeers(std::vector<std::bitset<8U>> peerShards){
-    static int pNumGlobal = 1;  // used to prevent re-usage of ports
-    LOG_INFO("Creating " + std::to_string(peerShards.size()) + " peers");
+std::list<Peer> createManyPeers(std::vector<PeerId> peerIds){
+    LOG_INFO("Creating " + std::to_string(peerIds.size()) + " peers");
     auto testFolder = fs::current_path().append("test");
     fs::remove_all(testFolder);
     std::list<Peer> peers;
-    std::vector<PeerId> peerIds;
-    for (int pNum = 0; pNum < peerShards.size(); pNum++){
+    for (int pNum = 0; pNum < peerIds.size(); pNum++){
         const auto syncDir = cwd().append("test/p" + std::to_string(pNum) + "/sync");
         createDirsRecursive(syncDir);
         fs::remove_all(syncDir);
-        PeerId pId("127.0.0.1", 8000 + pNum + pNumGlobal);
-        pId._accountNum = 4U;
-        pId._peerNum = pNum;
-        pId._shards = peerShards[pNum];
-        peers.emplace_back(syncDir, pId);
-        peerIds.push_back(pId);
-    }
-    pNumGlobal += peerShards.size();
-    
-    LOG_INFO("Connecting all peers with each other");
-    for (auto& p: peers){
-        for (const auto& pid: peerIds){
-            p.addPeerId(pid);
-        }
+        createDirsRecursive(createPath({syncDir.string(), ".sib/blob"}));
+        PeerId::writeToJson(peerIds, createPath({syncDir.string(), ".sib/2"}));
+        peers.emplace_back(syncDir, pNum);
     }
     return peers;
 }
@@ -48,8 +34,9 @@ class Swarm{
   public:
     Swarm() = default;
 
-    Swarm(std::vector<std::bitset<8U>> peerShards){
-        _peers = createManyPeers(peerShards);
+    Swarm(const int numPeers){
+        auto peerIds = PeerId::createDefaultPeerIds(numPeers);
+        _peers = createManyPeers(peerIds);
     }
 
 
@@ -83,25 +70,11 @@ class Swarm{
 
 
 void testPing(){
-    cout << "## Ping" << endl;
-    Log::erase();
-    
-    const fs::path receiveFolderP1 = cwd().append("test/p1/blob");
-    Peer p1(receiveFolderP1, 9002U);
-    PeerId p1Id("127.0.0.1", 9002U);
-    
-    const auto receiveFolderP2 = cwd().append("test/p2/blob");
-    Peer p2(receiveFolderP2, 9001U);
-    PeerId p2Id("127.0.0.1", 9001U);
+    testSetup("Ping");
 
-    p1.addPeerId(p2Id);
-    p2.addPeerId(p1Id);
-
-    p1.sendPing(p2Id);
-    for (int i=0; i<20; i++){
-        p1.cycle(1);
-        p2.cycle(1);
-    }
+    Swarm swarm{2};
+    swarm.get(0).sendPing(swarm.get(1).getPeerId());
+    swarm.cycle(20);
 
     testTearDown();
 }
@@ -109,32 +82,14 @@ void testPing(){
 
 void testSendChunkTwoPeers(){
     testSetup("SendFileTwoPeers");
-    
-    const auto syncDirP1 = cwd().append("test/p1/sync");
-    PeerId p1Id("127.0.0.1", 9092U, 2);
-    p1Id._accountNum = 2U;
-    Peer p1(syncDirP1, p1Id);
 
-    const auto syncDirP2 = cwd().append("test/p2/sync");
-    PeerId p2Id("127.0.0.1", 9094U, 1U);
-    p2Id._accountNum = 2U;
-    Peer p2(syncDirP2, p2Id);
-
-    p1.addPeerId(p2Id);
-    p2.addPeerId(p1Id);
-
-    const fs::path fileToSend = fs::current_path().append("test/p1/sync/.sib/blob/2/7_1");
+    Swarm swarm{2};
+    const auto fileToSend = createPath({swarm.get(0)._syncFolder.string(), ".sib/blob/1/7_1"});
     writeRandomFile(fileToSend);
-    p1.cleanChunks();
-    p2.cleanChunks();
-
-    p1.sendFile(fileToSend, p2Id, 0);
-    for (int i=0; i<200; i++){
-        p1.cycle(1);
-        p2.cycle(1);
-    }
-
-    const auto receivedFile = createPath({syncDirP2, ".sib/blob/2", fileToSend.stem()});
+    swarm.get(0).sendFile(fileToSend, swarm.get(1).getPeerId(), 0);
+    swarm.cycle(200);
+    
+    const auto receivedFile = createPath({swarm.get(1)._syncFolder.string(), ".sib/blob/1/7_1"});
     const bool filesAreSame = fileCompare(fileToSend, receivedFile);
     LOG_ASSERT(filesAreSame, "Send file does not match received");
 
@@ -146,19 +101,17 @@ void testSyncThreePeers(){
     // Peer 0 has a file
     // Peer 1 stores all shards of that file
     // Peer 2 loads file from Peer 1
-    cout << "## SyncThreePeers\n";
-    Log::erase();
+    testSetup("SyncThreePeers");
    
-    std::vector<std::bitset<8U>> peerShards {std::bitset<8U>("00000000"), std::bitset<8U>("11111111"), std::bitset<8U>("00000000")};
-    Swarm s(peerShards);
+    Swarm s{3};
     writeRandomFile(s.get(0)._syncFolder.string() + "/sampleFile.txt");
 
     UdpPayloadUploadDownloadDir payload;
     s.get(0).processUpload(payload.toRawPacket());
-    s.cycle(100);
+    s.cycle(200);
 
     s.get(2).processDownload(payload.toRawPacket());
-    s.cycle(100);
+    s.cycle(200);
 
     const auto sendFile = createPath({s.get(0)._syncFolder.string(), "sampleFile.txt"});
     const auto receivedFile = createPath({s.get(2)._syncFolder.string(), "sampleFile.txt"});
@@ -173,16 +126,14 @@ void testSyncLargeFile(){
     // Peer 0 has a large file
     // Peer 1 stores all shards of that file
     // Peer 2 loads file from Peer 1
-    cout << "## SyncLargeFile\n";
-    Log::erase();
+    testSetup("SyncLargeFile");
    
-    std::vector<std::bitset<8U>> peerShards {std::bitset<8U>("00000000"), std::bitset<8U>("11111111"), std::bitset<8U>("00000000")};
-    Swarm s(peerShards);
+    Swarm s{3};
     writeRandomFile(s.get(0)._syncFolder.string() + "/sampleLarge.txt", 100000);  // 100k
 
     UdpPayloadUploadDownloadDir payload;
     s.get(0).processUpload(payload.toRawPacket());
-    s.cycle(500);
+    s.cycle(1500);
 
     s.get(2).processDownload(payload.toRawPacket());
     s.cycle(1500);
@@ -201,16 +152,7 @@ void testSyncLargeFile(){
 void testManyPeers(){
     testSetup("ManyPeers");
    
-    std::vector<std::bitset<8U>> peerShards {
-        std::bitset<8U>("00000001"),
-        std::bitset<8U>("00000010"),
-        std::bitset<8U>("10000000"),
-        std::bitset<8U>("01000000"),
-        std::bitset<8U>("00100000"),
-        std::bitset<8U>("00010000"),
-        std::bitset<8U>("00001100"),
-        std::bitset<8U>("00000000")};
-    Swarm s(peerShards);
+    Swarm s{8};
     writeRandomFile(s.get(0)._syncFolder.string() + "/sampleFile.txt");
 
     UdpPayloadUploadDownloadDir payload;
@@ -232,30 +174,24 @@ void testManyPeers(){
 
 
 void testFolders(){
-    cout << "## Folders\n";
-    Log::erase();
+    testSetup("Folders");
    
-    std::vector<std::bitset<8U>> peerShards {
-        std::bitset<8U>("00000000"),
-        std::bitset<8U>("00000000"),
-        std::bitset<8U>("11111111")};
-    Swarm s(peerShards);
+    Swarm s{3};
     std::vector<std::string> filenames = {std::string("/level1.txt"), std::string("/b/level2.txt"), std::string("/b/c/level3.txt")};
     for (const auto& f: filenames)
         writeRandomFile(s.get(0)._syncFolder.string() + f);
 
     UdpPayloadUploadDownloadDir payload;
     s.get(0).processUpload(payload.toRawPacket());
-    s.cycle(100);
-
-    s.get(1).processDownload(payload.toRawPacket());
     s.cycle(200);
 
+    s.get(2).processDownload(payload.toRawPacket());
+    s.cycle(200);
 
     for (const auto& f: filenames){
         fs::path sendFile = s.get(0)._syncFolder;
         sendFile += f;
-        fs::path receivedFile = s.get(1)._syncFolder;
+        fs::path receivedFile = s.get(2)._syncFolder;
         receivedFile += f;
         const bool filesAreSame = fileCompare(sendFile, receivedFile);
         LOG_ASSERT(filesAreSame, "Send file does not match received");
@@ -264,9 +200,29 @@ void testFolders(){
     testTearDown();
 }
 
+void testCreatePeerJson(){
+    testSetup("CreatePeerJson");
+
+    PeerId pId("127.0.0.1", 9002U);
+    pId._accountNum = 4U;
+    pId._peerNum = 1U;
+    pId._shards = std::bitset<8U>{"11110011"};
+
+    std::vector<PeerId> peerIds;
+    peerIds.push_back(pId);
+    const auto syncFolderP1 = cwd().append("test/p1");
+    const auto peerIdFilePath = createPath({syncFolderP1.string(), ".sib/2"});
+    PeerId::writeToJson(peerIds, peerIdFilePath);
+    
+    Peer p1{syncFolderP1, 1U};
+
+    testTearDown();
+}
+
 
 void testPeer(){
     cout << "\n### Peer\n";
+    testCreatePeerJson();
     testPing();
     testSendChunkTwoPeers();
     testSyncThreePeers();

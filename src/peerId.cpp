@@ -1,5 +1,6 @@
 #include "peerId.hpp"
 #include "log.hpp"
+#include "fileUtil.hpp"
 #include "json/single_include/nlohmann/json.hpp"
 #include <cstring>
 #include <fstream>
@@ -26,7 +27,7 @@ std::vector<PeerId> PeerId::readFromJson(const std::filesystem::path& jsonPath){
     using nlohmann::json;
     auto out = std::vector<PeerId>{};
     if(!std::filesystem::exists(jsonPath)){
-        LOG_ERROR("Tried to read peer IDs from json, but file doesn't exist: " + jsonPath.string());
+        LOG_ASSERT(false, "Tried to read peer IDs from json, but file doesn't exist: " + jsonPath.string());
         return out;
     }
     std::ifstream f(jsonPath.string().c_str());
@@ -55,12 +56,51 @@ void PeerId::writeToJson(const std::vector<PeerId>& peerIds, const std::filesyst
                 {"shards", peerId._shards.to_string()},
                 {"peerNum", peerId._peerNum}});
     }
+    createDirsRecursive(jsonPath.parent_path());
 
     std::ofstream jsonFile;
     jsonFile.open(jsonPath.string());
     jsonFile << j;
     jsonFile.close();
+    LOG_INFO("Writing peers IDs to file: " + jsonPath.string());
+    LOG_INFO("json contents: " + j.dump());
     LOG_INFO("Finished writing peer IDs to json file");
+}
+
+
+std::vector<PeerId> PeerId::createDefaultPeerIds(const int numPeers){
+    static int pNumGlobal = 9500;  // used to prevent re-usage of ports
+    std::vector<PeerId> peerIds;
+    if(numPeers == 2){
+        peerIds.emplace_back("127.0.0.1", pNumGlobal++, std::bitset<MAX_SHARDS>("11110000"), 0);
+        peerIds.emplace_back("127.0.0.1", pNumGlobal++, std::bitset<MAX_SHARDS>("00001111"), 1);
+    }
+    else if(numPeers == 3){
+        peerIds.emplace_back("127.0.0.1", pNumGlobal++, std::bitset<MAX_SHARDS>("00000000"), 0);
+        peerIds.emplace_back("127.0.0.1", pNumGlobal++, std::bitset<MAX_SHARDS>("11111111"), 1);
+        peerIds.emplace_back("127.0.0.1", pNumGlobal++, std::bitset<MAX_SHARDS>("00000000"), 2);
+    }
+    else if(numPeers == 4){
+        peerIds.emplace_back("127.0.0.1", pNumGlobal++, std::bitset<MAX_SHARDS>("11000000"), 0);
+        peerIds.emplace_back("127.0.0.1", pNumGlobal++, std::bitset<MAX_SHARDS>("00110000"), 1);
+        peerIds.emplace_back("127.0.0.1", pNumGlobal++, std::bitset<MAX_SHARDS>("00001110"), 2);
+        peerIds.emplace_back("127.0.0.1", pNumGlobal++, std::bitset<MAX_SHARDS>("00000001"), 3);
+    }
+    else if(numPeers == 8){
+        peerIds.emplace_back("127.0.0.1", pNumGlobal++, std::bitset<MAX_SHARDS>("00000001"), 0);
+        peerIds.emplace_back("127.0.0.1", pNumGlobal++, std::bitset<MAX_SHARDS>("00000010"), 1);
+        peerIds.emplace_back("127.0.0.1", pNumGlobal++, std::bitset<MAX_SHARDS>("10000000"), 2);
+        peerIds.emplace_back("127.0.0.1", pNumGlobal++, std::bitset<MAX_SHARDS>("01000000"), 3);
+        peerIds.emplace_back("127.0.0.1", pNumGlobal++, std::bitset<MAX_SHARDS>("00100000"), 4);
+        peerIds.emplace_back("127.0.0.1", pNumGlobal++, std::bitset<MAX_SHARDS>("00010000"), 5);
+        peerIds.emplace_back("127.0.0.1", pNumGlobal++, std::bitset<MAX_SHARDS>("00001100"), 6);
+        peerIds.emplace_back("127.0.0.1", pNumGlobal++, std::bitset<MAX_SHARDS>("00000000"), 7);
+        peerIds.emplace_back("127.0.0.1", pNumGlobal++, std::bitset<MAX_SHARDS>("00000000"), 8);
+    }
+    else{
+        LOG_ASSERT(false, "Test swarm with this number of peers not defined");
+    }
+    return peerIds;
 }
 
 

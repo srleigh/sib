@@ -24,6 +24,8 @@ class PeerId{
 
     void static writeToJson(const std::vector<PeerId>& peerIds, const std::filesystem::path& jsonPath);
 
+    std::vector<PeerId> static createDefaultPeerIds(int numPeers);
+
     // Used to include in set
     bool operator <(const PeerId& other) const;
 

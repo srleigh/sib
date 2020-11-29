@@ -17,32 +17,32 @@ namespace fs = filesystem;
 
 Peer::Peer(){
     _syncFolder = fs::current_path().append("../test/p1/sync");
-    _ticks = 0U;
     _net.bindSockets();
-}
-
-
-Peer::Peer(const std::filesystem::path& syncFolder, const size_t receivePort, uint32_t myFingerPrint){
-    _syncFolder = syncFolder;
-    auto receiveFolder = syncFolder;
-    receiveFolder = receiveFolder.append(".sib/blob");
-    createDirsRecursive(receiveFolder);
-    _ticks = 0U;
-    _myId._accountNum = myFingerPrint;
-    _myId._port = receivePort;
-    _net.bindSockets(receivePort);
 }
 
 
 Peer::Peer(const std::filesystem::path& syncFolder, const PeerId& myPeerId):
     _controller(syncFolder)
 {
-    auto receiveFolder = syncFolder;
-    receiveFolder = receiveFolder.append(".sib/blob");
-    createDirsRecursive(receiveFolder);
+    createDirsRecursive(createPath({syncFolder.string(), ".sib/blob"}));
     _syncFolder = syncFolder;
-    _ticks = 0U;
     _myId = myPeerId;
+    _net.bindSockets(_myId._port);
+}
+
+
+Peer::Peer(const std::filesystem::path& syncFolder, const uint32_t myPeerNum):
+    _controller(syncFolder)
+{
+    _syncFolder = syncFolder;
+    auto peerIdFilePath = createPath({syncFolder.string(), ".sib/2"});
+    auto peerIds = PeerId::readFromJson(peerIdFilePath);
+    for (const auto& pId : peerIds){
+        if(pId._peerNum == myPeerNum){
+            _myId = pId;
+        }
+        addPeerId(pId);
+    }
     _net.bindSockets(_myId._port);
 }
 

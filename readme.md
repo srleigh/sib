@@ -37,13 +37,16 @@
    - Merge two file trees
    - In case of conflicts save both versions and append PC name to each conflicted file
 # Peer folder structure
- - blob
-   - peerAccountFolder1
-       - hashHex_shardNum
-       - hashHex_shardNum_chunks
-   - peerAccountFolder2
-       - hashHex_shardNum
-       - hashHex_shardNum_chunks
+ - syncFolder
+    - .sib
+        - 1  / head file
+        - 2  / peer id file
+        - peerAccountFolder1
+            - hashHex_shardNum
+            - hashHex_shardNum_chunks
+        - peerAccountFolder2
+            - hashHex_shardNum
+            - hashHex_shardNum_chunks
 # How to upload a folder
  - compress, sync, encode, shard each file into peerAccountFolder
  - read fileTree.json and send every shard 
@@ -72,14 +75,13 @@ cd src && ./build.sh
 
 ## Todo
 # A
-- [ ] Peer management (how to keep track of multiple peers)
-    - [ ] Save Peer IDs to file and upload to all peers
 - [ ] Unit tests are getting pretty slow.  Probably not logger
 - [ ] Delete unused files on peers (head files also store all blob hashes, and hash to previous head.  one overall head file.  can only update overall head file by referencing your current head file.  Majority rules?)
 - [ ] Connect to another PC
 - [ ] Reed-Solomon benchmark
 - [ ] Test recovery with missing shards
 # B
+- [ ] Upload new PeerId json to all peers
 - [ ] Clean up controller.cpp (name even sucks)
 - [ ] gtest
 - [ ] Handle two peers both uploading changes
@@ -101,6 +103,8 @@ cd src && ./build.sh
 - [ ] DTLS UDP security (Mbed TLS, gnuTLS, openssl?)
 
 # Done
+- [x] Peer management (how to keep track of multiple peers)
+    - [x] Save Peer IDs to file
 - [x] Peers only keep trace of received data, not sent data
     They only send few number of notifications to tell other peers to pull their data (more like client/server)
     Remove ChunkStatus::Sent

@@ -6,11 +6,8 @@
 
 int cliMain(int argc, const char* argv[]);
 
-int runServer(
-        const PeerId& myPeerId,
-        const std::filesystem::path& syncDir,
-        const std::vector<PeerId>& peers = {},
-        int cycles = 1U);
+int runServer( int myPeerId, const std::filesystem::path& syncDir,
+        const std::vector<PeerId>& peers = {}, int cycles = 1U);
 
 int runClient(int receivePort, int peerPort, const std::string& command);
 

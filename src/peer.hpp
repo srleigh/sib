@@ -34,9 +34,9 @@ class Peer{
   public:
     Peer();
 
-    Peer(const std::filesystem::path& syncFolder, size_t receivePort = DEFAULT_RECEIVE_PORT, uint32_t myFingerPrint = 0U);
-
     Peer(const std::filesystem::path& syncFolder, const PeerId& myPeerId);
+
+    Peer(const std::filesystem::path& syncFolder, uint32_t myPeerNum);
 
     /** Looks at shardNum, and sends to peer storing those shards */
     void sendFile(const std::filesystem::path& path);
@@ -58,6 +58,8 @@ class Peer{
     void processUpload(UdpRawPacket packetIn);
 
     void processDownload(UdpRawPacket packetIn);
+
+    PeerId getPeerId(){ return _myId; }
 
   private:
     void sendPong(const PacketBuffer& packet);
@@ -107,7 +109,7 @@ class Peer{
   public:
     std::filesystem::path _syncFolder;  // folder to synchronize (has user files)
 
-    uint64_t _ticks;
+    uint64_t _ticks = 0U;
 
     Controller _controller;
 };

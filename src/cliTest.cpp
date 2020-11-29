@@ -13,49 +13,44 @@ unsigned int g_portBase = 7800;  // global port to avoid reusing ports
 namespace{
 void testClient(){
     std::cout << "## Client\n";
-    Client client(9100);
+    Client client(g_portBase++);
     PeerId peerId;
     client.setPeer(peerId);
     client.sendUploadCommand();
     std::cout << "Test passed\n";
 }
 
+
 void testInitServer(){
     std::cout << "## InitServer\n";
     Log::erase();
-    const auto receiveFolder = std::filesystem::current_path().append("sibTemp/blob");
     const auto syncDir = std::filesystem::current_path().append("sibTemp/sync");
-    PeerId pId("127.0.0.1", 9200);
-    pId._accountNum = 1;
-    pId._peerNum = 1;
-    pId._shards = std::bitset<8U>("11110000");
-    runServer(pId, syncDir, {}, 1);
+    runServer(1, syncDir, {}, 1);
     std::cout << "Test passed\n";
 }
+
 
 void testInitClient(){
     std::cout << "## InitClient\n";
     Log::erase();
-    Client client(9001);
+    Client client(g_portBase++);
     std::cout << "Test passed\n";
 }
+
 
 void testInitServerAndClient(){
     std::cout << "## InitServerAndClient\n";
     Log::erase();
 
+    const auto peerIds = PeerId::createDefaultPeerIds(2);
+
     auto serverThread = [=](){
-        const auto receiveFolder = std::filesystem::current_path().append("sibTemp/blob");
         const auto syncDir = std::filesystem::current_path().append("sibTemp/sync");
-        PeerId pId("127.0.0.1", g_portBase);
-        pId._accountNum = 1;
-        pId._peerNum = 1;
-        pId._shards = std::bitset<8U>("11110000");
-        runServer(pId, syncDir, {}, 100000);
+        runServer(0, syncDir, peerIds, 100000);
     };
     auto clientThread = [=](){
-        Client client(g_portBase+1);
-        PeerId pId("127.0.0.1", g_portBase);
+        Client client(g_portBase++);
+        PeerId pId("127.0.0.1", peerIds[0]._port);
         client.setPeer(pId);
         client.sendExitCommand();  // just stop server
     };
@@ -70,33 +65,30 @@ void testInitServerAndClient(){
     }
     
     std::cout << "Test passed\n";
-    g_portBase += 5;
 }
+
 
 void testSyncThreePeers(){
     std::cout << "## SyncThreePeers\n";
     Log::erase();
     const auto sibTemp = std::filesystem::current_path().append("sibTemp");
     std::filesystem::remove_all(sibTemp);
+    const auto peerIds = PeerId::createDefaultPeerIds(3);
 
-    PeerId pId1("127.0.0.1", g_portBase+1, std::bitset<8U>("00000000"), 1U);
-    PeerId pId2("127.0.0.1", g_portBase+2, std::bitset<8U>("11111111"), 2U);
-    PeerId pId3("127.0.0.1", g_portBase+3, std::bitset<8U>("00000000"), 3U);
-
-    const auto syncDir1 = std::filesystem::current_path().append("sibTemp/sync1");
+    const auto syncDir1 = cwd().append("sibTemp/sync1");
     auto serverThread1 = [=](){
-        const auto receiveFolder = std::filesystem::current_path().append("sibTemp/blob1");
-        runServer(pId1, syncDir1, {pId2, pId3}, 100000);
+        const auto receiveFolder = cwd().append("sibTemp/blob1");
+        runServer(0U, syncDir1, peerIds, 100000);
     };
-    const auto syncDir2 = std::filesystem::current_path().append("sibTemp/sync2");
+    const auto syncDir2 = cwd().append("sibTemp/sync2");
     auto serverThread2 = [=](){
-        const auto receiveFolder = std::filesystem::current_path().append("sibTemp/blob2");
-        runServer(pId2, syncDir2, {pId1, pId3}, 100000);
+        const auto receiveFolder = cwd().append("sibTemp/blob2");
+        runServer(1U, syncDir2, peerIds, 100000);
     };
-    const auto syncDir3 = std::filesystem::current_path().append("sibTemp/sync3");
+    const auto syncDir3 = cwd().append("sibTemp/sync3");
     auto serverThread3 = [=](){
-        const auto receiveFolder = std::filesystem::current_path().append("sibTemp/blob3");
-        runServer(pId3, syncDir3, {pId1, pId2}, 100000);
+        const auto receiveFolder = cwd().append("sibTemp/blob3");
+        runServer(2U, syncDir3, peerIds, 100000);
     };
 
     auto serverHandle1 = std::async(std::launch::async, serverThread1);
@@ -109,18 +101,18 @@ void testSyncThreePeers(){
     writeRandomFile(sendFile);
 
     Client client(g_portBase+4);
-    client.setPeer({"127.0.0.1", g_portBase+1});
+    client.setPeer({"127.0.0.1", peerIds[0]._port});
     client.sendUploadCommand();
     std::this_thread::sleep_for(std::chrono::milliseconds(1000));  // give some time for file transfer
 
-    client.setPeer({"127.0.0.1", g_portBase+3});
+    client.setPeer({"127.0.0.1", peerIds[2]._port});
     client.sendDownloadCommand();
     std::this_thread::sleep_for(std::chrono::milliseconds(1000));  // give some time for file transfer
 
     client.sendExitCommand();
-    client.setPeer({"127.0.0.1", g_portBase+1});
+    client.setPeer({"127.0.0.1", peerIds[0]._port});
     client.sendExitCommand();
-    client.setPeer({"127.0.0.1", g_portBase+2});
+    client.setPeer({"127.0.0.1", peerIds[1]._port});
     client.sendExitCommand();
     const auto status1 = serverHandle1.wait_for(std::chrono::seconds(1));
     if (status1 != std::future_status::ready)

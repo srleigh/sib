@@ -11,11 +11,10 @@
 int cliMain(int argc, const char* argv[]){
     cxxopts::Options options("sib", "Backup files on friends' computers");
     options.add_options()
-        ("r,server", "start server")
+        ("s,server", "start server")
         ("p,port", "Receiving port", cxxopts::value<int>()->default_value("9000"))
-        ("s,shards", "Shards eg. 11110000", cxxopts::value<std::string>())
         ("c,command", "Command [exit, upload, ...]", cxxopts::value<std::string>())
-        ("n,peer-num", "Peer number", cxxopts::value<int>()->default_value("1"))
+        ("n,peer-num", "Peer number", cxxopts::value<int>()->default_value("0"))
         ("f,folder", "Sync folder", cxxopts::value<std::string>()->default_value("./sync"))
         ("l,log", "Log level", cxxopts::value<std::string>()->default_value("info"))
         ("h,help", "Print usage")
@@ -31,8 +30,6 @@ int cliMain(int argc, const char* argv[]){
         std::cout << "Args\n";
         const int receivePort = args["port"].as<int>();
         std::cout << "  Receive port: " << receivePort << std::endl;
-        const std::bitset<8U> shards{args["shards"].as<std::string>()};
-        std::cout << "  Shards: " << shards.to_string() << std::endl;
         const int peerNum = args["peer-num"].as<int>();
         std::cout << "  Peer Num: " << peerNum << std::endl;
         const int accountNum = 1;
@@ -41,11 +38,7 @@ int cliMain(int argc, const char* argv[]){
             //Log::alwaysFlush();
         }
 
-        PeerId pId("127.0.0.1", receivePort);
-        pId._accountNum = accountNum;
-        pId._peerNum = peerNum;
-        pId._shards = shards;
-        return runServer(pId, syncDir, {}, 100000);
+        return runServer(peerNum, syncDir, {}, 100000);
     } else{ 
         std::cout << "\nStarting client\n";
         std::cout << "Args\n";
@@ -61,35 +54,30 @@ int cliMain(int argc, const char* argv[]){
     }
 }
 
-int runServer(
-        const PeerId& myPeerId,
-        const std::filesystem::path& syncDir,
-        const std::vector<PeerId>& peers,
-        const int cycles){
+
+int runServer( const int myPeerId, const std::filesystem::path& syncDir,
+        const std::vector<PeerId>& peerIds, const int cycles){
     Log::erase();
     LOG_INFO("Starting server...");
     LOG_INFO("Creating temp directories...");
     createDirsRecursive(syncDir);
     std::filesystem::remove_all(syncDir);
+    createDirsRecursive(createPath({syncDir.string(), ".sib"}));
 
     LOG_INFO("Initializing peer...");
-    Peer peer(syncDir, myPeerId);
-
-    if (peers.size() == 0){
-        std::vector<PeerId> defaultPeers;
-        defaultPeers.emplace_back("127.0.0.1", 9511, std::bitset<MAX_SHARDS>("11000000"), 1);
-        defaultPeers.emplace_back("127.0.0.1", 9512, std::bitset<MAX_SHARDS>("00110000"), 2);
-        defaultPeers.emplace_back("127.0.0.1", 9513, std::bitset<MAX_SHARDS>("00001110"), 3);
-        defaultPeers.emplace_back("127.0.0.1", 9514, std::bitset<MAX_SHARDS>("00000001"), 4);
-        const auto peerIdJsonPath = createPath({syncDir.string() , ".sib", "peerIds.json"});
+    const auto peerIdJsonPath = createPath({syncDir.string() , ".sib", "2"});
+    if(peerIds.size() != 0){
+        PeerId::writeToJson(peerIds, peerIdJsonPath);
+    }
+    else if(std::filesystem::exists(peerIdJsonPath)){
+        LOG_INFO("Found existing peer ID json");
+    }
+    else {
+        LOG_INFO("Using testing default of four peers");
+        auto defaultPeers = PeerId::createDefaultPeerIds(4);
         PeerId::writeToJson(defaultPeers, peerIdJsonPath);
-        for (const auto& p : defaultPeers)
-            peer.addPeerId(p);
     }
-    else{
-        for (const auto& p : peers)
-            peer.addPeerId(p);
-    }
+    Peer peer(syncDir, myPeerId);
 
     LOG_INFO("Running peer...");
     for (int currentCycle = 0; currentCycle < cycles; currentCycle++){
