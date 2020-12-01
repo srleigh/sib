@@ -13,12 +13,10 @@ enum class Command: uint8_t{
     Ping = 1U,
     Pong = 2U,
     SaveChunk = 3U,
-    RequestFile = 4U,
+    RequestChunk = 4U,
     UploadDir = 5U,
     DownloadDir = 6U,
-    RequestChunk = 7U,
-    NotifyNewFile = 8U,  // Notify a peer of a new file
-    Exit = 9U
+    Exit = 7U
 };
 
 
@@ -28,11 +26,9 @@ inline std::string toString(const Command c){
         case Command::Ping: return {"Ping"};
         case Command::Pong: return {"Pong"};
         case Command::SaveChunk: return {"SaveChunk"};
-        case Command::RequestFile: return {"RequestFile"};
+        case Command::RequestChunk: return {"RequestChunk"};
         case Command::UploadDir: return {"UploadDir"};
         case Command::DownloadDir: return {"DownloadDir"};
-        case Command::RequestChunk: return {"RequestChunk"};
-        case Command::NotifyNewFile: return {"NotifyNewFile"};
         case Command::Exit: return {"Exit"};
     }
     return {"Unknown"};
@@ -95,35 +91,12 @@ class UdpPayloadChunk: public UdpPayloadGeneral<UdpPayloadChunk>{
         return out;
     }
     uint8_t _shardNum;
+    uint32_t _peerNum;
     uint32_t _chunkNum;
     uint64_t _fileHash;
     uint64_t _len;  // length of file in bytes
 
     std::array<uint8_t, CHUNK_BYTES> _chunk;
-};
-
-
-class UdpPayloadRequestFile: public UdpPayloadGeneral<UdpPayloadRequestFile>{
-  public:
-    UdpPayloadRequestFile(){ _command = Command::RequestFile; }
-    UdpPayloadRequestFile(const UdpRawPacket& raw){ fromPacket(raw); }
-
-    uint64_t _fileHash;
-    uint32_t _peerNum;
-    uint8_t _shardNum;
-};
-
-
-class UdpPayloadNotifyNewFile: public UdpPayloadGeneral<UdpPayloadNotifyNewFile>{
-  public:
-    UdpPayloadNotifyNewFile(){ _command = Command::NotifyNewFile; }
-    UdpPayloadNotifyNewFile(const UdpRawPacket& raw){ fromPacket(raw); }
-
-    uint64_t _fileHash;
-    uint32_t _accountNum;
-    uint32_t _peerNum;
-    uint32_t _chunks;
-    uint8_t _shardNum;
 };
 
 
@@ -139,7 +112,7 @@ class UdpPayloadRequestChunk: public UdpPayloadGeneral<UdpPayloadRequestChunk>{
 };
 
 
-class UdpPayloadUploadDownloadDir: public UdpPayloadGeneral<UdpPayloadRequestFile>{
+class UdpPayloadUploadDownloadDir: public UdpPayloadGeneral<UdpPayloadUploadDownloadDir>{
   public:
     UdpPayloadUploadDownloadDir() = default;
     UdpPayloadUploadDownloadDir(const UdpRawPacket& raw){ fromPacket(raw); }
@@ -153,3 +126,6 @@ class UdpPayloadExit: public UdpPayloadGeneral<UdpPayloadExit>{
     UdpPayloadExit(){ _command = Command::Exit; }
     UdpPayloadExit(const UdpRawPacket& raw){ fromPacket(raw); }
 };
+
+
+

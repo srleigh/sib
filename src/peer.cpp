@@ -15,15 +15,7 @@ using namespace std;
 namespace fs = filesystem;
 
 
-Peer::Peer(){
-    _syncFolder = fs::current_path().append("../test/p1/sync");
-    _net.bindSockets();
-}
-
-
-Peer::Peer(const std::filesystem::path& syncFolder, const PeerId& myPeerId):
-    _controller(syncFolder)
-{
+Peer::Peer(const std::filesystem::path& syncFolder, const PeerId& myPeerId){
     createDirsRecursive(createPath({syncFolder.string(), ".sib/blob"}));
     _syncFolder = syncFolder;
     _myId = myPeerId;
@@ -31,9 +23,7 @@ Peer::Peer(const std::filesystem::path& syncFolder, const PeerId& myPeerId):
 }
 
 
-Peer::Peer(const std::filesystem::path& syncFolder, const uint32_t myPeerNum):
-    _controller(syncFolder)
-{
+Peer::Peer(const std::filesystem::path& syncFolder, const uint32_t myPeerNum){
     _syncFolder = syncFolder;
     auto peerIdFilePath = createPath({syncFolder.string(), ".sib/2"});
     auto peerIds = PeerId::readFromJson(peerIdFilePath);
@@ -47,38 +37,12 @@ Peer::Peer(const std::filesystem::path& syncFolder, const uint32_t myPeerNum):
 }
 
 
-void Peer::sendFile(const fs::path& path){
-    const uint8_t shardNum = Blob(path).shard();
-    if(shardNum == 0U){  // files with shard 0 should go to all peers
-        for (const auto& p: _peerIds)
-            sendFile(path, p);
-    }
-    else{
-        const PeerId pId = getPeerByShardNum(shardNum);
-        sendFile(path, pId);
-    }
-}
-
-
 void Peer::sendFile(const fs::path& path, const PeerId& peerId, const uint32_t chunkNum){
     LOG_INFO("[" + std::to_string(_myId._peerNum) + "]" + 
-            " File to send: " + path.string() + "," + 
+            " File to send: " + path.filename().string() + "," + 
             " Peer: " + std::to_string(peerId._peerNum) + ", " +
             " Chunk: " + std::to_string(chunkNum));
-    _filesToSend.emplace_back(path, peerId, chunkNum);
-}
-
-
-void Peer::requestFile(const Blob& blob){
-    UdpPayloadRequestFile payload;
-    payload._fileHash = blob.hash();
-    payload._shardNum = blob.shard();
-    payload._accountNum = _myId._accountNum;
-    payload._peerNum = _myId._peerNum;
-
-    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Requesting file: " + std::to_string(payload._fileHash) + "_" + std::to_string(payload._shardNum));
-    UdpRawPacket packetOut = payload.toRawPacket();
-    sendPacket(packetOut, getPeerByShardNum(payload._shardNum));
+    _chunksToSend.emplace_back(path, peerId, chunkNum);
 }
 
 
@@ -90,9 +54,17 @@ int Peer::cycle(unsigned int cycles){
             return ret;
         }
         processDataOut();
-        std::vector<Blob> filesToDownload = _controller.cycle(_filesReceived);
-        for (const auto& f: filesToDownload)
-            requestFile(f);
+        std::vector<Blob> filesToDownload = _localFs.cycle(_filesReceived, _syncFolder);
+        for (const auto& f: filesToDownload){
+            const auto shard = f.shard();
+            if(shard != 0){
+                requestChunks(f, getPeerByShardNum(shard)._peerNum, 1, 0);
+            }
+            else{
+                // todo: currently head file is only requested from one peer, but could come from any/all
+                requestChunks(f, getPeerByShardNum(shard)._peerNum, 1, 0);
+            }
+        }
         _filesReceived.clear();
         _ticks++;
         LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Ticks: " + std::to_string(_ticks));
@@ -214,6 +186,7 @@ void Peer::sendFileChunk(const Blob& blob, const uint32_t chunkNum, const Chunk&
     UdpPayloadChunk payload;
     payload._fileHash = blob.hash();
     payload._shardNum = blob.shard();
+    payload._peerNum = _myId._peerNum;
     payload._chunkNum = chunkNum;
     payload._chunk = chunk;
     payload._len = fs::file_size(blob.path());
@@ -226,26 +199,14 @@ void Peer::sendFileChunk(const Blob& blob, const uint32_t chunkNum, const Chunk&
 }
 
 
-void Peer::processRequestFile(const PacketBuffer& packet){
-    UdpPayloadRequestFile payload((*packet._pUdpRawPacket));
-    auto fileToSend = _syncFolder;
-    fileToSend  = fileToSend.append(".sib/blob");
-    fileToSend /= std::to_string(payload._accountNum);
-    fileToSend /= hashToHex(payload._fileHash) + "_" + std::to_string(payload._shardNum);
-    LOG_DBG(payload._accountNum);
-    LOG_INFO(fileToSend);
-    sendNotifyNewFile(fileToSend, getPeerByPeerNum(payload._peerNum));
-}
-
-
-void Peer::requestChunks(const Blob& b, const uint32_t peerNum, const size_t totalChunks){
+void Peer::requestChunks(const Blob& b, const uint32_t peerNum, const size_t totalChunks, const size_t startChunk){
     UdpPayloadRequestChunk payloadOut;
     payloadOut._fileHash = b.hash();
     payloadOut._shardNum = b.shard();
     payloadOut._accountNum = _myId._accountNum;
     payloadOut._peerNum = _myId._peerNum;
 
-    for (size_t chunkNum = 0; chunkNum < totalChunks; chunkNum++){
+    for (size_t chunkNum = startChunk; chunkNum < totalChunks; chunkNum++){
         payloadOut._chunkNum = chunkNum;
         LOG_INFO("[" + std::to_string(_myId._peerNum) + "] " +
                 "Requesting chunk: " + std::to_string(payloadOut._fileHash) +
@@ -257,44 +218,17 @@ void Peer::requestChunks(const Blob& b, const uint32_t peerNum, const size_t tot
 }
 
 
-void Peer::processNotifyNewFile(const PacketBuffer& packet){
-    UdpPayloadNotifyNewFile payload((*packet._pUdpRawPacket));
-    auto fileToRequest = _syncFolder;
-    fileToRequest = fileToRequest.append(".sib/blob");
-    fileToRequest /= std::to_string(payload._accountNum);
-    fileToRequest /= hashToHex(payload._fileHash) + "_" + std::to_string(payload._shardNum);
-    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] " + 
-            "Notified of new file: " + fileToRequest.string());
-    Blob b(fileToRequest);
-    requestChunks(b, payload._peerNum, payload._chunks);
-}
-
-
 void Peer::sendNotifyNewFile(const fs::path& path){
     Blob b(path);
     if(b.shard() == 0){
         for (const auto& p: _peerIds){
             if (_myId._peerNum == p._peerNum)
                 continue;
-            sendNotifyNewFile(path, p);
+            sendFile(path, p, 0U);
         }
     }else{
-        sendNotifyNewFile(path, getPeerByShardNum(b.shard()));
+        sendFile(path, getPeerByShardNum(b.shard()), 0U);
     }
-}
-
-void Peer::sendNotifyNewFile(const fs::path& path, const PeerId& peerId){
-    Blob b(path);
-    UdpPayloadNotifyNewFile payload;
-    payload._accountNum = _myId._accountNum;
-    payload._peerNum = _myId._peerNum;
-    payload._fileHash = b.hash();
-    payload._shardNum = b.shard();
-    payload._chunks = b.getNumChunks();
-    UdpRawPacket packetOut = payload.toRawPacket();
-    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Sending notification for file: " + path.string() +
-            " to peer: " + std::to_string(peerId._peerNum));
-    sendPacket(packetOut, peerId);
 }
 
 
@@ -324,13 +258,17 @@ void Peer::processSaveChunk(UdpRawPacket packetIn){
     if(byteOffset + data.size() > payload._len)
         data.resize(payload._len - byteOffset);  // don't write past end of file on on last chunk
 
-    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Saving chunk: " + receiveFile.string() + " Peer port: " + std::to_string(_myId._port));
+    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Saving chunk: " + receiveFile.filename().string() + " Peer port: " + std::to_string(_myId._port));
     saveBytesToFile(data, receiveFile, byteOffset);
     Blob b(receiveFile);
     b.setChunkFileBit(ChunkStatus::Received, payload._chunkNum, payload._len);
+    if(payload._chunkNum == 0U){
+        uint32_t numChunks = (payload._len + CHUNK_BYTES - 1) / CHUNK_BYTES;
+        requestChunks(b, payload._peerNum, numChunks, 1);
+    }
 
     if (b.allShardsFullyReceived()){
-        LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Fully received file: " + receiveFile.string());
+        LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Fully received file: " + receiveFile.filename().string());
         _filesReceived.push_back(receiveBase);
     }
 }
@@ -341,9 +279,8 @@ void Peer::processUpload(UdpRawPacket packetIn){
     auto receiveFolder = _syncFolder;
     receiveFolder = receiveFolder.append(".sib/blob");
     receiveFolder /= std::to_string(_myId._accountNum);
-    _controller.uploadDir(_syncFolder, receiveFolder);
-    const auto fileToUpload = _controller.getAnyFilesToUpload();
-    for (const auto& f : fileToUpload){
+    const auto filesToUpload = _localFs.uploadDir(_syncFolder, receiveFolder, _myId._peerNum);
+    for (const auto& f : filesToUpload){
         sendNotifyNewFile(f);
     }
 }
@@ -351,7 +288,7 @@ void Peer::processUpload(UdpRawPacket packetIn){
 
 void Peer::processDownload(UdpRawPacket){
     LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Beginning download");
-    _controller.beginDownload();
+    _localFs.beginDownload();
 }
 
 
@@ -372,9 +309,6 @@ int Peer::processDataIn(){
         case Command::SaveChunk:
             processSaveChunk(packet);
             return 0;
-        case Command::RequestFile:
-            processRequestFile(newPacketBuf);
-            return 0;
         case Command::UploadDir:
             LOG_USRMSG("[" + std::to_string(_myId._peerNum) + "] Received upload dir command");
             processUpload(packet);
@@ -382,9 +316,6 @@ int Peer::processDataIn(){
         case Command::DownloadDir:
             LOG_USRMSG("[" + std::to_string(_myId._peerNum) + "] Received download dir command");
             processDownload(packet);
-            return 0;
-        case Command::NotifyNewFile:
-            processNotifyNewFile(newPacketBuf);
             return 0;
         case Command::RequestChunk:
             processRequestChunk(newPacketBuf);
@@ -399,18 +330,18 @@ int Peer::processDataIn(){
 
 
 void Peer::processDataOut(){
-    if(_filesToSend.size() == 0U)
+    if(_chunksToSend.size() == 0U)
         return;
-    const fs::path toSend = _filesToSend.front()._filePath;
+    const fs::path toSend = _chunksToSend.front()._filePath;
 
-    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Processing file out: " + toSend.string());
+    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Processing file out: " + toSend.filename().string());
     Blob b(toSend);
-    ssize_t chunkNum = _filesToSend.front()._chunkNum;
+    ssize_t chunkNum = _chunksToSend.front()._chunkNum;
     Chunk chunk; 
     if(chunkNum != UNDEFINED_CHUNK){
         chunk = b.getChunk(chunkNum);
-        sendFileChunk(b, chunkNum, chunk, _filesToSend.front()._peerId);
-        _filesToSend.pop_front();
+        sendFileChunk(b, chunkNum, chunk, _chunksToSend.front()._peerId);
+        _chunksToSend.pop_front();
         return;
     }
 }
@@ -420,8 +351,5 @@ int Peer::sendPacket(UdpRawPacket& packet, const PeerId& peerId){
     addPeerId(peerId);  // add to known peers if not already
     return _net.sendPacket(packet, peerId);
 }
-
-
-
 
 

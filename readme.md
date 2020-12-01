@@ -1,4 +1,4 @@
-## File Sync App
+# File Sync App
  - zip every file with password
  - ngrok for nat traversal
  - Need to store file renames and moves separately
@@ -6,8 +6,28 @@
  - Store filenames and folder structures as one separate file with references to file blobs
    - Just take snapshots of directory structure, no need to detect diffs/renames
 
+# Data Structures
+## Peer folder structure
+ - syncFolder
+    - .sib
+        - 2  // peer id file
+        - blob
+            - peerAccountFolder1
+                - 1  // head file
+                - hashHex_shardNum
+                - hashHex_shardNum_chunks
+            - peerAccountFolder2
+                - 1  // head file
+                - hashHex_shardNum
+                - hashHex_shardNum_chunks
+## Head file
+- comma separated file of 3 values in order:
+1. file tree hash
+2. file tree padding
+3. peer number of peer that created head file
+- head file is padded with spaces to be 127 bytes
 
-## Alogirthm
+# Alogirthms
 - Select folder to store
 - Walk whole tree zipping and encrypting every file and storing into blob folder
   - Each file is named with the hash of the original file contents (can eliminate duplicates)
@@ -18,12 +38,12 @@
   - each block must be split into however many distributed nodes we have (eg. 4)
   - save each block segment into the corresponding "shard file"
   - shard files are stored also in blob folder and named with the file hash appended with shard number
-# How shall a new PC sync?
+## How shall a new PC sync?
  - Download latest filetree (pointed to by file called HEAD)
  - Compare with current filetree
  - Sync differences
  - Each filetree needs to point to previous filetree so we can determine which is newer
-# How shall a PC upload changes?
+## How shall a PC upload changes?
  - Build local filetree
  - Download latest filetree
  - Compare differences
@@ -31,28 +51,17 @@
  - Update HEAD file
  - Delete old blobs
  - Each filetree needs to point to previous filetree so we can determine which is newer
-# How to deal with two PC make changes at same time?
+## How to deal with two PC make changes at same time?
  - Can solve this problem later
  - Would be something like:
    - Merge two file trees
    - In case of conflicts save both versions and append PC name to each conflicted file
-# Peer folder structure
- - syncFolder
-    - .sib
-        - 1  / head file
-        - 2  / peer id file
-        - peerAccountFolder1
-            - hashHex_shardNum
-            - hashHex_shardNum_chunks
-        - peerAccountFolder2
-            - hashHex_shardNum
-            - hashHex_shardNum_chunks
-# How to upload a folder
+## How to upload a folder
  - compress, sync, encode, shard each file into peerAccountFolder
  - read fileTree.json and send every shard 
    - Later we can read old fileTree.json and only send new shards
  - Once all shards are uploaded then send the head file (to replace current head)
-# How to download a folder
+## How to download a folder
  - Peer gets process download packet
  - Peer notifies controller
  - Next cycle controller requests head packet
@@ -62,27 +71,25 @@
  - When controller sees all files in filetree are received he decompresses
  
 
-## Setup
+# Setup
 In ubuntu 20 LTS: $ sudo apt install cmake build-essential p7zip-full -y
 git subrepo is used for managing library dependencies.  You shouldn't need to install git subrepo, unless you need to change something with those libs
 https://github.com/ingydotnet/git-subrepo
 
 
-## Build
+# Build
 To build and run tests:
 cd src && ./build.sh
 
 
-## Todo
-# A
-- [ ] Can we convert all file notifications to just sending the first file chunk instead?  Peer can see that this is new file and request other chunks
-    - [ ] Fixes bug where peer requests a file before another peer has it yet?
+# Todo
+## A
 - [ ] Unit tests are getting pretty slow.  Probably not logger
 - [ ] Delete unused files on peers (head files also store all blob hashes, and hash to previous head.  one overall head file.  can only update overall head file by referencing your current head file.  Majority rules?)
 - [ ] Connect to another PC
 - [ ] Reed-Solomon benchmark
 - [ ] Test recovery with missing shards
-# B
+## B
 - [ ] Upload new PeerId json to all peers
 - [ ] Clean up controller.cpp (name even sucks)
 - [ ] gtest
@@ -104,7 +111,9 @@ cd src && ./build.sh
 - [ ] Run unit tests and coverage on github
 - [ ] DTLS UDP security (Mbed TLS, gnuTLS, openssl?)
 
-# Done
+## Done
+- [x] Can we convert all file notifications to just sending the first file chunk instead?  Peer can see that this is new file and request other chunks
+    - [x] Fixes bug where peer requests a file before another peer has it yet?
 - [x] Peer management (how to keep track of multiple peers)
     - [x] Save Peer IDs to file
 - [x] Peers only keep trace of received data, not sent data

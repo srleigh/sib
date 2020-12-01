@@ -7,65 +7,55 @@
 #include <cstdint>
 #include <vector>
 
-using FileList = std::vector<std::filesystem::path>;
+namespace fs = std::filesystem;
+
+using FileList = std::vector<fs::path>;
 
 /** Manage local file system */
-class Controller{
+class LocalFs{
   public:
 
-    Controller();
-
-    Controller(const std::filesystem::path& syncFolder);
+    LocalFs();
 
     void beginDownload();
 
-    std::vector<Blob> cycle(const std::vector<Blob>& receivedFiles);
+    std::vector<Blob> cycle(const std::vector<Blob>& receivedFiles, const fs::path& syncFolder);
 
     /** Compress all files in a directory to the outPath
      *
      * Will also save file names and hashes into a json file there
      */
-    void saveDir(const std::filesystem::path& inPath, const std::filesystem::path outPath);
+    void saveDir(const fs::path& inPath, const fs::path& outPath, uint32_t peerNum);
 
     /** Decompress all compressed files from inPath to outPath */
-    void loadDir(const std::filesystem::path& inPath, const std::filesystem::path outPath);
+    void loadDir(const fs::path& inPath, const fs::path& outPath);
 
     /** Compare that contents to two directories are equal */
-    bool dirEqual(const std::filesystem::path& inPath, const std::filesystem::path outPath);
+    bool dirEqual(const fs::path& inPath, const fs::path& outPath);
 
     /** Decode, decompress, and copy blob to outPath */
-    void loadOneFile(const Blob& blob, const std::filesystem::path outPath);
+    void loadOneFile(const Blob& blob, const fs::path& outPath);
 
-    FileList getAnyFilesToDownload();
+    FileTree getFileTree(const fs::path& fileTreePath, size_t fileTreePadding);
 
-    FileList getAnyFilesToUpload();
-    
-    FileTree getFileTree(const std::filesystem::path& fileTreePath, size_t fileTreePadding);
+    FileList getAllPathsInFileTree(const fs::path& fileTreePath, size_t fileTreePadding);
 
-    FileList getAllPathsInFileTree(const std::filesystem::path& fileTreePath, size_t fileTreePadding);
+    std::vector<fs::path> uploadDir(const fs::path& inPath, const fs::path& outPath, uint32_t peerNum);
 
-    void uploadDir(const std::filesystem::path& inPath, const std::filesystem::path& outPath);
+    bool getHeadFile(const fs::path& searchPath, fs::path& headFilePath);
 
-    bool getHeadFile(const std::filesystem::path& searchPath, std::filesystem::path& headFilePath);
+    bool isHeadFile(const fs::path& headFilePath);
 
-    bool isHeadFile(const std::filesystem::path& headFilePath);
-
-    void createHeadFile(const std::filesystem::path& fileTreeCompressOutPath);
+    void createHeadFile(const fs::path& fileTreeCompressOutPath, uint32_t peerNum);
 
     /** Returns hash of fileTree, and padding of fileTree */
-    std::pair<std::string, size_t> readHeadFile(const std::filesystem::path& headFilePath);
+    std::tuple<std::string, size_t, uint32_t> readHeadFile(const fs::path& headFilePath);
 
   private:
 
-void processNewHeadFile(const std::filesystem::path& headFilePath, std::vector<Blob>& toDownload);
-
-    FileList _filesToUpload;
-
-    FileList _filesToDownload;
+    void processNewHeadFile(const fs::path& headFilePath, std::vector<Blob>& toDownload);
 
     std::string _nextDownloadHash;
-
-    std::filesystem::path _syncFolder;
 };
 
 

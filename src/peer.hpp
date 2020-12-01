@@ -12,13 +12,12 @@
 #include <filesystem>
 #include <list>
 #include <cstring>
-#include <map>
 #include <memory>
 #include <bitset>
 #include <vector>
 
 
-constexpr static uint32_t UNDEFINED_CHUNK = std::numeric_limits<uint32_t>::max();
+constexpr uint32_t UNDEFINED_CHUNK = std::numeric_limits<uint32_t>::max();
 
 struct ChunkPeerPair{
     ChunkPeerPair(const std::filesystem::path& p, const PeerId& pId, const uint32_t chunkNum):
@@ -32,20 +31,13 @@ struct ChunkPeerPair{
 
 class Peer{
   public:
-    Peer();
-
     Peer(const std::filesystem::path& syncFolder, const PeerId& myPeerId);
 
     Peer(const std::filesystem::path& syncFolder, uint32_t myPeerNum);
 
-    /** Looks at shardNum, and sends to peer storing those shards */
-    void sendFile(const std::filesystem::path& path);
-
     void sendFile(const std::filesystem::path& path, const PeerId& peerId, uint32_t chunkNum = UNDEFINED_CHUNK);
 
-    void requestFile(const Blob& blob);
-
-    void sendPing(const PeerId& pId);
+    void sendPing(const PeerId& peerId);
 
     void addPeerId(const PeerId& peerId);
 
@@ -59,22 +51,16 @@ class Peer{
 
     void processDownload(UdpRawPacket packetIn);
 
-    PeerId getPeerId(){ return _myId; }
+    PeerId getPeerId() const{ return _myId; }
 
   private:
     void sendPong(const PacketBuffer& packet);
 
     void sendFileChunk(const Blob& blob, uint32_t chunkNum, const Chunk& chunk, const PeerId& peerId);
 
-    void processRequestFile(const PacketBuffer& packet);
-
-    void requestChunks(const Blob& b, uint32_t peerNum, const size_t totalChunks);
-
-    void processNotifyNewFile(const PacketBuffer& packet);
+    void requestChunks(const Blob& b, uint32_t peerNum, const size_t totalChunks, size_t startChunk = 0U);
 
     void sendNotifyNewFile(const std::filesystem::path& path);
-
-    void sendNotifyNewFile(const std::filesystem::path& path, const PeerId& peerId);
 
     void processRequestChunk(const PacketBuffer& packet);
 
@@ -96,22 +82,22 @@ class Peer{
     /** Returns number of bytes sent, or -ve value on error */
     int sendPacket(UdpRawPacket& packet, const PeerId& peerId);
 
-    std::list<ChunkPeerPair> _filesToSend;
+    std::list<ChunkPeerPair> _chunksToSend;
+
+    std::vector<Blob> _filesReceived;
 
     std::vector<PeerId> _peerIds;
 
     PeerId _myId;
 
     Net _net;
-
-    std::vector<Blob> _filesReceived;
     
+    LocalFs _localFs;
+
   public:
     std::filesystem::path _syncFolder;  // folder to synchronize (has user files)
 
     uint64_t _ticks = 0U;
-
-    Controller _controller;
 };
 
 

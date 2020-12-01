@@ -136,10 +136,10 @@ void Client::sendUploadCommand(){
     auto rawPacket = payload.toRawPacket();
     const int bytesSent = _net.sendPacket(rawPacket, _peerId);
     if(bytesSent == MAX_UPD_PACKET_SIZE){
-        LOG_INFO("Client sent upload command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
+        LOG_USRMSG("Client sent upload command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
     }
     else{
-        LOG_INFO("Client failed to send upload command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
+        LOG_USRMSG("Client failed to send upload command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
     }
 }
 
@@ -149,10 +149,10 @@ void Client::sendDownloadCommand(){
     auto rawPacket = payload.toRawPacket();
     const int bytesSent = _net.sendPacket(rawPacket, _peerId);
     if(bytesSent == MAX_UPD_PACKET_SIZE){
-        LOG_INFO("Client sent download command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
+        LOG_USRMSG("Client sent download command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
     }
     else{
-        LOG_INFO("Client failed to send download command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
+        LOG_USRMSG("Client failed to send download command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
     }
 }
 
@@ -161,9 +161,11 @@ void Client::sendExitCommand(){
     auto rawPacket = payload.toRawPacket();
     const int bytesSent = _net.sendPacket(rawPacket, _peerId);
     if(bytesSent == MAX_UPD_PACKET_SIZE){
-        LOG_INFO("Client sent exit command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
+        LOG_USRMSG("Client sent exit command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
     }
     else{
-        LOG_INFO("Client failed to send exit command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
+        LOG_USRMSG("Client failed to send exit command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
     }
 }
+
+

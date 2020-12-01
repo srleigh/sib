@@ -6,44 +6,36 @@
 #include "util.hpp"
 #include "blob.hpp"
 
-
 #include <sys/stat.h>
 #include <fstream>
 #include <iterator>
 #include <cstdlib>
 #include <iostream>
-#include <vector>
-#include <filesystem>
 #include <string>
 #include <sstream>
 
-
 using namespace std;
-namespace fs = filesystem;
 
-Controller::Controller(){
+
+LocalFs::LocalFs(){
     _nextDownloadHash = "";
 }
 
 
-Controller::Controller(const std::filesystem::path& syncFolder){
-    _nextDownloadHash = "";
-    _syncFolder = syncFolder;
-}
-
-
-void Controller::beginDownload(){
+void LocalFs::beginDownload(){
     _nextDownloadHash = "1";
 }
 
 
-void Controller::processNewHeadFile(const std::filesystem::path& headFilePath, std::vector<Blob>& toDownload){
+void LocalFs::processNewHeadFile(const fs::path& headFilePath, std::vector<Blob>& toDownload){
     LOG_INFO("Processing new head file");
     auto headFileShardPath = createPath({headFilePath.string() + "_0"});
+    if(fs::exists(headFilePath)){
+        LOG_USRMSG("Overwriting head file.  Usecase not yet handled");
+        return;
+    }
     fs::copy_file(headFileShardPath, headFilePath);
-    std::string fileTreeHash = "";
-    size_t fileTreePadding;
-    std::tie(fileTreeHash, fileTreePadding) = readHeadFile(headFilePath);
+    const auto [fileTreeHash, fileTreePadding, peerNum] = readHeadFile(headFilePath);
     LOG_INFO(fileTreeHash);
     Blob b(fileTreeHash);
     // Request all shards of fileTree
@@ -52,7 +44,7 @@ void Controller::processNewHeadFile(const std::filesystem::path& headFilePath, s
 }
 
 
-std::vector<Blob> Controller::cycle(const std::vector<Blob>& receivedFiles){
+std::vector<Blob> LocalFs::cycle(const std::vector<Blob>& receivedFiles, const fs::path& syncFolder){
     std::vector<Blob> toDownload;
     if(_nextDownloadHash == "")
         return toDownload;
@@ -70,7 +62,8 @@ std::vector<Blob> Controller::cycle(const std::vector<Blob>& receivedFiles){
 
     if(getHeadFile(receivedFiles[0].path().parent_path(), headFilePath)){
         std::string fileTreeHash;
-        std::tie(fileTreeHash, fileTreePadding) = readHeadFile(headFilePath);
+        uint32_t peerNum;
+        std::tie(fileTreeHash, fileTreePadding, peerNum) = readHeadFile(headFilePath);
         fileTreePath = receivedFiles[0].path().parent_path();
         fileTreePath /= fileTreeHash;
 
@@ -116,8 +109,8 @@ std::vector<Blob> Controller::cycle(const std::vector<Blob>& receivedFiles){
             LOG_INFO("fileInfo._path[0]" + fileInfo._paths[0].string());
             for (const auto& p: fileInfo._paths){
                 LOG_INFO("p: " + p.string());
-                LOG_INFO("loadFilePath: " + _syncFolder.string() + " p: " + p.string());
-                auto loadFilePath = _syncFolder;
+                LOG_INFO("loadFilePath: " + syncFolder.string() + " p: " + p.string());
+                auto loadFilePath = syncFolder;
                 loadFilePath /= p;
                 loadOneFile(r.baseBlob(), loadFilePath);
             }
@@ -128,7 +121,7 @@ std::vector<Blob> Controller::cycle(const std::vector<Blob>& receivedFiles){
 }
 
 
-void Controller::saveDir(const fs::path& inPath, const fs::path outPath){
+void LocalFs::saveDir(const fs::path& inPath, const fs::path& outPath, const uint32_t peerNum){
     LOG_INFO("Saving directory: " + inPath.string() + " to: " + outPath.string());
     FileTree fileTree(inPath);
     for (const auto& [hash, fileInfo]: fileTree.get()){
@@ -151,11 +144,11 @@ void Controller::saveDir(const fs::path& inPath, const fs::path outPath){
     Blob b(fileTreeCompressOutPath);
     b.compress(fileTreeCompressInPath);
 
-    createHeadFile(fileTreeCompressOutPath);
+    createHeadFile(fileTreeCompressOutPath, peerNum);
 }
 
 
-void Controller::loadDir(const fs::path& inPath, const fs::path outPath){
+void LocalFs::loadDir(const fs::path& inPath, const fs::path& outPath){
     LOG_INFO("Loading directory: " + inPath.string() + " to: " + outPath.string());
     FileTree fileTree;
     fileTree.loadFromFile(inPath);
@@ -174,7 +167,7 @@ void Controller::loadDir(const fs::path& inPath, const fs::path outPath){
 }
 
 
-void Controller::loadOneFile(const Blob& blob, const fs::path outPath){
+void LocalFs::loadOneFile(const Blob& blob, const fs::path& outPath){
     blob.decode(8U);
     auto compressPath = blob.path();
     compressPath += ".7z";
@@ -187,7 +180,7 @@ void Controller::loadOneFile(const Blob& blob, const fs::path outPath){
 }
 
 
-bool Controller::dirEqual(const fs::path& inPath, const fs::path outPath){
+bool LocalFs::dirEqual(const fs::path& inPath, const fs::path& outPath){
     LOG_INFO("In:");
     FileTree fileTreeIn{inPath};
     LOG_INFO(fileTreeIn.toString());
@@ -198,28 +191,14 @@ bool Controller::dirEqual(const fs::path& inPath, const fs::path outPath){
 }
 
 
-std::vector<std::filesystem::path> Controller::getAnyFilesToDownload(){
-    const std::vector<std::filesystem::path> ret = _filesToDownload;
-    _filesToDownload.clear();
-    return ret;
-}
-
-
-std::vector<std::filesystem::path> Controller::getAnyFilesToUpload(){
-    const std::vector<std::filesystem::path> ret = _filesToUpload;
-    _filesToUpload.clear();
-    return ret;
-}
-
-
-FileTree Controller::getFileTree(const std::filesystem::path& fileTreePath, const size_t fileTreePadding){
+FileTree LocalFs::getFileTree(const fs::path& fileTreePath, const size_t fileTreePadding){
     Blob b1(fileTreePath);
     b1.decode(8U, fileTreePadding);
-    std::filesystem::path fileTreePathDecompressIn = fileTreePath;
+    fs::path fileTreePathDecompressIn = fileTreePath;
     fileTreePathDecompressIn += ".7z";
-    std::filesystem::path fileTreePathDecompressOut = fileTreePath.parent_path();
+    fs::path fileTreePathDecompressOut = fileTreePath.parent_path();
     fileTreePathDecompressOut /= "fileTree.json";
-    std::filesystem::rename(fileTreePath, fileTreePathDecompressIn); 
+    fs::rename(fileTreePath, fileTreePathDecompressIn); 
     LOG_INFO("fileTreePath: " + fileTreePath.string());
     Blob b(fileTreePathDecompressIn);
     b.decompress(fileTreePathDecompressOut);
@@ -231,12 +210,12 @@ FileTree Controller::getFileTree(const std::filesystem::path& fileTreePath, cons
 }
 
 
-std::vector<std::filesystem::path> Controller::getAllPathsInFileTree(const std::filesystem::path& fileTreePath, const size_t fileTreePadding){
+std::vector<fs::path> LocalFs::getAllPathsInFileTree(const fs::path& fileTreePath, const size_t fileTreePadding){
     FileTree fileTree = getFileTree(fileTreePath, fileTreePadding);
     LOG_INFO(fileTree.toString());
-    std::vector<std::filesystem::path> filePathsOut;
+    std::vector<fs::path> filePathsOut;
     for (const auto& [hashInt, fileInfo]: fileTree.get()){
-        std::filesystem::path decodePath = fileTreePath.parent_path();
+        fs::path decodePath = fileTreePath.parent_path();
         decodePath /= "4/" + hashToHex(hashInt);
         Blob b(decodePath);
         for(const auto& p: b.getShardPaths())
@@ -246,22 +225,23 @@ std::vector<std::filesystem::path> Controller::getAllPathsInFileTree(const std::
 }
 
 
-void Controller::uploadDir(const std::filesystem::path& inPath, const std::filesystem::path& outPath){
-    saveDir(inPath, outPath);
+std::vector<fs::path> LocalFs::uploadDir(const fs::path& inPath, const fs::path& outPath, const uint32_t peerNum){
+    saveDir(inPath, outPath, peerNum);
     FileTree fileTree;
     fileTree.loadFromFile(outPath);
     LOG_INFO(fileTree.toString());
+    std::vector<fs::path> filesToUpload;
     const auto doEncode = [&](const auto& hashInt){
         fs::path hashedPath = outPath;
         hashedPath /= hashToHex(hashInt); 
         fs::path shardBase = hashedPath;
         LOG_INFO("Encoding: " + hashedPath.string());
         hashedPath += ".7z";
-        std::filesystem::rename(hashedPath, shardBase);
+        fs::rename(hashedPath, shardBase);
         Blob b(shardBase);
         b.encode();
         for(const auto& p: b.getShardPaths())
-            _filesToUpload.push_back(p);
+            filesToUpload.push_back(p);
     };
 
     for (const auto& [hashInt, fileInfo]: fileTree.get()){
@@ -278,34 +258,45 @@ void Controller::uploadDir(const std::filesystem::path& inPath, const std::files
     headPath /= "1";
     auto headShard = headPath;
     headShard += "_0";
+    if(fs::exists(headShard)){
+        LOG_USRMSG("Overwriting head file");
+        fs::remove(headShard);
+    }
     fs::copy_file(headPath, headShard);
-    _filesToUpload.push_back(headShard);
+    filesToUpload.push_back(headShard);
+    return filesToUpload;
 }
 
 
-bool Controller::getHeadFile(const std::filesystem::path& searchPath, std::filesystem::path& headFilePath){
+bool LocalFs::getHeadFile(const fs::path& searchPath, fs::path& headFilePath){
     headFilePath = searchPath;
     headFilePath /= "1_0";
-    return std::filesystem::exists(headFilePath);
+    return fs::exists(headFilePath);
 }
 
 
-bool Controller::isHeadFile(const std::filesystem::path& headFilePath){
+bool LocalFs::isHeadFile(const fs::path& headFilePath){
     return (Blob(headFilePath).hash() == 1U);
 }
 
 
-void Controller::createHeadFile(const fs::path& fileTreeCompressOutPath){
+void LocalFs::createHeadFile(const fs::path& fileTreeCompressOutPath, const uint32_t peerNum){
     // File 1 is unencrypted text file and only content is hash of fileTree, and the padding of fileTree
     const std::string fileTreeHash = fileTreeCompressOutPath.filename();
     vector<uint8_t> headContents;
     for (auto c : fileTreeHash)
         headContents.push_back(static_cast<uint8_t>(c));
     headContents.push_back(static_cast<uint8_t>(','));
+
     fs::path fileTreeCompressOutPathWithExt = fileTreeCompressOutPath;
     fileTreeCompressOutPathWithExt += ".7z";
     for (auto c : std::to_string(filePadding(fileTreeCompressOutPathWithExt)))
         headContents.push_back(static_cast<uint8_t>(c));
+    headContents.push_back(static_cast<uint8_t>(','));
+
+    for (auto c : std::to_string(peerNum))
+        headContents.push_back(static_cast<uint8_t>(c));
+
     fs::path headPath = fileTreeCompressOutPath.parent_path();
     headPath /= "1";
     saveBytesToFile(headContents, headPath);
@@ -318,27 +309,31 @@ void Controller::createHeadFile(const fs::path& fileTreeCompressOutPath){
 }
 
 
-std::pair<std::string, size_t> Controller::readHeadFile(const fs::path& headFilePath){
+std::tuple<std::string, size_t, uint32_t> LocalFs::readHeadFile(const fs::path& headFilePath){
     LOG_INFO(headFilePath.string());
     const vector<uint8_t> headContents = loadFileAsBytes(headFilePath);
     std::string fileTreeHash;
     std::string fileTreePadding;
-    bool noCommaYet = true;
+    std::string peerNum;
+    uint8_t commas = 0U;
     for (auto c : headContents){
         if (static_cast<char>(c) == ' ')
             break;
         if (static_cast<char>(c) == ','){
-            noCommaYet = false;
+            commas++;
             continue;
         }
-        if(noCommaYet){
+        if(commas == 0U){
             fileTreeHash += static_cast<char>(c);
         }
-        else{
+        else if(commas == 1U){
             fileTreePadding += static_cast<char>(c);
         }
+        else if(commas == 2U){
+            peerNum += static_cast<char>(c);
+        }
     }
-    return {fileTreeHash, std::stoi(fileTreePadding)};
+    return {fileTreeHash, std::stoi(fileTreePadding), std::stoi(peerNum)};
 }
 
 
@@ -369,8 +364,8 @@ void testSaveAndLoadDir(){
     fs::remove_all(intermediateDir);
     fs::remove_all(toDir);
 
-    Controller ctrl; 
-    ctrl.saveDir(fromDir, intermediateDir);
+    LocalFs ctrl; 
+    ctrl.saveDir(fromDir, intermediateDir, 1U);
     ctrl.loadDir(intermediateDir, toDir);
     LOG_ASSERT(ctrl.dirEqual(fromDir, toDir), "Folders not equivalent");
 
