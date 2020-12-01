@@ -22,9 +22,9 @@
                 - hashHex_shardNum_chunks
 ## Head file
 - comma separated file of 3 values in order:
-1. file tree hash
-2. file tree padding
-3. peer number of peer that created head file
+ 1. file tree hash
+ 2. file tree padding
+ 3. peer number of peer that created head file
 - head file is padded with spaces to be 127 bytes
 
 # Alogirthms
@@ -57,10 +57,11 @@
    - Merge two file trees
    - In case of conflicts save both versions and append PC name to each conflicted file
 ## How to upload a folder
- - compress, sync, encode, shard each file into peerAccountFolder
- - read fileTree.json and send every shard 
-   - Later we can read old fileTree.json and only send new shards
- - Once all shards are uploaded then send the head file (to replace current head)
+ 1. Compress, sync, encode, shard each file into blob folder
+ 2. Record file tree structure in fileTree.json
+ 3. Create head file
+ 4. Send head file to all peers
+ 5. Peers will see new head file and request all related shards
 ## How to download a folder
  - Peer gets process download packet
  - Peer notifies controller
@@ -84,12 +85,15 @@ cd src && ./build.sh
 
 # Todo
 ## A
-- [ ] Unit tests are getting pretty slow.  Probably not logger
+- [ ] Verify command.  Make sure peer has head file and all related shards
+- [ ] Clean command. After verified that peers have all shards then we delete old files
+- [ ] Handle multiple uploads and downloads (non-concurrent)
 - [ ] Delete unused files on peers (head files also store all blob hashes, and hash to previous head.  one overall head file.  can only update overall head file by referencing your current head file.  Majority rules?)
 - [ ] Connect to another PC
 - [ ] Reed-Solomon benchmark
 - [ ] Test recovery with missing shards
 ## B
+- [ ] Unit tests are getting pretty slow.  Probably not logger
 - [ ] Upload new PeerId json to all peers
 - [ ] Clean up controller.cpp (name even sucks)
 - [ ] gtest
