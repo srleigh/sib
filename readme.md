@@ -87,16 +87,17 @@ cd src && ./build.sh
 ### Bugs
 - [ ] Why getting many None commands from incomming packets?
 ### A
-- [ ] Don't notify peers of all files, only head files
+- [ ] All peers need all shards of fileTree?  Otherwise they cannot verify they have all correct shards
 - [ ] Verify command.  Make sure peer has head file and all related shards (almost done, need test)
-- [ ] Clean command. After verified that peers have all shards then we delete old files
-- [ ] Handle multiple uploads and downloads (non-concurrent)
-- [ ] Delete unused files on peers (head files also store all blob hashes, and hash to previous head.  one overall head file.  can only update overall head file by referencing your current head file.  Majority rules?)
+- [ ] Don't notify peers of all files, only head files
 - [ ] Connect to another PC
 - [ ] Reed-Solomon benchmark
 - [ ] Test recovery with missing shards
 - [ ] Robustness, eg. dropped packets
 ### B
+- [ ] Clean command. After verified that peers have all shards then we delete old files
+- [ ] Delete unused files on peers (head files also store all blob hashes, and hash to previous head.  one overall head file.  can only update overall head file by referencing your current head file.  Majority rules?)
+- [ ] Handle multiple uploads and downloads (non-concurrent)
 - [ ] Unit tests are getting pretty slow.  Probably not logger
 - [ ] Upload new PeerId json to all peers
 - [ ] gtest

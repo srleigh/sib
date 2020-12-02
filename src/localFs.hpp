@@ -2,10 +2,12 @@
 
 #include "blob.hpp"
 #include "fileTree.hpp"
+#include "peerId.hpp"
 
 #include <filesystem>
 #include <cstdint>
 #include <vector>
+#include <bitset>
 
 namespace fs = std::filesystem;
 
@@ -32,14 +34,14 @@ class LocalFs{
     std::vector<fs::path> uploadDir(const fs::path& inPath, const fs::path& outPath, uint32_t peerNum);
 
     /** Find filetree with matching hash and verify all files recursively are stored */
-    bool verify(const fs::path& syncFolder, uint64_t fileTreehash);
+    bool verify(const fs::path& syncFolder, uint64_t fileTreehash, std::bitset<MAX_SHARDS> shards);
     
     uint64_t getHeadHash(const fs::path& syncFolder);
 
   private:
     FileTree getFileTree(const fs::path& fileTreePath, size_t fileTreePadding);
 
-    bool verifyFileTree(const fs::path& fileTreePath, size_t fileTreePadding);
+    bool verifyFileTree(const fs::path& fileTreePath, size_t fileTreePadding, std::bitset<MAX_SHARDS> shards = std::bitset<MAX_SHARDS>{"11111111"});
 
     /** Decode, decompress, and copy blob to outPath */
     void loadOneFile(const Blob& blob, const fs::path& outPath);

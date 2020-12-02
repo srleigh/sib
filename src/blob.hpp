@@ -49,6 +49,8 @@ class Blob{
 
     std::filesystem::path path() const { return _path; }
 
+    bool shardFullyReceived();
+
     bool allShardsFullyReceived();
 
     Blob baseBlob() const;

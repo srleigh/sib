@@ -216,7 +216,7 @@ std::vector<fs::path> LocalFs::uploadDir(const fs::path& inPath, const fs::path&
         fs::path hashedPath = outPath;
         hashedPath /= hashToHex(hashInt); 
         fs::path shardBase = hashedPath;
-        LOG_INFO("Encoding: " + hashedPath.string());
+        LOG_INFO("Encoding: " + hashedPath.filename().string());
         hashedPath += ".7z";
         fs::rename(hashedPath, shardBase);
         Blob b(shardBase);
@@ -318,15 +318,19 @@ std::tuple<std::string, size_t, uint32_t> LocalFs::readHeadFile(const fs::path& 
 }
 
 
-bool LocalFs::verify(const fs::path& syncFolder, const uint64_t fileTreeHashVerify){
+bool LocalFs::verify(const fs::path& syncFolder, const uint64_t fileTreeHashVerify, const std::bitset<MAX_SHARDS> shards){
     const auto headFilePath = createPath(syncFolder, "/.sib/blob/1/1_0");
-    if (!fs::exists(headFilePath))
+    if (!fs::exists(headFilePath)){
+        LOG_INFO("Tried verify, but found no head file");
         return false;
+    }
     const auto [fileTreeHash, fileTreePadding, peerNum] = readHeadFile(headFilePath);
-    if(fileTreeHashVerify != hexToHash(fileTreeHash))
+    if(fileTreeHashVerify != hexToHash(fileTreeHash)){
+        LOG_INFO("Tried verify, but found no file tree");
         return false;
+    }
     const auto fileTreeBlobPath = createPath(syncFolder, "/.sib/blob/1/", fileTreeHash);
-    return verifyFileTree(fileTreeBlobPath, fileTreePadding);
+    return verifyFileTree(fileTreeBlobPath, fileTreePadding, shards);
 }
 
 
@@ -338,17 +342,20 @@ uint64_t LocalFs::getHeadHash(const fs::path& syncFolder){
 }
 
 
-bool LocalFs::verifyFileTree(const fs::path& fileTreePath, const size_t fileTreePadding){
-    if(!fs::exists(fileTreePath))
-            return false;
+bool LocalFs::verifyFileTree(const fs::path& fileTreePath, const size_t fileTreePadding, const std::bitset<MAX_SHARDS> shards){
     Blob fileTreeBlob(fileTreePath);
     if(!fileTreeBlob.allShardsFullyReceived())
         return false;
     const auto paths = getAllPathsInFileTree(fileTreePath, fileTreePadding);
     for (const auto& p : paths){
-        Blob b(p);
-        if(!b.allShardsFullyReceived())
-            return false;
+        for (int s = 0; s < MAX_SHARDS; s++){
+            if(!shards[s])
+                continue;
+            const auto shardPath = createPath(p, "_", std::to_string(s));
+            Blob b(shardPath);
+            if(!b.shardFullyReceived())
+                return false;
+        }
     }
     return true;
 }

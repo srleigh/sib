@@ -28,12 +28,12 @@ class Chunker{
 
     static bool allShardsFullyStatus(const std::filesystem::path& p, const ChunkStatus status);
 
+    static bool everyChunkStatus(const std::filesystem::path& p, const ChunkStatus status);
+
   private:
     static std::filesystem::path chunkPath(const std::filesystem::path& p);
 
     static std::string printChunkData(const std::filesystem::path& p);
-
-    static bool everyChunkStatus(const std::filesystem::path& p, const ChunkStatus status);
 
     static bool hasChunkFile(const std::filesystem::path& p);
 

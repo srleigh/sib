@@ -31,7 +31,7 @@ Peer::Peer(const std::filesystem::path& syncFolder, const uint32_t myPeerNum){
         if(pId._peerNum == myPeerNum){
             _myId = pId;
         }
-        addPeerId(pId);
+        _peerIds.push_back(pId);
     }
     _net.bindSockets(_myId._port);
 }
@@ -98,11 +98,6 @@ void Peer::cleanChunks(){
                 LOG_ERROR("Unknown file type: " + filenameStr);
         }
     }
-}
-
-
-void Peer::addPeerId(const PeerId& peerId){
-    _peerIds.push_back(peerId);
 }
 
 
@@ -246,7 +241,7 @@ void Peer::processRequestChunk(const PacketBuffer& packet){
 
 
 void Peer::sendVerify(){
-    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Send verify");
+    LOG_USRMSG("[" + std::to_string(_myId._peerNum) + "] Send verify");
     UdpPayloadVerify payload;
     payload._peerNum = _myId._peerNum;
     payload._verifyStatus = UdpPayloadVerify::VerifyStatus::Request;
@@ -262,19 +257,27 @@ void Peer::sendVerify(){
 void Peer::processVerify(const PacketBuffer& packet){
     UdpPayloadVerify payloadIn(*packet._pUdpRawPacket);
     if(payloadIn._verifyStatus == UdpPayloadVerify::VerifyStatus::Request){
+        LOG_USRMSG("[" + std::to_string(_myId._peerNum) + "] Verifying local FS");
         UdpPayloadVerify payloadOut;
         payloadOut._fileTreeHash = payloadIn._fileTreeHash;
         payloadOut._peerNum = _myId._peerNum;
         payloadOut._verifyStatus = UdpPayloadVerify::VerifyStatus::Failed;
-        if(_localFs.verify(_syncFolder, payloadIn._fileTreeHash)){
+        
+        if(_localFs.verify(_syncFolder, payloadIn._fileTreeHash, _myId._shards)){
             payloadOut._verifyStatus = UdpPayloadVerify::VerifyStatus::Passed;
             // todo: cleanup local FS?
+        }
+        else{
+            _localFs.verify(_syncFolder, payloadIn._fileTreeHash, _myId._shards);
+            LOG_ASSERT(false, "verify failed");
         }
         UdpRawPacket packet = payloadOut.toRawPacket();
         sendPacket(packet, getPeerByPeerNum(payloadIn._peerNum));
     } else if(payloadIn._verifyStatus == UdpPayloadVerify::VerifyStatus::Passed){
         LOG_USRMSG("Got verification success from peer: " + std::to_string(payloadIn._peerNum));
         // todo: do something...
+    } else if(payloadIn._verifyStatus == UdpPayloadVerify::VerifyStatus::SendRequests){
+        sendVerify();
     }
 }
 
@@ -331,7 +334,7 @@ int Peer::processDataIn(){
     UdpRawPacket packet = *(newPacketBuf._pUdpRawPacket);
     Command c = packet.command();
     
-    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Processing command: " + toString(c) + " Peer port: " + std::to_string(_myId._port));
+    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Processing command: " + toString(c) + ", Peer port: " + std::to_string(_myId._port));
 
     switch(c){
         case Command::Ping:
@@ -383,7 +386,6 @@ void Peer::processDataOut(){
 
 
 int Peer::sendPacket(UdpRawPacket& packet, const PeerId& peerId){
-    addPeerId(peerId);  // add to known peers if not already
     return _net.sendPacket(packet, peerId);
 }
 

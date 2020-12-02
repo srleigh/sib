@@ -200,6 +200,7 @@ void testFolders(){
     testTearDown();
 }
 
+
 void testCreatePeerJson(){
     testSetup("CreatePeerJson");
 
@@ -220,6 +221,23 @@ void testCreatePeerJson(){
 }
 
 
+void testVerify(){
+    testSetup("Verify");
+
+    Swarm s{3};
+    writeRandomFile(s.get(0)._syncFolder.string() + "/sampleFile.txt");
+
+    UdpPayloadUploadDownloadDir payload;
+    s.get(0).processUpload(payload.toRawPacket());
+    s.cycle(200);
+
+    s.get(0).sendVerify();
+    s.cycle(200);
+
+    testTearDown();
+}
+
+
 void testPeer(){
     cout << "\n### Peer\n";
     testCreatePeerJson();
@@ -229,5 +247,6 @@ void testPeer(){
     testManyPeers();
     testFolders();
     testSyncLargeFile();
+//    testVerify();
 }
 

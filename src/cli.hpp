@@ -17,6 +17,7 @@ class Client{
     void setPeer(const PeerId& peerId);
     void sendUploadCommand();
     void sendDownloadCommand();
+    void sendVerifyCommand();
     void sendExitCommand();
   private:
     Net _net;

@@ -41,7 +41,7 @@ uint64_t hashFile(filesystem::path fPath){
             offset = 0;
     }
 
-    LOG_INFO(fPath.string() + " hash dec: " + std::to_string(hashOut) + " hex: " + hashToHex(hashOut));
+    LOG_INFO(fPath.filename().string() + " hash dec: " + std::to_string(hashOut) + " hex: " + hashToHex(hashOut));
     return hashOut;
 }
 

@@ -2,6 +2,7 @@
 #include "fileUtil.hpp"
 #include "log.hpp"
 #include "util.hpp"
+#include "testFixture.hpp"
 #include <iostream>
 #include <future>
 #include <chrono>
@@ -11,41 +12,39 @@
 unsigned int g_portBase = 7800;  // global port to avoid reusing ports
 
 namespace{
+
 void testClient(){
-    std::cout << "## Client\n";
+    testSetup("Client");
     Client client(g_portBase++);
     PeerId peerId;
     client.setPeer(peerId);
     client.sendUploadCommand();
-    std::cout << "Test passed\n";
+    testTearDown();
 }
 
 
 void testInitServer(){
-    std::cout << "## InitServer\n";
-    Log::erase();
-    const auto syncDir = std::filesystem::current_path().append("sibTemp/sync");
+    testSetup("InitServer");
+    const auto syncDir = cwd().append("test/sync");
     runServer(1, syncDir, {}, 1);
-    std::cout << "Test passed\n";
+    testTearDown();
 }
 
 
 void testInitClient(){
-    std::cout << "## InitClient\n";
-    Log::erase();
+    testSetup("InitClient");
     Client client(g_portBase++);
-    std::cout << "Test passed\n";
+    testTearDown();
 }
 
 
 void testInitServerAndClient(){
-    std::cout << "## InitServerAndClient\n";
-    Log::erase();
+    testSetup("InitServerAndClient");
 
     const auto peerIds = PeerId::createDefaultPeerIds(2);
 
     auto serverThread = [=](){
-        const auto syncDir = std::filesystem::current_path().append("sibTemp/sync");
+        const auto syncDir = cwd().append("test/sync");
         runServer(0, syncDir, peerIds, 100000);
     };
     auto clientThread = [=](){
@@ -64,30 +63,29 @@ void testInitServerAndClient(){
         LOG_ASSERT(false, "Server thread didn't exit");
     }
     
-    std::cout << "Test passed\n";
+    testTearDown();
 }
 
 
 void testSyncThreePeers(){
-    std::cout << "## SyncThreePeers\n";
-    Log::erase();
-    const auto sibTemp = std::filesystem::current_path().append("sibTemp");
+    testSetup("SyncThreePeers");
+    const auto sibTemp = cwd().append("test");
     std::filesystem::remove_all(sibTemp);
     const auto peerIds = PeerId::createDefaultPeerIds(3);
 
-    const auto syncDir1 = cwd().append("sibTemp/sync1");
+    const auto syncDir1 = cwd().append("test/sync1");
     auto serverThread1 = [=](){
-        const auto receiveFolder = cwd().append("sibTemp/blob1");
+        const auto receiveFolder = cwd().append("test/blob1");
         runServer(0U, syncDir1, peerIds, 100000);
     };
-    const auto syncDir2 = cwd().append("sibTemp/sync2");
+    const auto syncDir2 = cwd().append("test/sync2");
     auto serverThread2 = [=](){
-        const auto receiveFolder = cwd().append("sibTemp/blob2");
+        const auto receiveFolder = cwd().append("test/blob2");
         runServer(1U, syncDir2, peerIds, 100000);
     };
-    const auto syncDir3 = cwd().append("sibTemp/sync3");
+    const auto syncDir3 = cwd().append("test/sync3");
     auto serverThread3 = [=](){
-        const auto receiveFolder = cwd().append("sibTemp/blob3");
+        const auto receiveFolder = cwd().append("test/blob3");
         runServer(2U, syncDir3, peerIds, 100000);
     };
 
@@ -129,8 +127,8 @@ void testSyncThreePeers(){
     const bool filesAreSame = fileCompare(sendFile, receivedFile);
     LOG_ASSERT(filesAreSame, "Send file does not match received");
 
-    std::cout << "Test passed\n";
     g_portBase += 10;
+    testTearDown();
 }
 
 
@@ -150,16 +148,14 @@ auto callMainThreaded(std::vector<std::string> args) -> auto{
 
 
 void testCliPrintHelp(){
-    std::cout << "## CliPrintHelp\n";
-    Log::erase();
+    testSetup("CliPrintHelp");
     callMain({"-h"});
-    std::cout << "Test passed\n";
+    testTearDown();
 }
 
 
 void testCliStartStopServer(){
-    std::cout << "## CliStartStopServer\n";
-    Log::erase();
+    testSetup("CliStartStopServer");
     
     auto serverHandle = callMainThreaded({"--server", "--shards", "11110000", "--port", "9911"});
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -169,7 +165,7 @@ void testCliStartStopServer(){
     if (status != std::future_status::ready)
         LOG_ASSERT(false, "Server thread didn't exit");
 
-    std::cout << "Test passed\n";
+    testTearDown();
 }
 
 }  // namespace

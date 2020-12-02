@@ -130,8 +130,9 @@ class UdpPayloadVerify: public UdpPayloadGeneral<UdpPayloadVerify>{
 
     enum class VerifyStatus: uint8_t{
         Request = 0U,
-        Passed = 1U,
-        Failed = 2U
+        SendRequests = 1U,
+        Passed = 2U,
+        Failed = 3U
     };
 
     uint64_t _fileTreeHash;

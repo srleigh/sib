@@ -39,8 +39,6 @@ class Peer{
 
     void sendPing(const PeerId& peerId);
 
-    void addPeerId(const PeerId& peerId);
-
     void sendVerify();
 
     /** Returns non-zero on error */

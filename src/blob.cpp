@@ -48,7 +48,7 @@ void Blob::compress(const std::filesystem::path& fromPath){
     if(std::filesystem::exists(temp))
         std::filesystem::remove(temp);
     std::filesystem::copy(fromPath, temp);
-    LOG_INFO("Compressing " + temp.string() + " to " + _path.string());
+    LOG_INFO("Compressing " + temp.filename().string() + " to " + _path.filename().string());
     std::string command = "7z a " + _path.string() + " " + fromPath.string() + " > nul";
     std::filesystem::remove(temp);
     system(command.c_str());
@@ -202,6 +202,10 @@ Chunk Blob::getChunk(const uint32_t chunkNum){
 
 size_t Blob::getNumChunks() const{
     return Chunker::getNumChunks(_path);
+}
+
+bool Blob::shardFullyReceived(){
+    return Chunker::everyChunkStatus(_path, ChunkStatus::Received);
 }
 
 bool Blob::allShardsFullyReceived(){

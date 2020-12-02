@@ -114,7 +114,9 @@ int runClient(const int receivePort, const int peerPort, const std::string& comm
     } else if (command == "upload"){
         client.sendUploadCommand();
     } else if (command == "download"){
-        client.sendUploadCommand();
+        client.sendDownloadCommand();
+    } else if (command == "verify"){
+        client.sendVerifyCommand();
     }
     return 0;
 }
@@ -143,6 +145,7 @@ void Client::sendUploadCommand(){
     }
 }
 
+
 void Client::sendDownloadCommand(){
     UdpPayloadUploadDownloadDir payload;
     payload._command =  Command::DownloadDir;
@@ -155,6 +158,21 @@ void Client::sendDownloadCommand(){
         LOG_USRMSG("Client failed to send download command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
     }
 }
+
+
+void Client::sendVerifyCommand(){
+    UdpPayloadVerify payload;
+    payload._verifyStatus = UdpPayloadVerify::VerifyStatus::SendRequests;
+    auto rawPacket = payload.toRawPacket();
+    const int bytesSent = _net.sendPacket(rawPacket, _peerId);
+    if(bytesSent == MAX_UPD_PACKET_SIZE){
+        LOG_USRMSG("Client sent verify command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
+    }
+    else{
+        LOG_USRMSG("Client failed to verify exit command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
+    }
+}
+
 
 void Client::sendExitCommand(){
     UdpPayloadExit payload;
