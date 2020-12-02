@@ -9,6 +9,11 @@ std::filesystem::path cwd();
 
 std::filesystem::path createPath(const std::vector<std::string> parts);
 
+template<typename ...Args>
+std::filesystem::path createPath(const std::filesystem::path& start, Args&&... args){
+    return {start.string() + (... + args)};
+}
+
 std::vector<uint8_t> loadFileAsBytes(std::filesystem::path p);
 
 void saveBytesToFile(std::vector<uint8_t> data, std::filesystem::path p, const size_t offset = 0);

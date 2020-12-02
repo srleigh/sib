@@ -86,7 +86,7 @@ void testSendChunkTwoPeers(){
     Swarm swarm{2};
     const auto fileToSend = createPath({swarm.get(0)._syncFolder.string(), ".sib/blob/1/7_1"});
     writeRandomFile(fileToSend);
-    swarm.get(0).sendFile(fileToSend, swarm.get(1).getPeerId(), 0);
+    swarm.get(0).sendChunk(fileToSend, swarm.get(1).getPeerId(), 0);
     swarm.cycle(200);
     
     const auto receivedFile = createPath({swarm.get(1)._syncFolder.string(), ".sib/blob/1/7_1"});

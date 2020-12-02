@@ -9,14 +9,10 @@
 
 namespace fs = std::filesystem;
 
-using FileList = std::vector<fs::path>;
 
 /** Manage local file system */
 class LocalFs{
   public:
-
-    LocalFs();
-
     void beginDownload();
 
     std::vector<Blob> cycle(const std::vector<Blob>& receivedFiles, const fs::path& syncFolder);
@@ -33,31 +29,37 @@ class LocalFs{
     /** Compare that contents to two directories are equal */
     bool dirEqual(const fs::path& inPath, const fs::path& outPath);
 
+    std::vector<fs::path> uploadDir(const fs::path& inPath, const fs::path& outPath, uint32_t peerNum);
+
+    /** Find filetree with matching hash and verify all files recursively are stored */
+    bool verify(const fs::path& syncFolder, uint64_t fileTreehash);
+    
+    uint64_t getHeadHash(const fs::path& syncFolder);
+
+  private:
+    FileTree getFileTree(const fs::path& fileTreePath, size_t fileTreePadding);
+
+    bool verifyFileTree(const fs::path& fileTreePath, size_t fileTreePadding);
+
     /** Decode, decompress, and copy blob to outPath */
     void loadOneFile(const Blob& blob, const fs::path& outPath);
 
-    FileTree getFileTree(const fs::path& fileTreePath, size_t fileTreePadding);
-
-    FileList getAllPathsInFileTree(const fs::path& fileTreePath, size_t fileTreePadding);
-
-    std::vector<fs::path> uploadDir(const fs::path& inPath, const fs::path& outPath, uint32_t peerNum);
-
-    bool getHeadFile(const fs::path& searchPath, fs::path& headFilePath);
-
-    bool isHeadFile(const fs::path& headFilePath);
-
-    void createHeadFile(const fs::path& fileTreeCompressOutPath, uint32_t peerNum);
+    std::vector<fs::path> getAllPathsInFileTree(const fs::path& fileTreePath, size_t fileTreePadding);
 
     /** Returns hash of fileTree, and padding of fileTree */
     std::tuple<std::string, size_t, uint32_t> readHeadFile(const fs::path& headFilePath);
 
-  private:
+    void createHeadFile(const fs::path& fileTreeCompressOutPath, uint32_t peerNum);
+
+    bool isHeadFile(const fs::path& headFilePath);
+
+    bool getHeadFile(const fs::path& searchPath, fs::path& headFilePath);
 
     void processNewHeadFile(const fs::path& headFilePath, std::vector<Blob>& toDownload);
 
-    std::string _nextDownloadHash;
+    uint8_t _nextDownloadHash = 0U;
 };
 
 
-void testController();
+void testLocalFs();
 

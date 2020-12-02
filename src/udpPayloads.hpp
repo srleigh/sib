@@ -16,20 +16,22 @@ enum class Command: uint8_t{
     RequestChunk = 4U,
     UploadDir = 5U,
     DownloadDir = 6U,
-    Exit = 7U
+    Verify = 7U,
+    Exit = 8U
 };
 
 
 inline std::string toString(const Command c){
     switch(c){
-        case Command::None: return {"None"};
-        case Command::Ping: return {"Ping"};
-        case Command::Pong: return {"Pong"};
-        case Command::SaveChunk: return {"SaveChunk"};
-        case Command::RequestChunk: return {"RequestChunk"};
-        case Command::UploadDir: return {"UploadDir"};
-        case Command::DownloadDir: return {"DownloadDir"};
-        case Command::Exit: return {"Exit"};
+        case Command::None: return {"none"};
+        case Command::Ping: return {"ping"};
+        case Command::Pong: return {"pong"};
+        case Command::SaveChunk: return {"save"};
+        case Command::RequestChunk: return {"request"};
+        case Command::UploadDir: return {"upload"};
+        case Command::DownloadDir: return {"download"};
+        case Command::Verify: return {"verify"};
+        case Command::Exit: return {"exit"};
     }
     return {"Unknown"};
 }
@@ -118,6 +120,23 @@ class UdpPayloadUploadDownloadDir: public UdpPayloadGeneral<UdpPayloadUploadDown
     UdpPayloadUploadDownloadDir(const UdpRawPacket& raw){ fromPacket(raw); }
 
     uint8_t _dir [CHUNK_BYTES];
+};
+
+
+class UdpPayloadVerify: public UdpPayloadGeneral<UdpPayloadVerify>{
+  public:
+    UdpPayloadVerify(){ _command = Command::Verify; }
+    UdpPayloadVerify(const UdpRawPacket& raw){ fromPacket(raw); }
+
+    enum class VerifyStatus: uint8_t{
+        Request = 0U,
+        Passed = 1U,
+        Failed = 2U
+    };
+
+    uint64_t _fileTreeHash;
+    uint32_t _peerNum;
+    VerifyStatus _verifyStatus; 
 };
 
 

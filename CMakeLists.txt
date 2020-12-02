@@ -20,7 +20,7 @@ add_executable(unitTest
     src/chunker.cpp
     src/cli.cpp
     src/cliTest.cpp
-    src/controller.cpp
+    src/localFs.cpp
     src/fileTree.cpp
     src/fileUtil.cpp
     src/hash.cpp
@@ -44,7 +44,7 @@ add_executable(sib
     src/chunker.cpp
     src/cli.cpp
     src/cliMain.cpp
-    src/controller.cpp
+    src/localFs.cpp
     src/fileTree.cpp
     src/fileUtil.cpp
     src/hash.cpp

@@ -5,7 +5,7 @@
 #include "chunker.hpp"
 #include "hash.hpp"
 #include "uvUdpCallbacks.hpp"
-#include "controller.hpp"
+#include "localFs.hpp"
 #include "blob.hpp"
 #include "net.hpp"
 
@@ -35,11 +35,13 @@ class Peer{
 
     Peer(const std::filesystem::path& syncFolder, uint32_t myPeerNum);
 
-    void sendFile(const std::filesystem::path& path, const PeerId& peerId, uint32_t chunkNum = UNDEFINED_CHUNK);
+    void sendChunk(const std::filesystem::path& path, const PeerId& peerId, uint32_t chunkNum = UNDEFINED_CHUNK);
 
     void sendPing(const PeerId& peerId);
 
     void addPeerId(const PeerId& peerId);
+
+    void sendVerify();
 
     /** Returns non-zero on error */
     int cycle(unsigned int cycles = 1U);
@@ -63,6 +65,8 @@ class Peer{
     void sendNotifyNewFile(const std::filesystem::path& path);
 
     void processRequestChunk(const PacketBuffer& packet);
+
+    void processVerify(const PacketBuffer& packet);
 
     void processSaveChunk(UdpRawPacket packetIn);
 

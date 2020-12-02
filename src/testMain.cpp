@@ -1,7 +1,7 @@
 #include "hash.hpp"
 #include "cliTest.hpp"
 #include "schifra8BitAdapterTest.hpp"
-#include "controller.hpp"
+#include "localFs.hpp"
 #include "log.hpp"
 #include "peerTest.hpp"
 #include "peerIdTest.hpp"
@@ -22,7 +22,7 @@ int main() {
     testNet();
     testBlob();
     testSchifra8BitAdapter();
-    testController();
+    testLocalFs();
     // !!! SOMETHING IS DEFINITELY WRONG WITH THIS TEST!!!
     // It has some memory corruption issue.  I am too lazy to fix right now, so I just put it last
     testUvUdpSockets();

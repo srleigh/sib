@@ -6,8 +6,8 @@
  - Store filenames and folder structures as one separate file with references to file blobs
    - Just take snapshots of directory structure, no need to detect diffs/renames
 
-# Data Structures
-## Peer folder structure
+## Data Structures
+### Peer folder structure
  - syncFolder
     - .sib
         - 2  // peer id file
@@ -20,14 +20,14 @@
                 - 1  // head file
                 - hashHex_shardNum
                 - hashHex_shardNum_chunks
-## Head file
+### Head file
 - comma separated file of 3 values in order:
  1. file tree hash
  2. file tree padding
  3. peer number of peer that created head file
 - head file is padded with spaces to be 127 bytes
 
-# Alogirthms
+## Alogirthms
 - Select folder to store
 - Walk whole tree zipping and encrypting every file and storing into blob folder
   - Each file is named with the hash of the original file contents (can eliminate duplicates)
@@ -38,12 +38,12 @@
   - each block must be split into however many distributed nodes we have (eg. 4)
   - save each block segment into the corresponding "shard file"
   - shard files are stored also in blob folder and named with the file hash appended with shard number
-## How shall a new PC sync?
+### How shall a new PC sync?
  - Download latest filetree (pointed to by file called HEAD)
  - Compare with current filetree
  - Sync differences
  - Each filetree needs to point to previous filetree so we can determine which is newer
-## How shall a PC upload changes?
+### How shall a PC upload changes?
  - Build local filetree
  - Download latest filetree
  - Compare differences
@@ -51,18 +51,18 @@
  - Update HEAD file
  - Delete old blobs
  - Each filetree needs to point to previous filetree so we can determine which is newer
-## How to deal with two PC make changes at same time?
+### How to deal with two PC make changes at same time?
  - Can solve this problem later
  - Would be something like:
    - Merge two file trees
    - In case of conflicts save both versions and append PC name to each conflicted file
-## How to upload a folder
+### How to upload a folder
  1. Compress, sync, encode, shard each file into blob folder
  2. Record file tree structure in fileTree.json
  3. Create head file
  4. Send head file to all peers
  5. Peers will see new head file and request all related shards
-## How to download a folder
+### How to download a folder
  - Peer gets process download packet
  - Peer notifies controller
  - Next cycle controller requests head packet
@@ -72,30 +72,33 @@
  - When controller sees all files in filetree are received he decompresses
  
 
-# Setup
+## Setup
 In ubuntu 20 LTS: $ sudo apt install cmake build-essential p7zip-full -y
 git subrepo is used for managing library dependencies.  You shouldn't need to install git subrepo, unless you need to change something with those libs
 https://github.com/ingydotnet/git-subrepo
 
 
-# Build
+## Build
 To build and run tests:
 cd src && ./build.sh
 
 
-# Todo
-## A
-- [ ] Verify command.  Make sure peer has head file and all related shards
+## Todo
+### Bugs
+- [ ] Why getting many None commands from incomming packets?
+### A
+- [ ] Don't notify peers of all files, only head files
+- [ ] Verify command.  Make sure peer has head file and all related shards (almost done, need test)
 - [ ] Clean command. After verified that peers have all shards then we delete old files
 - [ ] Handle multiple uploads and downloads (non-concurrent)
 - [ ] Delete unused files on peers (head files also store all blob hashes, and hash to previous head.  one overall head file.  can only update overall head file by referencing your current head file.  Majority rules?)
 - [ ] Connect to another PC
 - [ ] Reed-Solomon benchmark
 - [ ] Test recovery with missing shards
-## B
+- [ ] Robustness, eg. dropped packets
+### B
 - [ ] Unit tests are getting pretty slow.  Probably not logger
 - [ ] Upload new PeerId json to all peers
-- [ ] Clean up controller.cpp (name even sucks)
 - [ ] gtest
 - [ ] Handle two peers both uploading changes
 - [ ] Add chaos monkey for testing
@@ -114,8 +117,8 @@ cd src && ./build.sh
 - [ ] Code coverage
 - [ ] Run unit tests and coverage on github
 - [ ] DTLS UDP security (Mbed TLS, gnuTLS, openssl?)
-
-## Done
+### Done
+- [x] Clean up controller.cpp (name even sucks)
 - [x] Can we convert all file notifications to just sending the first file chunk instead?  Peer can see that this is new file and request other chunks
     - [x] Fixes bug where peer requests a file before another peer has it yet?
 - [x] Peer management (how to keep track of multiple peers)
@@ -150,15 +153,5 @@ cd src && ./build.sh
 - [x] Save file chunk
 - [x] Send whole file
 - [x] Save whole file
-
-
-
-
-
-
-
-
-
-
 
 

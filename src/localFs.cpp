@@ -1,4 +1,4 @@
-#include "controller.hpp"
+#include "localFs.hpp"
 #include "fileUtil.hpp"
 #include "hash.hpp"
 #include "fileTree.hpp"
@@ -17,13 +17,8 @@
 using namespace std;
 
 
-LocalFs::LocalFs(){
-    _nextDownloadHash = "";
-}
-
-
 void LocalFs::beginDownload(){
-    _nextDownloadHash = "1";
+    _nextDownloadHash = 1U;
 }
 
 
@@ -46,12 +41,12 @@ void LocalFs::processNewHeadFile(const fs::path& headFilePath, std::vector<Blob>
 
 std::vector<Blob> LocalFs::cycle(const std::vector<Blob>& receivedFiles, const fs::path& syncFolder){
     std::vector<Blob> toDownload;
-    if(_nextDownloadHash == "")
+    if(_nextDownloadHash == 0U)
         return toDownload;
-    if (_nextDownloadHash == "1"){
+    if (_nextDownloadHash == 1U){
         Blob b("1_0");
         toDownload.push_back(b);
-        _nextDownloadHash = "2";
+        _nextDownloadHash = 2U;
     }
     if(receivedFiles.size() == 0)
         return toDownload;
@@ -67,23 +62,9 @@ std::vector<Blob> LocalFs::cycle(const std::vector<Blob>& receivedFiles, const f
         fileTreePath = receivedFiles[0].path().parent_path();
         fileTreePath /= fileTreeHash;
 
-        Blob fileTreeBlob(fileTreePath);
-        if (fileTreeBlob.allShardsFullyReceived()){
-            LOG_INFO("Checking if all downloads are complete");
-            bool allDownloaded = true;
-            const auto paths = getAllPathsInFileTree(fileTreePath, fileTreePadding);
-            for (const auto& p : paths){
-                LOG_INFO("Checking path: " + p.string());
-                Blob b(p);
-                if(!b.allShardsFullyReceived()){
-                    allDownloaded = false;
-                    break;
-                }
-            }
-            if (allDownloaded){
-                _nextDownloadHash = "";
-                return toDownload;
-            }
+        if(verifyFileTree(fileTreePath, fileTreePadding)){
+            _nextDownloadHash = 0U;
+            return toDownload;
         }
         LOG_INFO("Still waiting for more downloads");
     }
@@ -281,7 +262,7 @@ bool LocalFs::isHeadFile(const fs::path& headFilePath){
 
 
 void LocalFs::createHeadFile(const fs::path& fileTreeCompressOutPath, const uint32_t peerNum){
-    // File 1 is unencrypted text file and only content is hash of fileTree, and the padding of fileTree
+    // File 1 is unencrypted text file and only content is hash of fileTree, padding of fileTree, and peerNum of uploader
     const std::string fileTreeHash = fileTreeCompressOutPath.filename();
     vector<uint8_t> headContents;
     for (auto c : fileTreeHash)
@@ -337,6 +318,40 @@ std::tuple<std::string, size_t, uint32_t> LocalFs::readHeadFile(const fs::path& 
 }
 
 
+bool LocalFs::verify(const fs::path& syncFolder, const uint64_t fileTreeHashVerify){
+    const auto headFilePath = createPath(syncFolder, "/.sib/blob/1/1_0");
+    if (!fs::exists(headFilePath))
+        return false;
+    const auto [fileTreeHash, fileTreePadding, peerNum] = readHeadFile(headFilePath);
+    if(fileTreeHashVerify != hexToHash(fileTreeHash))
+        return false;
+    const auto fileTreeBlobPath = createPath(syncFolder, "/.sib/blob/1/", fileTreeHash);
+    return verifyFileTree(fileTreeBlobPath, fileTreePadding);
+}
+
+
+uint64_t LocalFs::getHeadHash(const fs::path& syncFolder){
+    const auto headFilePath = createPath(syncFolder, "/.sib/blob/1/1_0");
+    LOG_ASSERT(fs::exists(headFilePath), "Could not find head file");
+    const auto [hash, _1, _2] = readHeadFile(headFilePath);
+    return hexToHash(hash);
+}
+
+
+bool LocalFs::verifyFileTree(const fs::path& fileTreePath, const size_t fileTreePadding){
+    if(!fs::exists(fileTreePath))
+            return false;
+    Blob fileTreeBlob(fileTreePath);
+    if(!fileTreeBlob.allShardsFullyReceived())
+        return false;
+    const auto paths = getAllPathsInFileTree(fileTreePath, fileTreePadding);
+    for (const auto& p : paths){
+        Blob b(p);
+        if(!b.allShardsFullyReceived())
+            return false;
+    }
+    return true;
+}
 
 
 void testSaveAndLoadDir(){
@@ -374,8 +389,8 @@ void testSaveAndLoadDir(){
 
 
 
-void testController(){
-    cout << "\n### testController\n";
+void testLocalFs(){
+    cout << "\n### testLocalFs\n";
     testSaveAndLoadDir();
 }
 
