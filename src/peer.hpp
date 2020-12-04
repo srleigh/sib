@@ -73,14 +73,6 @@ class Peer{
 
     void processDataOut();
 
-    PeerId getPeerByIp(const std::string& ip);
-
-    PeerId getPeerByPathOrShardNum(const std::filesystem::path& path, uint8_t shardNum);
-
-    PeerId getPeerByShardNum(uint8_t shardNum);
-
-    PeerId getPeerByPeerNum(uint32_t peerNum);
-
     /** Returns number of bytes sent, or -ve value on error */
     int sendPacket(UdpRawPacket& packet, const PeerId& peerId);
 
@@ -88,7 +80,7 @@ class Peer{
 
     std::vector<Blob> _filesReceived;
 
-    std::vector<PeerId> _peerIds;
+    PeerIds _peerIds;
 
     PeerId _myId;
 

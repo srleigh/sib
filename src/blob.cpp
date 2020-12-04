@@ -19,60 +19,67 @@ std::unique_ptr<iReedSolomon> Blob::_pRSEncoder;
 
 
 Blob::Blob(){
-    // RS encoder is initialized one time when a blob is first created
-    // This is because RS encoder is expensive to initialize
-    if(nullptr == _pRSEncoder.get())
-    {
-        _pRSEncoder = std::make_unique<Schifra8BitAdapter>();
-        _pRSEncoder->init();
-    }
+    tryInitEncoder();
 }
 
 
-Blob::Blob(const std::filesystem::path& path){
-    // RS encoder is initialized one time when a blob is first created
-    // This is because RS encoder is expensive to initialize
-    if(nullptr == _pRSEncoder.get())
-    {
-        _pRSEncoder = std::make_unique<Schifra8BitAdapter>();
-        _pRSEncoder->init();
-    }
+Blob::Blob(const fs::path& path){
+    tryInitEncoder();
     _path = path;
 }
 
+Blob::Blob(const fs::path& syncFolder, const uint32_t accountNum, const uint64_t hash, const uint8_t shard){
+    tryInitEncoder();
+    auto myPath = syncFolder;
+    myPath = myPath.append(".sib/blob");
+    myPath /= std::to_string(accountNum);
+    myPath /= hashToHex(hash) + "_" + std::to_string(shard);
+    _path = myPath;
+}
 
-void Blob::compress(const std::filesystem::path& fromPath){
+void Blob::compress(const fs::path& fromPath){
     auto temp = _path.parent_path();
     temp /= "temp";
-    std::filesystem::create_directories(temp.parent_path());
-    if(std::filesystem::exists(temp))
-        std::filesystem::remove(temp);
-    std::filesystem::copy(fromPath, temp);
+    fs::create_directories(temp.parent_path());
+    if(fs::exists(temp))
+        fs::remove(temp);
+    fs::copy(fromPath, temp);
     LOG_INFO("Compressing " + temp.filename().string() + " to " + _path.filename().string());
     std::string command = "7z a " + _path.string() + " " + fromPath.string() + " > nul";
-    std::filesystem::remove(temp);
+    fs::remove(temp);
     system(command.c_str());
 }
 
 
-void Blob::decompress(const std::filesystem::path& toPath){
+void Blob::decompress(const fs::path& toPath){
     LOG_INFO("Decompressing " + _path.string() + " to " + toPath.string());
     auto temp = _path.parent_path();
     temp /= "temp";
-    if(std::filesystem::exists(temp))
-        std::filesystem::remove(temp);
+    if(fs::exists(temp))
+        fs::remove(temp);
     std::string command = "7z e " + _path.string() + " -so > " + temp.string();
     system(command.c_str());
-    std::filesystem::create_directories(toPath.parent_path());
-    if(std::filesystem::exists(toPath))
-        std::filesystem::remove(toPath);
-    std::filesystem::copy(temp, toPath);
-    std::filesystem::remove(temp);
+    fs::create_directories(toPath.parent_path());
+    if(fs::exists(toPath))
+        fs::remove(toPath);
+    fs::copy(temp, toPath);
+    fs::remove(temp);
 }
 
 
-std::vector<std::filesystem::path> Blob::encode(const size_t shards){
-    std::vector<std::filesystem::path> shardsPathsOut;
+void Blob::saveChunk(const std::vector<uint8_t>& data, const size_t chunkNum, const uint64_t totalLen){
+    std::vector<uint8_t> toWrite{data};
+    const uint64_t byteOffset = chunkNum * CHUNK_BYTES;
+    if(byteOffset + data.size() > totalLen)
+        toWrite.resize(totalLen - byteOffset);  // don't write past end of file on on last chunk
+
+    saveBytesToFile(toWrite, _path, byteOffset);
+    setChunkFileBit(ChunkStatus::Received, chunkNum, totalLen);
+}
+
+
+std::vector<fs::path> Blob::encode(const size_t shards){
+    std::vector<fs::path> shardsPathsOut;
     std::vector<uint8_t> inData = loadFileAsBytes(_path);
     iReedSolomon::Error e{iReedSolomon::Error::None};
     const auto blocks = _pRSEncoder->encode(inData, e);
@@ -100,7 +107,7 @@ std::vector<std::filesystem::path> Blob::encode(const size_t shards){
             }
         }
         numElementsCopied += numElementsToCopy;
-        std::filesystem::path shardPath = _path;
+        fs::path shardPath = _path;
         shardPath += "_" + std::to_string(shard);
         LOG_DBG(shardVec[shard-1].size());
         saveBytesToFile(shardVec[shard-1], shardPath);
@@ -115,7 +122,7 @@ void Blob::decode(const size_t shards, const ssize_t padding) const{
     RSBlocks blocks;
     size_t numElementsCopied = 0U;
     for (int shard = 1; shard<=shards; shard++){
-        std::filesystem::path shardPath = _path;
+        fs::path shardPath = _path;
         shardPath += "_" + std::to_string(shard);
         const std::vector<uint8_t> shardData = loadFileAsBytes(shardPath);
         LOG_DBG(shardData.size());
@@ -161,9 +168,9 @@ void Blob::decode(const size_t shards, const ssize_t padding) const{
 }
 
 
-std::vector<std::filesystem::path> Blob::getShardPaths(){
+std::vector<fs::path> Blob::getShardPaths(){
     const std::string myHashHex = hashToHex(Blob(_path).hash());
-    std::vector<std::filesystem::path> shardPaths;
+    std::vector<fs::path> shardPaths;
     for (int shard = 1; shard <= 8; shard++){
         auto shardPath = _path.parent_path();
         shardPath /= myHashHex + "_" + std::to_string(shard);
@@ -213,26 +220,35 @@ bool Blob::allShardsFullyReceived(){
 }
 
 Blob Blob::baseBlob() const{
-    std::filesystem::path basePath = _path.parent_path();
+    fs::path basePath = _path.parent_path();
     basePath /= hashToHex(hash());
     return Blob(basePath);
 }
 
+void Blob::tryInitEncoder(){
+    // RS encoder is initialized one time when a blob is first created
+    // This is because RS encoder is expensive to initialize
+    if(nullptr == _pRSEncoder.get())
+    {
+        _pRSEncoder = std::make_unique<Schifra8BitAdapter>();
+        _pRSEncoder->init();
+    }
+}
 
 
 void testRSEncode(){
     std::cout << "## RSEncode\n";
     Log::erase();
 
-    const std::filesystem::path toEncode = std::filesystem::current_path().append("test/scratch/sampleFile.txt");
-    std::filesystem::path beforeEncoding = std::filesystem::current_path().append("test/scratch/sampleFile.txt");
+    const fs::path toEncode = fs::current_path().append("test/scratch/sampleFile.txt");
+    fs::path beforeEncoding = fs::current_path().append("test/scratch/sampleFile.txt");
     writeRandomFile(toEncode);
     beforeEncoding += "_beforeEncoding";
     LOG_INFO("Encoding...");
     Blob b(toEncode);
     b.encode();
 
-    std::filesystem::rename(toEncode, beforeEncoding);
+    fs::rename(toEncode, beforeEncoding);
     LOG_INFO("Decoding...");
     b.decode();
     const auto dataIn = loadFileAsBytes(beforeEncoding);

@@ -7,18 +7,21 @@
 #include <memory>
 #include <vector>
 
+namespace fs = std::filesystem;
 
 class Blob{
   public:
     Blob();
 
-    Blob(const std::filesystem::path& path);
+    Blob(const fs::path& path);
+
+    Blob(const fs::path& syncFolder, uint32_t accoutNum, uint64_t hash, uint8_t shard);
 
     /** RS encode a file into blocks
      *
      * Split each block into roughly equal sized shards
      */
-    std::vector<std::filesystem::path> encode(size_t shards = 8U);
+    std::vector<fs::path> encode(size_t shards = 8U);
 
     /** Find local shards of the given file and decode it
      *
@@ -28,12 +31,14 @@ class Blob{
     void decode(size_t shards = 8U, ssize_t padding = -1) const;
 
     /** Compress a file using 7z */
-    void compress(const std::filesystem::path& fromPath);
+    void compress(const fs::path& fromPath);
 
     /** Decompress a file using 7z */
-    void decompress(const std::filesystem::path& toPath);
+    void decompress(const fs::path& toPath);
 
-    std::vector<std::filesystem::path> getShardPaths();
+    void saveChunk(const std::vector<uint8_t>& data, size_t chunkNum, uint64_t totalLen);
+
+    std::vector<fs::path> getShardPaths();
 
     uint8_t shard() const;
 
@@ -47,7 +52,7 @@ class Blob{
 
     size_t getNumChunks() const;
 
-    std::filesystem::path path() const { return _path; }
+    fs::path path() const { return _path; }
 
     bool shardFullyReceived();
 
@@ -56,7 +61,9 @@ class Blob{
     Blob baseBlob() const;
 
   private:
-    std::filesystem::path _path;   
+    void tryInitEncoder();
+
+    fs::path _path;   
 
     /** Pointer to a Reed-Solomon encoder.
      * 

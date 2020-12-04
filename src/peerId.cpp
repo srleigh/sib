@@ -113,3 +113,55 @@ bool PeerId::operator <(const PeerId& other) const{
 bool PeerId::hasShard(const size_t shard) const{
     return _shards[shard-1];
 }
+
+
+PeerId PeerIds::getPeerByIp(const std::string& ip){
+    for (const auto& p : _peerIds){
+        if (p._ip == ip)
+            return p;
+    }
+    LOG_INFO(ip);
+    LOG_ASSERT(false, "Could not find peer with given ip");
+    return PeerId();
+}
+
+
+PeerId PeerIds::getPeerByPathOrShardNum(const fs::path& path, const uint8_t shardNum){
+    const uint32_t accountNum = fileNamePeer(path);
+    for (const auto& p : _peerIds){
+        if(p._accountNum == accountNum)
+            return p;
+    }
+    for (const auto& p : _peerIds){
+        if (p.hasShard(shardNum))
+            return p;
+    }
+    LOG_DBG(accountNum);
+    LOG_DBG(shardNum);
+    LOG_ASSERT(false, "Could not find peer with given finger print or shardNum");
+    return PeerId();
+}
+
+
+PeerId PeerIds::getPeerByShardNum(const uint8_t shardNum){
+    if (shardNum == 0U)
+        return (*_peerIds.begin());
+    for (const auto& p : _peerIds){
+        if (p.hasShard(shardNum))
+            return p;
+    }
+    LOG_DBG(shardNum);
+    LOG_ASSERT(false, "Could not find peer with given shardNum");
+    return PeerId();
+}
+
+
+PeerId PeerIds::getPeerByPeerNum(const uint32_t peerNum){
+    for (const auto& p : _peerIds){
+        if (p._peerNum == peerNum)
+            return p;
+    }
+    LOG_DBG(peerNum);
+    LOG_ASSERT(false, "Could not find peer with given peerNum");
+    return PeerId();
+}

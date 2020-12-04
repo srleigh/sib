@@ -81,7 +81,7 @@ void testPing(){
 
 
 void testSendChunkTwoPeers(){
-    testSetup("SendFileTwoPeers");
+    testSetup("SendChunkTwoPeers");
 
     Swarm swarm{2};
     const auto fileToSend = createPath({swarm.get(0)._syncFolder.string(), ".sib/blob/1/7_1"});

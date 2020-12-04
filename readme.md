@@ -20,6 +20,9 @@
                 - 1  // head file
                 - hashHex_shardNum
                 - hashHex_shardNum_chunks
+### File tree
+- json
+- hashes, padding, and paths of all blobs in sync folder
 ### Head file
 - comma separated file of 3 values in order:
  1. file tree hash
