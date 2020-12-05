@@ -199,6 +199,11 @@ void Blob::removeChunkFile(){
 }
 
 
+void Blob::setAllChunks(const ChunkStatus status){
+    Chunker::setAllChunks(_path, status);
+}
+
+
 void Blob::setChunkFileBit(const ChunkStatus status, const size_t chunkNum, const uint64_t bytes){
     Chunker::setChunkFileBit(_path, status, chunkNum, bytes);
 }

@@ -17,7 +17,7 @@ class LocalFs{
   public:
     void beginDownload();
 
-    std::vector<Blob> cycle(const std::vector<Blob>& receivedFiles, const fs::path& syncFolder);
+    std::vector<std::pair<Blob, int>> cycle(const std::vector<Blob>& receivedFiles, const fs::path& syncFolder, const std::bitset<8U> myShards);
 
     /** Compress all files in a directory to the outPath
      *
@@ -38,6 +38,8 @@ class LocalFs{
     
     uint64_t getHeadHash(const fs::path& syncFolder);
 
+    void clean(const fs::path& syncFolder, const std::bitset<MAX_SHARDS> myShards);
+
   private:
     FileTree getFileTree(const fs::path& fileTreePath, size_t fileTreePadding);
 
@@ -57,9 +59,12 @@ class LocalFs{
 
     bool getHeadFile(const fs::path& searchPath, fs::path& headFilePath);
 
-    void processNewHeadFile(const fs::path& headFilePath, std::vector<Blob>& toDownload);
+    std::pair<Blob, int> processNewHeadFile(const fs::path& headFilePath);
 
-    uint8_t _nextDownloadHash = 0U;
+    std::vector<std::pair<Blob, int>> processNewFileTree(const fs::path& fileTreePath, size_t fileTreePadding, int peerNum, const std::bitset<8U> myShards);
+
+    enum class Download: uint8_t{ None = 0U, Head = 1U, Blobs = 2U};
+    Download _nextDownloadHash = Download::None;
 };
 
 

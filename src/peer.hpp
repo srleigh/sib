@@ -41,6 +41,12 @@ class Peer{
 
     void sendVerify();
 
+    void sendClean();
+
+    void setNoShardsVerified();
+
+    bool areAllShardsVerified();
+
     /** Returns non-zero on error */
     int cycle(unsigned int cycles = 1U);
 
@@ -66,6 +72,8 @@ class Peer{
 
     void processVerify(const PacketBuffer& packet);
 
+    void processClean();
+
     void processSaveChunk(UdpRawPacket packetIn);
 
     /** Returns non-zero on exit command */
@@ -79,6 +87,8 @@ class Peer{
     std::list<ChunkPeerPair> _chunksToSend;
 
     std::vector<Blob> _filesReceived;
+
+    std::array<bool, 8U> _isShardSaved;
 
     PeerIds _peerIds;
 

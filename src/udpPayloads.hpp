@@ -17,7 +17,8 @@ enum class Command: uint8_t{
     UploadDir = 5U,
     DownloadDir = 6U,
     Verify = 7U,
-    Exit = 8U
+    Clean = 8U,
+    Exit = 9U
 };
 
 
@@ -31,6 +32,7 @@ inline std::string toString(const Command c){
         case Command::UploadDir: return {"upload"};
         case Command::DownloadDir: return {"download"};
         case Command::Verify: return {"verify"};
+        case Command::Clean: return {"clean"};
         case Command::Exit: return {"exit"};
     }
     return {"Unknown"};
@@ -43,9 +45,7 @@ constexpr uint32_t DEFAULT_RECEIVE_PORT = 9000U;
 
 struct UdpRawPacket{
     UdpRawPacket(){ _data.fill(0); }
-
     Command command(){ return static_cast<Command>(_data[1]); }
-
     uint8_t* data(){ return _data.data(); }
 
     std::array<uint8_t, MAX_UPD_PACKET_SIZE> _data;
@@ -138,6 +138,14 @@ class UdpPayloadVerify: public UdpPayloadGeneral<UdpPayloadVerify>{
     uint64_t _fileTreeHash;
     uint32_t _peerNum;
     VerifyStatus _verifyStatus; 
+};
+
+
+
+class UdpPayloadClean: public UdpPayloadGeneral<UdpPayloadClean>{
+    public:
+    UdpPayloadClean(){ _command = Command::Clean; }
+    UdpPayloadClean(const UdpRawPacket& raw){ fromPacket(raw); }
 };
 
 

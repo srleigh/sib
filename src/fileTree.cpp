@@ -98,7 +98,6 @@ string FileTree::toString () const {
             out+= hashToHex(hash) + ": " + path.string() + "\n";
         }
     }
-    out += "\n";
     return out;
 }
 

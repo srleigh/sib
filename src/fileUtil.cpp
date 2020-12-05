@@ -23,7 +23,7 @@ fs::path createPath(const std::vector<std::string> parts){
 
 
 std::vector<uint8_t> loadFileAsBytes(fs::path p){
-    LOG_ASSERT(fs::exists(p), "Tried to get file size, but file doesn't exist: " + p.string());
+    LOG_ASSERT(fs::exists(p), "Tried to get file size, but file doesn't exist:\n" + p.string());
     const size_t length = fs::file_size(p);
     std::ifstream f(p.string(), std::ios::binary | std::ios::in);
     if (!f)

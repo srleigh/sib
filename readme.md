@@ -90,15 +90,13 @@ cd src && ./build.sh
 ### Bugs
 - [ ] Why getting many None commands from incomming packets?
 ### A
-- [ ] All peers need all shards of fileTree?  Otherwise they cannot verify they have all correct shards
-- [ ] Verify command.  Make sure peer has head file and all related shards (almost done, need test)
-- [ ] Don't notify peers of all files, only head files
+- [ ] Clean command. After verified that peers have all shards then we delete old files
 - [ ] Connect to another PC
 - [ ] Reed-Solomon benchmark
-- [ ] Test recovery with missing shards
-- [ ] Robustness, eg. dropped packets
+- [ ] Robustness
+    - [ ] Recovery with missing shards
+    - [ ] Dropped packets
 ### B
-- [ ] Clean command. After verified that peers have all shards then we delete old files
 - [ ] Delete unused files on peers (head files also store all blob hashes, and hash to previous head.  one overall head file.  can only update overall head file by referencing your current head file.  Majority rules?)
 - [ ] Handle multiple uploads and downloads (non-concurrent)
 - [ ] Unit tests are getting pretty slow.  Probably not logger
@@ -122,6 +120,9 @@ cd src && ./build.sh
 - [ ] Run unit tests and coverage on github
 - [ ] DTLS UDP security (Mbed TLS, gnuTLS, openssl?)
 ### Done
+- [x] Don't notify peers of all files, only head files
+- [x] All peers need all shards of fileTree?  Otherwise they cannot verify they have all correct shards
+- [x] Verify command.  Make sure peer has head file and all related shards (almost done, need test)
 - [x] Clean up controller.cpp (name even sucks)
 - [x] Can we convert all file notifications to just sending the first file chunk instead?  Peer can see that this is new file and request other chunks
     - [x] Fixes bug where peer requests a file before another peer has it yet?

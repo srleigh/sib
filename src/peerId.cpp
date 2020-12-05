@@ -63,7 +63,11 @@ void PeerId::writeToJson(const std::vector<PeerId>& peerIds, const std::filesyst
     jsonFile << j;
     jsonFile.close();
     LOG_INFO("Writing peers IDs to file: " + jsonPath.string());
-    LOG_INFO("json contents: " + j.dump());
+    std::string jsonContents;
+    for(const auto& jsonData : j){
+        jsonContents += jsonData.dump() + "\n";
+    }
+    LOG_INFO("Json contents:\n" + jsonContents);
     LOG_INFO("Finished writing peer IDs to json file");
 }
 

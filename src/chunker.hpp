@@ -18,6 +18,8 @@ using Chunk = std::array<uint8_t, CHUNK_BYTES>;
 /**  Maintain file chunks */
 class Chunker{
   public:
+    static void setAllChunks(const std::filesystem::path& p, ChunkStatus status);
+
     static void setChunkFileBit(const std::filesystem::path& p, const ChunkStatus status, size_t chunkNum, uint64_t bytes);
 
     static Chunk getChunk(const std::filesystem::path& p, uint32_t chunkNum);
@@ -30,10 +32,10 @@ class Chunker{
 
     static bool everyChunkStatus(const std::filesystem::path& p, const ChunkStatus status);
 
+    static std::string printChunkData(const std::filesystem::path& p);
+
   private:
     static std::filesystem::path chunkPath(const std::filesystem::path& p);
-
-    static std::string printChunkData(const std::filesystem::path& p);
 
     static bool hasChunkFile(const std::filesystem::path& p);
 

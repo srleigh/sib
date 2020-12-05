@@ -136,13 +136,7 @@ void Client::sendUploadCommand(){
     UdpPayloadUploadDownloadDir payload;
     payload._command =  Command::UploadDir;
     auto rawPacket = payload.toRawPacket();
-    const int bytesSent = _net.sendPacket(rawPacket, _peerId);
-    if(bytesSent == MAX_UPD_PACKET_SIZE){
-        LOG_USRMSG("Client sent upload command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
-    }
-    else{
-        LOG_USRMSG("Client failed to send upload command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
-    }
+    sendPacket(rawPacket, "upload");
 }
 
 
@@ -150,13 +144,7 @@ void Client::sendDownloadCommand(){
     UdpPayloadUploadDownloadDir payload;
     payload._command =  Command::DownloadDir;
     auto rawPacket = payload.toRawPacket();
-    const int bytesSent = _net.sendPacket(rawPacket, _peerId);
-    if(bytesSent == MAX_UPD_PACKET_SIZE){
-        LOG_USRMSG("Client sent download command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
-    }
-    else{
-        LOG_USRMSG("Client failed to send download command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
-    }
+    sendPacket(rawPacket, "download");
 }
 
 
@@ -164,26 +152,25 @@ void Client::sendVerifyCommand(){
     UdpPayloadVerify payload;
     payload._verifyStatus = UdpPayloadVerify::VerifyStatus::SendRequests;
     auto rawPacket = payload.toRawPacket();
-    const int bytesSent = _net.sendPacket(rawPacket, _peerId);
-    if(bytesSent == MAX_UPD_PACKET_SIZE){
-        LOG_USRMSG("Client sent verify command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
-    }
-    else{
-        LOG_USRMSG("Client failed to verify exit command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
-    }
+    sendPacket(rawPacket, "verify");
 }
 
 
 void Client::sendExitCommand(){
-    UdpPayloadExit payload;
-    auto rawPacket = payload.toRawPacket();
-    const int bytesSent = _net.sendPacket(rawPacket, _peerId);
-    if(bytesSent == MAX_UPD_PACKET_SIZE){
-        LOG_USRMSG("Client sent exit command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
-    }
-    else{
-        LOG_USRMSG("Client failed to send exit command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
-    }
+    auto rawPacket = UdpPayloadExit().toRawPacket();
+    sendPacket(rawPacket, "exit");
 }
 
+
+void Client::sendPacket(const UdpRawPacket& packet, const std::string& command){
+    auto rawPacket = packet;
+    const int bytesSent = _net.sendPacket(rawPacket, _peerId);
+    if(bytesSent == MAX_UPD_PACKET_SIZE){
+        LOG_USRMSG("Client sent " + command + " command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
+    }
+    else{
+        LOG_USRMSG("Client failed to send " + command + " command to " + _peerId._ip + ":" + std::to_string(_peerId._port));
+    }
+
+}
 

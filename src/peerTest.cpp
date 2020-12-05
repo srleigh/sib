@@ -232,7 +232,36 @@ void testVerify(){
     s.cycle(200);
 
     s.get(0).sendVerify();
+    LOG_ASSERT(!s.get(0).areAllShardsVerified(), "All shards are verified even though verification messages were never sent");
     s.cycle(200);
+
+    LOG_ASSERT(s.get(0).areAllShardsVerified(), "Could not verify that all shards were saved");
+
+    testTearDown();
+}
+
+
+void testClean(){
+    testSetup("Clean");
+
+    Swarm s{3};
+    writeRandomFile(s.get(0)._syncFolder.string() + "/sampleFile.txt");
+
+    UdpPayloadUploadDownloadDir payload;
+    s.get(0).processUpload(payload.toRawPacket());
+    s.cycle(200);
+
+    int fileCountBefore = 0;
+    for (const auto& f : fs::directory_iterator(createPath(s.get(0)._syncFolder, "/.sib/blob/1/")))
+        fileCountBefore++;
+
+    s.get(0).sendClean();
+    s.cycle(200);
+
+    int fileCountAfter = 0;
+    for (const auto& f : fs::directory_iterator(createPath(s.get(0)._syncFolder, "/.sib/blob/1/")))
+        fileCountAfter++;
+    LOG_ASSERT(fileCountAfter < fileCountBefore, "No files were removed");
 
     testTearDown();
 }
@@ -247,6 +276,7 @@ void testPeer(){
     testManyPeers();
     testFolders();
     testSyncLargeFile();
-//    testVerify();
+    testVerify();
+    testClean();
 }
 

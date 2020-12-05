@@ -56,15 +56,18 @@ int Peer::cycle(unsigned int cycles){
             return ret;
         }
         processDataOut();
-        std::vector<Blob> filesToDownload = _localFs.cycle(_filesReceived, _syncFolder);
-        for (const auto& f: filesToDownload){
-            const auto shard = f.shard();
+        std::vector<std::pair<Blob, int>> filesToDownload = _localFs.cycle(_filesReceived, _syncFolder, _myId._shards);
+        for (const auto& [blob, peerNum]: filesToDownload){
+            const auto shard = blob.shard();
+            int requestFromPeer = peerNum;
+            if(peerNum == -1)
+                requestFromPeer = _peerIds.getPeerByShardNum(shard)._peerNum;
             if(shard != 0){
-                requestChunks(f, _peerIds.getPeerByShardNum(shard)._peerNum, 1, 0);
+                requestChunks(blob, requestFromPeer, 1, 0);
             }
             else{
                 // todo: currently head file is only requested from one peer, but could come from any/all
-                requestChunks(f, _peerIds.getPeerByShardNum(shard)._peerNum, 1, 0);
+                requestChunks(blob, requestFromPeer, 1, 0);
             }
         }
         _filesReceived.clear();
@@ -191,10 +194,26 @@ void Peer::sendVerify(){
     payload._verifyStatus = UdpPayloadVerify::VerifyStatus::Request;
     payload._fileTreeHash = _localFs.getHeadHash(_syncFolder);
 
+    setNoShardsVerified();
     for (const auto& pId : _peerIds){
         UdpRawPacket packetOut = payload.toRawPacket();
         sendPacket(packetOut, pId );
     }
+}
+
+
+void Peer::setNoShardsVerified(){
+    for(auto& status : _isShardSaved)
+        status = false;
+}
+
+
+bool Peer::areAllShardsVerified(){
+    for(const auto status : _isShardSaved)
+        if(!status){
+            return false;
+        }
+    return true;
 }
 
 
@@ -212,17 +231,35 @@ void Peer::processVerify(const PacketBuffer& packet){
             // todo: cleanup local FS?
         }
         else{
-            _localFs.verify(_syncFolder, payloadIn._fileTreeHash, _myId._shards);
             LOG_ASSERT(false, "verify failed");
         }
         UdpRawPacket packet = payloadOut.toRawPacket();
         sendPacket(packet, _peerIds.getPeerByPeerNum(payloadIn._peerNum));
     } else if(payloadIn._verifyStatus == UdpPayloadVerify::VerifyStatus::Passed){
         LOG_USRMSG("Got verification success from peer: " + std::to_string(payloadIn._peerNum));
-        // todo: do something...
+        for (int shard = 1; shard <= 8U; shard++)
+            if(payloadIn._peerNum == _peerIds.getPeerByShardNum(shard)._peerNum)
+                _isShardSaved[shard-1] = true;
+        if (areAllShardsVerified())
+            LOG_USRMSG("All shards stored successfully!");
     } else if(payloadIn._verifyStatus == UdpPayloadVerify::VerifyStatus::SendRequests){
         sendVerify();
     }
+}
+
+
+void Peer::sendClean(){
+    LOG_USRMSG("[" + std::to_string(_myId._peerNum) + "] Send clean");
+    UdpPayloadClean payload;
+    for (const auto& pId : _peerIds){
+        UdpRawPacket packetOut = payload.toRawPacket();
+        sendPacket(packetOut, pId );
+    }
+}
+
+
+void Peer::processClean(){
+    _localFs.clean(_syncFolder, _myId._shards);
 }
 
 
@@ -293,6 +330,9 @@ int Peer::processDataIn(){
             return 0;
         case Command::Verify:
             processVerify(newPacketBuf);
+            return 0;
+        case Command::Clean:
+            processClean();
             return 0;
         case Command::Exit:
             return 1;

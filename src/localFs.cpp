@@ -13,42 +13,57 @@
 #include <iostream>
 #include <string>
 #include <sstream>
+#include <set>
 
 using namespace std;
 
 
 void LocalFs::beginDownload(){
-    _nextDownloadHash = 1U;
+    _nextDownloadHash = Download::Head;
 }
 
 
-void LocalFs::processNewHeadFile(const fs::path& headFilePath, std::vector<Blob>& toDownload){
+std::pair<Blob, int> LocalFs::processNewHeadFile(const fs::path& headFilePath){
     LOG_INFO("Processing new head file");
     auto headFileShardPath = createPath({headFilePath.string() + "_0"});
-    if(fs::exists(headFilePath)){
-        LOG_USRMSG("Overwriting head file.  Usecase not yet handled");
-        return;
-    }
+    if(fs::exists(headFilePath))
+        LOG_INFO("Overwriting head file");
     LOG_ASSERT(fs::exists(headFileShardPath), "Tried to copy file, but file doesn't exist: " + headFileShardPath.string());
-    fs::copy_file(headFileShardPath, headFilePath);
+    fs::copy_file(headFileShardPath, headFilePath, fs::copy_options::overwrite_existing);
     const auto [fileTreeHash, fileTreePadding, peerNum] = readHeadFile(headFilePath);
     LOG_INFO("Filetree hash: " + fileTreeHash);
     Blob b(fileTreeHash);
-    toDownload.push_back(createPath(b.path(), "_0"));
-    // Request all shards of fileTree
-    //for (const auto& p: b.getShardPaths())
-    //    toDownload.push_back(p);
+    return {createPath(b.path(), "_0"), -1};
 }
 
 
-std::vector<Blob> LocalFs::cycle(const std::vector<Blob>& receivedFiles, const fs::path& syncFolder){
-    std::vector<Blob> toDownload;
-    if(_nextDownloadHash == 0U)
-        return toDownload;
-    if (_nextDownloadHash == 1U){
+std::vector<std::pair<Blob, int>> LocalFs::processNewFileTree(const fs::path& fileTreePath, const size_t fileTreePadding, const int peerNum, const std::bitset<8U> myShards){
+    LOG_INFO("Just received file tree: " + fileTreePath.filename().string());
+    std::vector<std::pair<Blob, int>> toDownload;
+    const auto paths = getAllPathsInFileTree(createPath(fileTreePath, "_0"), fileTreePadding);
+    for (const auto& p : paths){
+        if(_nextDownloadHash == Download::Blobs){
+            // get all shards because I am recovering sync folder
+            toDownload.emplace_back(p, -1);  // get peerNum by shard
+            LOG_INFO("Request from file tree: " + p.filename().string());
+        }else{
+            // other peer pushed new file tree so only download shards I need to store
+            if(myShards[Blob(p).shard() - 1]){
+                toDownload.emplace_back(p, peerNum);
+                LOG_INFO("Request from file tree: " + p.filename().string());
+            }
+        }
+    }
+    return toDownload;
+}
+
+
+std::vector<std::pair<Blob, int>> LocalFs::cycle(const std::vector<Blob>& receivedFiles, const fs::path& syncFolder, const std::bitset<8U> myShards){
+    std::vector<std::pair<Blob, int>> toDownload;
+    if (_nextDownloadHash == Download::Head){
         Blob b("1_0");
-        toDownload.push_back(b);
-        _nextDownloadHash = 2U;
+        toDownload.emplace_back(b, -1);
+        _nextDownloadHash = Download::Blobs;
     }
     if(receivedFiles.size() == 0)
         return toDownload;
@@ -56,36 +71,26 @@ std::vector<Blob> LocalFs::cycle(const std::vector<Blob>& receivedFiles, const f
     fs::path headFilePath;
     fs::path fileTreePath;
     size_t fileTreePadding;
+    uint32_t peerNum;
 
     if(getHeadFile(receivedFiles[0].path().parent_path(), headFilePath)){
         std::string fileTreeHash;
-        uint32_t peerNum;
         std::tie(fileTreeHash, fileTreePadding, peerNum) = readHeadFile(headFilePath);
         fileTreePath = receivedFiles[0].path().parent_path();
         fileTreePath /= fileTreeHash;
-
-        if(verifyFileTree(createPath(fileTreePath, "_0"), fileTreePadding)){
-            _nextDownloadHash = 0U;
-            return toDownload;
-        }
-        LOG_INFO("Still waiting for more downloads");
     }
 
     for (const auto& r : receivedFiles){
         if(isHeadFile(r.path())){
-            processNewHeadFile(r.path(), toDownload);
+            const auto newDownload = processNewHeadFile(r.path());
+            toDownload.push_back(newDownload);
         }
         else if (r.path() == fileTreePath){
-            LOG_INFO("Just received file tree: " + r.path().filename().string());
-            const auto paths = getAllPathsInFileTree(createPath(fileTreePath, "_0"), fileTreePadding);
-            for (const auto& p : paths){
-                toDownload.push_back(p);
-                LOG_INFO("Request from file tree: " + p.string());
-            }
+            const auto newDownloads = processNewFileTree(fileTreePath, fileTreePadding, peerNum, myShards);
+            for(const auto& d : newDownloads)
+                toDownload.push_back(d);
         }
         else if(r.path() != headFilePath){
-            LOG_INFO("receive path: " + r.path().string());
-            LOG_INFO("headfilepath: " + headFilePath.string());
             const FileTree fileTree = getFileTree(createPath(fileTreePath, "_0"), fileTreePadding);
             LOG_INFO("Received complete file: " + r.baseBlob().path().string());
             LOG_INFO("FileTree: " + fileTree.toString());
@@ -102,12 +107,19 @@ std::vector<Blob> LocalFs::cycle(const std::vector<Blob>& receivedFiles, const f
         }
     }
 
+    if(verifyFileTree(createPath(fileTreePath, "_0"), fileTreePadding)){
+        _nextDownloadHash = Download::None;
+    }
+    else{
+        LOG_INFO("Still waiting for more downloads");
+    }
+
     return toDownload;
 }
 
 
 void LocalFs::saveDir(const fs::path& inPath, const fs::path& outPath, const uint32_t peerNum){
-    LOG_INFO("Saving directory: " + inPath.string() + " to: " + outPath.string());
+    LOG_INFO("Saving directory:\nFrom: " + inPath.string() + "\nTo  : " + outPath.string());
     FileTree fileTree(inPath);
     for (const auto& [hash, fileInfo]: fileTree.get()){
         const auto& path = fileInfo._paths[0];
@@ -178,8 +190,6 @@ bool LocalFs::dirEqual(const fs::path& inPath, const fs::path& outPath){
 
 
 FileTree LocalFs::getFileTree(const fs::path& fileTreePath, const size_t fileTreePadding){
-    //Blob b1(fileTreePath);
-    //b1.decode(8U, fileTreePadding);
     fs::path fileTreePathDecompressIn = fileTreePath;
     fileTreePathDecompressIn += ".7z";
     fs::path fileTreePathDecompressOut = fileTreePath.parent_path();
@@ -202,7 +212,7 @@ std::vector<fs::path> LocalFs::getAllPathsInFileTree(const fs::path& fileTreePat
     LOG_INFO(fileTree.toString());
     std::vector<fs::path> filePathsOut;
     for (const auto& [hashInt, fileInfo]: fileTree.get()){
-        const auto decodePath = createPath(fileTreePath.parent_path(), "/4/", hashToHex(hashInt));
+        const auto decodePath = createPath(fileTreePath.parent_path(), "/", hashToHex(hashInt));
         Blob b(decodePath);
         for(const auto& p: b.getShardPaths())
             filePathsOut.push_back(p);
@@ -227,8 +237,7 @@ std::vector<fs::path> LocalFs::uploadDir(const fs::path& inPath, const fs::path&
         fs::rename(hashedPath, shardBase);
         Blob b(shardBase);
         b.encode();
-        for(const auto& p: b.getShardPaths())
-            filesToUpload.push_back(p);
+        b.setAllChunks(ChunkStatus::Received);
     };
 
     for (const auto& [hashInt, fileInfo]: fileTree.get()){
@@ -236,10 +245,7 @@ std::vector<fs::path> LocalFs::uploadDir(const fs::path& inPath, const fs::path&
     }
 
     {
-        //auto fileTreePath = outPath;
-        //fileTreePath /= "fileTree.json";
         const auto fileTreeHash = hashFile(createPath(outPath, "/fileTree.json"));
-        //doEncode(fileTreeHash);
         const auto fileTreeCompressPath = createPath(outPath, "/", hashToHex(fileTreeHash), ".7z");
         const auto fileTreeShardPath = createPath(outPath, "/", hashToHex(fileTreeHash), "_0");
         if(fs::exists(fileTreeShardPath)){
@@ -248,7 +254,8 @@ std::vector<fs::path> LocalFs::uploadDir(const fs::path& inPath, const fs::path&
         }
         LOG_ASSERT(fs::exists(fileTreeCompressPath), "Tried to copy file, but file doesn't exist:\n" + fileTreeCompressPath.string());
         fs::copy_file(fileTreeCompressPath, fileTreeShardPath);
-        filesToUpload.push_back(fileTreeShardPath);
+        Blob b(fileTreeShardPath);
+        b.setAllChunks(ChunkStatus::Received);
     }
 
     {
@@ -349,7 +356,7 @@ bool LocalFs::verify(const fs::path& syncFolder, const uint64_t fileTreeHashVeri
         LOG_INFO("Tried verify, but found no file tree");
         return false;
     }
-    const auto fileTreeBlobPath = createPath(syncFolder, "/.sib/blob/1/", fileTreeHash);
+    const auto fileTreeBlobPath = createPath(syncFolder, "/.sib/blob/1/", fileTreeHash, "_0");
     return verifyFileTree(fileTreeBlobPath, fileTreePadding, shards);
 }
 
@@ -357,24 +364,55 @@ bool LocalFs::verify(const fs::path& syncFolder, const uint64_t fileTreeHashVeri
 uint64_t LocalFs::getHeadHash(const fs::path& syncFolder){
     const auto headFilePath = createPath(syncFolder, "/.sib/blob/1/1_0");
     LOG_ASSERT(fs::exists(headFilePath), "Could not find head file");
-    const auto [hash, _1, _2] = readHeadFile(headFilePath);
+    const auto [hash, _unused1, _unused2] = readHeadFile(headFilePath);
     return hexToHash(hash);
+}
+
+
+void LocalFs::clean(const fs::path& syncFolder, const std::bitset<MAX_SHARDS> myShards){
+    std::set<std::string> pathsToKeep;
+    const auto headFilePath = createPath(syncFolder, "/.sib/blob/1/1_0");
+    pathsToKeep.insert(headFilePath.filename().string());
+    pathsToKeep.insert(createPath(headFilePath, "_chunks").filename().string());
+    if(!fs::exists(headFilePath))
+        LOG_ASSERT(false, "Cleaning and expected to have head file");
+    const auto [fileTreeHash, fileTreePadding, peerNum] = readHeadFile(headFilePath);
+    const auto fileTreePath = createPath(syncFolder, "/.sib/blob/1/", fileTreeHash, "_0");
+    pathsToKeep.insert(fileTreePath.filename().string());
+    pathsToKeep.insert(createPath(fileTreePath, "_chunks").filename().string());
+    const auto blobPaths = getAllPathsInFileTree(fileTreePath, fileTreePadding);
+    for(const auto& p : blobPaths){
+        if(myShards[Blob(p).shard()-1]){
+            pathsToKeep.insert(p.filename().string());
+            pathsToKeep.insert(createPath(p, "_chunks").filename().string());
+        }
+    }
+
+    for (const auto& f : fs::directory_iterator(createPath(syncFolder, "/.sib/blob/1/"))) {
+        const auto filenameStr = f.path().filename().string();
+        if(pathsToKeep.find(filenameStr) == pathsToKeep.end())
+            fs::remove(f.path());
+    }
+
 }
 
 
 bool LocalFs::verifyFileTree(const fs::path& fileTreePath, const size_t fileTreePadding, const std::bitset<MAX_SHARDS> shards){
     Blob fileTreeBlob(fileTreePath);
-    if(!fileTreeBlob.allShardsFullyReceived())
+    if(!fileTreeBlob.allShardsFullyReceived()){
+        LOG_INFO("File tree not fully received");
         return false;
+    }
     const auto paths = getAllPathsInFileTree(fileTreePath, fileTreePadding);
     for (const auto& p : paths){
-        for (int s = 0; s < MAX_SHARDS; s++){
-            if(!shards[s])
-                continue;
-            const auto shardPath = createPath(p, "_", std::to_string(s));
-            Blob b(shardPath);
-            if(!b.shardFullyReceived())
-                return false;
+        Blob b(p);
+        const auto shard = b.shard();
+        if(!shards[shard-1])
+            continue;  // this peer should not store this shard anyways
+        if(!b.shardFullyReceived()){
+            LOG_INFO("Blob shard not fully received: " + b.path().filename().string());
+            LOG_INFO(Chunker::printChunkData(b.path()));
+            return false;
         }
     }
     return true;

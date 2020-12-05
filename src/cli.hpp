@@ -19,6 +19,7 @@ class Client{
     void sendDownloadCommand();
     void sendVerifyCommand();
     void sendExitCommand();
+    void sendPacket(const UdpRawPacket& packet, const std::string& command);
   private:
     Net _net;
     PeerId _peerId;
