@@ -82,12 +82,13 @@ void Log::assertMsg(const bool condition, const std::string& var, const std::str
 
 
 std::string Log::pad(const std::string& msg){
-    constexpr size_t PAD_LEN = 100U;
+    constexpr size_t PAD_LEN = 90U;
     std::string ret = msg;
-    if(msg.size() > PAD_LEN){
+    const size_t lastLineSize = ret.size() - ret.find_last_of("\n", ret.size() - 1) - 1;
+    if(lastLineSize > PAD_LEN){
         ret += "\n" + std::string(PAD_LEN, ' ' );
     }else{
-        ret += std::string(PAD_LEN - msg.size(), ' ');
+        ret += std::string(PAD_LEN - lastLineSize, ' ');
     }
     return ret;
 }
@@ -97,3 +98,4 @@ void Log::erase(){
     const std::lock_guard<std::mutex> lock(_mutex);
     _messages.erase();
 }
+

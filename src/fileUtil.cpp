@@ -5,21 +5,26 @@
 #include <fstream>
 #include <iostream>
 
+namespace fs = std::filesystem;
 
-std::filesystem::path cwd(){
-    return std::filesystem::current_path();
+
+fs::path cwd(){
+    return fs::current_path();
 }
 
-std::filesystem::path createPath(const std::vector<std::string> parts){
-    std::filesystem::path out{parts[0]};
+
+fs::path createPath(const std::vector<std::string> parts){
+    fs::path out{parts[0]};
     for (size_t i = 1; i<parts.size(); i++){
         out.append(parts[i]); 
     }
     return out;
 }
 
-std::vector<uint8_t> loadFileAsBytes(std::filesystem::path p){
-    const size_t length = std::filesystem::file_size(p);
+
+std::vector<uint8_t> loadFileAsBytes(fs::path p){
+    LOG_ASSERT(fs::exists(p), "Tried to get file size, but file doesn't exist: " + p.string());
+    const size_t length = fs::file_size(p);
     std::ifstream f(p.string(), std::ios::binary | std::ios::in);
     if (!f)
         LOG_ASSERT(false, "Can't open file: " + p.string());
@@ -30,17 +35,18 @@ std::vector<uint8_t> loadFileAsBytes(std::filesystem::path p){
 }
 
 
-void createDirsRecursive(const std::filesystem::path& p){
-    std::filesystem::create_directories(p);
+void createDirsRecursive(const fs::path& p){
+    fs::create_directories(p);
 }
 
-void saveBytesToFile(std::vector<uint8_t> data, std::filesystem::path p, const size_t offset){
+
+void saveBytesToFile(std::vector<uint8_t> data, fs::path p, const size_t offset){
     std::vector<uint8_t> oldData;
     // For some reason when I try to modify file it often truncates.  So I just copy whole old file for now
-    if(std::filesystem::exists(p))
+    if(fs::exists(p))
         oldData = loadFileAsBytes(p);
 
-    std::filesystem::create_directories(p.parent_path());  // create folders if not exist
+    fs::create_directories(p.parent_path());  // create folders if not exist
     std::ofstream myFile(p.string(), std::ios::binary | std::ios::out);
 
     myFile.seekp(0U);
@@ -54,7 +60,7 @@ void saveBytesToFile(std::vector<uint8_t> data, std::filesystem::path p, const s
 }
 
 
-uint8_t filePadding(std::filesystem::path p, const size_t dataLength){
+uint8_t filePadding(fs::path p, const size_t dataLength){
     const auto data = loadFileAsBytes(p);
     const uint8_t out = dataLength - (data.size() % dataLength);
     if (out == dataLength)
@@ -63,12 +69,12 @@ uint8_t filePadding(std::filesystem::path p, const size_t dataLength){
 }
 
 
-bool fileCompare(std::filesystem::path p1, std::filesystem::path p2){
-    if(!std::filesystem::exists(p1)){
+bool fileCompare(fs::path p1, fs::path p2){
+    if(!fs::exists(p1)){
         LOG_ERROR("File doesn't exists: " + p1.string());
         return false;
     }
-    if(!std::filesystem::exists(p2)){
+    if(!fs::exists(p2)){
         LOG_ERROR("File doesn't exists: " + p2.string());
         return false;
     }
@@ -79,7 +85,7 @@ bool fileCompare(std::filesystem::path p1, std::filesystem::path p2){
 }
 
 
-uint32_t fileNamePeer(const std::filesystem::path& p){
+uint32_t fileNamePeer(const fs::path& p){
     std::string pathStr = p.string();
     const size_t lastSlash = pathStr.find_last_of('/');
     const size_t secondLastSlash = pathStr.find_last_of('/', lastSlash);
@@ -89,7 +95,7 @@ uint32_t fileNamePeer(const std::filesystem::path& p){
 }
 
 
-void writeRandomFile(const std::filesystem::path& p, const size_t numBytes){
+void writeRandomFile(const fs::path& p, const size_t numBytes){
     LOG_INFO("Writing random file to: " + p.string());
     auto parent = p.parent_path();
     createDirsRecursive(parent);

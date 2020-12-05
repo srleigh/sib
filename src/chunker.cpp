@@ -14,8 +14,10 @@ bool Chunker::hasChunkFile(const fs::path& p){
 
 
 void Chunker::initChunkFile(const fs::path& p, size_t bytes){
-    if (bytes == 0U)
+    if (bytes == 0U){
+        LOG_ASSERT(fs::exists(p), "Tried to get file size, but file doesn't exist: " + p.string());
         bytes = fs::file_size(p);
+    }
     const size_t fileChunks = (bytes + CHUNK_BYTES - 1) / CHUNK_BYTES;  // ceil so we always have enough chunks
     const auto chunkData = vector<uint8_t>(fileChunks, static_cast<uint8_t>(ChunkStatus::None));
     saveBytesToFile(chunkData, chunkPath(p));

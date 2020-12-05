@@ -104,7 +104,8 @@ void testSyncThreePeers(){
     testSetup("SyncThreePeers");
    
     Swarm s{3};
-    writeRandomFile(s.get(0)._syncFolder.string() + "/sampleFile.txt");
+    const auto sendFile = createPath(s.get(0)._syncFolder, "/sampleFile.txt");
+    writeRandomFile(sendFile);
 
     UdpPayloadUploadDownloadDir payload;
     s.get(0).processUpload(payload.toRawPacket());
@@ -113,8 +114,7 @@ void testSyncThreePeers(){
     s.get(2).processDownload(payload.toRawPacket());
     s.cycle(200);
 
-    const auto sendFile = createPath({s.get(0)._syncFolder.string(), "sampleFile.txt"});
-    const auto receivedFile = createPath({s.get(2)._syncFolder.string(), "sampleFile.txt"});
+    const auto receivedFile = createPath(s.get(2)._syncFolder, "/sampleFile.txt");
     const bool filesAreSame = fileCompare(sendFile, receivedFile);
     LOG_ASSERT(filesAreSame, "Send file does not match received");
 

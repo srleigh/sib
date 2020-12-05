@@ -3,6 +3,7 @@ build/
 compile_commands.json
 .ccls-cache/
 *.swp
+*.swo
 src/testArchive.7z
 src/test/scratch/
 src/compile_commands.json

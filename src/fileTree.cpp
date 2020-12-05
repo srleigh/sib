@@ -92,7 +92,7 @@ void FileTree::build(const fs::path dirPath){
 
 string FileTree::toString () const {
     string out;
-    out+= "# File Tree Contents\n";
+    out+= "File Tree Contents\n";
     for (const auto& [hash, fileInfo]: _fTMap){
         for (const auto& path : fileInfo._paths){
             out+= hashToHex(hash) + ": " + path.string() + "\n";

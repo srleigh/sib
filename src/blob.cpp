@@ -52,7 +52,7 @@ void Blob::compress(const fs::path& fromPath){
 
 
 void Blob::decompress(const fs::path& toPath){
-    LOG_INFO("Decompressing " + _path.string() + " to " + toPath.string());
+    LOG_INFO("Decompressing " + _path.filename().string() + " to " + toPath.filename().string());
     auto temp = _path.parent_path();
     temp /= "temp";
     if(fs::exists(temp))
@@ -80,7 +80,7 @@ void Blob::saveChunk(const std::vector<uint8_t>& data, const size_t chunkNum, co
 
 std::vector<fs::path> Blob::encode(const size_t shards){
     std::vector<fs::path> shardsPathsOut;
-    std::vector<uint8_t> inData = loadFileAsBytes(_path);
+    const std::vector<uint8_t> inData = loadFileAsBytes(_path);
     iReedSolomon::Error e{iReedSolomon::Error::None};
     const auto blocks = _pRSEncoder->encode(inData, e);
     size_t numElementsCopied = 0;

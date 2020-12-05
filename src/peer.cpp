@@ -44,6 +44,12 @@ void Peer::sendChunk(const fs::path& path, const PeerId& peerId, const uint32_t 
 
 int Peer::cycle(unsigned int cycles){
     for (int i = 0; i < cycles; i++){
+        if (_ticks % 1000 == 0){
+            LOG_USRMSG("[" + std::to_string(_myId._peerNum) + "] Ticks: " + std::to_string(_ticks));
+        }else{
+            LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Ticks: " + std::to_string(_ticks));
+        }
+
 	_net.cycle();
         int ret = processDataIn();
         if (ret!=0){
@@ -63,9 +69,6 @@ int Peer::cycle(unsigned int cycles){
         }
         _filesReceived.clear();
         _ticks++;
-        LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Ticks: " + std::to_string(_ticks));
-        if (_ticks % 1000 == 0)
-            LOG_USRMSG("[" + std::to_string(_myId._peerNum) + "] Ticks: " + std::to_string(_ticks));
     }
     return 0;
 }
@@ -127,6 +130,7 @@ void Peer::sendFileChunk(const Blob& blob, const uint32_t chunkNum, const Chunk&
     payload._peerNum = _myId._peerNum;
     payload._chunkNum = chunkNum;
     payload._chunk = chunk;
+    LOG_ASSERT(fs::exists(blob.path()), "Tried to get file size, but file doesn't exist:\n" + blob.path().string());
     payload._len = fs::file_size(blob.path());
     payload._accountNum = _myId._accountNum;
 
@@ -147,7 +151,7 @@ void Peer::requestChunks(const Blob& b, const uint32_t peerNum, const size_t tot
     for (size_t chunkNum = startChunk; chunkNum < totalChunks; chunkNum++){
         payloadOut._chunkNum = chunkNum;
         LOG_INFO("[" + std::to_string(_myId._peerNum) + "] " +
-                "Requesting chunk: " + std::to_string(payloadOut._fileHash) +
+                "Requesting chunk: " + hashToHex(payloadOut._fileHash) +
                 "_" + std::to_string(payloadOut._shardNum) +
                 " (" + std::to_string(payloadOut._chunkNum) + ")");
         UdpRawPacket packetOut = payloadOut.toRawPacket();

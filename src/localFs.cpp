@@ -29,13 +29,15 @@ void LocalFs::processNewHeadFile(const fs::path& headFilePath, std::vector<Blob>
         LOG_USRMSG("Overwriting head file.  Usecase not yet handled");
         return;
     }
+    LOG_ASSERT(fs::exists(headFileShardPath), "Tried to copy file, but file doesn't exist: " + headFileShardPath.string());
     fs::copy_file(headFileShardPath, headFilePath);
     const auto [fileTreeHash, fileTreePadding, peerNum] = readHeadFile(headFilePath);
-    LOG_INFO(fileTreeHash);
+    LOG_INFO("Filetree hash: " + fileTreeHash);
     Blob b(fileTreeHash);
+    toDownload.push_back(createPath(b.path(), "_0"));
     // Request all shards of fileTree
-    for (const auto& p: b.getShardPaths())
-        toDownload.push_back(p);
+    //for (const auto& p: b.getShardPaths())
+    //    toDownload.push_back(p);
 }
 
 
@@ -62,7 +64,7 @@ std::vector<Blob> LocalFs::cycle(const std::vector<Blob>& receivedFiles, const f
         fileTreePath = receivedFiles[0].path().parent_path();
         fileTreePath /= fileTreeHash;
 
-        if(verifyFileTree(fileTreePath, fileTreePadding)){
+        if(verifyFileTree(createPath(fileTreePath, "_0"), fileTreePadding)){
             _nextDownloadHash = 0U;
             return toDownload;
         }
@@ -74,15 +76,17 @@ std::vector<Blob> LocalFs::cycle(const std::vector<Blob>& receivedFiles, const f
             processNewHeadFile(r.path(), toDownload);
         }
         else if (r.path() == fileTreePath){
-            // We now have a head file and fileTree
-            const auto paths = getAllPathsInFileTree(fileTreePath, fileTreePadding);
+            LOG_INFO("Just received file tree: " + r.path().filename().string());
+            const auto paths = getAllPathsInFileTree(createPath(fileTreePath, "_0"), fileTreePadding);
             for (const auto& p : paths){
                 toDownload.push_back(p);
                 LOG_INFO("Request from file tree: " + p.string());
             }
         }
         else if(r.path() != headFilePath){
-            const FileTree fileTree = getFileTree(fileTreePath, fileTreePadding);
+            LOG_INFO("receive path: " + r.path().string());
+            LOG_INFO("headfilepath: " + headFilePath.string());
+            const FileTree fileTree = getFileTree(createPath(fileTreePath, "_0"), fileTreePadding);
             LOG_INFO("Received complete file: " + r.baseBlob().path().string());
             LOG_INFO("FileTree: " + fileTree.toString());
             LOG_INFO("r.hash: " + std::to_string(r.hash()));
@@ -155,6 +159,7 @@ void LocalFs::loadOneFile(const Blob& blob, const fs::path& outPath){
     auto decompressPath = outPath;
     if(fs::exists(compressPath))
         fs::remove(compressPath);
+    LOG_ASSERT(fs::exists(blob.path()), "Tried to copy file, but file doesn't exist:\n" + blob.path().string());
     fs::copy_file(blob.path(), compressPath);
     Blob b(compressPath);
     b.decompress(decompressPath);
@@ -173,14 +178,15 @@ bool LocalFs::dirEqual(const fs::path& inPath, const fs::path& outPath){
 
 
 FileTree LocalFs::getFileTree(const fs::path& fileTreePath, const size_t fileTreePadding){
-    Blob b1(fileTreePath);
-    b1.decode(8U, fileTreePadding);
+    //Blob b1(fileTreePath);
+    //b1.decode(8U, fileTreePadding);
     fs::path fileTreePathDecompressIn = fileTreePath;
     fileTreePathDecompressIn += ".7z";
     fs::path fileTreePathDecompressOut = fileTreePath.parent_path();
     fileTreePathDecompressOut /= "fileTree.json";
-    fs::rename(fileTreePath, fileTreePathDecompressIn); 
-    LOG_INFO("fileTreePath: " + fileTreePath.string());
+    LOG_ASSERT(fs::exists(fileTreePath), "Tried to copy file, but file doesn't exist:\n" + fileTreePath.string());
+    fs::copy(fileTreePath, fileTreePathDecompressIn, fs::copy_options::overwrite_existing); 
+    LOG_INFO("fileTree name: " + fileTreePath.filename().string());
     Blob b(fileTreePathDecompressIn);
     b.decompress(fileTreePathDecompressOut);
 
@@ -196,8 +202,7 @@ std::vector<fs::path> LocalFs::getAllPathsInFileTree(const fs::path& fileTreePat
     LOG_INFO(fileTree.toString());
     std::vector<fs::path> filePathsOut;
     for (const auto& [hashInt, fileInfo]: fileTree.get()){
-        fs::path decodePath = fileTreePath.parent_path();
-        decodePath /= "4/" + hashToHex(hashInt);
+        const auto decodePath = createPath(fileTreePath.parent_path(), "/4/", hashToHex(hashInt));
         Blob b(decodePath);
         for(const auto& p: b.getShardPaths())
             filePathsOut.push_back(p);
@@ -218,6 +223,7 @@ std::vector<fs::path> LocalFs::uploadDir(const fs::path& inPath, const fs::path&
         fs::path shardBase = hashedPath;
         LOG_INFO("Encoding: " + hashedPath.filename().string());
         hashedPath += ".7z";
+        LOG_ASSERT(fs::exists(hashedPath), "Tried to move file, but file doesn't exist:\n" + hashedPath.string());
         fs::rename(hashedPath, shardBase);
         Blob b(shardBase);
         b.encode();
@@ -229,22 +235,36 @@ std::vector<fs::path> LocalFs::uploadDir(const fs::path& inPath, const fs::path&
         doEncode(hashInt);
     }
 
-    auto fileTreePath = outPath;
-    fileTreePath /= "fileTree.json";
-    const auto fileTreeHash = hashFile(fileTreePath);
-    doEncode(fileTreeHash);
-
-    // Head file has shard 0 meaning it will go to all peers
-    auto headPath = outPath;
-    headPath /= "1";
-    auto headShard = headPath;
-    headShard += "_0";
-    if(fs::exists(headShard)){
-        LOG_USRMSG("Overwriting head file");
-        fs::remove(headShard);
+    {
+        //auto fileTreePath = outPath;
+        //fileTreePath /= "fileTree.json";
+        const auto fileTreeHash = hashFile(createPath(outPath, "/fileTree.json"));
+        //doEncode(fileTreeHash);
+        const auto fileTreeCompressPath = createPath(outPath, "/", hashToHex(fileTreeHash), ".7z");
+        const auto fileTreeShardPath = createPath(outPath, "/", hashToHex(fileTreeHash), "_0");
+        if(fs::exists(fileTreeShardPath)){
+            LOG_USRMSG("Overwriting fileTree");
+            fs::remove(fileTreeShardPath);
+        }
+        LOG_ASSERT(fs::exists(fileTreeCompressPath), "Tried to copy file, but file doesn't exist:\n" + fileTreeCompressPath.string());
+        fs::copy_file(fileTreeCompressPath, fileTreeShardPath);
+        filesToUpload.push_back(fileTreeShardPath);
     }
-    fs::copy_file(headPath, headShard);
-    filesToUpload.push_back(headShard);
+
+    {
+        // Head file has shard 0 meaning it will go to all peers
+        auto headPath = outPath;
+        headPath /= "1";
+        auto headShard = headPath;
+        headShard += "_0";
+        if(fs::exists(headShard)){
+            LOG_USRMSG("Overwriting head file");
+            fs::remove(headShard);
+        }
+        LOG_ASSERT(fs::exists(headPath), "Tried to copy file, but file doesn't exist:\n" + headPath.string());
+        fs::copy_file(headPath, headShard);
+        filesToUpload.push_back(headShard);
+    }
     return filesToUpload;
 }
 
