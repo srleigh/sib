@@ -237,12 +237,12 @@ std::vector<fs::path> LocalFs::uploadDir(const fs::path& inPath, const fs::path&
         fs::rename(hashedPath, shardBase);
         Blob b(shardBase);
         b.encode();
-        b.setAllChunks(ChunkStatus::Received);
+        for(auto& p: b.getShardPaths())
+            Blob(p).setAllChunks(ChunkStatus::Received);
     };
 
-    for (const auto& [hashInt, fileInfo]: fileTree.get()){
+    for (const auto& [hashInt, fileInfo]: fileTree.get())
         doEncode(hashInt);
-    }
 
     {
         const auto fileTreeHash = hashFile(createPath(outPath, "/fileTree.json"));

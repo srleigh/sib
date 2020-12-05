@@ -53,7 +53,7 @@ int cliMain(int argc, const char* argv[]){
         if(logLevel != "none")
             Log::alwaysFlush();
 
-        return runServer(peerNum, syncDir, {}, 100000);
+        return runServer(peerNum, syncDir, {}, 1000000);
     } else{ 
         std::cout << "\nStarting client\n";
         std::cout << "Args\n";
@@ -117,6 +117,8 @@ int runClient(const int receivePort, const int peerPort, const std::string& comm
         client.sendDownloadCommand();
     } else if (command == "verify"){
         client.sendVerifyCommand();
+    } else if (command == "clean"){
+        client.sendCleanCommand();
     }
     return 0;
 }
@@ -159,6 +161,12 @@ void Client::sendVerifyCommand(){
 void Client::sendExitCommand(){
     auto rawPacket = UdpPayloadExit().toRawPacket();
     sendPacket(rawPacket, "exit");
+}
+
+
+void Client::sendCleanCommand(){
+    auto rawPacket = UdpPayloadClean().toRawPacket();
+    sendPacket(rawPacket, "clean");
 }
 
 

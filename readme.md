@@ -6,8 +6,8 @@
  - Store filenames and folder structures as one separate file with references to file blobs
    - Just take snapshots of directory structure, no need to detect diffs/renames
 
-## Data Structures
-### Peer folder structure
+### Data Structures
+#### Peer folder structure
  - syncFolder
     - .sib
         - 2  // peer id file
@@ -20,17 +20,16 @@
                 - 1  // head file
                 - hashHex_shardNum
                 - hashHex_shardNum_chunks
-### File tree
-- json
-- hashes, padding, and paths of all blobs in sync folder
-### Head file
+#### File tree
+Json file storing list of hashes, padding, and paths of all blobs in sync folder
+#### Head file
 - comma separated file of 3 values in order:
  1. file tree hash
  2. file tree padding
  3. peer number of peer that created head file
 - head file is padded with spaces to be 127 bytes
 
-## Alogirthms
+### Alogirthms
 - Select folder to store
 - Walk whole tree zipping and encrypting every file and storing into blob folder
   - Each file is named with the hash of the original file contents (can eliminate duplicates)
@@ -41,12 +40,12 @@
   - each block must be split into however many distributed nodes we have (eg. 4)
   - save each block segment into the corresponding "shard file"
   - shard files are stored also in blob folder and named with the file hash appended with shard number
-### How shall a new PC sync?
+#### How shall a new PC sync?
  - Download latest filetree (pointed to by file called HEAD)
  - Compare with current filetree
  - Sync differences
  - Each filetree needs to point to previous filetree so we can determine which is newer
-### How shall a PC upload changes?
+#### How shall a PC upload changes?
  - Build local filetree
  - Download latest filetree
  - Compare differences
@@ -59,45 +58,46 @@
  - Would be something like:
    - Merge two file trees
    - In case of conflicts save both versions and append PC name to each conflicted file
-### How to upload a folder
+#### How to upload a folder
  1. Compress, sync, encode, shard each file into blob folder
  2. Record file tree structure in fileTree.json
  3. Create head file
  4. Send head file to all peers
  5. Peers will see new head file and request all related shards
-### How to download a folder
- - Peer gets process download packet
- - Peer notifies controller
- - Next cycle controller requests head packet
- - Peer updates controller in every cycle when a new file is finished downloading
- - When controller sees head is done, he reads it and requests fileTree
- - When controller sees fileTree is received he reads filetree and requests all files
- - When controller sees all files in filetree are received he decompresses
+#### How to download a folder
+ 1. Peer gets download command from client
+ 2. Peer always has head file and fileTree
+ 3. Peer iterates filesTree and requests all shards for all files
+ 4. Peer decodes and decompresses when all shards are downloaded
  
 
-## Setup
+### Setup
 In ubuntu 20 LTS: $ sudo apt install cmake build-essential p7zip-full -y
+
 git subrepo is used for managing library dependencies.  You shouldn't need to install git subrepo, unless you need to change something with those libs
+
 https://github.com/ingydotnet/git-subrepo
 
 
-## Build
+
+### Build
 To build and run tests:
+
 cd src && ./build.sh
 
 
-## Todo
-### Bugs
+### Todo
+#### Bugs
 - [ ] Why getting many None commands from incomming packets?
-### A
-- [ ] Clean command. After verified that peers have all shards then we delete old files
+#### A
 - [ ] Connect to another PC
-- [ ] Reed-Solomon benchmark
+- [ ] Benchmark
+    - [ ] Reed-Solomon 
+    - [ ] Network
 - [ ] Robustness
     - [ ] Recovery with missing shards
     - [ ] Dropped packets
-### B
-- [ ] Delete unused files on peers (head files also store all blob hashes, and hash to previous head.  one overall head file.  can only update overall head file by referencing your current head file.  Majority rules?)
+#### B
 - [ ] Handle multiple uploads and downloads (non-concurrent)
 - [ ] Unit tests are getting pretty slow.  Probably not logger
 - [ ] Upload new PeerId json to all peers
@@ -119,7 +119,9 @@ cd src && ./build.sh
 - [ ] Code coverage
 - [ ] Run unit tests and coverage on github
 - [ ] DTLS UDP security (Mbed TLS, gnuTLS, openssl?)
-### Done
+#### Done
+- [x] Delete unused files on peers (head files also store all blob hashes, and hash to previous head.  one overall head file.  can only update overall head file by referencing your current head file.  Majority rules?)
+- [x] Clean command. After verified that peers have all shards then we delete old files
 - [x] Don't notify peers of all files, only head files
 - [x] All peers need all shards of fileTree?  Otherwise they cannot verify they have all correct shards
 - [x] Verify command.  Make sure peer has head file and all related shards (almost done, need test)

@@ -44,7 +44,7 @@ void Peer::sendChunk(const fs::path& path, const PeerId& peerId, const uint32_t 
 
 int Peer::cycle(unsigned int cycles){
     for (int i = 0; i < cycles; i++){
-        if (_ticks % 1000 == 0){
+        if (_ticks % 5000 == 0){
             LOG_USRMSG("[" + std::to_string(_myId._peerNum) + "] Ticks: " + std::to_string(_ticks));
         }else{
             LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Ticks: " + std::to_string(_ticks));
@@ -253,7 +253,7 @@ void Peer::sendClean(){
     UdpPayloadClean payload;
     for (const auto& pId : _peerIds){
         UdpRawPacket packetOut = payload.toRawPacket();
-        sendPacket(packetOut, pId );
+        sendPacket(packetOut, pId);
     }
 }
 
