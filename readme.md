@@ -53,7 +53,7 @@ Json file storing list of hashes, padding, and paths of all blobs in sync folder
  - Update HEAD file
  - Delete old blobs
  - Each filetree needs to point to previous filetree so we can determine which is newer
-### How to deal with two PC make changes at same time?
+#### How to deal with two PC make changes at same time?
  - Can solve this problem later
  - Would be something like:
    - Merge two file trees
@@ -98,6 +98,7 @@ cd src && ./build.sh
     - [ ] Recovery with missing shards
     - [ ] Dropped packets
 #### B
+- [ ] Partial folder sync
 - [ ] Handle multiple uploads and downloads (non-concurrent)
 - [ ] Unit tests are getting pretty slow.  Probably not logger
 - [ ] Upload new PeerId json to all peers
