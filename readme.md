@@ -91,20 +91,22 @@ cd src && ./build.sh
 
 ### Todo
 #### Bugs
-- [ ] Cannot transfer files bigger than 800KB?
+- [ ] Cannot transfer files bigger than 800KB?  Because receiving UDP buffer gets full
+- [ ] Unit tests pass on WSL2 but fail on Virtualbox
 - [ ] Why getting many None commands from incomming packets?
 #### A
 - [ ] Connect to another PC
-- [ ] Robustness
-    - [ ] Recovery with missing shards
+- [ ] Packet management
+    - [ ] Chunk file will have timers?
+    - [ ] Max number of packets in flight
     - [ ] Dropped packets
+- [ ] Recovery with missing shards
 #### B
+- [ ] Create documentation in HTML with diagrams in Mermaid!
 - [ ] Libuv built always in debug mode?
 - [ ] Partial folder sync
 - [ ] Handle multiple uploads and downloads (non-concurrent)
-- [ ] Unit tests are getting pretty slow.  Probably not logger
 - [ ] Upload new PeerId json to all peers
-- [ ] gtest
 - [ ] Handle two peers both uploading changes
 - [ ] Add chaos monkey for testing
 - [ ] Cleanup accountNum logic
@@ -118,11 +120,13 @@ cd src && ./build.sh
 - [ ] Watch for file changes
 - [ ] Version control
 - [ ] Diff file changes to save space
-- [ ] Profile
 - [ ] Code coverage
 - [ ] Run unit tests and coverage on github
 - [ ] DTLS UDP security (Mbed TLS, gnuTLS, openssl?)
 #### Done
+- [x] Unit tests are getting pretty slow.  Probably not logger
+- [x] Profile
+- [x] gtest
 - [x] Benchmark
     - [x] Reed-Solomon 
     - [x] Network
@@ -166,5 +170,4 @@ cd src && ./build.sh
 - [x] Save file chunk
 - [x] Send whole file
 - [x] Save whole file
-
 
