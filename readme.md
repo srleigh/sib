@@ -69,6 +69,8 @@ Json file storing list of hashes, padding, and paths of all blobs in sync folder
  2. Peer always has head file and fileTree
  3. Peer iterates filesTree and requests all shards for all files
  4. Peer decodes and decompresses when all shards are downloaded
+#### Congestion control
+ - 
  
 
 ### Setup
@@ -76,8 +78,8 @@ Json file storing list of hashes, padding, and paths of all blobs in sync folder
 In ubuntu 20 LTS: $ sudo apt install cmake build-essential p7zip-full -y
 
 #### Optional 
-To analyze benchmark results: $ sudo apt install perf -y
-git subrepo is used for managing library dependencies.  You shouldn't need to install git subrepo, unless you need to change something with those libs
+To analyze benchmark results: $ sudo apt install perf
+git subrepo is used for managing library dependencies.  You shouldn't need to install git subrepo, unless you need to change something with the libs
 
 https://github.com/ingydotnet/git-subrepo
 
