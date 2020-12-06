@@ -47,7 +47,7 @@ void Blob::compress(const fs::path& fromPath){
     LOG_INFO("Compressing " + temp.filename().string() + " to " + _path.filename().string());
     std::string command = "7z a " + _path.string() + " " + fromPath.string() + " > nul";
     fs::remove(temp);
-    system(command.c_str());
+    const int ret = system(command.c_str());
 }
 
 
@@ -58,7 +58,7 @@ void Blob::decompress(const fs::path& toPath){
     if(fs::exists(temp))
         fs::remove(temp);
     std::string command = "7z e " + _path.string() + " -so > " + temp.string();
-    system(command.c_str());
+    const int ret = system(command.c_str());
     fs::create_directories(toPath.parent_path());
     if(fs::exists(toPath))
         fs::remove(toPath);
