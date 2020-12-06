@@ -16,13 +16,13 @@
 int main() {
     const auto startTime = std::chrono::system_clock::now(); 
 
+    testLocalFs();
     testPeerId();
     testPeer();
     testCli();
     testNet();
     testBlob();
     testSchifra8BitAdapter();
-    testLocalFs();
     // !!! SOMETHING IS DEFINITELY WRONG WITH THIS TEST!!!
     // It has some memory corruption issue.  I am too lazy to fix right now, so I just put it last
     testUvUdpSockets();

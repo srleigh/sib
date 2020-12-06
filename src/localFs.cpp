@@ -453,9 +453,38 @@ void testSaveAndLoadDir(){
 }
 
 
+void testSaveAndLoadFile(){
+    cout << "## SaveAndLoadFile\n";
+    Log::erase();
+
+    const auto testDir = cwd().append("test/");
+    const auto testFile = cwd().append("test/test.txt");
+    
+    fs::remove_all(testDir);
+    fs::create_directories(testDir);
+    const std::vector<uint8_t> dataIn = {1,2,3,4,5};
+    saveBytesToFile(dataIn, testFile, 0U);
+    const auto dataOut = loadFileAsBytes(testFile);
+    const std::vector<uint8_t> dataModify = {6,7};
+    saveBytesToFile(dataModify, testFile, 2U);
+    const std::vector<uint8_t> dataExpect = {1,2,6,7,5};
+    const auto dataOutModify = loadFileAsBytes(testFile);
+
+    LOG_INFO("Expected data" + pprintContainerBytes(dataExpect));
+    LOG_INFO("Actual data" + pprintContainerBytes(dataOutModify));
+
+    LOG_ASSERT(dataExpect.size() == dataOutModify.size(), "Loaded data different size than saved");
+    for (int i = 0; i < dataExpect.size(); i++)
+        LOG_ASSERT(dataExpect[i] == dataOutModify[i], "Loaded data different contents than saved");
+
+    fs::remove_all(testDir);
+    cout << "Test passed\n";
+}
+
 
 void testLocalFs(){
     cout << "\n### testLocalFs\n";
+    testSaveAndLoadFile();
     testSaveAndLoadDir();
 }
 

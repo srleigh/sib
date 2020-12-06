@@ -41,21 +41,15 @@ void createDirsRecursive(const fs::path& p){
 
 
 void saveBytesToFile(std::vector<uint8_t> data, fs::path p, const size_t offset){
-    std::vector<uint8_t> oldData;
-    // For some reason when I try to modify file it often truncates.  So I just copy whole old file for now
-    if(fs::exists(p))
-        oldData = loadFileAsBytes(p);
-
     fs::create_directories(p.parent_path());  // create folders if not exist
-    std::ofstream myFile(p.string(), std::ios::binary | std::ios::out);
-
-    myFile.seekp(0U);
-    for (const auto& ele: oldData)
-        myFile << ele;
-
+    std::ofstream myFile;
+    if(std::filesystem::exists(p)){
+        myFile.open(p.string(), std::ios::binary | std::ios::in | std::ios::out);
+    }else{
+        myFile.open(p.string(), std::ios::binary | std::ios::out);
+    }
     myFile.seekp(offset);
-    for(const uint8_t element : data)
-        myFile << element;
+    myFile.write(reinterpret_cast<char*>(data.data()), data.size());
     myFile.close();
 }
 
