@@ -14,12 +14,10 @@ include_directories("lib")                  # json
 
 include_directories("src")
 
-### Unit Test Target ###
-add_executable(unitTest 
+set(targetSrc 
     src/blob.cpp
     src/chunker.cpp
     src/cli.cpp
-    src/cliTest.cpp
     src/localFs.cpp
     src/fileTree.cpp
     src/fileUtil.cpp
@@ -28,31 +26,28 @@ add_executable(unitTest
     src/net.cpp
     src/peer.cpp
     src/peerId.cpp
+    src/uvUdpCallbacks.cpp)
+
+### Unit Test Target ###
+add_executable(unitTest 
+    ${targetSrc}
+    src/cliTest.cpp
     src/peerIdTest.cpp
     src/peerTest.cpp
+    src/swarm.cpp
     src/schifra8BitAdapterTest.cpp
     src/testMain.cpp
-    src/uvUdpCallbacks.cpp
-    src/uvUdpTest.cpp
-)
+    src/uvUdpTest.cpp)
 target_link_libraries(unitTest PRIVATE stdc++fs uv_a)
 target_compile_options(unitTest PRIVATE -g)
 
 ### sib Target ###
-add_executable(sib 
-    src/blob.cpp
-    src/chunker.cpp
-    src/cli.cpp
-    src/cliMain.cpp
-    src/localFs.cpp
-    src/fileTree.cpp
-    src/fileUtil.cpp
-    src/hash.cpp
-    src/log.cpp
-    src/net.cpp
-    src/peer.cpp
-    src/peerId.cpp
-    src/uvUdpCallbacks.cpp
-)
+add_executable(sib ${targetSrc} src/cliMain.cpp)
 target_link_libraries(sib PRIVATE stdc++fs uv_a)
 target_compile_options(sib PRIVATE -O3)
+
+### benchmark Target ###
+add_link_options(-pg)
+add_executable(benchmark ${targetSrc} src/benchmarkMain.cpp src/swarm.cpp)
+target_link_libraries(benchmark PRIVATE stdc++fs uv_a)
+target_compile_options(benchmark PRIVATE -O3 -pg)

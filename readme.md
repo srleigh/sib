@@ -72,8 +72,11 @@ Json file storing list of hashes, padding, and paths of all blobs in sync folder
  
 
 ### Setup
+#### Required
 In ubuntu 20 LTS: $ sudo apt install cmake build-essential p7zip-full -y
 
+#### Optional 
+To analyze benchmark results: $ sudo apt install gprof -y
 git subrepo is used for managing library dependencies.  You shouldn't need to install git subrepo, unless you need to change something with those libs
 
 https://github.com/ingydotnet/git-subrepo
