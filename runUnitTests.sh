@@ -1,3 +1,3 @@
+./runBuild.sh
 cd build
-make -j
 ./unitTest

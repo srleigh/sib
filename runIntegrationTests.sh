@@ -1,10 +1,10 @@
 echo "Starting integration test..."
 
 echo "Building targets..."
-cd build
-make -j
+./runBuild.sh
 
 echo "Removing old sync dirs.."
+cd build
 rm -rf integrationTest
 echo "Creating new sync dirs..."
 mkdir -p integrationTest/p0sync/.sib
@@ -24,7 +24,10 @@ echo $PEERIDJSON > integrationTest/p1sync/.sib/2
 echo "Writing small test file to p0 sync folder..."
 echo "test123" > integrationTest/p0sync/testFile.txt
 
-echo "Run these commands in separate terminals to start servers:"
+echo ""
+echo "Testing Commands"
+echo "----------------"
+echo "Commands to start servers:"
 #echo "$PWD/integrationTest/p0sync"
 echo "./build/sib -s -n 0 -f $PWD/integrationTest/p0sync"
 echo "./build/sib -s -n 1 -f $PWD/integrationTest/p1sync"

@@ -91,16 +91,15 @@ cd src && ./build.sh
 
 ### Todo
 #### Bugs
+- [ ] Cannot transfer files bigger than 800KB?
 - [ ] Why getting many None commands from incomming packets?
 #### A
 - [ ] Connect to another PC
-- [ ] Benchmark
-    - [ ] Reed-Solomon 
-    - [ ] Network
 - [ ] Robustness
     - [ ] Recovery with missing shards
     - [ ] Dropped packets
 #### B
+- [ ] Libuv built always in debug mode?
 - [ ] Partial folder sync
 - [ ] Handle multiple uploads and downloads (non-concurrent)
 - [ ] Unit tests are getting pretty slow.  Probably not logger
@@ -124,6 +123,9 @@ cd src && ./build.sh
 - [ ] Run unit tests and coverage on github
 - [ ] DTLS UDP security (Mbed TLS, gnuTLS, openssl?)
 #### Done
+- [x] Benchmark
+    - [x] Reed-Solomon 
+    - [x] Network
 - [x] Delete unused files on peers (head files also store all blob hashes, and hash to previous head.  one overall head file.  can only update overall head file by referencing your current head file.  Majority rules?)
 - [x] Clean command. After verified that peers have all shards then we delete old files
 - [x] Don't notify peers of all files, only head files
