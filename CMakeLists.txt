@@ -21,6 +21,7 @@ include_directories("src")
 set(targetSrc 
     src/blob.cpp
     src/chunker.cpp
+    src/compression.cpp
     src/cli.cpp
     src/localFs.cpp
     src/fileTree.cpp

@@ -7,6 +7,8 @@
 #include "fileTree.hpp"
 #include "hash.hpp"
 #include "chunker.hpp"
+#include "lz4.h"
+#include "compression.hpp"
 
 #include <string>
 #include <vector>
@@ -37,33 +39,14 @@ Blob::Blob(const fs::path& syncFolder, const uint32_t accountNum, const uint64_t
     _path = myPath;
 }
 
+
 void Blob::compress(const fs::path& fromPath){
-    auto temp = _path.parent_path();
-    temp /= "temp";
-    fs::create_directories(temp.parent_path());
-    if(fs::exists(temp))
-        fs::remove(temp);
-    fs::copy(fromPath, temp);
-    LOG_INFO("Compressing " + temp.filename().string() + " to " + _path.filename().string());
-    std::string command = "7z a " + _path.string() + " " + fromPath.string() + " > nul";
-    fs::remove(temp);
-    const int ret = system(command.c_str());
+    Compression::compress(fromPath, _path);
 }
 
 
 void Blob::decompress(const fs::path& toPath){
-    LOG_INFO("Decompressing " + _path.filename().string() + " to " + toPath.filename().string());
-    auto temp = _path.parent_path();
-    temp /= "temp";
-    if(fs::exists(temp))
-        fs::remove(temp);
-    std::string command = "7z e " + _path.string() + " -so > " + temp.string();
-    const int ret = system(command.c_str());
-    fs::create_directories(toPath.parent_path());
-    if(fs::exists(toPath))
-        fs::remove(toPath);
-    fs::copy(temp, toPath);
-    fs::remove(temp);
+    Compression::decompress(_path, toPath);
 }
 
 
