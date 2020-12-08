@@ -7,7 +7,6 @@
 #include "fileTree.hpp"
 #include "hash.hpp"
 #include "chunker.hpp"
-#include "lz4.h"
 #include "compression.hpp"
 
 #include <string>
@@ -19,7 +18,6 @@
 std::unique_ptr<iReedSolomon> Blob::_pRSEncoder;
 
 
-
 Blob::Blob(){
     tryInitEncoder();
 }
@@ -29,6 +27,7 @@ Blob::Blob(const fs::path& path){
     tryInitEncoder();
     _path = path;
 }
+
 
 Blob::Blob(const fs::path& syncFolder, const uint32_t accountNum, const uint64_t hash, const uint8_t shard){
     tryInitEncoder();
