@@ -14,7 +14,9 @@ std::filesystem::path createPath(const std::filesystem::path& start, Args&&... a
     return {start.string() + (... + args)};
 }
 
-std::vector<uint8_t> loadFileAsBytes(const std::filesystem::path& p);
+std::vector<uint8_t> loadFileAsBytes(const std::filesystem::path& p,
+        const size_t offset = 0U,
+        const size_t maxBytes = std::numeric_limits<size_t>::max());
 
 void saveBytesToFile(std::vector<uint8_t> data, std::filesystem::path p, const size_t offset = 0);
 
