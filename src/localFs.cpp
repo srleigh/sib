@@ -91,7 +91,7 @@ std::vector<BlobChunkPeer> LocalFs::cycle(const std::vector<Blob>& receivedFiles
                 toDownload.push_back(d);
         }
         else if(r.path() != headFilePath){
-            const FileTree fileTree = getFileTree(createPath(fileTreePath, "_0"), fileTreePadding);
+            const auto& fileTree = getFileTree(createPath(fileTreePath, "_0"), fileTreePadding);
             LOG_INFO("Received complete file: " + r.baseBlob().path().string());
             LOG_INFO("FileTree: " + fileTree.toString());
             LOG_INFO("r.hash: " + std::to_string(r.hash()));

@@ -13,7 +13,7 @@ bool Chunker::hasChunkFile(const fs::path& p){
 }
 
 
-void Chunker::initChunkFile(const fs::path& p, size_t bytes){
+void Chunker::initChunkFile(const fs::path& p, const size_t bytes){
     if (bytes == 0U){
         LOG_ASSERT(fs::exists(p), "Tried to get file size, but file doesn't exist:\n" + p.string());
         bytes = fs::file_size(p);
@@ -24,7 +24,7 @@ void Chunker::initChunkFile(const fs::path& p, size_t bytes){
 }
 
 void Chunker::setAllChunks(const fs::path& p, const ChunkStatus status){
-    const size_t bytes = loadFileAsBytes(p).size();
+    const size_t bytes = fs::file_size(p);
     if(!hasChunkFile(p))
         initChunkFile(p, bytes);
     std::vector<uint8_t> chunks = loadFileAsBytes(chunkPath(p));
@@ -36,9 +36,9 @@ void Chunker::setAllChunks(const fs::path& p, const ChunkStatus status){
 void Chunker::setChunkFileBit(const fs::path& p, const ChunkStatus status, const size_t chunkNum, const uint64_t bytes){
     if(!hasChunkFile(p))
         initChunkFile(p, bytes);
-    std::vector<uint8_t> chunks = loadFileAsBytes(chunkPath(p));
-    chunks[chunkNum] |= static_cast<uint8_t>(status);
-    saveBytesToFile(chunks, chunkPath(p));
+    std::vector<uint8_t> chunks = loadFileAsBytes(chunkPath(p), chunkNum, 1);
+    chunks[0] |= static_cast<uint8_t>(status);
+    saveBytesToFile(chunks, chunkPath(p), chunkNum);
 }
 
 

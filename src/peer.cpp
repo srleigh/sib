@@ -63,11 +63,11 @@ int Peer::cycle(unsigned int cycles){
             if(peerNum == -1)
                 requestFromPeer = _peerIds.getPeerByShardNum(shard)._peerNum;
             if(shard != 0){
-                requestChunks(blob, requestFromPeer, 1, 0);
+                requestChunks(blob, requestFromPeer, 1, chunk);
             }
             else{
                 // todo: currently head file is only requested from one peer, but could come from any/all
-                requestChunks(blob, requestFromPeer, 1, 0);
+                requestChunks(blob, requestFromPeer, 1, chunk);
             }
         }
         _filesReceived.clear();
