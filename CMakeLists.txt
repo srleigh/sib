@@ -55,8 +55,7 @@ target_compile_options(sib PRIVATE -O3)
 set_property(TARGET sib PROPERTY INTERPROCEDURAL_OPTIMIZATION TRUE)
 
 ### benchmark Target ###
-add_link_options(-pg)
 add_executable(benchmark ${targetSrc} src/benchmarkMain.cpp src/swarm.cpp)
 target_link_libraries(benchmark PRIVATE stdc++fs uv_a l4z)
-target_compile_options(benchmark PRIVATE -O3 -pg)
+target_compile_options(benchmark PRIVATE -O3)
 set_property(TARGET benchmark PROPERTY INTERPROCEDURAL_OPTIMIZATION TRUE)
