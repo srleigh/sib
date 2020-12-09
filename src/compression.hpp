@@ -17,5 +17,10 @@ class Compression{
     static void compressL4z(const fs::path& from, const fs::path& to);
 
     static void decompressL4z(const fs::path& from, const fs::path& to);
+
+    /** High compression */
+    static void compressL4zHC(const fs::path& from, const fs::path& to);
+
+    static void decompressL4zHC(const fs::path& from, const fs::path& to);
 };
 

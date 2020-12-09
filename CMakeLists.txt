@@ -13,7 +13,9 @@ include_directories("lib/cxxopts/include")  # command line parsing
 include_directories("lib")                  # json
 
 ### lz4 Target ###
-add_library(l4z lib/l4z/lib/lz4.c)
+add_library(l4z
+    lib/l4z/lib/lz4.c
+    lib/l4z/lib/lz4hc.c)
 target_include_directories(l4z PUBLIC lib/l4z/lib)
 
 include_directories("src")

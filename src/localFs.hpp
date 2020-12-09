@@ -11,13 +11,14 @@
 
 namespace fs = std::filesystem;
 
+using BlobChunkPeer = std::tuple<Blob, size_t, uint32_t>;
 
 /** Manage local file system */
 class LocalFs{
   public:
     void beginDownload();
 
-    std::vector<std::pair<Blob, int>> cycle(const std::vector<Blob>& receivedFiles, const fs::path& syncFolder, const std::bitset<8U> myShards);
+    std::vector<BlobChunkPeer> cycle(const std::vector<Blob>& receivedFiles, const fs::path& syncFolder, const std::bitset<8U> myShards);
 
     /** Compress all files in a directory to the outPath
      *
@@ -59,11 +60,12 @@ class LocalFs{
 
     bool getHeadFile(const fs::path& searchPath, fs::path& headFilePath);
 
-    std::pair<Blob, int> processNewHeadFile(const fs::path& headFilePath);
+    BlobChunkPeer processNewHeadFile(const fs::path& headFilePath);
 
-    std::vector<std::pair<Blob, int>> processNewFileTree(const fs::path& fileTreePath, size_t fileTreePadding, int peerNum, const std::bitset<8U> myShards);
+    std::vector<BlobChunkPeer> processNewFileTree(const fs::path& fileTreePath, size_t fileTreePadding, int peerNum, const std::bitset<8U> myShards);
 
     enum class Download: uint8_t{ None = 0U, Head = 1U, Blobs = 2U};
+
     Download _nextDownloadHash = Download::None;
 };
 

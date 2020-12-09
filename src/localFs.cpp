@@ -23,7 +23,7 @@ void LocalFs::beginDownload(){
 }
 
 
-std::pair<Blob, int> LocalFs::processNewHeadFile(const fs::path& headFilePath){
+BlobChunkPeer LocalFs::processNewHeadFile(const fs::path& headFilePath){
     LOG_INFO("Processing new head file");
     auto headFileShardPath = createPath({headFilePath.string() + "_0"});
     if(fs::exists(headFilePath))
@@ -33,23 +33,23 @@ std::pair<Blob, int> LocalFs::processNewHeadFile(const fs::path& headFilePath){
     const auto [fileTreeHash, fileTreePadding, peerNum] = readHeadFile(headFilePath);
     LOG_INFO("Filetree hash: " + fileTreeHash);
     Blob b(fileTreeHash);
-    return {createPath(b.path(), "_0"), -1};
+    return {createPath(b.path(), "_0"), 0, -1};
 }
 
 
-std::vector<std::pair<Blob, int>> LocalFs::processNewFileTree(const fs::path& fileTreePath, const size_t fileTreePadding, const int peerNum, const std::bitset<8U> myShards){
+std::vector<BlobChunkPeer> LocalFs::processNewFileTree(const fs::path& fileTreePath, const size_t fileTreePadding, const int peerNum, const std::bitset<8U> myShards){
     LOG_INFO("Just received file tree: " + fileTreePath.filename().string());
-    std::vector<std::pair<Blob, int>> toDownload;
+    std::vector<BlobChunkPeer> toDownload;
     const auto paths = getAllPathsInFileTree(createPath(fileTreePath, "_0"), fileTreePadding);
     for (const auto& p : paths){
         if(_nextDownloadHash == Download::Blobs){
             // get all shards because I am recovering sync folder
-            toDownload.emplace_back(p, -1);  // get peerNum by shard
+            toDownload.emplace_back(p, 0, -1);  // get peerNum by shard
             LOG_INFO("Request from file tree: " + p.filename().string());
         }else{
             // other peer pushed new file tree so only download shards I need to store
             if(myShards[Blob(p).shard() - 1]){
-                toDownload.emplace_back(p, peerNum);
+                toDownload.emplace_back(p, 0, peerNum);
                 LOG_INFO("Request from file tree: " + p.filename().string());
             }
         }
@@ -58,11 +58,11 @@ std::vector<std::pair<Blob, int>> LocalFs::processNewFileTree(const fs::path& fi
 }
 
 
-std::vector<std::pair<Blob, int>> LocalFs::cycle(const std::vector<Blob>& receivedFiles, const fs::path& syncFolder, const std::bitset<8U> myShards){
-    std::vector<std::pair<Blob, int>> toDownload;
+std::vector<BlobChunkPeer> LocalFs::cycle(const std::vector<Blob>& receivedFiles, const fs::path& syncFolder, const std::bitset<8U> myShards){
+    std::vector<BlobChunkPeer> toDownload;
     if (_nextDownloadHash == Download::Head){
         Blob b("1_0");
-        toDownload.emplace_back(b, -1);
+        toDownload.emplace_back(b, 0, -1);
         _nextDownloadHash = Download::Blobs;
     }
     if(receivedFiles.size() == 0)

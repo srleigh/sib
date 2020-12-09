@@ -48,8 +48,6 @@ Chunk Chunker::getChunk(const std::filesystem::path& p, const uint32_t chunkNum)
     const auto fileData = loadFileAsBytes(p, byteOffset, CHUNK_BYTES);
     for (size_t i = 0; i < fileData.size(); i++)
         chunk[i] = fileData[i];
-//    for (size_t i = 0; i < CHUNK_BYTES && (i+byteOffset < fileData.size()); i++)
-//        chunk[i] = fileData[i+byteOffset];
     return chunk;
 }
 

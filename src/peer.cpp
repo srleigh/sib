@@ -56,8 +56,8 @@ int Peer::cycle(unsigned int cycles){
             return ret;
         }
         processDataOut();
-        std::vector<std::pair<Blob, int>> filesToDownload = _localFs.cycle(_filesReceived, _syncFolder, _myId._shards);
-        for (const auto& [blob, peerNum]: filesToDownload){
+        std::vector<BlobChunkPeer> chunkToDownload = _localFs.cycle(_filesReceived, _syncFolder, _myId._shards);
+        for (const auto& [blob, chunk, peerNum]: chunkToDownload){
             const auto shard = blob.shard();
             int requestFromPeer = peerNum;
             if(peerNum == -1)
