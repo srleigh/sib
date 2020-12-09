@@ -70,16 +70,21 @@ Json file storing list of hashes, padding, and paths of all blobs in sync folder
  3. Peer iterates filesTree and requests all shards for all files
  4. Peer decodes and decompresses when all shards are downloaded
 #### Congestion control
- - 
+ - Object (Decongestor?) between Peer and Net
+ - Only manages retries (and total payloads in flight?) between chunk requests
+ - LocalFS shall cycle and always return only one chunk request
+ - If more chunk requests can be serviced then LocalFS will be cycled more
+ - LocalFS will maintian an iterator to keep track of which chunks to request next
  
 
 ### Setup
 #### Required
-In ubuntu 20 LTS: $ sudo apt install cmake build-essential p7zip-full -y
+In ubuntu 20 LTS: $ sudo apt install cmake build-essential  -y
 
 #### Optional 
-To analyze benchmark results: $ sudo apt install perf
-git subrepo is used for managing library dependencies.  You shouldn't need to install git subrepo, unless you need to change something with the libs
+ - To analyze benchmark results: $ sudo apt install perf
+ - To benchmark against 7z compression: $ sudo apt install p7zip-full -y
+ - git subrepo is used for managing library dependencies.  You shouldn't need to install git subrepo, unless you need to change something with the libs
 
 https://github.com/ingydotnet/git-subrepo
 
@@ -98,7 +103,7 @@ cd src && ./build.sh
 - [ ] Why getting many None commands from incomming packets?
 #### A
 - [ ] Connect to another PC
-- [ ] Packet management
+- [ ] Packet management (See congestion control above)
     - [ ] Chunk file will have timers?
     - [ ] Max number of packets in flight
     - [ ] Dropped packets
