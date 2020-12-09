@@ -13,7 +13,7 @@ bool Chunker::hasChunkFile(const fs::path& p){
 }
 
 
-void Chunker::initChunkFile(const fs::path& p, const size_t bytes){
+void Chunker::initChunkFile(const fs::path& p, size_t bytes){
     if (bytes == 0U){
         LOG_ASSERT(fs::exists(p), "Tried to get file size, but file doesn't exist:\n" + p.string());
         bytes = fs::file_size(p);
