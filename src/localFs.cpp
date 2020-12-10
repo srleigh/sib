@@ -19,13 +19,14 @@ using namespace std;
 
 
 void LocalFs::beginDownload(){
-    _nextDownloadHash = Download::Head;
+    _nextDownloadHash = DownloadingState::RequestHead;
+    _downloadAllShards = true;
 }
 
 
-BlobChunkPeer LocalFs::processNewHeadFile(const fs::path& headFilePath){
+BlobChunkPeer LocalFs::processNewHeadFile(const fs::path& headFileShardPath){
     LOG_INFO("Processing new head file");
-    auto headFileShardPath = createPath({headFilePath.string() + "_0"});
+    const auto headFilePath = createPath(headFileShardPath.parent_path(), "/1");
     if(fs::exists(headFilePath))
         LOG_INFO("Overwriting head file");
     LOG_ASSERT(fs::exists(headFileShardPath), "Tried to copy file, but file doesn't exist: " + headFileShardPath.string());
@@ -42,39 +43,37 @@ std::vector<BlobChunkPeer> LocalFs::processNewFileTree(const fs::path& fileTreeP
     std::vector<BlobChunkPeer> toDownload;
     const auto paths = getAllPathsInFileTree(createPath(fileTreePath, "_0"), fileTreePadding);
     for (const auto& p : paths){
-        if(_nextDownloadHash == Download::Blobs){
-            // get all shards because I am recovering sync folder
-            toDownload.emplace_back(p, 0, -1);  // get peerNum by shard
-            LOG_INFO("Request from file tree: " + p.filename().string());
+        if(_downloadAllShards){
+            // get all shards I don't have because I am recovering sync folder
+            if(!myShards[Blob(p).shard() - 1]){
+                toDownload.emplace_back(p, 0, -1);  // get peerNum by shard
+                LOG_INFO("Request from file tree: " + p.filename().string());
+                _nextDownloadHash = DownloadingState::RequestBlobs;
+            }
         }else{
             // other peer pushed new file tree so only download shards I need to store
             if(myShards[Blob(p).shard() - 1]){
                 toDownload.emplace_back(p, 0, peerNum);
-                LOG_INFO("Request from file tree: " + p.filename().string());
+                LOG_INFO("Request from file tree: " + p.filename().string() + ", from peer: " + std::to_string(peerNum));
             }
         }
     }
+    _downloadAllShards = false;
     return toDownload;
 }
 
 
-std::vector<BlobChunkPeer> LocalFs::cycle(const std::vector<Blob>& receivedFiles, const fs::path& syncFolder, const std::bitset<8U> myShards){
-    std::vector<BlobChunkPeer> toDownload;
-    if (_nextDownloadHash == Download::Head){
-        Blob b("1_0");
-        toDownload.emplace_back(b, 0, -1);
-        _nextDownloadHash = Download::Blobs;
-    }
+void LocalFs::processNewFiles(const std::vector<Blob>& receivedFiles, const fs::path& syncFolder){
     if(receivedFiles.size() == 0)
-        return toDownload;
+        return;
 
     fs::path headFilePath;
     fs::path fileTreePath;
     size_t fileTreePadding;
-    uint32_t peerNum;
 
     if(getHeadFile(receivedFiles[0].path().parent_path(), headFilePath)){
         std::string fileTreeHash;
+        uint32_t peerNum;
         std::tie(fileTreeHash, fileTreePadding, peerNum) = readHeadFile(headFilePath);
         fileTreePath = receivedFiles[0].path().parent_path();
         fileTreePath /= fileTreeHash;
@@ -82,19 +81,14 @@ std::vector<BlobChunkPeer> LocalFs::cycle(const std::vector<Blob>& receivedFiles
 
     for (const auto& r : receivedFiles){
         if(isHeadFile(r.path())){
-            const auto newDownload = processNewHeadFile(r.path());
-            toDownload.push_back(newDownload);
+            _nextDownloadHash = DownloadingState::RequestFileTree;
         }
         else if (r.path() == fileTreePath){
-            const auto newDownloads = processNewFileTree(fileTreePath, fileTreePadding, peerNum, myShards);
-            for(const auto& d : newDownloads)
-                toDownload.push_back(d);
+            _nextDownloadHash = DownloadingState::RequestBlobInitialChunks;
         }
         else if(r.path() != headFilePath){
             const auto& fileTree = getFileTree(createPath(fileTreePath, "_0"), fileTreePadding);
-            LOG_INFO("Received complete file: " + r.baseBlob().path().string());
-            LOG_INFO("FileTree: " + fileTree.toString());
-            LOG_INFO("r.hash: " + std::to_string(r.hash()));
+            LOG_INFO("Received complete file: " + r.baseBlob().path().filename().string());
             const FileInfo fileInfo = fileTree.get()[r.hash()];
             LOG_INFO("fileInfo._path[0]" + fileInfo._paths[0].string());
             for (const auto& p: fileInfo._paths){
@@ -108,12 +102,38 @@ std::vector<BlobChunkPeer> LocalFs::cycle(const std::vector<Blob>& receivedFiles
     }
 
     if(verifyFileTree(createPath(fileTreePath, "_0"), fileTreePadding)){
-        _nextDownloadHash = Download::None;
+        _nextDownloadHash = DownloadingState::None;
     }
     else{
         LOG_INFO("Still waiting for more downloads");
     }
 
+    return;
+}
+
+
+std::vector<BlobChunkPeer> LocalFs::getNextDownloads(const fs::path& syncFolder, const std::bitset<8U> myShards){
+    LOG_INFO("_nextDownloadHash: " + std::to_string(static_cast<int>(_nextDownloadHash)));
+    std::vector<BlobChunkPeer> toDownload;
+    if (_nextDownloadHash == DownloadingState::RequestHead){
+        Blob b("1_0");
+        toDownload.emplace_back(b, 0, -1);
+        _nextDownloadHash = DownloadingState::WaitForHead;
+    }
+    if(_nextDownloadHash == DownloadingState::RequestFileTree){
+        const auto headFileShardPath = createPath(syncFolder, "/.sib/blob/1/1_0");
+        toDownload.push_back(processNewHeadFile(headFileShardPath));
+        _nextDownloadHash = DownloadingState::WaitForFileTree;
+    }
+    if(_nextDownloadHash == DownloadingState::RequestBlobInitialChunks){
+        const auto headFilePath = createPath(syncFolder, "/.sib/blob/1/1");
+        const auto [fileTreeHash, fileTreePadding, peerNum] = readHeadFile(headFilePath);
+        const auto fileTreePath = createPath(syncFolder, "/.sib/blob/1/", fileTreeHash);
+        const auto newDownloads = processNewFileTree(fileTreePath, fileTreePadding, peerNum, myShards);
+        for(const auto& d : newDownloads)
+            toDownload.push_back(d);
+        _nextDownloadHash = DownloadingState::RequestBlobs;
+    }
     return toDownload;
 }
 

@@ -18,7 +18,9 @@ class LocalFs{
   public:
     void beginDownload();
 
-    std::vector<BlobChunkPeer> cycle(const std::vector<Blob>& receivedFiles, const fs::path& syncFolder, const std::bitset<8U> myShards);
+    void processNewFiles(const std::vector<Blob>& receivedFiles, const fs::path& syncFolder);
+
+    std::vector<BlobChunkPeer> getNextDownloads(const fs::path& syncFolder, const std::bitset<8U> myShards);
 
     /** Compress all files in a directory to the outPath
      *
@@ -66,7 +68,23 @@ class LocalFs{
 
     enum class Download: uint8_t{ None = 0U, Head = 1U, Blobs = 2U};
 
-    Download _nextDownloadHash = Download::None;
+    enum class DownloadingState: uint16_t {
+        None = 0U,
+        RequestHead = 1U,
+        WaitForHead = 2U,
+        RequestFileTree = 3U,
+        WaitForFileTree = 4U,
+        RequestBlobInitialChunks = 5U,
+        RequestBlobs = 6U
+    };
+
+    size_t _downloadFileTreePathIdx;
+    size_t _downloadBlobHash;
+    size_t _downloadShard;
+    size_t _downloadBlobChunkNum;
+    bool _downloadAllShards = false;
+
+    DownloadingState _nextDownloadHash = DownloadingState::None;
 };
 
 

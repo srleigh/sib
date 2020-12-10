@@ -52,12 +52,12 @@ int Peer::cycle(unsigned int cycles){
 
 	_net.cycle();
         int ret = processDataIn();
-        if (ret!=0){
+        if (ret!=0)
             return ret;
-        }
         processDataOut();
-        std::vector<BlobChunkPeer> chunkToDownload = _localFs.cycle(_filesReceived, _syncFolder, _myId._shards);
-        for (const auto& [blob, chunk, peerNum]: chunkToDownload){
+        _localFs.processNewFiles(_filesReceived, _syncFolder);
+        const std::vector<BlobChunkPeer> chunksToDownload = _localFs.getNextDownloads(_syncFolder, _myId._shards);
+        for (const auto& [blob, chunk, peerNum]: chunksToDownload){
             const auto shard = blob.shard();
             int requestFromPeer = peerNum;
             if(peerNum == -1)

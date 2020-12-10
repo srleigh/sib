@@ -93,7 +93,7 @@ https://github.com/ingydotnet/git-subrepo
 ### Build
 To build and run tests:
 
-cd src && ./build.sh
+cd src && ./runBuild.sh
 
 
 ### Todo
@@ -119,10 +119,8 @@ cd src && ./build.sh
 - [ ] Cleanup accountNum logic
 - [ ] UDP message fingerprint
 - [ ] UDP hole punching (pwnnat?)
-- [ ] Congestion control
 - [ ] Relay (if hole punching fails)
 - [ ] Over 128 peers (>8 bit RS codes)
-- [ ] Encryption/compression lib instead of 7z from commandline
 - [ ] Peer discovery
 - [ ] Watch for file changes
 - [ ] Version control
@@ -131,6 +129,7 @@ cd src && ./build.sh
 - [ ] Run unit tests and coverage on github
 - [ ] DTLS UDP security (Mbed TLS, gnuTLS, openssl?)
 #### Done
+- [x] Encryption/compression lib instead of 7z from commandline
 - [x] Unit tests are getting pretty slow.  Probably not logger
 - [x] Profile
 - [x] gtest
