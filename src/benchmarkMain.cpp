@@ -74,6 +74,7 @@ std::tuple<int,bool> parseArgs(int argc, const char* argv[]) {
     const bool onlyUpload = args.count("upload");
     if(onlyUpload)
 	std::cout << "Only benchmarking uploading\n";
+    Log::setLogLevel(LogLevel::UserMsg);
     return {fileTransferKB, onlyUpload};
 }
 
