@@ -88,6 +88,8 @@ class Peer{
 
     std::vector<Blob> _filesReceived;
 
+    std::vector<int> _requestsInFlight;
+
     /** For verifying if shard has been saved in cloud */
     std::array<bool, 8U> _isShardSaved;
 

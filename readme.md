@@ -102,6 +102,7 @@ cd src && ./runBuild.sh
 - [ ] Unit tests pass on WSL2 but fail on Virtualbox
 - [ ] Why getting many None commands from incomming packets?
 #### A
+- [ ] File operations are major bottleneck
 - [ ] Connect to another PC
 - [ ] Packet management (See congestion control above)
     - [ ] Chunk file will have timers?
