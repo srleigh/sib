@@ -64,7 +64,7 @@ class Peer{
 
     void sendFileChunk(const Blob& blob, uint32_t chunkNum, const Chunk& chunk, const PeerId& peerId);
 
-    void requestChunks(const Blob& b, uint32_t peerNum, const size_t totalChunks, size_t startChunk = 0U);
+    void requestChunk(const Blob& b, uint32_t peerNum, size_t chunkNum);
 
     void sendNotifyNewFile(const std::filesystem::path& path);
 

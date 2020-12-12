@@ -66,8 +66,6 @@ class LocalFs{
 
     std::vector<BlobChunkPeer> processNewFileTree(const fs::path& fileTreePath, size_t fileTreePadding, int peerNum, const std::bitset<8U> myShards);
 
-    enum class Download: uint8_t{ None = 0U, Head = 1U, Blobs = 2U};
-
     enum class DownloadingState: uint16_t {
         None = 0U,
         RequestHead = 1U,
@@ -79,9 +77,7 @@ class LocalFs{
     };
     bool _downloadAllShards = false;
 
-    size_t _downloadInitialChunkIdx = 0U;
-    size_t _downloadBlobHash;
-    size_t _downloadShard;
+    size_t _downloadBlobIdx;
     size_t _downloadBlobChunkNum;
 
     DownloadingState _nextDownloadHash = DownloadingState::None;

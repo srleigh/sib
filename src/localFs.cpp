@@ -21,7 +21,7 @@ using namespace std;
 void LocalFs::beginDownload(){
     _nextDownloadHash = DownloadingState::RequestHead;
     _downloadAllShards = true;
-    _downloadInitialChunkIdx = 0U;
+    _downloadBlobIdx = 0U;
 }
 
 
@@ -121,7 +121,7 @@ BlobChunkPeer LocalFs::getNextDownload(const fs::path& syncFolder, const std::bi
     if(_nextDownloadHash == DownloadingState::RequestFileTree){
         const auto headFileShardPath = createPath(syncFolder, "/.sib/blob/1/1_0");
         toDownload = BlobChunkPeer(processNewHeadFile(headFileShardPath));
-        _downloadInitialChunkIdx = 0U;
+        _downloadBlobIdx = 0U;
         _nextDownloadHash = DownloadingState::WaitForFileTree;
     }
     if(_nextDownloadHash == DownloadingState::RequestBlobInitialChunks){
@@ -129,19 +129,43 @@ BlobChunkPeer LocalFs::getNextDownload(const fs::path& syncFolder, const std::bi
         const auto [fileTreeHash, fileTreePadding, peerNum] = readHeadFile(headFilePath);
         const auto fileTreePath = createPath(syncFolder, "/.sib/blob/1/", fileTreeHash);
         const auto newDownloads = processNewFileTree(fileTreePath, fileTreePadding, peerNum, myShards);
-        if(_downloadInitialChunkIdx < newDownloads.size()){
-            toDownload = BlobChunkPeer(newDownloads[_downloadInitialChunkIdx]);
-            _downloadInitialChunkIdx++;
+        if(_downloadBlobIdx < newDownloads.size()){
+            toDownload = BlobChunkPeer(newDownloads[_downloadBlobIdx]);
+            _downloadBlobIdx++;
         }
         else{
             _nextDownloadHash = DownloadingState::RequestBlobs;
-            _downloadInitialChunkIdx = 0U;
+            _downloadBlobIdx = 0U;
+            _downloadBlobChunkNum = 1U;
+        }
+    }
+    if(_nextDownloadHash == DownloadingState::RequestBlobs){
+        const auto headFilePath = createPath(syncFolder, "/.sib/blob/1/1");
+        const auto [fileTreeHash, fileTreePadding, peerNum] = readHeadFile(headFilePath);
+        const auto fileTreePath = createPath(syncFolder, "/.sib/blob/1/", fileTreeHash);
+        const auto newDownloads = processNewFileTree(fileTreePath, fileTreePadding, peerNum, myShards);
+        if(_downloadBlobIdx < newDownloads.size()){
+            const auto& [blob, chunk, peer] = newDownloads[_downloadBlobIdx];
+            if(blob.getNumChunks() < 0){
+                LOG_INFO("Waiting for first chunk to arrive");
+            }
+            else if(_downloadBlobChunkNum < blob.getNumChunks()){
+                toDownload = BlobChunkPeer(blob, _downloadBlobChunkNum, peer);
+                LOG_INFO("Trying to download blob: " + blob.path().filename().string() + ", chunkNum: " + std::to_string(_downloadBlobChunkNum));
+                _downloadBlobChunkNum++;
+            }
+            else{
+                _downloadBlobIdx++;
+                _downloadBlobChunkNum = 1U;
+            }
+        }
+        else{
+            _nextDownloadHash = DownloadingState::None;
+            _downloadBlobIdx = 0U;
+            _downloadBlobChunkNum = 1U;
             _downloadAllShards = false;
         }
     }
-//    if(_nextDownloadHash == DownloadingState::RequestBlobs){
-//  todo this
-//    }
     return toDownload;
 }
 

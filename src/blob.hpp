@@ -52,7 +52,7 @@ class Blob{
 
     Chunk getChunk(uint32_t chunkNum);
 
-    size_t getNumChunks() const;
+    ssize_t getNumChunks() const;
 
     fs::path path() const { return _path; }
 

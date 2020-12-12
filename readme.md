@@ -109,6 +109,7 @@ cd src && ./runBuild.sh
     - [ ] Dropped packets
 - [ ] Recovery with missing shards
 #### B
+- [ ] Spread out remainder chunks better.  Currently last shard has all overflow when it could be distributed to more shards
 - [ ] Create documentation in HTML with diagrams in Mermaid!
 - [ ] Libuv built always in debug mode?
 - [ ] Partial folder sync

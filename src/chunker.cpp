@@ -52,7 +52,9 @@ Chunk Chunker::getChunk(const std::filesystem::path& p, const uint32_t chunkNum)
 }
 
 
-size_t Chunker::getNumChunks(const std::filesystem::path& p){
+ssize_t Chunker::getNumChunks(const std::filesystem::path& p){
+    if(!fs::exists(p))
+        return -1;
     std::vector<uint8_t> fileBytes = loadFileAsBytes(p);
     const size_t fileChunks = (fileBytes.size() + CHUNK_BYTES - 1) / CHUNK_BYTES;  // ceil so we always have enough chunks
     return fileChunks;

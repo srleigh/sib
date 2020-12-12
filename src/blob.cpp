@@ -54,8 +54,9 @@ void Blob::saveChunk(const std::vector<uint8_t>& data, const size_t chunkNum, co
     const uint64_t byteOffset = chunkNum * CHUNK_BYTES;
     if(byteOffset + data.size() > totalLen)
         toWrite.resize(totalLen - byteOffset);  // don't write past end of file on on last chunk
-
     saveBytesToFile(toWrite, _path, byteOffset);
+    if(fs::file_size(_path) < totalLen)
+        fs::resize_file(_path, totalLen);
     setChunkFileBit(ChunkStatus::Received, chunkNum, totalLen);
 }
 
@@ -194,7 +195,7 @@ Chunk Blob::getChunk(const uint32_t chunkNum){
     return Chunker::getChunk(_path, chunkNum);
 }
 
-size_t Blob::getNumChunks() const{
+ssize_t Blob::getNumChunks() const{
     return Chunker::getNumChunks(_path);
 }
 

@@ -62,13 +62,8 @@ int Peer::cycle(unsigned int cycles){
             int requestFromPeer = peerNum;
             if(peerNum == -1)
                 requestFromPeer = _peerIds.getPeerByShardNum(shard)._peerNum;
-            if(shard != 0){
-                requestChunks(blob, requestFromPeer, 1, chunk);
-            }
-            else{
-                // todo: currently head file is only requested from one peer, but could come from any/all
-                requestChunks(blob, requestFromPeer, 1, chunk);
-            }
+            // todo: currently head file is only requested from one peer, but could come from any/all
+            requestChunk(blob, requestFromPeer, chunk);
         }
         _filesReceived.clear();
         _ticks++;
@@ -144,22 +139,19 @@ void Peer::sendFileChunk(const Blob& blob, const uint32_t chunkNum, const Chunk&
 }
 
 
-void Peer::requestChunks(const Blob& b, const uint32_t peerNum, const size_t totalChunks, const size_t startChunk){
+void Peer::requestChunk(const Blob& b, const uint32_t peerNum, const size_t chunkNum){
     UdpPayloadRequestChunk payloadOut;
     payloadOut._fileHash = b.hash();
     payloadOut._shardNum = b.shard();
     payloadOut._accountNum = _myId._accountNum;
     payloadOut._peerNum = _myId._peerNum;
-
-    for (size_t chunkNum = startChunk; chunkNum < totalChunks; chunkNum++){
-        payloadOut._chunkNum = chunkNum;
-        LOG_INFO("[" + std::to_string(_myId._peerNum) + "] " +
-                "Requesting chunk: " + hashToHex(payloadOut._fileHash) +
-                "_" + std::to_string(payloadOut._shardNum) +
-                " (" + std::to_string(payloadOut._chunkNum) + ")");
-        UdpRawPacket packetOut = payloadOut.toRawPacket();
-        sendPacket(packetOut, _peerIds.getPeerByPeerNum(peerNum));
-    }
+    payloadOut._chunkNum = chunkNum;
+    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] " +
+            "Requesting chunk: " + hashToHex(payloadOut._fileHash) +
+            "_" + std::to_string(payloadOut._shardNum) +
+            " (" + std::to_string(payloadOut._chunkNum) + ")");
+    UdpRawPacket packetOut = payloadOut.toRawPacket();
+    sendPacket(packetOut, _peerIds.getPeerByPeerNum(peerNum));
 }
 
 
@@ -271,10 +263,6 @@ void Peer::processSaveChunk(UdpRawPacket packetIn){
             ", chunkNum: " + std::to_string(payload._chunkNum) +
             ", totalLen[bytes]: " + std::to_string(payload._len));
     b.saveChunk(data, payload._chunkNum, payload._len);
-    if(payload._chunkNum == 0U){
-        uint32_t numChunks = (payload._len + CHUNK_BYTES - 1) / CHUNK_BYTES;
-        requestChunks(b, payload._peerNum, numChunks, 1);
-    }
 
     if (b.allShardsFullyReceived()){
         LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Fully received file: " + b.baseBlob().path().filename().string());
