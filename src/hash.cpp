@@ -29,7 +29,7 @@ uint64_t hexToHash(const string& hex){
 // Compute a primitive hash of file's contents
 //
 // Note: this hash function sucks
-uint64_t hashFile(filesystem::path fPath){
+uint64_t hashFile(const filesystem::path& fPath){
     vector<uint8_t> binData = loadFileAsBytes(fPath);
     int offset = 0;
     uint64_t hashOut = 0U;

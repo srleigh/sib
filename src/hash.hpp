@@ -12,5 +12,5 @@ uint64_t hexToHash(const std::string& hex);
 // Compute a primitive hash of file's contents
 //
 // Note: this hash function sucks
-uint64_t hashFile(std::filesystem::path fPath);
+uint64_t hashFile(const std::filesystem::path& fPath);
 
