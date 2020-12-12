@@ -10,22 +10,27 @@ LogLevel Log::_logLevel = LogLevel::Debug;
 std::mutex Log::_mutex;
 
 
-void Log::write(const LogLevel logLevel, const std::string message){
+void Log::write(const LogLevel logLevel, const std::string& message, const std::string& fileLineFunc){
     const std::lock_guard<std::mutex> lock(_mutex);
-    if(static_cast<uint8_t>(logLevel) <= static_cast<uint8_t>(_logLevel))
-        _messages += message;
+    if(static_cast<uint8_t>(logLevel) <= static_cast<uint8_t>(_logLevel)){
+        const std::string msg = Log::pad(message) + fileLineFunc + "\n";
+        _messages += msg;
+    }
 }
+
 
 void Log::setLogLevel(const LogLevel logLevel){
     const std::lock_guard<std::mutex> lock(_mutex);
     _logLevel = logLevel;
 }
 
+
 void Log::flush(){
     const std::lock_guard<std::mutex> lock(_mutex);
     std::cout << _messages;
     _messages.erase();
 }
+
 
 void Log::alwaysFlush(){
     const std::lock_guard<std::mutex> lock(_mutex);
@@ -41,7 +46,7 @@ void Log::dbgF(const std::string& var, const std::string& val, const std::string
 
 void Log::dbg(const std::string& var, const std::string& val, const std::string& fileLineFunc){
     const std::string msg = "DBG   : " + var + ": " +  val;
-    write(LogLevel::Debug, Log::pad(msg) + fileLineFunc + "\n");
+    write(LogLevel::Debug, msg, fileLineFunc);
     if(Log::_alwaysFlush) flush();
 }
 
@@ -54,19 +59,21 @@ void Log::infoF(const std::string& msg, const std::string& fileLineFunc){
 
 void Log::info(const std::string& info, const std::string& fileLineFunc){
     const std::string msg = "INFO  : " + info;
-    write(LogLevel::Info, Log::pad(msg) + fileLineFunc + "\n");
+    write(LogLevel::Info, msg, fileLineFunc);
     if(Log::_alwaysFlush) flush();
 }
+
 
 void Log::usrMsg(const std::string& info, const std::string& fileLineFunc){
     const std::string msg = "MSG   : " + info;
-    write(LogLevel::UserMsg, Log::pad(msg) + fileLineFunc + "\n");
+    write(LogLevel::UserMsg, msg, fileLineFunc);
     if(Log::_alwaysFlush) flush();
 }
 
+
 void Log::error(const std::string& error, const std::string& fileLineFunc){
     const std::string msg = "ERROR : " + error;
-    write(LogLevel::Error, Log::pad(msg) + fileLineFunc + "\n");
+    write(LogLevel::Error, msg, fileLineFunc);
     if(Log::_alwaysFlush) flush();
 }
 
@@ -74,7 +81,7 @@ void Log::error(const std::string& error, const std::string& fileLineFunc){
 void Log::assertMsg(const bool condition, const std::string& var, const std::string& assertMsg, const std::string& fileLineFunc){
     if (!(condition)){
         const std::string msg = "ASSERT: (" + var + ") " + assertMsg;
-        write(LogLevel::Error, pad(msg) + fileLineFunc + "\n");
+        write(LogLevel::Error, msg, fileLineFunc);
         Log::flush();
         assert(false);
     }

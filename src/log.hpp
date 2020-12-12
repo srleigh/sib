@@ -15,7 +15,7 @@ class Log{
   public:
     Log();
 
-    static void write(LogLevel logLevel, std::string message);
+    static void write(LogLevel logLevel, const std::string& message, const std::string& fileLineFunc);
 
     static void setLogLevel(LogLevel logLevel);
 
