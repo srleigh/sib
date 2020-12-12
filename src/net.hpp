@@ -42,10 +42,16 @@ class Net{
 
   public:
     Net();
+
     ~Net();
-    void cycle();
+
+    /** Continue reading in udp packets until no more are available */
+    void receiveAll();
+
     int sendPacket(UdpRawPacket& packet, const PeerId& peerId);
+
     PacketBuffer receivePacket();
+
     void bindSockets(const size_t receivePort = DEFAULT_RECEIVE_PORT);
 
   private:
@@ -60,9 +66,14 @@ class Net{
     void processNewUdp(uv_udp_t* handle, ssize_t nread, const uv_buf_t* buf, const struct sockaddr* addr, unsigned flags);
 
     uv_loop_t _uvLoop;
+
     uv_udp_t _sendSocket;
+
     uv_udp_t _recvSocket;
+
     CallbackSet* _pCallbackSet;
+
+    bool _gotNewPacket;
 
     /** Buffer for incoming udp packets
      *
@@ -74,3 +85,4 @@ class Net{
 
 
 void testNet();
+

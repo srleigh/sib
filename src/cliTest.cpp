@@ -101,11 +101,11 @@ void testSyncThreePeers(){
     Client client(g_portBase+4);
     client.setPeer({"127.0.0.1", peerIds[0]._port});
     client.sendUploadCommand();
-    std::this_thread::sleep_for(std::chrono::milliseconds(1000));  // give some time for file transfer
+    std::this_thread::sleep_for(std::chrono::milliseconds(2000));  // give some time for file transfer
 
     client.setPeer({"127.0.0.1", peerIds[2]._port});
     client.sendDownloadCommand();
-    std::this_thread::sleep_for(std::chrono::milliseconds(1000));  // give some time for file transfer
+    std::this_thread::sleep_for(std::chrono::milliseconds(2000));  // give some time for file transfer
 
     client.sendExitCommand();
     client.setPeer({"127.0.0.1", peerIds[0]._port});

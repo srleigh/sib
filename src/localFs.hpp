@@ -20,7 +20,7 @@ class LocalFs{
 
     void processNewFiles(const std::vector<Blob>& receivedFiles, const fs::path& syncFolder);
 
-    std::vector<BlobChunkPeer> getNextDownloads(const fs::path& syncFolder, const std::bitset<8U> myShards);
+    BlobChunkPeer getNextDownload(const fs::path& syncFolder, const std::bitset<8U> myShards);
 
     /** Compress all files in a directory to the outPath
      *
@@ -77,12 +77,12 @@ class LocalFs{
         RequestBlobInitialChunks = 5U,
         RequestBlobs = 6U
     };
+    bool _downloadAllShards = false;
 
-    size_t _downloadFileTreePathIdx;
+    size_t _downloadInitialChunkIdx = 0U;
     size_t _downloadBlobHash;
     size_t _downloadShard;
     size_t _downloadBlobChunkNum;
-    bool _downloadAllShards = false;
 
     DownloadingState _nextDownloadHash = DownloadingState::None;
 };

@@ -16,7 +16,7 @@ void printTimeSpeed(const std::chrono::duration<double> duration, const int file
 void runBenchmark(const int fileTransferKB, const bool onlyUpload = false){
     testSetup("Running benchmark...");
     Swarm s{3};
-    writeRandomFile(s.get(0)._syncFolder.string() + "/sampleLarge.txt", fileTransferKB*1000);
+    writeRandomFile(s.get(0)._syncFolder.string() + "/sampleLarge.txt", fileTransferKB*1024);
 
     const auto startTime = std::chrono::steady_clock::now();
     UdpPayloadUploadDownloadDir payload;
@@ -26,6 +26,7 @@ void runBenchmark(const int fileTransferKB, const bool onlyUpload = false){
     if(onlyUpload){
         std::cout << "Upload time   : ";
         printTimeSpeed(uploadEndTime - startTime, fileTransferKB);
+        testTearDown();
         return;
     }
 
@@ -57,7 +58,7 @@ void runBenchmark(const int fileTransferKB, const bool onlyUpload = false){
 std::tuple<int,bool> parseArgs(int argc, const char* argv[]) {
     cxxopts::Options options("sib", "Backup files on friends' computers");
     options.add_options()
-        ("s,size", "Size of file to transfer [KB]", cxxopts::value<int>()->default_value("500"))
+        ("s,size", "Size of file to transfer [KB]", cxxopts::value<int>()->default_value("300"))
         ("u,upload", "Only profile uploading")
         ("h,help", "Print usage")
         ;

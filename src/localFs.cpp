@@ -21,6 +21,7 @@ using namespace std;
 void LocalFs::beginDownload(){
     _nextDownloadHash = DownloadingState::RequestHead;
     _downloadAllShards = true;
+    _downloadInitialChunkIdx = 0U;
 }
 
 
@@ -48,7 +49,6 @@ std::vector<BlobChunkPeer> LocalFs::processNewFileTree(const fs::path& fileTreeP
             if(!myShards[Blob(p).shard() - 1]){
                 toDownload.emplace_back(p, 0, -1);  // get peerNum by shard
                 LOG_INFO("Request from file tree: " + p.filename().string());
-                _nextDownloadHash = DownloadingState::RequestBlobs;
             }
         }else{
             // other peer pushed new file tree so only download shards I need to store
@@ -58,7 +58,6 @@ std::vector<BlobChunkPeer> LocalFs::processNewFileTree(const fs::path& fileTreeP
             }
         }
     }
-    _downloadAllShards = false;
     return toDownload;
 }
 
@@ -107,22 +106,22 @@ void LocalFs::processNewFiles(const std::vector<Blob>& receivedFiles, const fs::
     else{
         LOG_INFO("Still waiting for more downloads");
     }
-
     return;
 }
 
 
-std::vector<BlobChunkPeer> LocalFs::getNextDownloads(const fs::path& syncFolder, const std::bitset<8U> myShards){
+BlobChunkPeer LocalFs::getNextDownload(const fs::path& syncFolder, const std::bitset<8U> myShards){
     LOG_INFO("_nextDownloadHash: " + std::to_string(static_cast<int>(_nextDownloadHash)));
-    std::vector<BlobChunkPeer> toDownload;
+    BlobChunkPeer toDownload;
     if (_nextDownloadHash == DownloadingState::RequestHead){
         Blob b("1_0");
-        toDownload.emplace_back(b, 0, -1);
+        toDownload = BlobChunkPeer(b, 0, -1);
         _nextDownloadHash = DownloadingState::WaitForHead;
     }
     if(_nextDownloadHash == DownloadingState::RequestFileTree){
         const auto headFileShardPath = createPath(syncFolder, "/.sib/blob/1/1_0");
-        toDownload.push_back(processNewHeadFile(headFileShardPath));
+        toDownload = BlobChunkPeer(processNewHeadFile(headFileShardPath));
+        _downloadInitialChunkIdx = 0U;
         _nextDownloadHash = DownloadingState::WaitForFileTree;
     }
     if(_nextDownloadHash == DownloadingState::RequestBlobInitialChunks){
@@ -130,10 +129,19 @@ std::vector<BlobChunkPeer> LocalFs::getNextDownloads(const fs::path& syncFolder,
         const auto [fileTreeHash, fileTreePadding, peerNum] = readHeadFile(headFilePath);
         const auto fileTreePath = createPath(syncFolder, "/.sib/blob/1/", fileTreeHash);
         const auto newDownloads = processNewFileTree(fileTreePath, fileTreePadding, peerNum, myShards);
-        for(const auto& d : newDownloads)
-            toDownload.push_back(d);
-        _nextDownloadHash = DownloadingState::RequestBlobs;
+        if(_downloadInitialChunkIdx < newDownloads.size()){
+            toDownload = BlobChunkPeer(newDownloads[_downloadInitialChunkIdx]);
+            _downloadInitialChunkIdx++;
+        }
+        else{
+            _nextDownloadHash = DownloadingState::RequestBlobs;
+            _downloadInitialChunkIdx = 0U;
+            _downloadAllShards = false;
+        }
     }
+//    if(_nextDownloadHash == DownloadingState::RequestBlobs){
+//  todo this
+//    }
     return toDownload;
 }
 

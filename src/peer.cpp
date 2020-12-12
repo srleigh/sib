@@ -50,14 +50,14 @@ int Peer::cycle(unsigned int cycles){
             LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Ticks: " + std::to_string(_ticks));
         }
 
-	_net.cycle();
+	_net.receiveAll();
         int ret = processDataIn();
-        if (ret!=0)
+        if (ret == -1)
             return ret;
         processDataOut();
         _localFs.processNewFiles(_filesReceived, _syncFolder);
-        const std::vector<BlobChunkPeer> chunksToDownload = _localFs.getNextDownloads(_syncFolder, _myId._shards);
-        for (const auto& [blob, chunk, peerNum]: chunksToDownload){
+        const auto [blob, chunk, peerNum] = _localFs.getNextDownload(_syncFolder, _myId._shards);
+        if(blob.path() != fs::path()){
             const auto shard = blob.shard();
             int requestFromPeer = peerNum;
             if(peerNum == -1)
@@ -315,27 +315,27 @@ int Peer::processDataIn(){
     switch(c){
         case Command::Ping:
             sendPong(newPacketBuf);
-            return 0;
+            return 1;
         case Command::SaveChunk:
             processSaveChunk(packet);
-            return 0;
+            return 1;
         case Command::UploadDir:
             processUpload(packet);
-            return 0;
+            return 1;
         case Command::DownloadDir:
             processDownload(packet);
-            return 0;
+            return 1;
         case Command::RequestChunk:
             processRequestChunk(newPacketBuf);
-            return 0;
+            return 1;
         case Command::Verify:
             processVerify(newPacketBuf);
-            return 0;
+            return 1;
         case Command::Clean:
             processClean();
-            return 0;
-        case Command::Exit:
             return 1;
+        case Command::Exit:
+            return -1;
         default:
             return 0;
     }

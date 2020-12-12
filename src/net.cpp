@@ -17,8 +17,11 @@ Net::~Net(){
     _pCallbackSet->_taken = false;
 }
 
-void Net::cycle(){
-    uv_run(&_uvLoop, UV_RUN_NOWAIT);
+void Net::receiveAll(){
+    do{
+        _gotNewPacket = false;
+        uv_run(&_uvLoop, UV_RUN_NOWAIT);
+    }while(_gotNewPacket);
 }
 
 
@@ -96,6 +99,7 @@ void Net::allocInBuf(uv_handle_t* handle, size_t suggested_size, uv_buf_t* buf){
 
 
 void Net::processNewUdp(uv_udp_t* handle, ssize_t nread, const uv_buf_t* buf, const struct sockaddr* addr, unsigned flags){
+    _gotNewPacket = true;
     if(buf == nullptr || buf->base == nullptr || buf->len == 0)
         return;
     const auto packetIdx = reinterpret_cast<uint8_t*>(buf->base);
@@ -114,3 +118,4 @@ void testNet(){
     std::cout << "\n### Net" << std::endl;
     Net();
 }
+

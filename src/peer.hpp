@@ -76,7 +76,7 @@ class Peer{
 
     void processSaveChunk(UdpRawPacket packetIn);
 
-    /** Returns non-zero on exit command */
+    /** Returns number of packets processed.  -1 on exit */
     int processDataIn();
 
     void processDataOut();
