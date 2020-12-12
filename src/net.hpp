@@ -4,12 +4,10 @@
 #include "uvUdpCallbacks.hpp"
 #include "udpPayloads.hpp"
 #include "peerId.hpp"
-
 #include <map>
 #include <bitset>
 #include <cstring>
 #include <memory>
-
 
 
 struct PacketBuffer{
