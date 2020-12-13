@@ -40,7 +40,8 @@ std::vector<uint8_t> loadFileAsBytes(std::fstream& f, const size_t offset, const
     LOG_ASSERT(f.is_open(), "Tried to write to closed file");
     f.seekg (0, f.end);
     const int length = f.tellg();
-    f.seekp(offset);
+    LOG_ASSERT(length > 0, "Can't read from file");
+    f.seekg(offset);
     f.flush();
     std::vector<uint8_t> out(std::min(length, maxBytes));
     LOG_DBG(out.size());

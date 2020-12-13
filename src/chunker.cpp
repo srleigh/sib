@@ -32,11 +32,9 @@ void Chunker::initChunkFile(const fs::path& p, size_t bytes){
     confirmChunkFileOpen(chunkPath(p));
     saveBytesToFile(chunkData, _chunkFile);
     flushChunkFile();
-    //closeChunkFile();
 }
 
 void Chunker::setAllChunks(const fs::path& p, const ChunkStatus status){
-    LOG_INFO("2");
     const size_t bytes = fs::file_size(p);
     if(!hasChunkFile(p))
         initChunkFile(p, bytes);
@@ -47,7 +45,6 @@ void Chunker::setAllChunks(const fs::path& p, const ChunkStatus status){
         chunk |= static_cast<uint8_t>(status);
     saveBytesToFile(chunks, _chunkFile);
     flushChunkFile();
-    //closeChunkFile();
 }
 
 void Chunker::setChunkFileBit(const fs::path& p, const ChunkStatus status, const size_t chunkNum, const uint64_t bytes){
@@ -57,15 +54,12 @@ void Chunker::setChunkFileBit(const fs::path& p, const ChunkStatus status, const
     std::vector<uint8_t> chunks = loadFileAsBytes(_chunkFile, chunkNum, 1);
     flushChunkFile();
     chunks[0] |= static_cast<uint8_t>(status);
-    LOG_INFO("3s");
     saveBytesToFile(chunks, _chunkFile, chunkNum);
     flushChunkFile();
-    //closeChunkFile();
 }
 
 
 Chunk Chunker::loadChunk(const std::filesystem::path& p, const uint32_t chunkNum){
-    LOG_INFO("4");
     Chunk chunk;
     const size_t byteOffset = chunkNum * CHUNK_BYTES;    
     const auto fileData = loadFileAsBytes(p, byteOffset, CHUNK_BYTES);
@@ -109,7 +103,6 @@ void Chunker::removeChunkFile(const std::filesystem::path& p){
 
 bool Chunker::everyChunkStatus(const std::filesystem::path& p, const ChunkStatus status){
     flushChunkFile();
-    //LOG_INFO(printChunkData(p));
     if(!hasChunkFile(p))
         return false;
     if(!std::filesystem::exists(p))
@@ -117,9 +110,17 @@ bool Chunker::everyChunkStatus(const std::filesystem::path& p, const ChunkStatus
     confirmChunkFileOpen(chunkPath(p));
 
     flushChunkFile();
+    _chunkFile.seekg(0);
+    char c;
+    while(_chunkFile.get(c)){
+        if(static_cast<char>(status) != c)
+            return false;
+    }
+    return true;
+
+    flushChunkFile();
     const auto chunkData = loadFileAsBytes(_chunkFile);
     flushChunkFile();
-    //closeChunkFile();
     for (const auto chunkStatus: chunkData){
         if (!(chunkStatus & static_cast<uint8_t>(status)))
             return false;
