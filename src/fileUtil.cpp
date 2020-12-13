@@ -22,12 +22,14 @@ fs::path createPath(const std::vector<std::string> parts){
 }
 
 
-std::vector<uint8_t> loadFileAsBytes(const fs::path& p, const size_t offset, const size_t maxBytes){
-    LOG_ASSERT(fs::exists(p), "Tried to get file size, but file doesn't exist:\n" + p.string());
-    const size_t length = fs::file_size(p);
+std::vector<uint8_t> loadFileAsBytes(const fs::path& p, const size_t offset, const int maxBytes){
+//    LOG_ASSERT(fs::exists(p), "Tried to get file size, but file doesn't exist:\n" + p.string());
+//    const size_t length = fs::file_size(p);
     std::ifstream f(p.string(), std::ios::binary | std::ios::in);
     if (!f)
         LOG_ASSERT(false, "Can't open file: " + p.string());
+    f.seekg(0, f.end);
+    const int length = f.tellg();
     f.seekg(offset);
     std::vector<uint8_t> out(std::min(length, maxBytes));
     f.read(reinterpret_cast<char*>(out.data()), out.size());
