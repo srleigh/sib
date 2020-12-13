@@ -15,7 +15,7 @@ void printTimeSpeed(const std::chrono::duration<double> duration, const int file
 
 void runBenchmark(const int fileTransferKB, const bool onlyUpload = false){
     testSetup("Running benchmark...");
-    Swarm s{3};
+    Swarm s{4};
     writeRandomFile(s.get(0)._syncFolder.string() + "/sampleLarge.txt", fileTransferKB*1024);
 
     const auto startTime = std::chrono::steady_clock::now();
