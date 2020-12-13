@@ -9,14 +9,15 @@ namespace fs = filesystem;
 
 
 bool Chunker::hasChunkFile(const fs::path& p){
+    if(_chunkFile.is_open()){
+        _chunkFile.clear();
+        _chunkFile.seekg (0, std::ios::end);
+        const int length = _chunkFile.tellg();
+        return (length > 0);
+    }
     if(fs::exists(chunkPath(p)))
         return true;
-    if(!_chunkFile.is_open())
-        return false;
-    _chunkFile.clear();
-    _chunkFile.seekg (0, std::ios::end);
-    const int length = _chunkFile.tellg();
-    return (length > 0);
+    return false;
 }
 
 
@@ -30,6 +31,7 @@ void Chunker::initChunkFile(const fs::path& p, size_t bytes){
     confirmChunkFileOpen(chunkPath(p));
     saveBytesToFile(chunkData, _chunkFile);
 }
+
 
 void Chunker::setAllChunks(const fs::path& p, const ChunkStatus status){
     const size_t bytes = fs::file_size(p);
