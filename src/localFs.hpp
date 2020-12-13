@@ -1,8 +1,10 @@
 #pragma once
 
 #include "blob.hpp"
+#include "blobs.hpp"
 #include "fileTree.hpp"
 #include "peerId.hpp"
+#include "udpPayloads.hpp"
 
 #include <filesystem>
 #include <cstdint>
@@ -18,7 +20,7 @@ class LocalFs{
   public:
     void beginDownload();
 
-    void processNewFiles(const std::vector<Blob>& receivedFiles, const fs::path& syncFolder);
+    void processNewChunks(const std::vector<UdpPayloadChunk>& receivedChunks, const fs::path& syncFolder);
 
     BlobChunkPeer getNextDownload(const fs::path& syncFolder, const std::bitset<8U> myShards);
 
@@ -83,6 +85,8 @@ class LocalFs{
     std::vector<fs::path> _downloadShards;
 
     DownloadingState _nextDownloadHash = DownloadingState::None;
+
+    Blobs _blobs;
 };
 
 

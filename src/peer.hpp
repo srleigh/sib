@@ -86,7 +86,7 @@ class Peer{
 
     std::list<ChunkPeerPair> _chunksToSend;
 
-    std::vector<Blob> _filesReceived;
+    std::vector<UdpPayloadChunk> _chunksReceived;
 
     std::vector<int> _requestsInFlight;
 

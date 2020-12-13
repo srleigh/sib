@@ -22,6 +22,7 @@ include_directories("src")
 
 set(targetSrc 
     src/blob.cpp
+    src/blobs.cpp
     src/chunker.cpp
     src/compression.cpp
     src/cli.cpp

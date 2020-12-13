@@ -55,7 +55,7 @@ int Peer::cycle(unsigned int cycles){
         if (ret == -1)
             return ret;
         processDataOut();
-        _localFs.processNewFiles(_filesReceived, _syncFolder);
+        _localFs.processNewChunks(_chunksReceived, _syncFolder);
         const auto [blob, chunk, peerNum] = _localFs.getNextDownload(_syncFolder, _myId._shards);
         if(blob.path() != fs::path()){
             const auto shard = blob.shard();
@@ -65,7 +65,7 @@ int Peer::cycle(unsigned int cycles){
             // todo: currently head file is only requested from one peer, but could come from any/all
             requestChunk(blob, requestFromPeer, chunk);
         }
-        _filesReceived.clear();
+        _chunksReceived.clear();
         _ticks++;
     }
     return 0;
@@ -257,17 +257,12 @@ void Peer::processClean(){
 
 void Peer::processSaveChunk(UdpRawPacket packetIn){
     UdpPayloadChunk payload(packetIn);
-    vector<uint8_t> data(payload._chunk.begin(), payload._chunk.end());
-    Blob b{_syncFolder, payload._accountNum, payload._fileHash, payload._shardNum};
-    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Saving chunk: " + b.path().filename().string() +
+    _chunksReceived.push_back(payload);
+    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Saving chunk: " + hashToHex(payload._fileHash) +
+            "_" + std::to_string(payload._shardNum) +
             ", chunkNum: " + std::to_string(payload._chunkNum) +
             ", totalLen[bytes]: " + std::to_string(payload._len));
-    b.saveChunk(data, payload._chunkNum, payload._len);
-
-    if (b.allShardsFullyReceived()){
-        LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Fully received file: " + b.baseBlob().path().filename().string());
-        _filesReceived.push_back(b.baseBlob().path());
-    }
+    return;
 }
 
 

@@ -39,7 +39,19 @@ BlobChunkPeer LocalFs::processNewHeadFile(const fs::path& headFilePath){
 }
 
 
-void LocalFs::processNewFiles(const std::vector<Blob>& receivedFiles, const fs::path& syncFolder){
+void LocalFs::processNewChunks(const std::vector<UdpPayloadChunk>& receivedChunks, const fs::path& syncFolder){
+    std::vector<Blob> receivedFiles;
+    for(const auto& payload : receivedChunks){
+        vector<uint8_t> data(payload._chunk.begin(), payload._chunk.end());
+        Blob b{syncFolder, payload._accountNum, payload._fileHash, payload._shardNum};
+        _blobs.saveChunk(b.path(), data, payload._chunkNum, payload._len);
+
+        if (_blobs.allShardsFullyReceived(b.path())){
+            LOG_INFO("Fully received file: " + b.baseBlob().path().filename().string());
+            receivedFiles.push_back(b.baseBlob().path());
+        }
+    }
+
     if(receivedFiles.size() == 0)
         return;
 
@@ -68,10 +80,7 @@ void LocalFs::processNewFiles(const std::vector<Blob>& receivedFiles, const fs::
             const FileInfo fileInfo = fileTree.get()[r.hash()];
             LOG_INFO("fileInfo._path[0]" + fileInfo._paths[0].string());
             for (const auto& p: fileInfo._paths){
-                LOG_INFO("p: " + p.string());
-                LOG_INFO("loadFilePath: " + syncFolder.string() + " p: " + p.string());
-                auto loadFilePath = syncFolder;
-                loadFilePath /= p;
+                const auto loadFilePath = createPath(syncFolder, "/", p.string());
                 loadOneFile(r.baseBlob(), loadFilePath);
             }
         }
@@ -109,8 +118,8 @@ BlobChunkPeer LocalFs::getNextDownload(const fs::path& syncFolder, const std::bi
         if(_downloadShards.size() == 0){
             const auto paths = getAllPathsInFileTree(createPath(fileTreePath, "_0"), fileTreePadding);
             for(const auto p : paths){
-                if((_downloadAllShards && !myShards[Blob(p).shard() - 1]) || 
-                   (!_downloadAllShards && myShards[Blob(p).shard() - 1])){
+                if((_downloadAllShards && !myShards[_blobs.shard(p) - 1]) || 
+                   (!_downloadAllShards && myShards[_blobs.shard(p) - 1])){
                     _downloadShards.push_back(p);
                 }
             }
@@ -138,14 +147,14 @@ BlobChunkPeer LocalFs::getNextDownload(const fs::path& syncFolder, const std::bi
             _downloadShards.clear();
             return {};
         }
-
-        const auto blob = Blob(_downloadShards[_downloadBlobIdx]);
-        if(blob.getNumChunks() < 0){
+        const auto path = _downloadShards[_downloadBlobIdx];
+        if(_blobs.getNumChunks(path) < 0){
             LOG_INFO("Waiting for first chunk to arrive");
         }
-        else if(_downloadBlobChunkNum < blob.getNumChunks()){
-            toDownload = BlobChunkPeer(blob, _downloadBlobChunkNum, _downloadAllShards ? -1 : peerNum);
-            LOG_INFO("Trying to download blob: " + blob.path().filename().string() + ", chunkNum: " + std::to_string(_downloadBlobChunkNum));
+        else if(_downloadBlobChunkNum < _blobs.getNumChunks(path)){
+            toDownload = BlobChunkPeer(Blob(path), _downloadBlobChunkNum, _downloadAllShards ? -1 : peerNum);
+            LOG_INFO("Trying to download blob: " + path.filename().string()
+                    + ", chunkNum: " + std::to_string(_downloadBlobChunkNum));
             _downloadBlobChunkNum++;
         }
         else{
@@ -164,8 +173,7 @@ void LocalFs::saveDir(const fs::path& inPath, const fs::path& outPath, const uin
         const auto& path = fileInfo._paths[0];
         fs::path hashedPath = outPath;
         hashedPath /= hashToHex(hash); 
-        Blob b(hashedPath);
-        b.compress(path);
+        _blobs.compress(hashedPath, path);
         hashedPath += ".7z";
         fileTree.setPadding(hash, filePadding(hashedPath));
     }
@@ -177,8 +185,7 @@ void LocalFs::saveDir(const fs::path& inPath, const fs::path& outPath, const uin
     fs::path fileTreeCompressOutPath = outPath;
     const std::string fileTreeHash = hashToHex(hashFile(fileTreeCompressInPath));
     fileTreeCompressOutPath /= fileTreeHash;
-    Blob b(fileTreeCompressOutPath);
-    b.compress(fileTreeCompressInPath);
+    _blobs.compress(fileTreeCompressOutPath, fileTreeCompressInPath);
 
     createHeadFile(fileTreeCompressOutPath, peerNum);
 }
@@ -191,12 +198,9 @@ void LocalFs::loadDir(const fs::path& inPath, const fs::path& outPath){
     LOG_INFO(fileTree.toString());
     for (const auto& [hashInt, fileInfo]: fileTree.get()){
         for (const auto& path: fileInfo._paths){
-            auto compressPath = inPath;
-            compressPath /= hashToHex(hashInt) + ".7z";
-            auto decompressPath = outPath;
-            decompressPath /= path;
-            Blob b(compressPath);
-            b.decompress(decompressPath);
+            const auto compressPath = createPath(inPath, "/", hashToHex(hashInt), ".7z");
+            const auto decompressPath = createPath(outPath, "/", path.string());
+            _blobs.decompress(compressPath, decompressPath);
         }
     }
     LOG_INFO("Loading complete");
@@ -204,16 +208,14 @@ void LocalFs::loadDir(const fs::path& inPath, const fs::path& outPath){
 
 
 void LocalFs::loadOneFile(const Blob& blob, const fs::path& outPath){
-    blob.decode(8U);
-    auto compressPath = blob.path();
-    compressPath += ".7z";
-    auto decompressPath = outPath;
+    const auto blobPath = blob.path();
+    _blobs.decode(blobPath, 8U);
+    const auto compressPath = createPath(blobPath, ".7z");
     if(fs::exists(compressPath))
         fs::remove(compressPath);
-    LOG_ASSERT(fs::exists(blob.path()), "Tried to copy file, but file doesn't exist:\n" + blob.path().string());
-    fs::copy_file(blob.path(), compressPath);
-    Blob b(compressPath);
-    b.decompress(decompressPath);
+    LOG_ASSERT(fs::exists(blobPath), "Tried to copy file, but file doesn't exist:\n" + blobPath.string());
+    fs::copy_file(blobPath, compressPath);
+    _blobs.decompress(compressPath, outPath);
 }
 
 
@@ -236,8 +238,7 @@ FileTree LocalFs::getFileTree(const fs::path& fileTreePath, const size_t fileTre
     LOG_ASSERT(fs::exists(fileTreePath), "Tried to copy file, but file doesn't exist:\n" + fileTreePath.string());
     fs::copy(fileTreePath, fileTreePathDecompressIn, fs::copy_options::overwrite_existing); 
     LOG_INFO("fileTree name: " + fileTreePath.filename().string());
-    Blob b(fileTreePathDecompressIn);
-    b.decompress(fileTreePathDecompressOut);
+    _blobs.decompress(fileTreePathDecompressIn, fileTreePathDecompressOut);
 
     FileTree fileTree;
     fileTree.loadFromFile(fileTreePathDecompressOut.parent_path());
@@ -252,8 +253,7 @@ std::vector<fs::path> LocalFs::getAllPathsInFileTree(const fs::path& fileTreePat
     std::vector<fs::path> filePathsOut;
     for (const auto& [hashInt, fileInfo]: fileTree.get()){
         const auto decodePath = createPath(fileTreePath.parent_path(), "/", hashToHex(hashInt));
-        Blob b(decodePath);
-        for(const auto& p: b.getShardPaths())
+        for(const auto& p: _blobs.getShardPaths(decodePath))
             filePathsOut.push_back(p);
     }
     return filePathsOut;
@@ -274,10 +274,9 @@ std::vector<fs::path> LocalFs::uploadDir(const fs::path& inPath, const fs::path&
         hashedPath += ".7z";
         LOG_ASSERT(fs::exists(hashedPath), "Tried to move file, but file doesn't exist:\n" + hashedPath.string());
         fs::rename(hashedPath, shardBase);
-        Blob b(shardBase);
-        b.encode();
-        for(auto& p: b.getShardPaths())
-            Blob(p).setAllChunks(ChunkStatus::Received);
+        _blobs.encode(shardBase);
+        for(auto& p: _blobs.getShardPaths(shardBase))
+            _blobs.setAllChunks(p, ChunkStatus::Received);
     };
 
     for (const auto& [hashInt, fileInfo]: fileTree.get())
@@ -293,8 +292,7 @@ std::vector<fs::path> LocalFs::uploadDir(const fs::path& inPath, const fs::path&
         }
         LOG_ASSERT(fs::exists(fileTreeCompressPath), "Tried to copy file, but file doesn't exist:\n" + fileTreeCompressPath.string());
         fs::copy_file(fileTreeCompressPath, fileTreeShardPath);
-        Blob b(fileTreeShardPath);
-        b.setAllChunks(ChunkStatus::Received);
+        _blobs.setAllChunks(fileTreeShardPath, ChunkStatus::Received);
     }
 
     {
@@ -323,7 +321,7 @@ bool LocalFs::getHeadFile(const fs::path& searchPath, fs::path& headFilePath){
 
 
 bool LocalFs::isHeadFile(const fs::path& headFilePath){
-    return (Blob(headFilePath).hash() == 1U);
+    return (_blobs.hash(headFilePath) == 1U);
 }
 
 
@@ -421,7 +419,7 @@ void LocalFs::clean(const fs::path& syncFolder, const std::bitset<MAX_SHARDS> my
     pathsToKeep.insert(createPath(fileTreePath, "_chunks").filename().string());
     const auto blobPaths = getAllPathsInFileTree(fileTreePath, fileTreePadding);
     for(const auto& p : blobPaths){
-        if(myShards[Blob(p).shard()-1]){
+        if(myShards[_blobs.shard(p)-1]){
             pathsToKeep.insert(p.filename().string());
             pathsToKeep.insert(createPath(p, "_chunks").filename().string());
         }
@@ -437,20 +435,18 @@ void LocalFs::clean(const fs::path& syncFolder, const std::bitset<MAX_SHARDS> my
 
 
 bool LocalFs::verifyFileTree(const fs::path& fileTreePath, const size_t fileTreePadding, const std::bitset<MAX_SHARDS> shards){
-    Blob fileTreeBlob(fileTreePath);
-    if(!fileTreeBlob.allShardsFullyReceived()){
+    if(!_blobs.allShardsFullyReceived(fileTreePath)){
         LOG_INFO("File tree not fully received");
         return false;
     }
     const auto paths = getAllPathsInFileTree(fileTreePath, fileTreePadding);
     for (const auto& p : paths){
-        Blob b(p);
-        const auto shard = b.shard();
+        const auto shard = _blobs.shard(p);
         if(!shards[shard-1])
             continue;  // this peer should not store this shard anyways
-        if(!b.shardFullyReceived()){
-            LOG_INFO("Blob shard not fully received: " + b.path().filename().string());
-            LOG_INFO(Chunker::printChunkData(b.path()));
+        if(!_blobs.shardFullyReceived(p)){
+            LOG_INFO("Blob shard not fully received: " + p.filename().string());
+            LOG_INFO(Chunker::printChunkData(p));
             return false;
         }
     }
