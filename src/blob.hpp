@@ -58,8 +58,6 @@ class Blob{
 
     bool shardFullyReceived();
 
-    bool allShardsFullyReceived();
-
     Blob baseBlob() const;
 
   private:

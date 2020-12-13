@@ -13,16 +13,14 @@ bool Chunker::hasChunkFile(const fs::path& p){
         return true;
     if(!_chunkFile.is_open())
         return false;
-    flushChunkFile();
+    _chunkFile.clear();
     _chunkFile.seekg (0, std::ios::end);
     const int length = _chunkFile.tellg();
-    flushChunkFile();
     return (length > 0);
 }
 
 
 void Chunker::initChunkFile(const fs::path& p, size_t bytes){
-    LOG_INFO("1");
     if (bytes == 0U){
         LOG_ASSERT(fs::exists(p), "Tried to get file size, but file doesn't exist:\n" + p.string());
         bytes = fs::file_size(p);
@@ -31,7 +29,6 @@ void Chunker::initChunkFile(const fs::path& p, size_t bytes){
     const auto chunkData = vector<uint8_t>(fileChunks, static_cast<uint8_t>(ChunkStatus::None));
     confirmChunkFileOpen(chunkPath(p));
     saveBytesToFile(chunkData, _chunkFile);
-    flushChunkFile();
 }
 
 void Chunker::setAllChunks(const fs::path& p, const ChunkStatus status){
@@ -39,23 +36,24 @@ void Chunker::setAllChunks(const fs::path& p, const ChunkStatus status){
     if(!hasChunkFile(p))
         initChunkFile(p, bytes);
     confirmChunkFileOpen(chunkPath(p));
-    std::vector<uint8_t> chunks = loadFileAsBytes(_chunkFile);
-    flushChunkFile();
-    for (auto& chunk : chunks)
-        chunk |= static_cast<uint8_t>(status);
-    saveBytesToFile(chunks, _chunkFile);
-    flushChunkFile();
+    _chunkFile.clear();
+    _chunkFile.seekp(0, std::ios::end);
+    const int len = _chunkFile.tellp();
+    _chunkFile.seekp(0, std::ios::beg);
+    for (int i = 0; i<len; i++)
+        _chunkFile.put(static_cast<char>(status));
+    return;
 }
+
 
 void Chunker::setChunkFileBit(const fs::path& p, const ChunkStatus status, const size_t chunkNum, const uint64_t bytes){
     if(!hasChunkFile(p))
         initChunkFile(p, bytes);
     confirmChunkFileOpen(chunkPath(p));
-    std::vector<uint8_t> chunks = loadFileAsBytes(_chunkFile, chunkNum, 1);
-    flushChunkFile();
-    chunks[0] |= static_cast<uint8_t>(status);
-    saveBytesToFile(chunks, _chunkFile, chunkNum);
-    flushChunkFile();
+    _chunkFile.clear();
+    _chunkFile.seekp(chunkNum);
+    _chunkFile.put(static_cast<char>(status));
+    return;
 }
 
 
@@ -82,7 +80,6 @@ string Chunker::printChunkData(const std::filesystem::path& p){
         return "No Chunk File";
     confirmChunkFileOpen(chunkPath(p));
     const auto chunkData = loadFileAsBytes(_chunkFile);
-    //closeChunkFile();
     return pprintContainerBytes(chunkData);
 }
 
@@ -102,54 +99,25 @@ void Chunker::removeChunkFile(const std::filesystem::path& p){
 
 
 bool Chunker::everyChunkStatus(const std::filesystem::path& p, const ChunkStatus status){
-    flushChunkFile();
     if(!hasChunkFile(p))
-        return false;
-    if(!std::filesystem::exists(p))
         return false;
     confirmChunkFileOpen(chunkPath(p));
 
-    flushChunkFile();
-    _chunkFile.seekg(0);
+    _chunkFile.clear();
+    _chunkFile.seekg(0, std::ios::beg);
     char c;
     while(_chunkFile.get(c)){
-        if(static_cast<char>(status) != c)
+        if(static_cast<char>(status) != c){
             return false;
+        }
     }
-    return true;
-
-    flushChunkFile();
-    const auto chunkData = loadFileAsBytes(_chunkFile);
-    flushChunkFile();
-    for (const auto chunkStatus: chunkData){
-        if (!(chunkStatus & static_cast<uint8_t>(status)))
-            return false;
-    }
-    return true;
-}
-
-
-bool Chunker::allShardsFullyStatus(const std::filesystem::path& p, const ChunkStatus status){
-    auto oneShardPath = p;
-    oneShardPath += "_0";
-    if (std::filesystem::exists(oneShardPath)){
-        return everyChunkStatus(oneShardPath, status);
-    }
-
-    for (int shard = 1; shard <= 8; shard++){
-        std::filesystem::path shardPath = p; 
-        shardPath += "_" + std::to_string(shard);
-        if(!everyChunkStatus(shardPath, status))
-            return false;
-    }
-
     return true;
 }
 
 
 void Chunker::confirmChunkFileOpen(const fs::path& p){
     if(_chunkFile.is_open()){
-        LOG_INFO("Chunk file already open");
+        //LOG_INFO("Chunk file already open");
         return;
     }
     fs::create_directories(p.parent_path());  // create folders if not exist
@@ -165,14 +133,25 @@ void Chunker::confirmChunkFileOpen(const fs::path& p){
 
 
 void Chunker::flushChunkFile(){
-    if(_chunkFile.is_open())
+    if(_chunkFile.is_open()){
+        _chunkFile.clear();
         _chunkFile.flush();
+    }
 }
 
 
 void Chunker::closeChunkFile(){
     if(_chunkFile.is_open())
         _chunkFile.close();
+}
+
+
+void Chunker::checkHealth(){
+    flushChunkFile();
+    _chunkFile.seekg(0, _chunkFile.end);
+    const int len = _chunkFile.tellg();
+    LOG_ASSERT(len>=0, "Cannot read from chunk file");
+    flushChunkFile();
 }
 
 

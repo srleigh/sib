@@ -31,8 +31,6 @@ class Chunker{
 
     void removeChunkFile(const fs::path& p);
 
-    bool allShardsFullyStatus(const fs::path& p, const ChunkStatus status);
-
     bool everyChunkStatus(const fs::path& p, const ChunkStatus status);
 
     std::string printChunkData(const fs::path& p);
@@ -49,6 +47,8 @@ class Chunker{
     void flushChunkFile();
 
     void closeChunkFile();
+
+    void checkHealth();
 
     std::fstream _chunkFile;
 };

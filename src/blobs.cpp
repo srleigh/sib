@@ -14,12 +14,6 @@ bool Blobs::shardFullyReceived(const fs::path& path){
 }
 
 
-bool Blobs::allShardsFullyReceived(const fs::path& path){
-    addIfMissing(path);
-    return _blobs[path.string()].allShardsFullyReceived();
-}
-
-
 void Blobs::compress(const fs::path& path, const fs::path& fromPath){
     addIfMissing(path);
     return _blobs[path.string()].compress(fromPath);

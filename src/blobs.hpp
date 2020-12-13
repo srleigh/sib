@@ -13,8 +13,6 @@ class Blobs{
 
     bool shardFullyReceived(const fs::path& path);
 
-    bool allShardsFullyReceived(const fs::path& path);
-
     void compress(const fs::path& path, const fs::path& fromPath);
 
     void decompress(const fs::path& path, const fs::path& toPath);

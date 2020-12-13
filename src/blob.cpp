@@ -203,10 +203,6 @@ bool Blob::shardFullyReceived(){
     return _chunker.everyChunkStatus(_path, ChunkStatus::Received);
 }
 
-bool Blob::allShardsFullyReceived(){
-    return _chunker.allShardsFullyStatus(baseBlob().path(), ChunkStatus::Received);
-}
-
 Blob Blob::baseBlob() const{
     fs::path basePath = _path.parent_path();
     basePath /= hashToHex(hash());

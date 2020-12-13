@@ -454,7 +454,7 @@ std::array<uint8_t, CHUNK_BYTES> LocalFs::loadChunk(const fs::path& path, const 
 
 
 bool LocalFs::verifyFileTree(const fs::path& fileTreePath, const size_t fileTreePadding, const std::bitset<MAX_SHARDS> shards){
-    if(!_blobs.allShardsFullyReceived(fileTreePath)){
+    if(!_blobs.shardFullyReceived(fileTreePath)){
         LOG_INFO("File tree not fully received");
         return false;
     }
