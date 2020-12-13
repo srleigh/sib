@@ -50,7 +50,7 @@ class Blob{
 
     void setChunkFileBit(ChunkStatus status, size_t chunkNum, uint64_t bytes);
 
-    Chunk getChunk(uint32_t chunkNum);
+    Chunk loadChunk(uint32_t chunkNum);
 
     ssize_t getNumChunks() const;
 

@@ -22,7 +22,7 @@ class Chunker{
 
     static void setChunkFileBit(const std::filesystem::path& p, const ChunkStatus status, size_t chunkNum, uint64_t bytes);
 
-    static Chunk getChunk(const std::filesystem::path& p, uint32_t chunkNum);
+    static Chunk loadChunk(const std::filesystem::path& p, uint32_t chunkNum);
 
     static ssize_t getNumChunks(const std::filesystem::path& p);
 

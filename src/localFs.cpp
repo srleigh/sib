@@ -434,6 +434,11 @@ void LocalFs::clean(const fs::path& syncFolder, const std::bitset<MAX_SHARDS> my
 }
 
 
+std::array<uint8_t, CHUNK_BYTES> LocalFs::loadChunk(const fs::path& path, const size_t chunkNum){
+    return _blobs.loadChunk(path, chunkNum);
+}
+
+
 bool LocalFs::verifyFileTree(const fs::path& fileTreePath, const size_t fileTreePadding, const std::bitset<MAX_SHARDS> shards){
     if(!_blobs.allShardsFullyReceived(fileTreePath)){
         LOG_INFO("File tree not fully received");

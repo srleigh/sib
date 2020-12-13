@@ -38,7 +38,19 @@ void Peer::sendChunk(const fs::path& path, const PeerId& peerId, const uint32_t 
             " File to send: " + path.filename().string() + "," + 
             " Peer: " + std::to_string(peerId._peerNum) + ", " +
             " Chunk: " + std::to_string(chunkNum));
-    _chunksToSend.emplace_back(path, peerId, chunkNum);
+
+    const Blob blob(path);
+    UdpPayloadChunk payload;
+    payload._fileHash = blob.hash();
+    payload._shardNum = blob.shard();
+    payload._peerNum = _myId._peerNum;
+    payload._chunkNum = chunkNum;
+    payload._chunk = _localFs.loadChunk(path, chunkNum);
+    LOG_ASSERT(fs::exists(blob.path()), "Tried to get file size, but file doesn't exist:\n" + blob.path().string());
+    payload._len = fs::file_size(blob.path());
+    payload._accountNum = _myId._accountNum;
+
+    _chunksToSend.emplace_back(peerId, payload);
 }
 
 
@@ -328,18 +340,15 @@ int Peer::processDataIn(){
 void Peer::processDataOut(){
     if(_chunksToSend.size() == 0U)
         return;
-    const fs::path toSend = _chunksToSend.front()._filePath;
-
-    LOG_INFO("[" + std::to_string(_myId._peerNum) + "] Processing file out: " + toSend.filename().string());
-    Blob b(toSend);
-    ssize_t chunkNum = _chunksToSend.front()._chunkNum;
-    Chunk chunk; 
-    if(chunkNum != UNDEFINED_CHUNK){
-        chunk = b.getChunk(chunkNum);
-        sendFileChunk(b, chunkNum, chunk, _chunksToSend.front()._peerId);
-        _chunksToSend.pop_front();
-        return;
-    }
+    auto [payload, peerId] = _chunksToSend.front();
+    LOG_INFO("[" + std::to_string(_myId._peerNum) +
+            "] Processing file out: " + hashToHex(payload._fileHash));
+    UdpRawPacket packetOut = payload.toRawPacket();
+    sendPacket(packetOut, peerId);
+    _chunksToSend.pop_front();
+    LOG_INFO("[" + std::to_string(_myId._peerNum) +
+            "] Send chunk: " + to_string(payload._chunkNum) +
+            " Peer port: " + std::to_string(_myId._port));
 }
 
 

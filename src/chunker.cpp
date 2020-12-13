@@ -42,7 +42,7 @@ void Chunker::setChunkFileBit(const fs::path& p, const ChunkStatus status, const
 }
 
 
-Chunk Chunker::getChunk(const std::filesystem::path& p, const uint32_t chunkNum){
+Chunk Chunker::loadChunk(const std::filesystem::path& p, const uint32_t chunkNum){
     Chunk chunk;
     const size_t byteOffset = chunkNum * CHUNK_BYTES;    
     const auto fileData = loadFileAsBytes(p, byteOffset, CHUNK_BYTES);

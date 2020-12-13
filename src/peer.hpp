@@ -20,12 +20,11 @@
 constexpr uint32_t UNDEFINED_CHUNK = std::numeric_limits<uint32_t>::max();
 
 struct ChunkPeerPair{
-    ChunkPeerPair(const std::filesystem::path& p, const PeerId& pId, const uint32_t chunkNum):
-        _filePath(p), _peerId(pId), _chunkNum(chunkNum){};
+    ChunkPeerPair(const PeerId& pId, const UdpPayloadChunk chunk):
+        _peerId(pId), _chunk(chunk){};
 
-    const std::filesystem::path _filePath;
-    const PeerId _peerId;
-    const uint32_t _chunkNum;
+    UdpPayloadChunk _chunk;
+    PeerId _peerId;
 };
 
 

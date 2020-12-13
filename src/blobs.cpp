@@ -56,6 +56,12 @@ void Blobs::saveChunk(const fs::path& path, const std::vector<uint8_t>& data,
 }
 
 
+std::array<uint8_t, CHUNK_BYTES> Blobs::loadChunk(const fs::path& path, const int chunkNum){
+    addIfMissing(path);
+    return _blobs[path.string()].loadChunk(chunkNum);
+}
+
+
 std::vector<fs::path> Blobs::getShardPaths(const fs::path& path){
     addIfMissing(path);
     return _blobs[path.string()].getShardPaths();

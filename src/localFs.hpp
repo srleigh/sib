@@ -45,6 +45,8 @@ class LocalFs{
 
     void clean(const fs::path& syncFolder, const std::bitset<MAX_SHARDS> myShards);
 
+    std::array<uint8_t, CHUNK_BYTES> loadChunk(const fs::path& path, size_t chunkNum);
+
   private:
     FileTree getFileTree(const fs::path& fileTreePath, size_t fileTreePadding);
 

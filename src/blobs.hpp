@@ -34,6 +34,8 @@ class Blobs{
     void saveChunk(const fs::path& path, const std::vector<uint8_t>& data,
             size_t chunkNum, uint64_t totalLen);
 
+    std::array<uint8_t, CHUNK_BYTES> loadChunk(const fs::path& path, int chunkNum);
+
   private:
     void addIfMissing(const fs::path& path);
     

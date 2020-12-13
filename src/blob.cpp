@@ -191,8 +191,8 @@ void Blob::setChunkFileBit(const ChunkStatus status, const size_t chunkNum, cons
     Chunker::setChunkFileBit(_path, status, chunkNum, bytes);
 }
 
-Chunk Blob::getChunk(const uint32_t chunkNum){
-    return Chunker::getChunk(_path, chunkNum);
+Chunk Blob::loadChunk(const uint32_t chunkNum){
+    return Chunker::loadChunk(_path, chunkNum);
 }
 
 ssize_t Blob::getNumChunks() const{
