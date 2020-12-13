@@ -178,33 +178,33 @@ uint64_t Blob::hash() const{
 
 
 void Blob::removeChunkFile(){
-    Chunker::removeChunkFile(_path);
+    _chunker.removeChunkFile(_path);
 }
 
 
 void Blob::setAllChunks(const ChunkStatus status){
-    Chunker::setAllChunks(_path, status);
+    _chunker.setAllChunks(_path, status);
 }
 
 
 void Blob::setChunkFileBit(const ChunkStatus status, const size_t chunkNum, const uint64_t bytes){
-    Chunker::setChunkFileBit(_path, status, chunkNum, bytes);
+    _chunker.setChunkFileBit(_path, status, chunkNum, bytes);
 }
 
 Chunk Blob::loadChunk(const uint32_t chunkNum){
-    return Chunker::loadChunk(_path, chunkNum);
+    return _chunker.loadChunk(_path, chunkNum);
 }
 
-ssize_t Blob::getNumChunks() const{
-    return Chunker::getNumChunks(_path);
+ssize_t Blob::getNumChunks(){
+    return _chunker.getNumChunks(_path);
 }
 
 bool Blob::shardFullyReceived(){
-    return Chunker::everyChunkStatus(_path, ChunkStatus::Received);
+    return _chunker.everyChunkStatus(_path, ChunkStatus::Received);
 }
 
 bool Blob::allShardsFullyReceived(){
-    return Chunker::allShardsFullyStatus(baseBlob().path(), ChunkStatus::Received);
+    return _chunker.allShardsFullyStatus(baseBlob().path(), ChunkStatus::Received);
 }
 
 Blob Blob::baseBlob() const{

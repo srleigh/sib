@@ -9,6 +9,9 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 ### Dependencies ###
 add_subdirectory("lib/libuv")  # platform independent sockets (also file change notifications?)
 
+set(CMAKE_CXX_FLAGS "-std=c++17")
+set(CMAKE_CXX_FLAGS_RELEASE "")
+
 ### lz4 Target ###
 add_library(l4z INTERFACE)
 target_include_directories(l4z INTERFACE lib/l4z/lib)

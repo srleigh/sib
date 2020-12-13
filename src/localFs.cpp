@@ -25,7 +25,7 @@ void LocalFs::beginDownload(){
 }
 
 
-BlobChunkPeer LocalFs::processNewHeadFile(const fs::path& headFilePath){
+PathChunkPeer LocalFs::processNewHeadFile(const fs::path& headFilePath){
     LOG_INFO("Processing new head file");
     const auto headFileShardPath = createPath(headFilePath, "_0");
     if(fs::exists(headFilePath))
@@ -46,7 +46,21 @@ void LocalFs::processNewChunks(const std::vector<UdpPayloadChunk>& receivedChunk
         Blob b{syncFolder, payload._accountNum, payload._fileHash, payload._shardNum};
         _blobs.saveChunk(b.path(), data, payload._chunkNum, payload._len);
 
-        if (_blobs.allShardsFullyReceived(b.path())){
+
+        bool allShardsReceived = true;
+        if(b.shard() == 0){
+            allShardsReceived = std::filesystem::exists(b.path()) &&
+                _blobs.shardFullyReceived(b.path());
+        }
+        else{
+            for(const auto& p : b.baseBlob().getShardPaths()){
+                if (!_blobs.shardFullyReceived(p)){
+                    allShardsReceived = false;
+                    break;
+                }
+            }
+        }
+        if(allShardsReceived){
             LOG_INFO("Fully received file: " + b.baseBlob().path().filename().string());
             receivedFiles.push_back(b.baseBlob().path());
         }
@@ -96,17 +110,17 @@ void LocalFs::processNewChunks(const std::vector<UdpPayloadChunk>& receivedChunk
 }
 
 
-BlobChunkPeer LocalFs::getNextDownload(const fs::path& syncFolder, const std::bitset<8U> myShards){
+PathChunkPeer LocalFs::getNextDownload(const fs::path& syncFolder, const std::bitset<8U> myShards){
     LOG_INFO("_nextDownloadHash: " + std::to_string(static_cast<int>(_nextDownloadHash)));
-    BlobChunkPeer toDownload;
+    PathChunkPeer toDownload;
     const auto headFilePath = createPath(syncFolder, "/.sib/blob/1/1");
     if (_nextDownloadHash == DownloadingState::RequestHead){
         Blob b("1_0");
-        toDownload = BlobChunkPeer(b, 0, -1);
+        toDownload = PathChunkPeer(b.path(), 0, -1);
         _nextDownloadHash = DownloadingState::WaitForHead;
     }
     if(_nextDownloadHash == DownloadingState::RequestFileTree){
-        toDownload = BlobChunkPeer(processNewHeadFile(headFilePath));
+        toDownload = PathChunkPeer(processNewHeadFile(headFilePath));
         _downloadBlobIdx = 0U;
         _nextDownloadHash = DownloadingState::WaitForFileTree;
         _downloadShards.clear();
@@ -132,7 +146,7 @@ BlobChunkPeer LocalFs::getNextDownload(const fs::path& syncFolder, const std::bi
             return {};
         }
         const auto b = Blob(_downloadShards[_downloadBlobIdx]);
-        toDownload = BlobChunkPeer(b, 0, _downloadAllShards ? -1 : peerNum);
+        toDownload = PathChunkPeer(b.path(), 0, _downloadAllShards ? -1 : peerNum);
         LOG_INFO("Request from file tree: " + b.path().filename().string() +
                 ", from peer: " + std::to_string(_downloadAllShards ? -1 : peerNum));
         _downloadBlobIdx++;
@@ -152,7 +166,7 @@ BlobChunkPeer LocalFs::getNextDownload(const fs::path& syncFolder, const std::bi
             LOG_INFO("Waiting for first chunk to arrive");
         }
         else if(_downloadBlobChunkNum < _blobs.getNumChunks(path)){
-            toDownload = BlobChunkPeer(Blob(path), _downloadBlobChunkNum, _downloadAllShards ? -1 : peerNum);
+            toDownload = PathChunkPeer(Blob(path).path(), _downloadBlobChunkNum, _downloadAllShards ? -1 : peerNum);
             LOG_INFO("Trying to download blob: " + path.filename().string()
                     + ", chunkNum: " + std::to_string(_downloadBlobChunkNum));
             _downloadBlobChunkNum++;
@@ -451,7 +465,7 @@ bool LocalFs::verifyFileTree(const fs::path& fileTreePath, const size_t fileTree
             continue;  // this peer should not store this shard anyways
         if(!_blobs.shardFullyReceived(p)){
             LOG_INFO("Blob shard not fully received: " + p.filename().string());
-            LOG_INFO(Chunker::printChunkData(p));
+            //LOG_INFO(Chunker::printChunkData(p));
             return false;
         }
     }

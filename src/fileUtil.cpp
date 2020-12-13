@@ -36,6 +36,21 @@ std::vector<uint8_t> loadFileAsBytes(const fs::path& p, const size_t offset, con
 }
 
 
+std::vector<uint8_t> loadFileAsBytes(std::fstream& f, const size_t offset, const int maxBytes){
+    LOG_ASSERT(f.is_open(), "Tried to write to closed file");
+    f.seekg (0, f.end);
+    const int length = f.tellg();
+    f.seekp(offset);
+    f.flush();
+    std::vector<uint8_t> out(std::min(length, maxBytes));
+    LOG_DBG(out.size());
+    f.read(reinterpret_cast<char*>(out.data()), out.size());
+    out.resize(f.gcount());  // resize vector to number of bytes read
+    f.flush();
+    return out;
+}
+
+
 void createDirsRecursive(const fs::path& p){
     fs::create_directories(p);
 }
@@ -52,6 +67,13 @@ void saveBytesToFile(std::vector<uint8_t> data, fs::path p, const size_t offset)
     myFile.seekp(offset);
     myFile.write(reinterpret_cast<char*>(data.data()), data.size());
     myFile.close();
+}
+
+
+void saveBytesToFile(std::vector<uint8_t> data, std::fstream& f, const size_t offset){
+    f.seekp(offset);
+    f.write(reinterpret_cast<char*>(data.data()), data.size());
+    f.flush();
 }
 
 

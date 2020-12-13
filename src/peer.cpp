@@ -68,8 +68,9 @@ int Peer::cycle(unsigned int cycles){
             return ret;
         processDataOut();
         _localFs.processNewChunks(_chunksReceived, _syncFolder);
-        const auto [blob, chunk, peerNum] = _localFs.getNextDownload(_syncFolder, _myId._shards);
-        if(blob.path() != fs::path()){
+        const auto [path, chunk, peerNum] = _localFs.getNextDownload(_syncFolder, _myId._shards);
+        if(path != fs::path()){
+            Blob blob(path);
             const auto shard = blob.shard();
             int requestFromPeer = peerNum;
             if(peerNum == -1)

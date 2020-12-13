@@ -4,7 +4,9 @@
 #include <cstdint>
 #include <array>
 #include <utility>
+#include <fstream>
 
+namespace fs = std::filesystem;
 
 constexpr size_t CHUNK_BYTES = 400U;  // amount of file data sent in udp message
 
@@ -18,28 +20,36 @@ using Chunk = std::array<uint8_t, CHUNK_BYTES>;
 /**  Maintain file chunks */
 class Chunker{
   public:
-    static void setAllChunks(const std::filesystem::path& p, ChunkStatus status);
+    void setAllChunks(const fs::path& p, ChunkStatus status);
 
-    static void setChunkFileBit(const std::filesystem::path& p, const ChunkStatus status, size_t chunkNum, uint64_t bytes);
+    void setChunkFileBit(const fs::path& p, const ChunkStatus status,
+            size_t chunkNum, uint64_t bytes);
 
-    static Chunk loadChunk(const std::filesystem::path& p, uint32_t chunkNum);
+    Chunk loadChunk(const fs::path& p, uint32_t chunkNum);
 
-    static ssize_t getNumChunks(const std::filesystem::path& p);
+    ssize_t getNumChunks(const fs::path& p);
 
-    static void removeChunkFile(const std::filesystem::path& p);
+    void removeChunkFile(const fs::path& p);
 
-    static bool allShardsFullyStatus(const std::filesystem::path& p, const ChunkStatus status);
+    bool allShardsFullyStatus(const fs::path& p, const ChunkStatus status);
 
-    static bool everyChunkStatus(const std::filesystem::path& p, const ChunkStatus status);
+    bool everyChunkStatus(const fs::path& p, const ChunkStatus status);
 
-    static std::string printChunkData(const std::filesystem::path& p);
+    std::string printChunkData(const fs::path& p);
 
   private:
-    static std::filesystem::path chunkPath(const std::filesystem::path& p);
+    fs::path chunkPath(const fs::path& p);
 
-    static bool hasChunkFile(const std::filesystem::path& p);
+    bool hasChunkFile(const fs::path& p);
 
-    static void initChunkFile(const std::filesystem::path& p, size_t bytes = 0U);
+    void initChunkFile(const fs::path& p, size_t bytes = 0U);
 
+    void confirmChunkFileOpen(const fs::path& p);
+
+    void flushChunkFile();
+
+    void closeChunkFile();
+
+    std::fstream _chunkFile;
 };
 

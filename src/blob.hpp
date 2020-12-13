@@ -52,7 +52,7 @@ class Blob{
 
     Chunk loadChunk(uint32_t chunkNum);
 
-    ssize_t getNumChunks() const;
+    ssize_t getNumChunks();
 
     fs::path path() const { return _path; }
 
@@ -72,6 +72,8 @@ class Blob{
      * Pointer to interface to make it easy to switch to other encoders.
      */
     static std::unique_ptr<iReedSolomon> _pRSEncoder;
+
+    Chunker _chunker;
 };
 
 

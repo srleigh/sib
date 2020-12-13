@@ -13,7 +13,7 @@
 
 namespace fs = std::filesystem;
 
-using BlobChunkPeer = std::tuple<Blob, size_t, uint32_t>;
+using PathChunkPeer = std::tuple<fs::path, size_t, uint32_t>;
 
 /** Manage local file system */
 class LocalFs{
@@ -22,7 +22,7 @@ class LocalFs{
 
     void processNewChunks(const std::vector<UdpPayloadChunk>& receivedChunks, const fs::path& syncFolder);
 
-    BlobChunkPeer getNextDownload(const fs::path& syncFolder, const std::bitset<8U> myShards);
+    PathChunkPeer getNextDownload(const fs::path& syncFolder, const std::bitset<8U> myShards);
 
     /** Compress all files in a directory to the outPath
      *
@@ -66,7 +66,7 @@ class LocalFs{
 
     bool getHeadFile(const fs::path& searchPath, fs::path& headFilePath);
 
-    BlobChunkPeer processNewHeadFile(const fs::path& headFilePath);
+    PathChunkPeer processNewHeadFile(const fs::path& headFilePath);
 
     enum class DownloadingState: uint16_t {
         None = 0U,

@@ -56,5 +56,6 @@ CallbackSet* CallbackSet::newCallbackSet(){
         }
     }
     assert(false);  // cannot allocate another callback set!
+    return nullptr;
 }
 
