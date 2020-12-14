@@ -1,11 +1,9 @@
-
 #include "fileTree.hpp"
 #include "hash.hpp"
 #include "util.hpp"
 #include "log.hpp"
 #include "fileUtil.hpp"
-#include "json/single_include/nlohmann/json.hpp"
-
+#include "nlohmann/json.hpp"
 #include <stack>
 #include <sstream>
 #include <fstream>

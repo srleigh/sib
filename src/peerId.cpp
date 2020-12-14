@@ -1,7 +1,7 @@
 #include "peerId.hpp"
 #include "log.hpp"
 #include "fileUtil.hpp"
-#include "json/single_include/nlohmann/json.hpp"
+#include "nlohmann/json.hpp"
 #include <cstring>
 #include <fstream>
 

@@ -2,15 +2,14 @@ cmake_minimum_required(VERSION 3.13)
 project(sib VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++17")
-#set(CMAKE_C_COMPILER gcc-8)
-#set(CMAKE_CXX_COMPILER g++-8)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-### Dependencies ###
+### libuv Target ###
 add_subdirectory("lib/libuv")  # platform independent sockets (also file change notifications?)
 
-set(CMAKE_CXX_FLAGS "-std=c++17")
-set(CMAKE_CXX_FLAGS_RELEASE "")
+### nlohmann_json Target ###
+set(JSON_BuildTests OFF CACHE INTERNAL "")
+add_subdirectory("lib/json")
 
 ### lz4 Target ###
 add_library(l4z INTERFACE)
@@ -19,15 +18,18 @@ target_sources(l4z INTERFACE
     lib/l4z/lib/lz4.c
     lib/l4z/lib/lz4hc.c)
 
+# Remove optimzation flags so we can build both release and debug builds together
+set(CMAKE_CXX_FLAGS "-std=c++17") 
+set(CMAKE_CXX_FLAGS_RELEASE "")
+
 ### sibDeps Target ###
 # Interface lib so that it can be compiled in release or debug mode in same cmake config
 add_library(sibDeps INTERFACE)
-target_link_libraries(sibDeps INTERFACE stdc++fs uv_a l4z)
+target_link_libraries(sibDeps INTERFACE stdc++fs uv_a l4z nlohmann_json::nlohmann_json)
 target_include_directories(sibDeps INTERFACE 
     src
-    lib                   # Reed-Solomon encoding
-    lib/schifra           # command line parsing
-    lib/cxxopts/include)  # json
+    lib/schifra           # Reed-Solomon encoding
+    lib/cxxopts/include)  # command line parsing
 target_sources(sibDeps INTERFACE
     src/blob.cpp
     src/blobs.cpp
@@ -67,3 +69,4 @@ add_executable(benchmark src/benchmarkMain.cpp src/swarm.cpp)
 target_link_libraries(benchmark PRIVATE sibDeps)
 target_compile_options(benchmark PRIVATE -O3)
 set_property(TARGET benchmark PROPERTY INTERPROCEDURAL_OPTIMIZATION TRUE)
+
