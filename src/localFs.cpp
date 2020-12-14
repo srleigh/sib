@@ -43,26 +43,26 @@ void LocalFs::processNewChunks(const std::vector<UdpPayloadChunk>& receivedChunk
     std::vector<Blob> receivedFiles;
     for(const auto& payload : receivedChunks){
         vector<uint8_t> data(payload._chunk.begin(), payload._chunk.end());
-        Blob b{syncFolder, payload._accountNum, payload._fileHash, payload._shardNum};
-        _blobs.saveChunk(b.path(), data, payload._chunkNum, payload._len);
 
+        const auto basePath = createPath(syncFolder, "/.sib/blob/1/", hashToHex(payload._fileHash));
+        const auto receivedShardPath = createPath(basePath, "_", std::to_string(payload._shardNum));
+        _blobs.saveChunk(receivedShardPath, data, payload._chunkNum, payload._len);
 
         bool allShardsReceived = true;
-        if(b.shard() == 0){
-            allShardsReceived = std::filesystem::exists(b.path()) &&
-                _blobs.shardFullyReceived(b.path());
-        }
-        else{
-            for(const auto& p : b.baseBlob().getShardPaths()){
-                if (!_blobs.shardFullyReceived(p)){
+        if(payload._shardNum == 0){
+            allShardsReceived = (std::filesystem::exists(receivedShardPath) &&
+                _blobs.shardFullyReceived(receivedShardPath));
+        } else{
+            for (int shard = 8; shard >0; shard--){  // backwards because high shards more likely come last
+                if (!_blobs.shardFullyReceived(createPath(basePath, "_", std::to_string(shard)))){
                     allShardsReceived = false;
                     break;
                 }
             }
         }
         if(allShardsReceived){
-            LOG_INFO("Fully received file: " + b.baseBlob().path().filename().string());
-            receivedFiles.push_back(b.baseBlob().path());
+            LOG_INFO("Fully received file: " + basePath.filename().string());
+            receivedFiles.push_back(basePath);
         }
     }
 

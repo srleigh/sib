@@ -191,23 +191,28 @@ void Blob::setChunkFileBit(const ChunkStatus status, const size_t chunkNum, cons
     _chunker.setChunkFileBit(_path, status, chunkNum, bytes);
 }
 
+
 Chunk Blob::loadChunk(const uint32_t chunkNum){
     return _chunker.loadChunk(_path, chunkNum);
 }
+
 
 ssize_t Blob::getNumChunks(){
     return _chunker.getNumChunks(_path);
 }
 
+
 bool Blob::shardFullyReceived(){
     return _chunker.everyChunkStatus(_path, ChunkStatus::Received);
 }
+
 
 Blob Blob::baseBlob() const{
     fs::path basePath = _path.parent_path();
     basePath /= hashToHex(hash());
     return Blob(basePath);
 }
+
 
 void Blob::tryInitEncoder(){
     // RS encoder is initialized one time when a blob is first created

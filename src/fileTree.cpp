@@ -169,6 +169,3 @@ bool FileTree::compare(const FileTree& other, fs::path basePathMine, fs::path ba
 }
 
 
-
-
-
