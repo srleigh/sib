@@ -15,22 +15,14 @@
 #include <iostream>
 
 
-std::unique_ptr<iReedSolomon> Blob::_pRSEncoder;
-
-
-Blob::Blob(){
-    tryInitEncoder();
-}
-
+Blob::Blob() = default;
 
 Blob::Blob(const fs::path& path){
-    tryInitEncoder();
     _path = path;
 }
 
 
 Blob::Blob(const fs::path& syncFolder, const uint32_t accountNum, const uint64_t hash, const uint8_t shard){
-    tryInitEncoder();
     auto myPath = syncFolder;
     myPath = myPath.append(".sib/blob");
     myPath /= std::to_string(accountNum);
@@ -40,11 +32,13 @@ Blob::Blob(const fs::path& syncFolder, const uint32_t accountNum, const uint64_t
 
 
 void Blob::compress(const fs::path& fromPath){
+    closeBlobFile();
     Compression::compress(fromPath, _path);
 }
 
 
 void Blob::decompress(const fs::path& toPath){
+    closeBlobFile();
     Compression::decompress(_path, toPath);
 }
 
@@ -70,96 +64,6 @@ void Blob::saveChunk(const std::vector<uint8_t>& data, const size_t chunkNum, co
     }
     closeBlobFile();
     setChunkFileBit(ChunkStatus::Received, chunkNum, totalLen);
-}
-
-
-std::vector<fs::path> Blob::encode(const size_t shards){
-    std::vector<fs::path> shardsPathsOut;
-    const std::vector<uint8_t> inData = loadFileAsBytes(_path);
-    iReedSolomon::Error e{iReedSolomon::Error::None};
-    const auto blocks = _pRSEncoder->encode(inData, e);
-    size_t numElementsCopied = 0;
-    std::vector<std::vector<uint8_t>> shardVec(shards);
-    const size_t blockSize = blocks[0].size();
-    LOG_DBG(blockSize);
-    for (int shard = 1; shard<=shards; shard++){
-        LOG_DBG(shard);
-        size_t numElementsToCopy;
-        if(shard == (shards)) {
-            // last shard has to take any remainder
-            numElementsToCopy = blockSize - numElementsCopied;
-        }
-        else {
-            numElementsToCopy = blockSize / shards;
-        }
-        LOG_DBG(numElementsCopied);
-        LOG_DBG(numElementsToCopy);
-        for (const auto& b : blocks){
-            for (size_t bIdx = numElementsCopied;
-                    bIdx < numElementsCopied + numElementsToCopy;
-                    bIdx++){
-                shardVec[shard-1].push_back(b[bIdx]);
-            }
-        }
-        numElementsCopied += numElementsToCopy;
-        fs::path shardPath = _path;
-        shardPath += "_" + std::to_string(shard);
-        LOG_DBG(shardVec[shard-1].size());
-        saveBytesToFile(shardVec[shard-1], shardPath);
-        shardsPathsOut.push_back(shardPath);
-    }
-    return shardsPathsOut;
-}
-
-
-void Blob::decode(const size_t shards, const ssize_t padding) const{
-    const size_t blockSize = 255U;
-    RSBlocks blocks;
-    size_t numElementsCopied = 0U;
-    for (int shard = 1; shard<=shards; shard++){
-        fs::path shardPath = _path;
-        shardPath += "_" + std::to_string(shard);
-        const std::vector<uint8_t> shardData = loadFileAsBytes(shardPath);
-        LOG_DBG(shardData.size());
-        size_t numElementsToCopy;
-        if(shard == (shards)) {
-            // last shard has to take any remainder
-            numElementsToCopy = blockSize - numElementsCopied;
-        }
-        else {
-            numElementsToCopy = blockSize / shards;
-        }
-        LOG_DBG(numElementsToCopy);
-        size_t bIdx = 0;
-        for (size_t idx = 0U; idx < shardData.size(); idx++){
-            if (idx%numElementsToCopy == 0)
-                bIdx++;
-            if(blocks.size() < bIdx)
-                blocks.push_back({});
-            blocks[bIdx-1].push_back(shardData[idx]);
-        }
-        LOG_DBG(shardData.size());
-        LOG_DBG(blocks[0].size());
-        LOG_DBG(blocks[1].size());
-        numElementsCopied += numElementsToCopy;
-        LOG_DBG(blocks.size());
-    }
-
-    iReedSolomon::Error e{iReedSolomon::Error::None};
-    std::vector<uint8_t> decodedData = _pRSEncoder->decode(blocks, e);
-    LOG_ASSERT(e == iReedSolomon::Error::None, "Decoding failed");
-
-    FileTree fileTree;
-    if(padding >= 0){
-        decodedData.resize(decodedData.size() - padding);
-    }
-    else if(fileTree.loadFromFile(_path.parent_path())){
-        // remove padding if we find fileTree.json with the padding info
-        const size_t hash = hexToHash(_path.stem().string());
-        const uint8_t fileTreePadding = fileTree.get()[hash]._padding;
-        decodedData.resize(decodedData.size() - fileTreePadding);
-    }
-    saveBytesToFile(decodedData, _path);
 }
 
 
@@ -205,7 +109,14 @@ void Blob::setChunkFileBit(const ChunkStatus status, const size_t chunkNum, cons
 
 
 Chunk Blob::loadChunk(const uint32_t chunkNum){
-    return _chunker.loadChunk(_path, chunkNum);
+    Chunk chunk;
+    const size_t byteOffset = chunkNum * CHUNK_BYTES;    
+    confirmBlobFileOpen();
+    _blobFile.clear();
+    _blobFile.seekg(byteOffset);
+    _blobFile.read(reinterpret_cast<char*>(chunk.data()), CHUNK_BYTES);
+    closeBlobFile();
+    return chunk;
 }
 
 
@@ -226,17 +137,6 @@ Blob Blob::baseBlob() const{
 }
 
 
-void Blob::tryInitEncoder(){
-    // RS encoder is initialized one time when a blob is first created
-    // This is because RS encoder is expensive to initialize
-    if(nullptr == _pRSEncoder.get())
-    {
-        _pRSEncoder = std::make_unique<Schifra8BitAdapter>();
-        _pRSEncoder->init();
-    }
-}
-
-
 void Blob::confirmBlobFileOpen(){
     if(_blobFile.is_open()){
         return;
@@ -252,14 +152,6 @@ void Blob::confirmBlobFileOpen(){
 }
 
 
-//void Blob::flushChunkFile(){
-//    if(_blobFile.is_open()){
-//        _blobFile.clear();
-//        _blobFile.flush();
-//    }
-//}
-
-
 void Blob::closeBlobFile(){
     if(_blobFile.is_open())
         _blobFile.close();
@@ -267,32 +159,7 @@ void Blob::closeBlobFile(){
 
 
 
-void testRSEncode(){
-    std::cout << "## RSEncode\n";
-    Log::erase();
-
-    const fs::path toEncode = fs::current_path().append("test/scratch/sampleFile.txt");
-    fs::path beforeEncoding = fs::current_path().append("test/scratch/sampleFile.txt");
-    writeRandomFile(toEncode);
-    beforeEncoding += "_beforeEncoding";
-    LOG_INFO("Encoding...");
-    Blob b(toEncode);
-    b.encode();
-
-    fs::rename(toEncode, beforeEncoding);
-    LOG_INFO("Decoding...");
-    b.decode();
-    const auto dataIn = loadFileAsBytes(beforeEncoding);
-    auto dataOut = loadFileAsBytes(toEncode);
-    dataOut.resize(dataIn.size());  // decoding will have extra padding that we don't care about
-    LOG_ASSERT(dataIn == dataOut, "Encoded and decoded data mismatch");
-
-    std::cout << "Test passed\n";
-}
-
-
 void testBlob(){
     std::cout << "\n### testBlob\n";
-    testRSEncode();
 }
 

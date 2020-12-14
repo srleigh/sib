@@ -25,8 +25,6 @@ class Chunker{
     void setChunkFileBit(const fs::path& p, const ChunkStatus status,
             size_t chunkNum, uint64_t bytes);
 
-    Chunk loadChunk(const fs::path& p, uint32_t chunkNum);
-
     ssize_t getNumChunks(const fs::path& p);
 
     void removeChunkFile(const fs::path& p);

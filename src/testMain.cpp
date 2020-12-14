@@ -22,6 +22,7 @@ int main() {
     testCli();
     testNet();
     testBlob();
+    testBlobs();
     testSchifra8BitAdapter();
     // !!! SOMETHING IS DEFINITELY WRONG WITH THIS TEST!!!
     // It has some memory corruption issue.  I am too lazy to fix right now, so I just put it last

@@ -16,19 +16,6 @@ class Blob{
 
     Blob(const fs::path& syncFolder, uint32_t accoutNum, uint64_t hash, uint8_t shard);
 
-    /** RS encode a file into blocks
-     *
-     * Split each block into roughly equal sized shards
-     */
-    std::vector<fs::path> encode(size_t shards = 8U);
-
-    /** Find local shards of the given file and decode it
-     *
-     * Padding is added before encoding, and the amount of padding is stored in the file tree.  If the file tree is not
-     * available, then no padding will be removed after decoding.
-     */
-    void decode(size_t shards = 8U, ssize_t padding = -1) const;
-
     /** Compress a file using 7z */
     void compress(const fs::path& fromPath);
 
@@ -59,20 +46,12 @@ class Blob{
 
     Blob baseBlob() const;
 
-  private:
-    void tryInitEncoder();
-
-    void confirmBlobFileOpen();
-
     void closeBlobFile();
 
-    fs::path _path;   
+  private:
+    void confirmBlobFileOpen();
 
-    /** Pointer to a Reed-Solomon encoder.
-     * 
-     * Pointer to interface to make it easy to switch to other encoders.
-     */
-    static std::unique_ptr<iReedSolomon> _pRSEncoder;
+    fs::path _path;   
 
     Chunker _chunker;
 
