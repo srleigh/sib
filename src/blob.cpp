@@ -50,13 +50,25 @@ void Blob::decompress(const fs::path& toPath){
 
 
 void Blob::saveChunk(const std::vector<uint8_t>& data, const size_t chunkNum, const uint64_t totalLen){
-    std::vector<uint8_t> toWrite{data};
     const uint64_t byteOffset = chunkNum * CHUNK_BYTES;
+    size_t bytesToWrite = data.size();
     if(byteOffset + data.size() > totalLen)
-        toWrite.resize(totalLen - byteOffset);  // don't write past end of file on on last chunk
-    saveBytesToFile(toWrite, _path, byteOffset);
-    if(fs::file_size(_path) < totalLen)
-        fs::resize_file(_path, totalLen);
+        bytesToWrite = totalLen - byteOffset;  // don't write past end of file on on last chunk
+
+    confirmBlobFileOpen();
+    _blobFile.clear();
+    _blobFile.seekp(byteOffset);
+    _blobFile.write(reinterpret_cast<const char*>(data.data()), bytesToWrite);
+
+    // expand blob file size to full size
+    _blobFile.clear();
+    _blobFile.seekp(0, _blobFile.end);
+    const auto fLen = _blobFile.tellp();
+    if(fLen < totalLen){
+        _blobFile.seekp(totalLen-1);
+        _blobFile.put(0);
+    }
+    closeBlobFile();
     setChunkFileBit(ChunkStatus::Received, chunkNum, totalLen);
 }
 
@@ -223,6 +235,36 @@ void Blob::tryInitEncoder(){
         _pRSEncoder->init();
     }
 }
+
+
+void Blob::confirmBlobFileOpen(){
+    if(_blobFile.is_open()){
+        return;
+    }
+    fs::create_directories(_path.parent_path());  // create folders if not exist
+    LOG_INFO("Opening blob file: " + _path.string());
+    if(!fs::exists(_path)){
+        _blobFile.open(_path.string(), std::ios::binary | std::ios::out);
+        _blobFile.close();  // not sure why, but to open file as read-write I have to create it first as read only
+    }
+    _blobFile.open(_path.string(), std::ios::binary | std::ios::in | std::ios::out);
+    LOG_ASSERT(_blobFile.is_open(), "Could not open blob file");
+}
+
+
+//void Blob::flushChunkFile(){
+//    if(_blobFile.is_open()){
+//        _blobFile.clear();
+//        _blobFile.flush();
+//    }
+//}
+
+
+void Blob::closeBlobFile(){
+    if(_blobFile.is_open())
+        _blobFile.close();
+}
+
 
 
 void testRSEncode(){

@@ -62,6 +62,10 @@ class Blob{
   private:
     void tryInitEncoder();
 
+    void confirmBlobFileOpen();
+
+    void closeBlobFile();
+
     fs::path _path;   
 
     /** Pointer to a Reed-Solomon encoder.
@@ -71,6 +75,8 @@ class Blob{
     static std::unique_ptr<iReedSolomon> _pRSEncoder;
 
     Chunker _chunker;
+
+    std::fstream _blobFile;
 };
 
 

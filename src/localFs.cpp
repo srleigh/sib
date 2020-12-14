@@ -283,7 +283,7 @@ std::vector<fs::path> LocalFs::uploadDir(const fs::path& inPath, const fs::path&
     const auto doEncode = [&](const auto& hashInt){
         fs::path hashedPath = outPath;
         hashedPath /= hashToHex(hashInt); 
-        fs::path shardBase = hashedPath;
+        const fs::path shardBase = hashedPath;
         LOG_INFO("Encoding: " + hashedPath.filename().string());
         hashedPath += ".7z";
         LOG_ASSERT(fs::exists(hashedPath), "Tried to move file, but file doesn't exist:\n" + hashedPath.string());
@@ -311,10 +311,8 @@ std::vector<fs::path> LocalFs::uploadDir(const fs::path& inPath, const fs::path&
 
     {
         // Head file has shard 0 meaning it will go to all peers
-        auto headPath = outPath;
-        headPath /= "1";
-        auto headShard = headPath;
-        headShard += "_0";
+        const auto headPath = createPath(outPath, "/1");
+        const auto headShard = createPath(headPath, "_0");
         if(fs::exists(headShard)){
             LOG_USRMSG("Overwriting head file");
             fs::remove(headShard);
@@ -342,54 +340,37 @@ bool LocalFs::isHeadFile(const fs::path& headFilePath){
 void LocalFs::createHeadFile(const fs::path& fileTreeCompressOutPath, const uint32_t peerNum){
     // File 1 is unencrypted text file and only content is hash of fileTree, padding of fileTree, and peerNum of uploader
     const std::string fileTreeHash = fileTreeCompressOutPath.filename();
+    const auto fileTreeCompressOutPathWithExt = createPath(fileTreeCompressOutPath, ".7z");
+    std::string headString = fileTreeHash + "," + std::to_string(filePadding(fileTreeCompressOutPathWithExt)) + "," + std::to_string(peerNum);
+    headString += std::string(' ', 127-headString.size());
     vector<uint8_t> headContents;
-    for (auto c : fileTreeHash)
+    for (const auto c : headString)
         headContents.push_back(static_cast<uint8_t>(c));
-    headContents.push_back(static_cast<uint8_t>(','));
-
-    fs::path fileTreeCompressOutPathWithExt = fileTreeCompressOutPath;
-    fileTreeCompressOutPathWithExt += ".7z";
-    for (auto c : std::to_string(filePadding(fileTreeCompressOutPathWithExt)))
-        headContents.push_back(static_cast<uint8_t>(c));
-    headContents.push_back(static_cast<uint8_t>(','));
-
-    for (auto c : std::to_string(peerNum))
-        headContents.push_back(static_cast<uint8_t>(c));
-
-    fs::path headPath = fileTreeCompressOutPath.parent_path();
-    headPath /= "1";
-    saveBytesToFile(headContents, headPath);
-    // Do manual padding on this file because we don't store the padding for this file anywhere
-    while(filePadding(headPath) != 0){
-        headContents = loadFileAsBytes(headPath);
-        headContents.push_back(static_cast<uint8_t>(' '));
-        saveBytesToFile(headContents, headPath);
-    }
+    const auto headPath = createPath(fileTreeCompressOutPath.parent_path(), "/1");
+    _blobs.saveChunk(headPath, headContents, 0, headContents.size());
 }
 
 
 std::tuple<std::string, size_t, uint32_t> LocalFs::readHeadFile(const fs::path& headFilePath){
     LOG_INFO(headFilePath.string());
-    const vector<uint8_t> headContents = loadFileAsBytes(headFilePath);
+    const Chunk headContents = _blobs.loadChunk(headFilePath, 0);
     std::string fileTreeHash;
     std::string fileTreePadding;
     std::string peerNum;
     uint8_t commas = 0U;
-    for (auto c : headContents){
-        if (static_cast<char>(c) == ' ')
-            break;
-        if (static_cast<char>(c) == ','){
+    for (const auto c : headContents){
+        char ch = static_cast<char>(c);
+        if (ch == ' ') break;
+        if (ch == ','){
             commas++;
             continue;
         }
         if(commas == 0U){
-            fileTreeHash += static_cast<char>(c);
-        }
-        else if(commas == 1U){
-            fileTreePadding += static_cast<char>(c);
-        }
-        else if(commas == 2U){
-            peerNum += static_cast<char>(c);
+            fileTreeHash += ch;
+        } else if(commas == 1U){
+            fileTreePadding += ch;
+        } else if(commas == 2U){
+            peerNum += ch;
         }
     }
     return {fileTreeHash, std::stoi(fileTreePadding), std::stoi(peerNum)};
