@@ -10,3 +10,4 @@ src/compile_commands.json
 nul
 sibTemp/
 test/
+rust/sib/target
