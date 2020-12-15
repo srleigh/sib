@@ -18,9 +18,9 @@ impl Chunker{
         self.chunks[idx]
     }
 
-    pub fn all_true(&self) -> bool{
-        todo!();
-    }
+//    pub fn all_true(&self) -> bool{
+//        todo!();
+//    }
 }
 
 
