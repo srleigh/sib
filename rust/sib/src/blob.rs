@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::fs::File;
+use std::fs::{File, create_dir_all, remove_dir_all};
 use crate::chunker::Chunker;
 
 
@@ -15,9 +15,11 @@ impl Blob{
         Blob{path: PathBuf::from(path), chunk: Chunker::new(0), file: None}
     }
 
-    pub fn open(&mut self) -> std::io::Result<()> {
-        self.file = Some(File::open(&self.path)?);
-        Ok(())
+    pub fn open(&mut self) {
+        match File::open(&self.path) {
+            Ok(f) => self.file = Some(f),
+            Err(_) => panic!("Could not open blob file: {}", self.path.to_str().unwrap()),
+        };
     }
 
     pub fn close(&mut self) {
@@ -29,14 +31,19 @@ impl Blob{
 #[cfg(test)]
 mod test{
     use super::*;
+    use std::result::Result;
+    use std::error::Error;
 
     #[test]
-    fn init(){
-        let p = Path::new("src/temp/test.txt");
+    fn init() -> Result<(), Box<dyn Error>> {
+        let p = Path::new("./temp/test.txt");
+        create_dir_all(p.parent().ok_or("")?)?;
+        File::create(p).expect("");
         let mut b = Blob::new(&p);
-        assert!(b.open().is_ok());
+        b.open();
         b.close();
-        assert!(true);
+        remove_dir_all(p.parent().ok_or("")?)?;
+        Ok(())
     }
 }
 

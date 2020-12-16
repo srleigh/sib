@@ -1,3 +1,5 @@
+#![allow(unused_imports)]
+#![allow(dead_code)]
 
 #[macro_use(shards)]
 extern crate reed_solomon_erasure;
@@ -7,6 +9,11 @@ use chunker::Chunker;
 mod reed_solomon;
 use reed_solomon::RSEnoder;
 mod blob;
+mod local_fs;
+use local_fs::LocalFS;
+mod peer;
+use peer::Peer;
+mod peer_net;
 
 
 fn main() {
