@@ -5,6 +5,10 @@ pub enum Payload {
     None,
     Ping,
     Pong,
+    Exit,
+    RequestChunk,
+    Verify,
+    Clean,
     SaveChunk(Vec<u8>),
 }
 
@@ -13,8 +17,8 @@ impl Payload {
         bincode::serialize(&self)
     }
 
-    pub fn decode(raw: &[u8]) -> std::result::Result<Payload, Box<bincode::ErrorKind>> {
-        bincode::deserialize(&raw)
+    pub fn decode(raw: &[u8]) -> Payload {
+        bincode::deserialize(&raw).expect("Packet decoding error")
     }
 }
 
@@ -29,7 +33,7 @@ mod test {
     fn encode_decode() -> Result<(), Box<dyn Error>> {
         let p_in = Payload::None {};
         let encoded: Vec<u8> = p_in.encode().unwrap();
-        let p_out = Payload::decode(&encoded).unwrap();
+        let p_out = Payload::decode(&encoded);
         assert_eq!(p_in, p_out);
         Ok(())
     }

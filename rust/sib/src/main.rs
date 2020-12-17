@@ -5,21 +5,18 @@
 extern crate reed_solomon_erasure;
 
 mod chunker;
-use chunker::Chunker;
 mod reed_solomon;
-use reed_solomon::RSEnoder;
-mod blob;
-mod local_fs;
-use local_fs::LocalFS;
 mod peer;
 use peer::Peer;
+mod blob;
+mod local_fs;
 mod payloads;
-use payloads::Payload;
-mod peer_net;
 mod peer_id;
+mod peer_net;
+mod file_tree;
 
 fn main() {
-    let _c = Chunker::new(1);
-    let _rs = RSEnoder::new();
+    let peer = Peer::new_default_test(0,2,8090);
+    peer.cycle();
     println!("Hello, world!");
 }

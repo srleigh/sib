@@ -26,7 +26,7 @@ impl Net {
             Some(ref s) => s.send_to(data, addr),
             _ => Err(Error::new(
                 ErrorKind::NotConnected,
-                "tried to send data over unconnected socket",
+                "Tried to send data over unconnected socket",
             )),
         }
     }
@@ -34,22 +34,18 @@ impl Net {
     /// Non-blocking recieve
     ///
     /// Returns None if no packet was received
-    pub fn recv(&self) -> std::io::Result<Option<(Vec<u8>, SocketAddr)>> {
+    pub fn recv(&self) -> Option<(Vec<u8>, SocketAddr)> {
         let mut buf = vec![0_u8; 1024];
-        match self.socket {
+        match &self.socket {
             Some(ref s) => match s.recv_from(&mut buf) {
                 Ok((len_bytes_received, addr)) => {
                     buf.resize(len_bytes_received, 0);
-                    println!("got bytes");
-                    Ok(Some((buf, addr)))
+                    Some((buf, addr))
                 }
-                Err(ref e) if e.kind() == ErrorKind::WouldBlock => Ok(None),
-                Err(e) => Err(e),
+                Err(ref e) if e.kind() == ErrorKind::WouldBlock => None,
+                Err(ref e) => panic!("Error receiveing from socket: {:?}", e),
             },
-            _ => Err(Error::new(
-                ErrorKind::NotConnected,
-                "tried to send data over unconnected socket",
-            )),
+            e => panic!("Tried to receive data over unconnected socket: {:?}", e),
         }
     }
 }
@@ -68,7 +64,7 @@ mod test {
         let data_in = vec![1, 2, 3];
         let bytes_sent = n.send(&data_in, addr)?;
         assert_eq!(bytes_sent, 3);
-        let (data_out, _addr) = n.recv().unwrap().unwrap();
+        let (data_out, _addr) = n.recv().unwrap();
         assert_eq!(data_in, data_out);
         Ok(())
     }

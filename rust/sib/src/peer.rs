@@ -1,36 +1,77 @@
 use crate::local_fs::LocalFS;
 use crate::payloads::Payload;
-use crate::peer_net::Net;
 use crate::peer_id::PeerIds;
+use crate::peer_net::Net;
 use std::error::Error;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::path::Path;
 
 pub struct Peer {
     local_fs: LocalFS,
     net: Net,
     peer_ids: PeerIds,
+    peer_num: u8,
 }
 
 impl Peer {
-    pub fn new(addr: SocketAddr) -> Peer {
+    pub fn new_default_test(peer_num: u8, num_peers: u8, port_offset: u16) -> Peer {
+        let peer_ids = PeerIds::new_default_test(num_peers, port_offset);
+        let my_addr = peer_ids.get_address(peer_num);
         Peer {
             local_fs: LocalFS::new(),
-            net: Net::new(addr),
-            peer_ids: PeerIds::new(),
+            net: Net::new(my_addr),
+            peer_ids: peer_ids,
+            peer_num: peer_num,
         }
     }
 
-    fn process_payloads_in(&self) {}
+    pub fn new(peer_id_path: &Path, peer_num: u8) -> Peer {
+        let peer_ids = PeerIds::new(peer_id_path);
+        let my_addr = peer_ids.get_address(peer_num);
+        Peer {
+            local_fs: LocalFS::new(),
+            net: Net::new(my_addr),
+            peer_ids: peer_ids,
+            peer_num: peer_num,
+        }
+    }
 
-    fn send_payload(&self, pay: Payload, addr: SocketAddr) {
+    pub fn cycle(&self) {
+        self.process_payloads_in();
+    }
+
+    fn process_payloads_in(&self) {
+        if let Some((payload, addr)) = self.recv() {
+            match payload {
+                Payload::Ping => {
+                    println!("Got ping");
+                    let return_payload = Payload::Pong;
+                    self.send(return_payload, addr);
+                }
+                Payload::Pong => {
+                    println!("Got pong");
+                }
+                Payload::None => {
+                    println!("Got empty packet");
+                }
+                _ => {
+                    println!("Got unknown packet");
+                }
+            }
+        }
+    }
+
+    fn send(&self, pay: Payload, addr: SocketAddr) {
         let encoded = pay.encode().unwrap();
         self.net.send(&encoded, addr).unwrap();
     }
 
-    fn recv_payload(&self) -> Result<Payload, Box<dyn Error>> {
-        let (raw_payload, _addr) = self.net.recv()?.unwrap();
-        let payload = Payload::decode(&raw_payload)?;
-        Ok(payload)
+    fn recv(&self) -> Option<(Payload, SocketAddr)> {
+        if let Some((raw_payload, addr)) = self.net.recv() {
+            Some((Payload::decode(&raw_payload), addr))
+        } else {
+            None
+        }
     }
 }
 
@@ -42,21 +83,24 @@ mod test {
 
     #[test]
     fn send_receive_payload() -> Result<(), Box<dyn Error>> {
-        let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 9011);
-        let p = Peer::new(addr);
+        let p = Peer::new_default_test(0, 1, 9010);
+        let addr = p.peer_ids.get_address(p.peer_num);
         let pay_out = Payload::Ping;
-        p.send_payload(pay_out.clone(), addr);
-        let pay_in = p.recv_payload()?;
+        p.send(pay_out.clone(), addr);
+        let (pay_in, _addr) = p.recv().unwrap();
         assert_eq!(pay_out, pay_in);
         Ok(())
     }
 
     #[test]
     fn ping_pong() -> Result<(), Box<dyn Error>> {
-        let addr1 = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 9021);
-        let addr2 = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 9022);
-        let p1 = Peer::new(addr1);
-        let p2 = Peer::new(addr2);
+        let p0 = Peer::new_default_test(0, 2, 9020);
+        let p1 = Peer::new_default_test(1, 2, 9020);
+        let pay = Payload::Ping;
+        p0.send(pay, p1.peer_ids.get_address(p1.peer_num));
+        p1.cycle();
+        p0.cycle();
+        // not really sure how to verify, but last time I tried it worked...
         Ok(())
     }
 }
