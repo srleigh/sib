@@ -17,6 +17,10 @@ impl Peer {
         }
     }
 
+    fn process_payloads_in(&self){
+    
+    }
+
     fn send_payload(&self, pay: Payload, addr: SocketAddr) {
         let encoded = pay.encode().unwrap();
         self.net.send(&encoded, addr).unwrap();
@@ -43,6 +47,16 @@ mod test {
         p.send_payload(pay_out.clone(), addr);
         let pay_in = p.recv_payload()?;
         assert_eq!(pay_out, pay_in);
+        Ok(())
+    }
+
+    #[test]
+    fn ping_pong() -> Result<(), Box<dyn Error>> {
+        let addr1 = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 9021);
+        let addr2 = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 9022);
+        let p1 = Peer::new(addr1);
+        let p2 = Peer::new(addr2);
+
         Ok(())
     }
 }
