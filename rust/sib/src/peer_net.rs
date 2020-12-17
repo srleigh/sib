@@ -8,7 +8,8 @@ pub struct Net {
 impl Net {
     pub fn new(addr: SocketAddr) -> Net {
         let mut net = Net { socket: None };
-        net.bind(addr).expect("Could not establish network connection");
+        net.bind(addr)
+            .expect("Could not establish network connection");
         net
     }
 

@@ -1,12 +1,14 @@
 use crate::local_fs::LocalFS;
 use crate::payloads::Payload;
 use crate::peer_net::Net;
+use crate::peer_id::PeerIds;
 use std::error::Error;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 pub struct Peer {
     local_fs: LocalFS,
     net: Net,
+    peer_ids: PeerIds,
 }
 
 impl Peer {
@@ -14,12 +16,11 @@ impl Peer {
         Peer {
             local_fs: LocalFS::new(),
             net: Net::new(addr),
+            peer_ids: PeerIds::new(),
         }
     }
 
-    fn process_payloads_in(&self){
-    
-    }
+    fn process_payloads_in(&self) {}
 
     fn send_payload(&self, pay: Payload, addr: SocketAddr) {
         let encoded = pay.encode().unwrap();
@@ -56,8 +57,6 @@ mod test {
         let addr2 = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 9022);
         let p1 = Peer::new(addr1);
         let p2 = Peer::new(addr2);
-
         Ok(())
     }
 }
-

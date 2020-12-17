@@ -37,7 +37,7 @@ mod test {
 
     #[test]
     fn init() -> Result<(), Box<dyn Error>> {
-        let p = Path::new("./temp/test.txt");
+        let p = Path::new("./temp_Blob/test.txt");
         create_dir_all(p.parent().ok_or("")?)?;
         File::create(p).expect("");
         let mut b = Blob::new(&p);

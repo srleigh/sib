@@ -16,6 +16,7 @@ use peer::Peer;
 mod payloads;
 use payloads::Payload;
 mod peer_net;
+mod peer_id;
 
 fn main() {
     let _c = Chunker::new(1);
