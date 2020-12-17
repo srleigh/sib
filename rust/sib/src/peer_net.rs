@@ -6,8 +6,10 @@ pub struct Net {
 }
 
 impl Net {
-    pub fn new() -> Net {
-        Net { socket: None }
+    pub fn new(addr: SocketAddr) -> Net {
+        let mut net = Net { socket: None };
+        net.bind(addr);
+        net
     }
 
     pub fn bind(&mut self, addr: SocketAddr) -> std::io::Result<()> {
@@ -60,9 +62,8 @@ mod test {
 
     #[test]
     fn send_receive() -> Result<(), Box<dyn Error>> {
-        let mut n = Net::new();
         let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 9001);
-        n.bind(addr)?;
+        let mut n = Net::new(addr);
         let data_in = vec![1, 2, 3];
         let bytes_sent = n.send(&data_in, addr)?;
         assert_eq!(bytes_sent, 3);

@@ -1,5 +1,8 @@
 use crate::local_fs::LocalFS;
+use crate::payloads::Payload;
 use crate::peer_net::Net;
+use std::error::Error;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 
 pub struct Peer {
     local_fs: LocalFS,
@@ -7,11 +10,22 @@ pub struct Peer {
 }
 
 impl Peer {
-    pub fn new() -> Peer {
+    pub fn new(addr: SocketAddr) -> Peer {
         Peer {
             local_fs: LocalFS::new(),
-            net: Net::new(),
+            net: Net::new(addr),
         }
+    }
+
+    fn send_payload(&self, pay: Payload, addr: SocketAddr) {
+        let encoded = pay.encode().unwrap();
+        self.net.send(&encoded, addr);
+    }
+
+    fn recv_payload(&self) -> Result<Payload, Box<dyn Error>> {
+        let (raw_payload, addr) = self.net.recv()?.unwrap();
+        let payload = Payload::decode(&raw_payload)?;
+        Ok(payload)
     }
 }
 
@@ -22,8 +36,13 @@ mod test {
     use std::result::Result;
 
     #[test]
-    fn init() -> Result<(), Box<dyn Error>> {
-        let _p = Peer::new();
+    fn send_receive_payload() -> Result<(), Box<dyn Error>> {
+        let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 9011);
+        let p = Peer::new(addr);
+        let pay_out = Payload::Ping;
+        p.send_payload(pay_out.clone(), addr);
+        let pay_in = p.recv_payload()?;
+        assert_eq!(pay_out, pay_in);
         Ok(())
     }
 }

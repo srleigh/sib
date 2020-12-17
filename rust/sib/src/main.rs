@@ -14,6 +14,7 @@ use local_fs::LocalFS;
 mod peer;
 use peer::Peer;
 mod payloads;
+use payloads::Payload;
 mod peer_net;
 
 fn main() {
