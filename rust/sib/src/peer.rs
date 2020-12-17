@@ -2,7 +2,7 @@ use crate::local_fs::LocalFS;
 use crate::payloads::Payload;
 use crate::peer_net::Net;
 use std::error::Error;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 pub struct Peer {
     local_fs: LocalFS,
@@ -19,11 +19,11 @@ impl Peer {
 
     fn send_payload(&self, pay: Payload, addr: SocketAddr) {
         let encoded = pay.encode().unwrap();
-        self.net.send(&encoded, addr);
+        self.net.send(&encoded, addr).unwrap();
     }
 
     fn recv_payload(&self) -> Result<Payload, Box<dyn Error>> {
-        let (raw_payload, addr) = self.net.recv()?.unwrap();
+        let (raw_payload, _addr) = self.net.recv()?.unwrap();
         let payload = Payload::decode(&raw_payload)?;
         Ok(payload)
     }
@@ -46,3 +46,4 @@ mod test {
         Ok(())
     }
 }
+

@@ -8,7 +8,7 @@ pub struct Net {
 impl Net {
     pub fn new(addr: SocketAddr) -> Net {
         let mut net = Net { socket: None };
-        net.bind(addr);
+        net.bind(addr).expect("Could not establish network connection");
         net
     }
 
@@ -63,7 +63,7 @@ mod test {
     #[test]
     fn send_receive() -> Result<(), Box<dyn Error>> {
         let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 9001);
-        let mut n = Net::new(addr);
+        let n = Net::new(addr);
         let data_in = vec![1, 2, 3];
         let bytes_sent = n.send(&data_in, addr)?;
         assert_eq!(bytes_sent, 3);
