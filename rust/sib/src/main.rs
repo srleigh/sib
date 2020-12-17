@@ -13,9 +13,8 @@ mod local_fs;
 use local_fs::LocalFS;
 mod peer;
 use peer::Peer;
-mod peer_net;
 mod payloads;
-
+mod peer_net;
 
 fn main() {
     let _c = Chunker::new(1);

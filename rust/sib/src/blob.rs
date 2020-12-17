@@ -1,18 +1,20 @@
-use std::path::{Path, PathBuf};
-use std::fs::{File, create_dir_all, remove_dir_all};
 use crate::chunker::Chunker;
+use std::fs::{create_dir_all, remove_dir_all, File};
+use std::path::{Path, PathBuf};
 
-
-pub struct Blob{
+pub struct Blob {
     path: PathBuf,
     chunk: Chunker,
     file: Option<File>,
 }
 
-
-impl Blob{
-    pub fn new(path : &Path) -> Blob {
-        Blob{path: PathBuf::from(path), chunk: Chunker::new(0), file: None}
+impl Blob {
+    pub fn new(path: &Path) -> Blob {
+        Blob {
+            path: PathBuf::from(path),
+            chunk: Chunker::new(0),
+            file: None,
+        }
     }
 
     pub fn open(&mut self) {
@@ -27,12 +29,11 @@ impl Blob{
     }
 }
 
-
 #[cfg(test)]
-mod test{
+mod test {
     use super::*;
-    use std::result::Result;
     use std::error::Error;
+    use std::result::Result;
 
     #[test]
     fn init() -> Result<(), Box<dyn Error>> {
@@ -46,4 +47,3 @@ mod test{
         Ok(())
     }
 }
-
