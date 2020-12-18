@@ -31,28 +31,32 @@ impl LocalFS {
             })
             .collect();
 
-        // Fine all files with duplicate hashes
+        // Find all files with duplicate hashes
         let mut all_hashes_no_dupe: HashMap<String, Vec<PathBuf>> = HashMap::new();
-        for (hash, path) in all_file_hashes{
-            match all_hashes_no_dupe.get_mut(&hash){
-                Some(paths) => {paths.push(path); ()},
-                None => {all_hashes_no_dupe.insert(hash, vec![path;1]); ()},
+        for (hash, path) in all_file_hashes {
+            match all_hashes_no_dupe.get_mut(&hash) {
+                Some(paths) => {
+                    paths.push(path);
+                    ()
+                }
+                None => {
+                    all_hashes_no_dupe.insert(hash, vec![path; 1]);
+                    ()
+                }
             }
         }
 
         // Stage one file of each hash (compress, encrypt, encode)
-        let hash_size_shards: Vec<(String, usize, Vec<String>)> = all_hashes_no_dupe.iter()
-                             .map(|(hash, paths)| {
-                                 let (size, shard_hashes) = self.blobs.stage(&paths[0], stage_path);
-                                 (hash.clone(), size, shard_hashes)
-                             }).collect();
-
         let mut file_tree = FileTree::new();
-        for (hash, size, shards) in hash_size_shards{
-            let paths: Vec<PathBuf> = all_hashes_no_dupe.remove(&hash).unwrap();
-            file_tree.blobs.insert(hash,(size, shards, paths));
-        }
-        file_tree.peer_num=peer_num;
+        file_tree.blobs = all_hashes_no_dupe
+            .drain()
+            .map(|(hash, paths)| {
+                let (size, shard_hashes) = self.blobs.stage(&paths[0], stage_path);
+                (hash, (size, shard_hashes, paths))
+            })
+            .collect();
+
+        file_tree.peer_num = peer_num;
         println!("\nFile Tree: \n{}", file_tree.encode());
 
         // Write file tree to own blob
@@ -62,14 +66,18 @@ impl LocalFS {
         file_tree_path.push(file_tree_hash);
         write(file_tree_path, file_tree_json).expect("Failed to write file tree to blob");
     }
+
+    pub fn checkout(&self, file_tree_hash: String, stage_path: &Path, source_path: &Path) {
+        todo!();
+    }
 }
 
 #[cfg(test)]
 mod test {
     use super::*;
     use std::error::Error;
-    use std::result::Result;
     use std::fs::*;
+    use std::result::Result;
 
     #[test]
     fn stage() -> Result<(), Box<dyn Error>> {

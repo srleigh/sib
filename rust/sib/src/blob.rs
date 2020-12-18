@@ -2,7 +2,7 @@ use crate::chunker::Chunker;
 use crate::reed_solomon::RSEnoder;
 use crate::util::sha256_hash;
 use std::collections::HashMap;
-use std::fs::{create_dir_all, read, remove_dir_all, File, write};
+use std::fs::{create_dir_all, read, remove_dir_all, write, File};
 use std::path::{Path, PathBuf};
 extern crate hex;
 
@@ -52,12 +52,16 @@ impl Blobs {
         file_contents.extend(vec![0; size % 4]); // pad with 0 so chunks are all same size
         let rs_encoder = RSEnoder::new();
         let encoded_shards = rs_encoder.encode(&file_contents);
-        let shard_hashes = encoded_shards.iter().map(|x| {
-            let hash = sha256_hash(x);
-            let mut shard_path = PathBuf::from(stage_path);
-            shard_path.push(&hash);
-            write(&shard_path, x).expect("Failed to write shard to file");
-            hash}).collect();
+        let shard_hashes = encoded_shards
+            .iter()
+            .map(|x| {
+                let hash = sha256_hash(x);
+                let mut shard_path = PathBuf::from(stage_path);
+                shard_path.push(&hash);
+                write(&shard_path, x).expect("Failed to write shard to file");
+                hash
+            })
+            .collect();
         (size, shard_hashes)
     }
 }
