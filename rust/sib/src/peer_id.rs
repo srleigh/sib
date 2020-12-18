@@ -5,7 +5,7 @@ use std::path::Path;
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 struct PeerId {
-    peer_num: u8,
+    peer_num: i16,
     addr: SocketAddr,
 }
 
@@ -63,7 +63,7 @@ impl PeerIds {
         write(&path, json_str).expect("Could not write peer IDs to json file");
     }
 
-    pub fn get_address(&self, peer_num: u8) -> SocketAddr {
+    pub fn get_address(&self, peer_num: i16) -> SocketAddr {
         let peer = self
             .ids
             .iter()

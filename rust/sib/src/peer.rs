@@ -4,35 +4,45 @@ use crate::peer_id::PeerIds;
 use crate::peer_net::Net;
 use std::error::Error;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::fs::create_dir_all;
 
 pub struct Peer {
     local_fs: LocalFS,
     net: Net,
     peer_ids: PeerIds,
-    peer_num: u8,
+    peer_num: i16,
+    sync_folder: PathBuf,
 }
 
 impl Peer {
-    pub fn new_default_test(peer_num: u8, num_peers: u8, port_offset: u16) -> Peer {
+    pub fn new_default_test(peer_num: i16, num_peers: u8, port_offset: u16) -> Peer {
         let peer_ids = PeerIds::new_default_test(num_peers, port_offset);
         let my_addr = peer_ids.get_address(peer_num);
+        let mut sync_folder = std::env::current_dir().unwrap();
+        sync_folder.push("sync");
+        create_dir_all(&sync_folder).unwrap();
+
         Peer {
             local_fs: LocalFS::new(),
             net: Net::new(my_addr),
             peer_ids: peer_ids,
             peer_num: peer_num,
+            sync_folder: sync_folder,
         }
     }
 
-    pub fn new(peer_id_path: &Path, peer_num: u8) -> Peer {
-        let peer_ids = PeerIds::new(peer_id_path);
+    pub fn new(sync_folder: &Path, peer_num: i16) -> Peer {
+        let mut peer_id_path = PathBuf::from(sync_folder);
+        peer_id_path.push("/.sib/peerIds.json");
+        let peer_ids = PeerIds::new(&peer_id_path);
         let my_addr = peer_ids.get_address(peer_num);
         Peer {
             local_fs: LocalFS::new(),
             net: Net::new(my_addr),
             peer_ids: peer_ids,
             peer_num: peer_num,
+            sync_folder: PathBuf::from(sync_folder),
         }
     }
 
@@ -54,11 +64,23 @@ impl Peer {
                 Payload::None => {
                     println!("Got empty packet");
                 }
+                Payload::Upload => {
+                    self.process_upload();
+                    println!("Got upload packet");
+                }
+                Payload::Download => {
+                    println!("Got download packet");
+                }
                 _ => {
                     println!("Got unknown packet");
                 }
             }
         }
+    }
+
+    fn process_upload(&self){
+        let file_tree_hash = self.local_fs.stage(self.peer_num, &self.sync_folder);
+        // todo: Send first chunk to all peers
     }
 
     fn send(&self, pay: Payload, addr: SocketAddr) {

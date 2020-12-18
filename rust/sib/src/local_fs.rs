@@ -2,7 +2,7 @@ use crate::blob::{Blob, Blobs};
 use crate::file_tree::FileTree;
 use crate::util::sha256_hash;
 use std::collections::HashMap;
-use std::fs::{read, read_to_string, write};
+use std::fs::{read, read_to_string, write, create_dir_all};
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
@@ -18,12 +18,21 @@ impl LocalFS {
     }
 
     /// Prepare all files in sib folder for uploading to peers
-    pub fn stage(&self, peer_num: i16, source_path: &Path, stage_path: &Path) {
+    ///
+    /// Returns hash of the resulting file tree
+    pub fn stage(&self, peer_num: i16, sync_folder: &Path) -> String {
+        let mut sib_path = PathBuf::from(sync_folder);
+        sib_path .push(".sib");
+        let mut store_path = PathBuf::from(&sib_path);
+        store_path.push("store");
+        create_dir_all(&store_path).expect("Failed to create store folder");
+
         // Hash all files in souce folder
-        let all_file_hashes: Vec<(String, PathBuf)> = WalkDir::new(&source_path)
+        let all_file_hashes: Vec<(String, PathBuf)> = WalkDir::new(&sync_folder)
             .into_iter()
             .filter_map(Result::ok)
             .filter(|x| !x.file_type().is_dir())
+            .filter(|x| !x.path().starts_with(&sib_path))  // ignore all files in .sib folder
             .map(|x| {
                 let file_contents: Vec<u8> =
                     read(x.path()).expect("Failed to read path while staging blob");
@@ -51,12 +60,12 @@ impl LocalFS {
         file_tree.blobs = all_hashes_no_dupe
             .drain()
             .map(|(hash, paths)| {
-                let (size, shard_hashes) = self.blobs.stage(&paths[0], stage_path);
+                let (size, shard_hashes) = self.blobs.stage(&paths[0], &store_path);
                 let relative_paths = paths
                     .iter()
                     .map(|p| {
                         PathBuf::from(
-                            p.strip_prefix(source_path)
+                            p.strip_prefix(&sync_folder)
                                 .expect("Failed to find root source path"),
                         )
                     })
@@ -71,19 +80,21 @@ impl LocalFS {
         // Write file tree to own blob
         let file_tree_json = file_tree.encode();
         let file_tree_hash = sha256_hash(&file_tree_json.as_bytes());
-        let mut file_tree_path = PathBuf::from(stage_path);
-        file_tree_path.push(file_tree_hash);
+        let mut file_tree_path = PathBuf::from(store_path);
+        file_tree_path.push(&file_tree_hash);
         write(file_tree_path, file_tree_json).expect("Failed to write file tree to blob");
+        file_tree_hash
     }
 
-    pub fn checkout(&self, file_tree_hash: String, stage_path: &Path, source_path: &Path) {
-        let mut file_tree_path = PathBuf::from(stage_path);
+    pub fn checkout(&self, file_tree_hash: &str, sync_path: &Path) {
+        let mut file_tree_path = PathBuf::from(sync_path);
+        file_tree_path.push(".sib/store");
         file_tree_path.push(file_tree_hash);
         let mut file_tree =
             FileTree::decode(&read_to_string(file_tree_path).expect("Failed reading file tree"));
         for (hash, (size, shard_hashes, paths)) in file_tree.blobs.drain() {
             self.blobs
-                .checkout(stage_path, hash, size, shard_hashes, paths);
+                .checkout(sync_path, hash, size, shard_hashes, paths);
         }
     }
 }
@@ -96,19 +107,23 @@ mod test {
     use std::result::Result;
 
     #[test]
-    fn stage() -> Result<(), Box<dyn Error>> {
+    fn stage_checkout() -> Result<(), Box<dyn Error>> {
         let curr_dir = std::env::current_dir()?;
-        let mut p_source = PathBuf::from(&curr_dir);
-        p_source.push("temp_local_fs_stage/source");
-        let mut p_stage = PathBuf::from(&curr_dir);
-        p_stage.push("temp_local_fs_stage/stage");
-        create_dir_all(&p_source)?;
-        create_dir_all(&p_stage)?;
-        let p_test_file = Path::new("./temp_local_fs_stage/source/test.txt");
-        write(p_test_file, "testing123")?;
+        let mut p_sync = PathBuf::from(&curr_dir);
+        p_sync.push("temp_local_fs_stage/sync");
+        create_dir_all(&p_sync)?;
+
+        let mut p_test_file = PathBuf::from(&p_sync);
+        p_test_file.push("test.txt");
+        write(&p_test_file, "testing123")?;
+
         let local_fs = LocalFS::new();
-        local_fs.stage(7, &p_source, &p_stage);
-        remove_dir_all(p_source.parent().ok_or("")?)?;
+        let file_tree_hash_1 = local_fs.stage(7, &p_sync);
+        remove_file(&p_test_file)?;
+        local_fs.checkout(&file_tree_hash_1, &p_sync);
+        let file_tree_hash_2 = local_fs.stage(7, &p_sync);
+        assert_eq!(file_tree_hash_1, file_tree_hash_2);
+        remove_dir_all(p_sync.parent().ok_or("")?)?;
         Ok(())
     }
 }
