@@ -5,18 +5,19 @@
 extern crate reed_solomon_erasure;
 
 mod chunker;
-mod reed_solomon;
 mod peer;
+mod reed_solomon;
 use peer::Peer;
 mod blob;
+mod file_tree;
 mod local_fs;
 mod payloads;
 mod peer_id;
 mod peer_net;
-mod file_tree;
+mod util;
 
 fn main() {
-    let peer = Peer::new_default_test(0,2,8090);
+    let peer = Peer::new_default_test(0, 2, 8090);
     peer.cycle();
     println!("Hello, world!");
 }

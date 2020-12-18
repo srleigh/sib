@@ -6,6 +6,8 @@ pub enum Payload {
     Ping,
     Pong,
     Exit,
+    Upload,
+    Download,
     RequestChunk,
     Verify,
     Clean,
