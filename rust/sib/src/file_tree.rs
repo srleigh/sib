@@ -5,10 +5,10 @@ use std::path::PathBuf;
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub struct FileTree {
     // peer that uploaded this fileTree
-    peer_num: i16,
+    pub peer_num: i16,
     // key: hash of decompressed file
     // val: (length of decompresed blob, hashes of shards, all decompresed paths)
-    blobs: HashMap<String, (usize, Vec<String>, Vec<PathBuf>)>,
+    pub blobs: HashMap<String, (usize, Vec<String>, Vec<PathBuf>)>,
 }
 
 impl FileTree {
@@ -44,7 +44,10 @@ mod test {
         ft_in.peer_num = 2;
         let mut path = PathBuf::new();
         path.push("testing");
-        ft_in.blobs.insert(String::from("123"), (99, vec![String::from("456")], vec![path]));
+        ft_in.blobs.insert(
+            String::from("123"),
+            (99, vec![String::from("456")], vec![path]),
+        );
         let json_str = ft_in.encode();
         println!("{}", json_str);
         let ft_out = FileTree::decode(&json_str);

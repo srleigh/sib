@@ -1,10 +1,10 @@
 use crate::chunker::Chunker;
+use crate::reed_solomon::RSEnoder;
 use crate::util::sha256_hash;
-use std::fs::{create_dir_all, remove_dir_all, File, read};
-use std::path::{Path, PathBuf};
 use std::collections::HashMap;
+use std::fs::{create_dir_all, read, remove_dir_all, File, write};
+use std::path::{Path, PathBuf};
 extern crate hex;
-
 
 pub struct Blob {
     path: PathBuf,
@@ -33,32 +33,41 @@ impl Blob {
     }
 }
 
-pub struct Blobs{
+pub struct Blobs {
     blobs: HashMap<PathBuf, Blob>,
 }
 
 impl Blobs {
     pub fn new() -> Blobs {
-        Blobs {blobs: HashMap::new()}
+        Blobs {
+            blobs: HashMap::new(),
+        }
     }
-    
-    pub fn stage(&self, path: &Path) -> (String, usize, Vec<String>) {
-        let mut file_contents: Vec<u8>= read(path).expect("Failed to read path while staging blob");
+
+    /// Compress, encrypt, encode, and move to stage_path
+    pub fn stage(&self, in_path: &Path, stage_path: &Path) -> (usize, Vec<String>) {
+        let mut file_contents: Vec<u8> =
+            read(in_path).expect("Failed to read path while staging blob");
         let size = file_contents.len();
-        let hash = sha256_hash(&file_contents);
-        file_contents.extend(vec![0;size%4]);  // pad with 0 so chunks are all same size
-        let chunk_hashes :Vec<String> = file_contents.chunks(4).map(|x| sha256_hash(&x)).collect();
-        (hash, size, chunk_hashes)
+        file_contents.extend(vec![0; size % 4]); // pad with 0 so chunks are all same size
+        let rs_encoder = RSEnoder::new();
+        let encoded_shards = rs_encoder.encode(&file_contents);
+        let shard_hashes = encoded_shards.iter().map(|x| {
+            let hash = sha256_hash(x);
+            let mut shard_path = PathBuf::from(stage_path);
+            shard_path.push(&hash);
+            write(&shard_path, x).expect("Failed to write shard to file");
+            hash}).collect();
+        (size, shard_hashes)
     }
 }
-
 
 #[cfg(test)]
 mod test {
     use super::*;
     use std::error::Error;
-    use std::result::Result;
     use std::fs::*;
+    use std::result::Result;
 
     #[test]
     fn open_close() -> Result<(), Box<dyn Error>> {
@@ -75,12 +84,13 @@ mod test {
     #[test]
     fn stage() -> Result<(), Box<dyn Error>> {
         let b = Blobs::new();
-        let p = Path::new("./temp_blobs_stage/test.txt");
-        create_dir_all(p.parent().ok_or("")?)?;
-        write(p, "testing123")?;
-        let hash = b.stage(p);
+        let p_in = Path::new("./temp_blobs_stage/test.txt");
+        let p_stage = Path::new("./temp_blobs_stage");
+        create_dir_all(p_in.parent().ok_or("")?)?;
+        write(p_in, "testing123")?;
+        let hash = b.stage(p_in, p_stage);
         println!("hash: {:?}", hash);
-        remove_dir_all(p.parent().ok_or("")?)?;
+        remove_dir_all(p_in.parent().ok_or("")?)?;
         Ok(())
     }
 }
