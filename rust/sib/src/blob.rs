@@ -64,6 +64,34 @@ impl Blobs {
             .collect();
         (size, shard_hashes)
     }
+
+    pub fn checkout(
+        &self,
+        stage_path: &Path,
+        hash: String,
+        size: usize,
+        shard_hashes: Vec<String>,
+        out_paths: Vec<PathBuf>,
+    ) {
+        let rs_encoder = RSEnoder::new();
+        let shards = shard_hashes
+            .iter()
+            .map(|hash| {
+                let mut shard_path = PathBuf::from(stage_path);
+                shard_path.push(hash);
+                read(shard_path).expect("Failed reading shard file")
+            })
+            .collect();
+        let mut decoded_file = rs_encoder.decode(&shards);
+        decoded_file.resize(size, 0);
+        assert!(
+            sha256_hash(&decoded_file) == hash,
+            "Decoded file does not match encoded file"
+        );
+        for p in out_paths {
+            write(p, &decoded_file).expect("Failed to write decoded file");
+        }
+    }
 }
 
 #[cfg(test)]

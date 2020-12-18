@@ -2,7 +2,7 @@ use crate::blob::{Blob, Blobs};
 use crate::file_tree::FileTree;
 use crate::util::sha256_hash;
 use std::collections::HashMap;
-use std::fs::{read, write};
+use std::fs::{read, read_to_string, write};
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
@@ -52,7 +52,16 @@ impl LocalFS {
             .drain()
             .map(|(hash, paths)| {
                 let (size, shard_hashes) = self.blobs.stage(&paths[0], stage_path);
-                (hash, (size, shard_hashes, paths))
+                let relative_paths = paths
+                    .iter()
+                    .map(|p| {
+                        PathBuf::from(
+                            p.strip_prefix(source_path)
+                                .expect("Failed to find root source path"),
+                        )
+                    })
+                    .collect();
+                (hash, (size, shard_hashes, relative_paths))
             })
             .collect();
 
@@ -68,7 +77,14 @@ impl LocalFS {
     }
 
     pub fn checkout(&self, file_tree_hash: String, stage_path: &Path, source_path: &Path) {
-        todo!();
+        let mut file_tree_path = PathBuf::from(stage_path);
+        file_tree_path.push(file_tree_hash);
+        let mut file_tree =
+            FileTree::decode(&read_to_string(file_tree_path).expect("Failed reading file tree"));
+        for (hash, (size, shard_hashes, paths)) in file_tree.blobs.drain() {
+            self.blobs
+                .checkout(stage_path, hash, size, shard_hashes, paths);
+        }
     }
 }
 
@@ -81,14 +97,17 @@ mod test {
 
     #[test]
     fn stage() -> Result<(), Box<dyn Error>> {
-        let p_source = Path::new("./temp_local_fs_stage/source");
-        let p_stage = Path::new("./temp_local_fs_stage/stage");
-        create_dir_all(p_source)?;
-        create_dir_all(p_stage)?;
+        let curr_dir = std::env::current_dir()?;
+        let mut p_source = PathBuf::from(&curr_dir);
+        p_source.push("temp_local_fs_stage/source");
+        let mut p_stage = PathBuf::from(&curr_dir);
+        p_stage.push("temp_local_fs_stage/stage");
+        create_dir_all(&p_source)?;
+        create_dir_all(&p_stage)?;
         let p_test_file = Path::new("./temp_local_fs_stage/source/test.txt");
         write(p_test_file, "testing123")?;
         let local_fs = LocalFS::new();
-        local_fs.stage(7, p_source, p_stage);
+        local_fs.stage(7, &p_source, &p_stage);
         remove_dir_all(p_source.parent().ok_or("")?)?;
         Ok(())
     }
