@@ -1,5 +1,5 @@
 use crate::local_fs::LocalFS;
-use crate::payloads::Payload;
+use crate::payloads::{Payload, SaveChunk};
 use crate::peer_id::PeerIds;
 use crate::peer_net::Net;
 use std::error::Error;
@@ -12,7 +12,7 @@ pub struct Peer {
     net: Net,
     peer_ids: PeerIds,
     peer_num: i16,
-    sync_folder: PathBuf,
+    sync_path: PathBuf,
 }
 
 impl Peer {
@@ -28,7 +28,7 @@ impl Peer {
             net: Net::new(my_addr),
             peer_ids: peer_ids,
             peer_num: peer_num,
-            sync_folder: sync_folder,
+            sync_path: sync_folder,
         }
     }
 
@@ -42,15 +42,15 @@ impl Peer {
             net: Net::new(my_addr),
             peer_ids: peer_ids,
             peer_num: peer_num,
-            sync_folder: PathBuf::from(sync_folder),
+            sync_path: PathBuf::from(sync_folder),
         }
     }
 
-    pub fn cycle(&self) {
+    pub fn cycle(&mut self) {
         self.process_payloads_in();
     }
 
-    fn process_payloads_in(&self) {
+    fn process_payloads_in(&mut self) {
         if let Some((payload, addr)) = self.recv() {
             match payload {
                 Payload::Ping => {
@@ -71,6 +71,10 @@ impl Peer {
                 Payload::Download => {
                     println!("Got download packet");
                 }
+                Payload::SaveChunk(s) => {
+                    println!("Got download packet");
+                    self.process_save_chunk(s, addr);
+                }
                 _ => {
                     println!("Got unknown packet");
                 }
@@ -78,8 +82,14 @@ impl Peer {
         }
     }
 
+    fn process_save_chunk(&mut self, chunk: SaveChunk, addr: SocketAddr) {
+        self.local_fs.save_chunk(&self.sync_path, chunk);
+        //let encoded = pay.encode().unwrap();
+        //self.net.send(&encoded, addr).unwrap();
+    }
+
     fn process_upload(&self){
-        let file_tree_hash = self.local_fs.stage(self.peer_num, &self.sync_folder);
+        let _file_tree_hash = self.local_fs.stage(self.peer_num, &self.sync_path);
         // todo: Send first chunk to all peers
     }
 
@@ -116,8 +126,8 @@ mod test {
 
     #[test]
     fn ping_pong() -> Result<(), Box<dyn Error>> {
-        let p0 = Peer::new_default_test(0, 2, 9020);
-        let p1 = Peer::new_default_test(1, 2, 9020);
+        let mut p0 = Peer::new_default_test(0, 2, 9020);
+        let mut p1 = Peer::new_default_test(1, 2, 9020);
         let pay = Payload::Ping;
         p0.send(pay, p1.peer_ids.get_address(p1.peer_num));
         p1.cycle();

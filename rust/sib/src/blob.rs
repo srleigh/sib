@@ -1,7 +1,9 @@
+use crate::payloads::SaveChunk;
 use crate::chunker::Chunker;
 use crate::reed_solomon::RSEnoder;
-use crate::util::sha256_hash;
+use crate::util::{sha256_hash, ShardHash};
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::fs::{create_dir_all, read, remove_dir_all, write, File};
 use std::path::{Path, PathBuf};
 extern crate hex;
@@ -25,16 +27,32 @@ impl Blob {
         match File::open(&self.path) {
             Ok(f) => self.file = Some(f),
             Err(_) => panic!("Could not open blob file: {}", self.path.to_str().unwrap()),
-        };
+        }
     }
+
+    pub fn ensure_open(&mut self){
+        match self.file {
+            None => self.open(),
+            _ => {},
+        }
+    }
+
 
     pub fn close(&mut self) {
         self.file = None;
     }
+
+    pub fn save_chunk(&mut self, data: Vec<u8>, offset: usize){
+        self.ensure_open();
+        match self.file{
+            Some(f) => {},
+            None => {},
+        }
+    }
 }
 
 pub struct Blobs {
-    blobs: HashMap<PathBuf, Blob>,
+    blobs: HashMap<ShardHash, Blob>,
 }
 
 impl Blobs {
@@ -83,6 +101,16 @@ impl Blobs {
             out_path_absolute.push(p);
             write(out_path_absolute, &decoded_file).expect("Failed to write decoded file");
         }
+    }
+
+    pub fn save_chunk(&mut self, sync_path: &Path, chunk: SaveChunk){
+        let blob = self.blobs.entry(chunk.hash.clone()).or_insert_with(||{
+                let mut blob_path = PathBuf::from(sync_path);
+                blob_path.push(".sib/store");
+                blob_path.push(chunk.hash.clone());
+                Blob::new(&blob_path)
+        });
+        blob.save_chunk(chunk.data, chunk.offset);
     }
 }
 

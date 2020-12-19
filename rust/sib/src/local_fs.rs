@@ -1,4 +1,5 @@
 use crate::blob::{Blob, Blobs};
+use crate::payloads::SaveChunk;
 use crate::file_tree::FileTree;
 use crate::util::sha256_hash;
 use std::collections::HashMap;
@@ -96,6 +97,10 @@ impl LocalFS {
             self.blobs
                 .checkout(sync_path, hash, size, shard_hashes, paths);
         }
+    }
+
+    pub fn save_chunk(&mut self, sync_path: &Path, chunk: SaveChunk){
+        self.blobs.save_chunk(sync_path, chunk);
     }
 }
 

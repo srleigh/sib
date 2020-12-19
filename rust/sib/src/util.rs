@@ -10,3 +10,7 @@ pub fn sha256_hash(data: &[u8]) -> String {
         .expect("Could not compute file hash");
     hex::encode(result_arr)
 }
+
+pub const CHUNK_SIZE: usize = 256;
+pub const NUM_SHARDS: usize = 8;
+pub type ShardHash = String;
