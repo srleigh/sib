@@ -1,6 +1,6 @@
+use crate::util::CHUNK_SIZE;
 use std::fs::{create_dir_all, read, remove_dir_all, write, File};
 use std::path::{Path, PathBuf};
-use crate::util::CHUNK_SIZE;
 
 pub struct Chunker {
     chunks: Vec<u8>,

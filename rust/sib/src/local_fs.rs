@@ -103,7 +103,7 @@ impl LocalFS {
         self.blobs.save_chunk(sync_path, chunk);
     }
 
-    pub fn get_chunk(&mut self, sync_path: &Path, hash: ShardHash, chunk_offset: u64) -> SaveChunk{
+    pub fn get_chunk(&mut self, sync_path: &Path, hash: ShardHash, chunk_offset: u64) -> SaveChunk {
         self.blobs.get_chunk(sync_path, hash, chunk_offset)
     }
 }

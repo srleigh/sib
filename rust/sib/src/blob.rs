@@ -5,7 +5,7 @@ use crate::util::{sha256_hash, ShardHash, CHUNK_SIZE};
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 use std::fs::{create_dir_all, read, remove_dir_all, write, File};
-use std::io::{Seek, SeekFrom, Write, Read};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 extern crate hex;
 
@@ -25,17 +25,24 @@ impl Blob {
     }
 
     pub fn open(&mut self) {
-        self.file = None;  // close in case already open
+        self.file = None; // close in case already open
         if self.path.exists() {
             match File::open(&self.path) {
                 Ok(f) => self.file = Some(f),
-                Err(e) => panic!("Could not open blob file: {}, Error: {:?}", self.path.to_str().unwrap(), e),
+                Err(e) => panic!(
+                    "Could not open blob file: {}, Error: {:?}",
+                    self.path.to_str().unwrap(),
+                    e
+                ),
             }
-        }
-        else{
+        } else {
             match File::create(&self.path) {
                 Ok(f) => self.file = Some(f),
-                Err(e) => panic!("Could not create blob file: {}, Error: {:?}", self.path.to_str().unwrap(), e),
+                Err(e) => panic!(
+                    "Could not create blob file: {}, Error: {:?}",
+                    self.path.to_str().unwrap(),
+                    e
+                ),
             }
         }
     }
@@ -70,7 +77,7 @@ impl Blob {
         }
     }
 
-    pub fn get_chunk(&mut self, chunk_offset: u64) -> Vec<u8>{
+    pub fn get_chunk(&mut self, chunk_offset: u64) -> Vec<u8> {
         self.ensure_open();
         match self.file {
             Some(ref mut f) => {
@@ -86,12 +93,10 @@ impl Blob {
         }
     }
 
-    pub fn get_size(&mut self) -> u64{
+    pub fn get_size(&mut self) -> u64 {
         self.ensure_open();
         match self.file {
-            Some(ref mut f) => {
-                f.seek(SeekFrom::End(0)).expect("Seek error")
-            }
+            Some(ref mut f) => f.seek(SeekFrom::End(0)).expect("Seek error"),
             None => {
                 panic!("Get blob length failed")
             }
@@ -163,8 +168,7 @@ impl Blobs {
         }
     }
 
-
-    fn get_or_insert_blob(&mut self, sync_path: &Path, hash: ShardHash) -> &mut Blob{
+    fn get_or_insert_blob(&mut self, sync_path: &Path, hash: ShardHash) -> &mut Blob {
         let blob = self.blobs.entry(hash.clone()).or_insert_with(|| {
             let mut blob_path = PathBuf::from(sync_path);
             blob_path.push(".sib/store");
@@ -179,11 +183,16 @@ impl Blobs {
         blob.save_chunk(chunk.shard_size, chunk.data, chunk.chunk_offset);
     }
 
-    pub fn get_chunk(&mut self, sync_path: &Path, hash: ShardHash, chunk_offset: u64) -> SaveChunk{
+    pub fn get_chunk(&mut self, sync_path: &Path, hash: ShardHash, chunk_offset: u64) -> SaveChunk {
         let blob = self.get_or_insert_blob(sync_path, hash.clone());
         let data: Vec<u8> = blob.get_chunk(chunk_offset);
         let shard_size = blob.get_size();
-        SaveChunk{hash, shard_size, chunk_offset, data}
+        SaveChunk {
+            hash,
+            shard_size,
+            chunk_offset,
+            data,
+        }
     }
 }
 
