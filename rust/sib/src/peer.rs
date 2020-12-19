@@ -86,8 +86,11 @@ impl Peer {
         self.local_fs.save_chunk(&self.sync_path, chunk);
     }
 
-    fn process_upload(&self) {
-        let _file_tree_hash = self.local_fs.stage(self.peer_num, &self.sync_path);
+    fn process_upload(&mut self) {
+        let file_tree_hash = self.local_fs.stage(self.peer_num, &self.sync_path);
+        let chunk = self.local_fs.get_chunk(&self.sync_path, file_tree_hash, 0);
+        
+        //let pay: Payload::SaveChunk()
         // todo: Send first chunk to all peers
     }
 
