@@ -13,7 +13,7 @@ impl Chunker {
             Chunker::from_path(path)
         } else {
             Chunker {
-                chunks: vec![0; size],
+                chunks: vec![0; Chunker::bytes_to_chunks(size)],
                 path: PathBuf::from(path),
             }
         }
@@ -27,9 +27,11 @@ impl Chunker {
         }
     }
 
-    pub fn set(&mut self, shard_size: u64, chunk_offset: u64) {
-        let total_chunks = (CHUNK_SIZE as u64 - 1_u64 + shard_size) / CHUNK_SIZE as u64;
-        self.chunks.resize(total_chunks as usize, 0);
+    fn bytes_to_chunks(len_bytes:usize) -> usize {
+        (len_bytes + CHUNK_SIZE - 1) / CHUNK_SIZE
+    }
+
+    pub fn set(&mut self, chunk_offset: u64) {
         self.chunks[chunk_offset as usize] = 1;
     }
 
@@ -55,9 +57,9 @@ mod test {
     #[test]
     fn get_set() -> Result<(), Box<dyn Error>> {
         let p = Path::new("./temp_chunker_get_set");
-        let mut c = Chunker::new(5, &p);
+        let mut c = Chunker::new(5000, &p);
         assert!(!c.get(3));
-        c.set(1024, 3);
+        c.set(3);
         assert!(c.get(3));
         Ok(())
     }

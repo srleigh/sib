@@ -135,7 +135,7 @@ mod test {
         pub fn new(test_folder_name: &str, num_peers: u8, port_offset: u16) -> Swarm {
             let mut test_path = std::env::current_dir().unwrap();
             test_path.push(test_folder_name);
-            remove_dir_all(&test_path).unwrap();
+            let _  = remove_dir_all(&test_path);
             let mut peers: Vec<Peer> = vec![];
             for pnum in 0..num_peers {
                 peers.push(Peer::new_default_test(
@@ -159,7 +159,7 @@ mod test {
 
     impl Drop for Swarm {
         fn drop(&mut self) {
-            remove_dir_all(&self.test_path).unwrap();
+            let _ = remove_dir_all(&self.test_path).unwrap();
         }
     }
 

@@ -4,7 +4,7 @@ use crate::reed_solomon::RSEnoder;
 use crate::util::{sha256_hash, ShardHash, CHUNK_SIZE};
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
-use std::fs::{create_dir_all, read, remove_dir_all, write, File};
+use std::fs::{create_dir_all, read, remove_dir_all, write, File, metadata};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 extern crate hex;
@@ -16,10 +16,15 @@ pub struct Blob {
 }
 
 impl Blob {
-    pub fn new(path: &Path) -> Blob {
+    pub fn new(shard_size:u64, path: &Path) -> Blob {
+        let mut actual_shard_size = shard_size;
+        if shard_size == 0{
+            let metadata = metadata(&path).expect("");
+            actual_shard_size = metadata.len();
+        }
         Blob {
             path: PathBuf::from(path),
-            chunker: Chunker::new(0, path),
+            chunker: Chunker::new(actual_shard_size as usize, path),
             file: None,
         }
     }
@@ -69,7 +74,7 @@ impl Blob {
                     to_write.resize((shard_size - first_byte) as usize, 0);
                 }
                 f.write(&to_write).expect("Write error");
-                self.chunker.set(shard_size, chunk_offset);
+                self.chunker.set(chunk_offset);
             }
             None => {
                 panic!("Save chunk failed")
@@ -168,23 +173,23 @@ impl Blobs {
         }
     }
 
-    fn get_or_insert_blob(&mut self, sync_path: &Path, hash: ShardHash) -> &mut Blob {
+    fn get_or_insert_blob(&mut self, shard_size:u64, sync_path: &Path, hash: ShardHash) -> &mut Blob {
         let blob = self.blobs.entry(hash.clone()).or_insert_with(|| {
             let mut blob_path = PathBuf::from(sync_path);
             blob_path.push(".sib/store");
             blob_path.push(hash.clone());
-            Blob::new(&blob_path)
+            Blob::new(shard_size, &blob_path)
         });
         blob
     }
 
     pub fn save_chunk(&mut self, sync_path: &Path, chunk: SaveChunk) {
-        let blob = self.get_or_insert_blob(sync_path, chunk.hash.clone());
+        let blob = self.get_or_insert_blob(chunk.shard_size, sync_path, chunk.hash.clone());
         blob.save_chunk(chunk.shard_size, chunk.data, chunk.chunk_offset);
     }
 
     pub fn get_chunk(&mut self, sync_path: &Path, hash: ShardHash, chunk_offset: u64) -> SaveChunk {
-        let blob = self.get_or_insert_blob(sync_path, hash.clone());
+        let blob = self.get_or_insert_blob(0, sync_path, hash.clone());
         let data: Vec<u8> = blob.get_chunk(chunk_offset);
         let shard_size = blob.get_size();
         SaveChunk {
@@ -208,7 +213,7 @@ mod test {
         let p = Path::new("./temp_blob_open_close/test.txt");
         create_dir_all(p.parent().ok_or("")?)?;
         File::create(p).expect("");
-        let mut b = Blob::new(&p);
+        let mut b = Blob::new(0, &p);
         b.open();
         b.close();
         remove_dir_all(p.parent().ok_or("")?)?;
