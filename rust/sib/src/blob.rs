@@ -1,16 +1,17 @@
-use crate::payloads::SaveChunk;
 use crate::chunker::Chunker;
+use crate::payloads::SaveChunk;
 use crate::reed_solomon::RSEnoder;
-use crate::util::{sha256_hash, ShardHash};
-use std::collections::HashMap;
+use crate::util::{sha256_hash, ShardHash, CHUNK_SIZE};
 use std::collections::hash_map::Entry;
+use std::collections::HashMap;
 use std::fs::{create_dir_all, read, remove_dir_all, write, File};
+use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 extern crate hex;
 
 pub struct Blob {
     path: PathBuf,
-    chunk: Chunker,
+    chunker: Chunker,
     file: Option<File>,
 }
 
@@ -18,7 +19,7 @@ impl Blob {
     pub fn new(path: &Path) -> Blob {
         Blob {
             path: PathBuf::from(path),
-            chunk: Chunker::new(0),
+            chunker: Chunker::new(0, path),
             file: None,
         }
     }
@@ -30,23 +31,29 @@ impl Blob {
         }
     }
 
-    pub fn ensure_open(&mut self){
+    pub fn ensure_open(&mut self) {
         match self.file {
             None => self.open(),
-            _ => {},
+            _ => {}
         }
     }
-
 
     pub fn close(&mut self) {
         self.file = None;
     }
 
-    pub fn save_chunk(&mut self, data: Vec<u8>, offset: usize){
+    pub fn save_chunk(&mut self, data: Vec<u8>, chunk_offset: u64) {
         self.ensure_open();
-        match self.file{
-            Some(f) => {},
-            None => {},
+        match self.file {
+            Some(ref mut f) => {
+                f.seek(SeekFrom::Start(chunk_offset * (CHUNK_SIZE as u64)))
+                    .expect("Seek error");
+                f.write(&data).expect("Write error");
+                self.chunker.set(chunk_offset);
+            }
+            None => {
+                panic!("Save chunk failed")
+            }
         }
     }
 }
@@ -83,34 +90,46 @@ impl Blobs {
         (size, shard_hashes)
     }
 
-    pub fn checkout(&self, sync_path: &Path, hash: String, size: usize,
-                    shard_hashes: Vec<String>, out_paths: Vec<PathBuf>) {
+    pub fn checkout(
+        &self,
+        sync_path: &Path,
+        hash: String,
+        size: usize,
+        shard_hashes: Vec<String>,
+        out_paths: Vec<PathBuf>,
+    ) {
         let mut store_path = PathBuf::from(sync_path);
         store_path.push(".sib/store");
         let rs_encoder = RSEnoder::new();
-        let shards = shard_hashes.iter().map(|hash|{
-            let mut shard_path = PathBuf::from(&store_path);
-            shard_path.push(hash);
-            read(shard_path).expect("Failed reading shard file")
-        }).collect();
+        let shards = shard_hashes
+            .iter()
+            .map(|hash| {
+                let mut shard_path = PathBuf::from(&store_path);
+                shard_path.push(hash);
+                read(shard_path).expect("Failed reading shard file")
+            })
+            .collect();
         let mut decoded_file = rs_encoder.decode(&shards);
         decoded_file.resize(size, 0);
-        assert!(sha256_hash(&decoded_file) == hash, "Decoded file does not match encoded file");
-        for p in out_paths{
+        assert!(
+            sha256_hash(&decoded_file) == hash,
+            "Decoded file does not match encoded file"
+        );
+        for p in out_paths {
             let mut out_path_absolute = PathBuf::from(sync_path);
             out_path_absolute.push(p);
             write(out_path_absolute, &decoded_file).expect("Failed to write decoded file");
         }
     }
 
-    pub fn save_chunk(&mut self, sync_path: &Path, chunk: SaveChunk){
-        let blob = self.blobs.entry(chunk.hash.clone()).or_insert_with(||{
-                let mut blob_path = PathBuf::from(sync_path);
-                blob_path.push(".sib/store");
-                blob_path.push(chunk.hash.clone());
-                Blob::new(&blob_path)
+    pub fn save_chunk(&mut self, sync_path: &Path, chunk: SaveChunk) {
+        let blob = self.blobs.entry(chunk.hash.clone()).or_insert_with(|| {
+            let mut blob_path = PathBuf::from(sync_path);
+            blob_path.push(".sib/store");
+            blob_path.push(chunk.hash.clone());
+            Blob::new(&blob_path)
         });
-        blob.save_chunk(chunk.data, chunk.offset);
+        blob.save_chunk(chunk.data, chunk.chunk_offset);
     }
 }
 

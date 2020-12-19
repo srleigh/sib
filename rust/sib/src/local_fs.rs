@@ -1,9 +1,9 @@
 use crate::blob::{Blob, Blobs};
-use crate::payloads::SaveChunk;
 use crate::file_tree::FileTree;
+use crate::payloads::SaveChunk;
 use crate::util::sha256_hash;
 use std::collections::HashMap;
-use std::fs::{read, read_to_string, write, create_dir_all};
+use std::fs::{create_dir_all, read, read_to_string, write};
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
@@ -23,7 +23,7 @@ impl LocalFS {
     /// Returns hash of the resulting file tree
     pub fn stage(&self, peer_num: i16, sync_folder: &Path) -> String {
         let mut sib_path = PathBuf::from(sync_folder);
-        sib_path .push(".sib");
+        sib_path.push(".sib");
         let mut store_path = PathBuf::from(&sib_path);
         store_path.push("store");
         create_dir_all(&store_path).expect("Failed to create store folder");
@@ -33,7 +33,7 @@ impl LocalFS {
             .into_iter()
             .filter_map(Result::ok)
             .filter(|x| !x.file_type().is_dir())
-            .filter(|x| !x.path().starts_with(&sib_path))  // ignore all files in .sib folder
+            .filter(|x| !x.path().starts_with(&sib_path)) // ignore all files in .sib folder
             .map(|x| {
                 let file_contents: Vec<u8> =
                     read(x.path()).expect("Failed to read path while staging blob");
@@ -99,7 +99,7 @@ impl LocalFS {
         }
     }
 
-    pub fn save_chunk(&mut self, sync_path: &Path, chunk: SaveChunk){
+    pub fn save_chunk(&mut self, sync_path: &Path, chunk: SaveChunk) {
         self.blobs.save_chunk(sync_path, chunk);
     }
 }

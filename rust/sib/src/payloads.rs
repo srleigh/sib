@@ -1,5 +1,5 @@
+use crate::util::{ShardHash, CHUNK_SIZE};
 use serde::{Deserialize, Serialize};
-use crate::util::{CHUNK_SIZE, ShardHash};
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum Payload {
@@ -16,12 +16,11 @@ pub enum Payload {
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
-pub struct SaveChunk{
+pub struct SaveChunk {
     pub hash: ShardHash,
-    pub offset: usize,
-    pub data: Vec<u8>,  // serde can't do arrays??
+    pub chunk_offset: u64,
+    pub data: Vec<u8>, // serde can't do arrays??
 }
-
 
 impl Payload {
     pub fn encode(&self) -> std::result::Result<Vec<u8>, Box<bincode::ErrorKind>> {

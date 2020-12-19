@@ -3,9 +3,9 @@ use crate::payloads::{Payload, SaveChunk};
 use crate::peer_id::PeerIds;
 use crate::peer_net::Net;
 use std::error::Error;
+use std::fs::create_dir_all;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
-use std::fs::create_dir_all;
 
 pub struct Peer {
     local_fs: LocalFS,
@@ -84,11 +84,9 @@ impl Peer {
 
     fn process_save_chunk(&mut self, chunk: SaveChunk, addr: SocketAddr) {
         self.local_fs.save_chunk(&self.sync_path, chunk);
-        //let encoded = pay.encode().unwrap();
-        //self.net.send(&encoded, addr).unwrap();
     }
 
-    fn process_upload(&self){
+    fn process_upload(&self) {
         let _file_tree_hash = self.local_fs.stage(self.peer_num, &self.sync_path);
         // todo: Send first chunk to all peers
     }
