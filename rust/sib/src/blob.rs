@@ -52,7 +52,7 @@ impl Blob {
         }
     }
 
-    pub fn ensure_open(&mut self) {
+    fn ensure_open(&mut self) {
         match self.file {
             None => self.open(),
             _ => {}
