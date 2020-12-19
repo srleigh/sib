@@ -18,6 +18,7 @@ pub enum Payload {
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct SaveChunk {
     pub hash: ShardHash,
+    pub shard_size: u64,
     pub chunk_offset: u64,
     pub data: Vec<u8>, // serde can't do arrays??
 }

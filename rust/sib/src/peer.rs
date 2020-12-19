@@ -16,19 +16,21 @@ pub struct Peer {
 }
 
 impl Peer {
-    pub fn new_default_test(peer_num: i16, num_peers: u8, port_offset: u16) -> Peer {
+    pub fn new_default_test(test_path: &Path, peer_num: i16, num_peers: u8, port_offset: u16) -> Peer {
         let peer_ids = PeerIds::new_default_test(num_peers, port_offset);
         let my_addr = peer_ids.get_address(peer_num);
-        let mut sync_folder = std::env::current_dir().unwrap();
-        sync_folder.push("sync");
-        create_dir_all(&sync_folder).unwrap();
+        let mut sync_path = PathBuf::from(test_path);
+        sync_path.push(String::from("sync") + &peer_num.to_string());
+        let mut store_path = PathBuf::from(&sync_path);
+        store_path.push(".sib/store");
+        create_dir_all(&store_path).unwrap();
 
         Peer {
             local_fs: LocalFS::new(),
             net: Net::new(my_addr),
             peer_ids: peer_ids,
-            peer_num: peer_num,
-            sync_path: sync_folder,
+            peer_num,
+            sync_path,
         }
     }
 
@@ -89,9 +91,11 @@ impl Peer {
     fn process_upload(&mut self) {
         let file_tree_hash = self.local_fs.stage(self.peer_num, &self.sync_path);
         let chunk = self.local_fs.get_chunk(&self.sync_path, file_tree_hash, 0);
-        
-        //let pay: Payload::SaveChunk()
-        // todo: Send first chunk to all peers
+        for peer_id in self.peer_ids.ids.iter() {
+            if peer_id.peer_num == self.peer_num {continue;}
+            let payload = Payload::SaveChunk(chunk.clone());
+            self.send(payload, peer_id.addr);
+        }
     }
 
     fn send(&self, pay: Payload, addr: SocketAddr) {
@@ -113,26 +117,63 @@ mod test {
     use super::*;
     use std::error::Error;
     use std::result::Result;
+    use std::fs::*;
+
+
+    struct Swarm {
+        pub peers: Vec<Peer>,
+        pub test_path: PathBuf,
+    }
+
+    impl Swarm {
+        pub fn new(test_folder_name: &str, num_peers: u8, port_offset: u16) -> Swarm {
+            let mut test_path = std::env::current_dir().unwrap();
+            test_path.push(test_folder_name);
+            remove_dir_all(&test_path).unwrap();
+            let mut peers: Vec<Peer> = vec![];
+            for pnum in 0..num_peers{
+                peers.push(Peer::new_default_test(&test_path, pnum as i16, num_peers, port_offset));
+            }
+            Swarm{peers, test_path}
+        }
+
+        pub fn cycle(&mut self, num_cycles:i32){
+            for _i in 0..num_cycles{ for p in self.peers.iter_mut() { p.cycle();} }
+        }
+    }
+
+    impl Drop for Swarm {
+        fn drop(&mut self){
+            remove_dir_all(&self.test_path).unwrap();
+        }
+    }
+
+
+    #[test]
+    fn upload() -> Result<(), Box<dyn Error>> {
+        let mut swarm = Swarm::new("test_peer_upload", 2, 9220);
+        swarm.peers[0].process_upload();
+        swarm.cycle(1);
+        Ok(())
+    }
 
     #[test]
     fn send_receive_payload() -> Result<(), Box<dyn Error>> {
-        let p = Peer::new_default_test(0, 1, 9010);
-        let addr = p.peer_ids.get_address(p.peer_num);
+        let swarm = Swarm::new("test_peer_send_receive_payload", 2, 9200);
+        let addr = swarm.peers[0].peer_ids.get_address(swarm.peers[0].peer_num);
         let pay_out = Payload::Ping;
-        p.send(pay_out.clone(), addr);
-        let (pay_in, _addr) = p.recv().unwrap();
+        swarm.peers[0].send(pay_out.clone(), addr);
+        let (pay_in, _addr) = swarm.peers[0].recv().unwrap();
         assert_eq!(pay_out, pay_in);
         Ok(())
     }
 
     #[test]
     fn ping_pong() -> Result<(), Box<dyn Error>> {
-        let mut p0 = Peer::new_default_test(0, 2, 9020);
-        let mut p1 = Peer::new_default_test(1, 2, 9020);
+        let mut swarm = Swarm::new("test_peer_ping_pong", 2, 9210);
         let pay = Payload::Ping;
-        p0.send(pay, p1.peer_ids.get_address(p1.peer_num));
-        p1.cycle();
-        p0.cycle();
+        swarm.peers[0].send(pay, swarm.peers[1].peer_ids.get_address(swarm.peers[1].peer_num));
+        swarm.cycle(1);
         // not really sure how to verify, but last time I tried it worked...
         Ok(())
     }

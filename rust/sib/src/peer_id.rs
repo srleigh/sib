@@ -4,14 +4,14 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::Path;
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
-struct PeerId {
-    peer_num: i16,
-    addr: SocketAddr,
+pub struct PeerId {
+    pub peer_num: i16,
+    pub addr: SocketAddr,
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub struct PeerIds {
-    ids: Vec<PeerId>,
+    pub ids: Vec<PeerId>,
 }
 
 impl PeerIds {

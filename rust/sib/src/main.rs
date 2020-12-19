@@ -17,7 +17,8 @@ mod peer_net;
 mod util;
 
 fn main() {
-    let mut peer = Peer::new_default_test(0, 2, 8090);
+    let cwd = std::env::current_dir().unwrap();
+    let mut peer = Peer::new_default_test(&cwd, 0, 2, 8090);
     peer.cycle();
     println!("Hello, world!");
 }
