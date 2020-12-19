@@ -1,5 +1,5 @@
 use crate::local_fs::LocalFS;
-use crate::payloads::{Payload, SaveChunk};
+use crate::payloads::{Payload, SaveChunk, RequestChunk};
 use crate::peer_id::PeerIds;
 use crate::peer_net::Net;
 use std::error::Error;
@@ -55,6 +55,9 @@ impl Peer {
 
     pub fn cycle(&mut self) {
         self.process_payloads_in();
+        if let Some((request_chunk, addr)) = self.local_fs.get_next_download() {
+            self.send(Payload::RequestChunk(request_chunk.clone()), addr);
+        }
     }
 
     fn process_payloads_in(&mut self) {
@@ -79,7 +82,7 @@ impl Peer {
                     println!("Got download packet");
                 }
                 Payload::SaveChunk(s) => {
-                    println!("Got download packet");
+                    println!("Got save chunk packet");
                     self.process_save_chunk(s, addr);
                 }
                 _ => {
@@ -90,7 +93,7 @@ impl Peer {
     }
 
     fn process_save_chunk(&mut self, chunk: SaveChunk, addr: SocketAddr) {
-        self.local_fs.save_chunk(&self.sync_path, chunk);
+        self.local_fs.save_chunk(&self.sync_path, chunk, addr);
     }
 
     fn process_upload(&mut self) {

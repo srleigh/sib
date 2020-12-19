@@ -9,10 +9,10 @@ pub enum Payload {
     Exit,
     Upload,
     Download,
-    RequestChunk,
     Verify,
     Clean,
     SaveChunk(SaveChunk),
+    RequestChunk(RequestChunk),
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
@@ -21,6 +21,12 @@ pub struct SaveChunk {
     pub shard_size: u64,
     pub chunk_offset: u64,
     pub data: Vec<u8>, // serde can't do arrays??
+}
+
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub struct RequestChunk {
+    pub hash: ShardHash,
+    pub chunk_offset: u64,
 }
 
 impl Payload {

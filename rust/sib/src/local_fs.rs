@@ -1,20 +1,29 @@
 use crate::blob::{Blob, Blobs};
 use crate::file_tree::FileTree;
-use crate::payloads::SaveChunk;
+use crate::payloads::{SaveChunk, RequestChunk};
 use crate::util::{sha256_hash, ShardHash};
 use std::collections::HashMap;
 use std::fs::{create_dir_all, read, read_to_string, write};
 use std::path::{Path, PathBuf};
+use std::net::SocketAddr;
 use walkdir::WalkDir;
 
 pub struct LocalFS {
     blobs: Blobs,
+    download_state: DownloadState,
+}
+
+#[derive(Clone)]
+enum DownloadState{
+    None,
+    FileTree((ShardHash, SocketAddr, u64)),
 }
 
 impl LocalFS {
     pub fn new() -> LocalFS {
         LocalFS {
             blobs: Blobs::new(),
+            download_state: DownloadState::None,
         }
     }
 
@@ -99,7 +108,22 @@ impl LocalFS {
         }
     }
 
-    pub fn save_chunk(&mut self, sync_path: &Path, chunk: SaveChunk) {
+    pub fn get_next_download(&mut self) -> Option<(RequestChunk, SocketAddr)> {
+        match self.download_state{
+            DownloadState::FileTree((ref mut hash, ref mut addr, ref mut chunk_offset)) => {
+                let chunk_offset_out = *chunk_offset;
+                *chunk_offset +=1;  // todo: break on last chunk
+                Some((RequestChunk{hash: hash.clone(), chunk_offset: chunk_offset_out}, addr.clone()))
+            },
+            DownloadState::None => None,
+        }
+    }
+
+    pub fn save_chunk(&mut self, sync_path: &Path, chunk: SaveChunk, addr: SocketAddr) {
+        match self.download_state {
+            DownloadState::None => {self.download_state = DownloadState::FileTree((chunk.hash.clone(), addr, 0));},
+            _ => {},
+        }
         self.blobs.save_chunk(sync_path, chunk);
     }
 

@@ -9,12 +9,15 @@ pub struct Chunker {
 
 impl Chunker {
     pub fn new(size: usize, path: &Path) -> Chunker {
-        if path.exists() {
-            Chunker::from_path(path)
+        let mut chunk_path = PathBuf::from(path);
+        let blob_file_name = path.file_name().expect("No file found at chunk path").to_str().expect("Can't extract blob file name");
+        chunk_path.push(String::from(blob_file_name) + "_c");
+        if chunk_path.exists() {
+            Chunker::from_path(&chunk_path)
         } else {
             Chunker {
                 chunks: vec![0; Chunker::bytes_to_chunks(size)],
-                path: PathBuf::from(path),
+                path: PathBuf::from(chunk_path),
             }
         }
     }

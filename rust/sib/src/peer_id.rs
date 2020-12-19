@@ -7,6 +7,7 @@ use std::path::Path;
 pub struct PeerId {
     pub peer_num: i16,
     pub addr: SocketAddr,
+    pub shards: Vec<bool>,
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
@@ -29,20 +30,24 @@ impl PeerIds {
                 let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), port_offset);
                 pids.ids.push(PeerId {
                     peer_num: 0,
-                    addr: addr,
+                    addr,
+                    shards: vec![false, false, false, false, true, true, true, true],
+
                 });
                 let addr =
                     SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), port_offset + 1);
                 pids.ids.push(PeerId {
                     peer_num: 1,
-                    addr: addr,
+                    addr,
+                    shards: vec![true, true, true, true, false, false, false, false],
                 });
             }
             1 => {
                 let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), port_offset);
                 pids.ids.push(PeerId {
                     peer_num: 0,
-                    addr: addr,
+                    addr,
+                    shards: vec![true, true, true, true, true, true, true, true],
                 });
             }
             _ => panic!("Unknown number of default peers"),
