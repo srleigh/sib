@@ -4,7 +4,7 @@ use crate::reed_solomon::RSEnoder;
 use crate::util::{sha256_hash, ShardHash, CHUNK_SIZE};
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
-use std::fs::{create_dir_all, read, remove_dir_all, write, File, metadata};
+use std::fs::{create_dir_all, metadata, read, remove_dir_all, write, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 extern crate hex;
@@ -16,9 +16,9 @@ pub struct Blob {
 }
 
 impl Blob {
-    pub fn new(shard_size:u64, path: &Path) -> Blob {
+    pub fn new(shard_size: u64, path: &Path) -> Blob {
         let mut actual_shard_size = shard_size;
-        if shard_size == 0{
+        if shard_size == 0 {
             let metadata = metadata(&path).expect("");
             actual_shard_size = metadata.len();
         }
@@ -31,24 +31,18 @@ impl Blob {
 
     pub fn open(&mut self) {
         self.file = None; // close in case already open
-        if self.path.exists() {
-            match File::open(&self.path) {
-                Ok(f) => self.file = Some(f),
-                Err(e) => panic!(
-                    "Could not open blob file: {}, Error: {:?}",
-                    self.path.to_str().unwrap(),
-                    e
-                ),
-            }
-        } else {
-            match File::create(&self.path) {
-                Ok(f) => self.file = Some(f),
-                Err(e) => panic!(
-                    "Could not create blob file: {}, Error: {:?}",
-                    self.path.to_str().unwrap(),
-                    e
-                ),
-            }
+        match OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .open(&self.path)
+        {
+            Ok(f) => self.file = Some(f),
+            Err(e) => panic!(
+                "Could not open blob file: {}, Error: {:?}",
+                self.path.to_str().unwrap(),
+                e
+            ),
         }
     }
 
@@ -94,6 +88,21 @@ impl Blob {
             }
             None => {
                 panic!("Get chunk failed")
+            }
+        }
+    }
+
+    pub fn read_all(&mut self) -> String {
+        self.ensure_open();
+        match self.file {
+            Some(ref mut f) => {
+                f.seek(SeekFrom::Start(0)).expect("Seek error");
+                let mut buffer = String::new();
+                f.read_to_string(&mut buffer).expect("Read error");
+                buffer
+            }
+            None => {
+                panic!("Reading whole blob failed")
             }
         }
     }
@@ -173,7 +182,12 @@ impl Blobs {
         }
     }
 
-    fn get_or_insert_blob(&mut self, shard_size:u64, sync_path: &Path, hash: ShardHash) -> &mut Blob {
+    fn get_or_insert_blob(
+        &mut self,
+        shard_size: u64,
+        sync_path: &Path,
+        hash: ShardHash,
+    ) -> &mut Blob {
         let blob = self.blobs.entry(hash.clone()).or_insert_with(|| {
             let mut blob_path = PathBuf::from(sync_path);
             blob_path.push(".sib/store");
@@ -186,6 +200,11 @@ impl Blobs {
     pub fn save_chunk(&mut self, sync_path: &Path, chunk: SaveChunk) {
         let blob = self.get_or_insert_blob(chunk.shard_size, sync_path, chunk.hash.clone());
         blob.save_chunk(chunk.shard_size, chunk.data, chunk.chunk_idx);
+    }
+
+    pub fn read_all(&mut self, sync_path: &Path, hash: ShardHash) -> String {
+        let blob = self.get_or_insert_blob(0, sync_path, hash.clone());
+        blob.read_all()
     }
 
     pub fn get_chunk(&mut self, sync_path: &Path, hash: ShardHash, chunk_idx: u64) -> SaveChunk {

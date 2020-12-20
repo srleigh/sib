@@ -1,12 +1,12 @@
 use crate::local_fs::LocalFS;
-use crate::payloads::{Payload, SaveChunk, RequestChunk};
+use crate::payloads::{payload_to_str, Payload, RequestChunk, SaveChunk};
 use crate::peer_id::PeerIds;
 use crate::peer_net::Net;
+use log::{info, trace, warn};
 use std::error::Error;
 use std::fs::create_dir_all;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
-use log::{info,warn};
 
 pub struct Peer {
     local_fs: LocalFS,
@@ -14,6 +14,7 @@ pub struct Peer {
     peer_ids: PeerIds,
     peer_num: i16,
     sync_path: PathBuf,
+    ticks: u64,
 }
 
 impl Peer {
@@ -37,6 +38,7 @@ impl Peer {
             peer_ids: peer_ids,
             peer_num,
             sync_path,
+            ticks: 0,
         }
     }
 
@@ -51,51 +53,67 @@ impl Peer {
             peer_ids: peer_ids,
             peer_num: peer_num,
             sync_path: PathBuf::from(sync_folder),
+            ticks: 0,
         }
     }
 
     pub fn cycle(&mut self) {
+        self.ticks += 1;
+        info!("{} tick {}", self.peer_num_str(), self.ticks);
         self.process_payloads_in();
         let my_shards = self.peer_ids.get_shards(self.peer_num);
-        if let Some((request_chunk, addr)) = self.local_fs.get_next_download(&self.sync_path, my_shards) {
+        if let Some((request_chunk, addr)) =
+            self.local_fs.get_next_download(&self.sync_path, my_shards)
+        {
             self.send(Payload::RequestChunk(request_chunk.clone()), addr);
         }
     }
 
+    fn peer_num_str(&self) -> String {
+        String::from("[") + &self.peer_num.to_string() + "]"
+    }
+
     fn process_payloads_in(&mut self) {
         if let Some((payload, addr)) = self.recv() {
+            info!(
+                "{} Processing {}",
+                self.peer_num_str(),
+                payload_to_str(&payload)
+            );
             match payload {
                 Payload::Ping => {
-                    println!("Got ping");
                     let return_payload = Payload::Pong;
                     self.send(return_payload, addr);
                 }
-                Payload::Pong => {
-                    info!("Got pong");
-                }
-                Payload::None => {
-                    info!("Got empty packet");
-                }
+                Payload::Pong => {}
+                Payload::None => {}
                 Payload::Upload => {
                     self.process_upload();
-                    info!("Got upload packet");
                 }
-                Payload::Download => {
-                    info!("Got download packet");
+                Payload::Download => {}
+                Payload::SaveChunk(chunk) => {
+                    trace!(
+                        "SaveChunk: hash {}, chunkIdx {}",
+                        &chunk.hash,
+                        chunk.chunk_idx
+                    );
+                    self.local_fs.save_chunk(&self.sync_path, chunk, addr);
                 }
-                Payload::SaveChunk(s) => {
-                    info!("Got save chunk packet");
-                    self.process_save_chunk(s, addr);
+                Payload::RequestChunk(s) => {
+                    self.process_request_chunk(s, addr);
                 }
                 _ => {
-                    warn!("Got unknown packet");
+                    warn!("{} Processing unknow packet???", self.peer_num_str());
                 }
             }
         }
     }
 
-    fn process_save_chunk(&mut self, chunk: SaveChunk, addr: SocketAddr) {
-        self.local_fs.save_chunk(&self.sync_path, chunk, addr);
+    fn process_request_chunk(&mut self, request: RequestChunk, addr: SocketAddr) {
+        let chunk = self
+            .local_fs
+            .get_chunk(&self.sync_path, request.hash, request.chunk_idx);
+        self.send(Payload::SaveChunk(chunk), addr);
     }
 
     fn process_upload(&mut self) {
@@ -111,6 +129,12 @@ impl Peer {
     }
 
     fn send(&self, pay: Payload, addr: SocketAddr) {
+        info!(
+            "{} Send payload {} to peer {}",
+            self.peer_num_str(),
+            payload_to_str(&pay),
+            addr
+        );
         let encoded = pay.encode().unwrap();
         self.net.send(&encoded, addr).unwrap();
     }
@@ -140,7 +164,7 @@ mod test {
         pub fn new(test_folder_name: &str, num_peers: u8, port_offset: u16) -> Swarm {
             let mut test_path = std::env::current_dir().unwrap();
             test_path.push(test_folder_name);
-            let _  = remove_dir_all(&test_path);
+            let _ = remove_dir_all(&test_path);
             let mut peers: Vec<Peer> = vec![];
             for pnum in 0..num_peers {
                 peers.push(Peer::new_default_test(
@@ -164,22 +188,22 @@ mod test {
 
     impl Drop for Swarm {
         fn drop(&mut self) {
-           let _ = remove_dir_all(&self.test_path).unwrap();
+            let _ = remove_dir_all(&self.test_path).unwrap();
         }
     }
 
     fn setup_logger() {
         let logger = env_logger::Builder::new()
-                .filter(None, log::LevelFilter::Trace)
-                    .build();
-        async_log::Logger::wrap(logger, || 12)
+            .filter(None, log::LevelFilter::Trace)
+            .build();
+        async_log::Logger::wrap(logger, || 0) // should capture thread id instead of 0
             .start(log::LevelFilter::Trace)
             .unwrap();
     }
 
     #[test]
     fn upload() -> Result<(), Box<dyn Error>> {
-        setup_logger();
+        //setup_logger();
         let mut swarm = Swarm::new("test_peer_upload", 2, 9220);
         let p_test_file = PathBuf::from("./test_peer_upload/sync0/test.txt");
         write(&p_test_file, "testing123")?;

@@ -1,11 +1,11 @@
 use crate::blob::{Blob, Blobs};
 use crate::file_tree::{FileTree, FileTreeShardIter};
-use crate::payloads::{SaveChunk, RequestChunk};
+use crate::payloads::{RequestChunk, SaveChunk};
 use crate::util::{sha256_hash, ShardHash, CHUNK_SIZE};
 use std::collections::HashMap;
 use std::fs::{create_dir_all, read, read_to_string, write};
-use std::path::{Path, PathBuf};
 use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
 pub struct LocalFS {
@@ -13,11 +13,11 @@ pub struct LocalFS {
     download_state: DownloadState,
 }
 
-enum DownloadState{
+enum DownloadState {
     None,
-    FileTree((ShardHash, SocketAddr, u64, u64)),  // hash of file tree, address to get it from, chunk num to get, total size of file tree (bytes)
-    ShardsChunk0((FileTreeShardIter, SocketAddr)),  // file tree shart iterator, address to get it from
-    ShardsChunksAll((FileTree, SocketAddr, usize, usize, u64)),  // hash of file tree, address to get it from, blob index in file tree, shard index in file tree, chunk num to get
+    FileTree((ShardHash, SocketAddr, u64, u64)), // hash of file tree, address to get it from, chunk num to get, total size of file tree (bytes)
+    ShardsChunk0((FileTreeShardIter, SocketAddr)), // file tree shart iterator, address to get it from
+    ShardsChunksAll((FileTree, SocketAddr, usize, usize, u64)), // hash of file tree, address to get it from, blob index in file tree, shard index in file tree, chunk num to get
 }
 
 impl LocalFS {
@@ -109,28 +109,42 @@ impl LocalFS {
         }
     }
 
-    pub fn get_next_download(&mut self, _sync_path: &Path, my_shards: &Vec<bool>) -> Option<(RequestChunk, SocketAddr)> {
-        match self.download_state{
+    pub fn get_next_download(
+        &mut self,
+        _sync_path: &Path,
+        my_shards: &Vec<bool>,
+    ) -> Option<(RequestChunk, SocketAddr)> {
+        match self.download_state {
             DownloadState::FileTree((ref hash, ref addr, ref mut chunk_idx, ref size)) => {
                 let total_chunks = (size + CHUNK_SIZE as u64 - 1) / CHUNK_SIZE as u64;
                 let chunk_idx_out = *chunk_idx;
                 if chunk_idx_out < total_chunks {
-                    *chunk_idx +=1;
-                    Some((RequestChunk{hash: hash.clone(), chunk_idx: chunk_idx_out}, addr.clone()))
-                }
-                else{
+                    *chunk_idx += 1;
+                    Some((
+                        RequestChunk {
+                            hash: hash.clone(),
+                            chunk_idx: chunk_idx_out,
+                        },
+                        addr.clone(),
+                    ))
+                } else {
                     None // wait for last file tree chunk
                 }
-            },
-            DownloadState::ShardsChunk0((ref mut file_tree_shard_iterator, ref addr)) => {
-                loop {
-                    if let Some((shard_idx, shard_hash)) = file_tree_shard_iterator.next(){
-                        if ! my_shards[shard_idx]{ continue;}
-                        return Some((RequestChunk{hash: shard_hash, chunk_idx: 0}, addr.clone()))
+            }
+            DownloadState::ShardsChunk0((ref mut file_tree_shard_iterator, ref addr)) => loop {
+                if let Some((shard_idx, shard_hash)) = file_tree_shard_iterator.next() {
+                    if !my_shards[shard_idx] {
+                        continue;
                     }
-                    else{
-                        return None
-                    }
+                    return Some((
+                        RequestChunk {
+                            hash: shard_hash,
+                            chunk_idx: 0,
+                        },
+                        addr.clone(),
+                    ));
+                } else {
+                    return None;
                 }
             },
             DownloadState::None => None,
@@ -139,24 +153,25 @@ impl LocalFS {
     }
 
     pub fn save_chunk(&mut self, sync_path: &Path, chunk: SaveChunk, addr: SocketAddr) {
+        self.blobs.save_chunk(sync_path, chunk.clone());
         match self.download_state {
             DownloadState::None => {
-                self.download_state = DownloadState::FileTree((chunk.hash.clone(), addr, 0, chunk.shard_size));
-            },
+                self.download_state =
+                    DownloadState::FileTree((chunk.hash.clone(), addr, 1, chunk.shard_size));
+            }
             DownloadState::FileTree((ref hash, ref addr, ref _chunk_idx, ref _size)) => {
                 let total_chunks = (chunk.shard_size + CHUNK_SIZE as u64 - 1) / CHUNK_SIZE as u64;
-                if chunk.chunk_idx == (total_chunks-1) {  // last chunk of file tree received
-                    let mut file_tree_path = PathBuf::from(sync_path);
-                    file_tree_path.push(hash);
-                    let file_tree_str = read_to_string(file_tree_path).expect("Could not read file tree");
+                if chunk.chunk_idx == (total_chunks - 1) {
+                    // last chunk of file tree received
+                    let file_tree_str = self.blobs.read_all(sync_path, hash.clone());
                     let file_tree = FileTree::decode(&file_tree_str);
                     let file_tree_shard_iterator = FileTreeShardIter::new(file_tree);
-                    self.download_state = DownloadState::ShardsChunk0((file_tree_shard_iterator, addr.clone()));
+                    self.download_state =
+                        DownloadState::ShardsChunk0((file_tree_shard_iterator, addr.clone()));
                 }
-            },
-            _ => {},
+            }
+            _ => {}
         }
-        self.blobs.save_chunk(sync_path, chunk);
     }
 
     pub fn get_chunk(&mut self, sync_path: &Path, hash: ShardHash, chunk_idx: u64) -> SaveChunk {

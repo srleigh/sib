@@ -15,6 +15,21 @@ pub enum Payload {
     RequestChunk(RequestChunk),
 }
 
+pub fn payload_to_str(payload: &Payload) -> String {
+    match payload {
+        Payload::None => String::from("None"),
+        Payload::Ping => String::from("Ping"),
+        Payload::Pong => String::from("Pong"),
+        Payload::Exit => String::from("Exit"),
+        Payload::Upload => String::from("Upload"),
+        Payload::Download => String::from("Download"),
+        Payload::Verify => String::from("Verify"),
+        Payload::Clean => String::from("Clean"),
+        Payload::SaveChunk(_) => String::from("SaveChunk"),
+        Payload::RequestChunk(_) => String::from("RequestChunk"),
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct SaveChunk {
     pub hash: ShardHash,

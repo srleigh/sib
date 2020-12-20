@@ -32,7 +32,6 @@ impl PeerIds {
                     peer_num: 0,
                     addr,
                     shards: vec![false, false, false, false, true, true, true, true],
-
                 });
                 let addr =
                     SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), port_offset + 1);
