@@ -6,6 +6,7 @@ use std::error::Error;
 use std::fs::create_dir_all;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
+use log::{info,warn};
 
 pub struct Peer {
     local_fs: LocalFS,
@@ -55,7 +56,8 @@ impl Peer {
 
     pub fn cycle(&mut self) {
         self.process_payloads_in();
-        if let Some((request_chunk, addr)) = self.local_fs.get_next_download() {
+        let my_shards = self.peer_ids.get_shards(self.peer_num);
+        if let Some((request_chunk, addr)) = self.local_fs.get_next_download(&self.sync_path, my_shards) {
             self.send(Payload::RequestChunk(request_chunk.clone()), addr);
         }
     }
@@ -69,24 +71,24 @@ impl Peer {
                     self.send(return_payload, addr);
                 }
                 Payload::Pong => {
-                    println!("Got pong");
+                    info!("Got pong");
                 }
                 Payload::None => {
-                    println!("Got empty packet");
+                    info!("Got empty packet");
                 }
                 Payload::Upload => {
                     self.process_upload();
-                    println!("Got upload packet");
+                    info!("Got upload packet");
                 }
                 Payload::Download => {
-                    println!("Got download packet");
+                    info!("Got download packet");
                 }
                 Payload::SaveChunk(s) => {
-                    println!("Got save chunk packet");
+                    info!("Got save chunk packet");
                     self.process_save_chunk(s, addr);
                 }
                 _ => {
-                    println!("Got unknown packet");
+                    warn!("Got unknown packet");
                 }
             }
         }
@@ -162,15 +164,27 @@ mod test {
 
     impl Drop for Swarm {
         fn drop(&mut self) {
-            let _ = remove_dir_all(&self.test_path).unwrap();
+           let _ = remove_dir_all(&self.test_path).unwrap();
         }
+    }
+
+    fn setup_logger() {
+        let logger = env_logger::Builder::new()
+                .filter(None, log::LevelFilter::Trace)
+                    .build();
+        async_log::Logger::wrap(logger, || 12)
+            .start(log::LevelFilter::Trace)
+            .unwrap();
     }
 
     #[test]
     fn upload() -> Result<(), Box<dyn Error>> {
+        setup_logger();
         let mut swarm = Swarm::new("test_peer_upload", 2, 9220);
+        let p_test_file = PathBuf::from("./test_peer_upload/sync0/test.txt");
+        write(&p_test_file, "testing123")?;
         swarm.peers[0].process_upload();
-        swarm.cycle(1);
+        swarm.cycle(100);
         Ok(())
     }
 

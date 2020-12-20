@@ -34,16 +34,16 @@ impl Chunker {
         (len_bytes + CHUNK_SIZE - 1) / CHUNK_SIZE
     }
 
-    pub fn set(&mut self, chunk_offset: u64) {
-        self.chunks[chunk_offset as usize] = 1;
+    pub fn set(&mut self, chunk_idx: u64) {
+        self.chunks[chunk_idx as usize] = 1;
     }
 
-    pub fn reset(&mut self, chunk_offset: u64) {
-        self.chunks[chunk_offset as usize] = 0;
+    pub fn reset(&mut self, chunk_idx: u64) {
+        self.chunks[chunk_idx as usize] = 0;
     }
 
-    pub fn get(&self, chunk_offset: u64) -> bool {
-        self.chunks[chunk_offset as usize] == 1
+    pub fn get(&self, chunk_idx: u64) -> bool {
+        self.chunks[chunk_idx as usize] == 1
     }
 
     pub fn flush(&self) {

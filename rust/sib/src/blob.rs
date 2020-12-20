@@ -63,18 +63,18 @@ impl Blob {
         self.file = None;
     }
 
-    pub fn save_chunk(&mut self, shard_size: u64, data: Vec<u8>, chunk_offset: u64) {
+    pub fn save_chunk(&mut self, shard_size: u64, data: Vec<u8>, chunk_idx: u64) {
         self.ensure_open();
         match self.file {
             Some(ref mut f) => {
-                let first_byte = chunk_offset * (CHUNK_SIZE as u64);
+                let first_byte = chunk_idx * (CHUNK_SIZE as u64);
                 f.seek(SeekFrom::Start(first_byte)).expect("Seek error");
                 let mut to_write = data.clone();
                 if to_write.len() as u64 + first_byte > shard_size {
                     to_write.resize((shard_size - first_byte) as usize, 0);
                 }
                 f.write(&to_write).expect("Write error");
-                self.chunker.set(chunk_offset);
+                self.chunker.set(chunk_idx);
             }
             None => {
                 panic!("Save chunk failed")
@@ -82,11 +82,11 @@ impl Blob {
         }
     }
 
-    pub fn get_chunk(&mut self, chunk_offset: u64) -> Vec<u8> {
+    pub fn get_chunk(&mut self, chunk_idx: u64) -> Vec<u8> {
         self.ensure_open();
         match self.file {
             Some(ref mut f) => {
-                f.seek(SeekFrom::Start(chunk_offset * (CHUNK_SIZE as u64)))
+                f.seek(SeekFrom::Start(chunk_idx * (CHUNK_SIZE as u64)))
                     .expect("Seek error");
                 let mut buffer = [0_u8; CHUNK_SIZE];
                 f.read(&mut buffer).expect("Read error");
@@ -185,17 +185,17 @@ impl Blobs {
 
     pub fn save_chunk(&mut self, sync_path: &Path, chunk: SaveChunk) {
         let blob = self.get_or_insert_blob(chunk.shard_size, sync_path, chunk.hash.clone());
-        blob.save_chunk(chunk.shard_size, chunk.data, chunk.chunk_offset);
+        blob.save_chunk(chunk.shard_size, chunk.data, chunk.chunk_idx);
     }
 
-    pub fn get_chunk(&mut self, sync_path: &Path, hash: ShardHash, chunk_offset: u64) -> SaveChunk {
+    pub fn get_chunk(&mut self, sync_path: &Path, hash: ShardHash, chunk_idx: u64) -> SaveChunk {
         let blob = self.get_or_insert_blob(0, sync_path, hash.clone());
-        let data: Vec<u8> = blob.get_chunk(chunk_offset);
+        let data: Vec<u8> = blob.get_chunk(chunk_idx);
         let shard_size = blob.get_size();
         SaveChunk {
             hash,
             shard_size,
-            chunk_offset,
+            chunk_idx,
             data,
         }
     }

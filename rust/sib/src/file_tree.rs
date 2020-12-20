@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
+use crate::util::ShardHash;
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub struct FileTree {
@@ -30,6 +31,45 @@ impl FileTree {
             serde_json::from_str(&json_str).expect("Could not parse fileTree json file");
         file_tree
     }
+}
+
+pub struct FileTreeShardIter{
+    file_tree: FileTree,
+    blob_idx: usize,
+    shard_idx: usize,
+}
+
+impl FileTreeShardIter {
+    pub fn new(file_tree: FileTree) -> FileTreeShardIter{
+        FileTreeShardIter{file_tree, blob_idx: 0, shard_idx: 0}
+    }
+}
+
+impl Iterator for FileTreeShardIter {
+    type Item = (usize, ShardHash);
+    
+    /// Iterate all shards in file tree
+    ///
+    /// Return shard num and shard hash
+    fn next(&mut self) -> Option<(usize, ShardHash)> {
+        loop {
+            if let Some((_blob_hash, (_blob_size, shards, _paths))) = self.file_tree.blobs.iter().nth(self.blob_idx){
+                if let Some(shard_hash) = shards.iter().nth(self.shard_idx){
+                    let old_shard_idx = self.shard_idx;
+                    self.shard_idx += 1;
+                    return Some((old_shard_idx, shard_hash.clone()))
+                }
+                else{
+                    self.blob_idx += 1;
+                    self.shard_idx = 0;
+                }
+            }
+            else{
+                return None
+            }
+        }
+    }
+
 }
 
 #[cfg(test)]

@@ -76,6 +76,15 @@ impl PeerIds {
             .expect("Tried to get peer address by peer num, but peer num not found");
         peer.addr
     }
+
+    pub fn get_shards(&self, peer_num: i16) -> &Vec<bool> {
+        let peer = self
+            .ids
+            .iter()
+            .find(|x| x.peer_num == peer_num)
+            .expect("Tried to get peer shards by peer num, but peer num not found");
+        &peer.shards
+    }
 }
 
 #[cfg(test)]
