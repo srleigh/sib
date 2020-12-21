@@ -15,10 +15,7 @@ impl RSEnoder {
     pub fn encode(&self, v_in: &Vec<u8>) -> Vec<Vec<u8>> {
         let mut v_with_parity = v_in.clone();
         v_with_parity.append(&mut vec![0; v_in.len()]);
-        let mut shards: Vec<Vec<u8>> = v_with_parity
-            .chunks(v_with_parity.len() / 8)
-            .map(|v| v.to_vec())
-            .collect();
+        let mut shards: Vec<Vec<u8>> = v_with_parity.chunks(v_with_parity.len() / 8).map(|v| v.to_vec()).collect();
         self.encoder.encode(&mut shards).unwrap();
         shards
     }

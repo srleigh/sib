@@ -18,12 +18,7 @@ pub struct Peer {
 }
 
 impl Peer {
-    pub fn new_default_test(
-        test_path: &Path,
-        peer_num: i16,
-        num_peers: u8,
-        port_offset: u16,
-    ) -> Peer {
+    pub fn new_default_test(test_path: &Path, peer_num: i16, num_peers: u8, port_offset: u16) -> Peer {
         let peer_ids = PeerIds::new_default_test(num_peers, port_offset);
         let my_addr = peer_ids.get_address(peer_num);
         let mut sync_path = PathBuf::from(test_path);
@@ -62,9 +57,7 @@ impl Peer {
         info!("{} tick {}", self.peer_num_str(), self.ticks);
         self.process_payloads_in();
         let my_shards = self.peer_ids.get_shards(self.peer_num);
-        if let Some((request_chunk, addr)) =
-            self.local_fs.get_next_download(&self.sync_path, my_shards)
-        {
+        if let Some((request_chunk, addr)) = self.local_fs.get_next_download(&self.sync_path, my_shards) {
             self.send(Payload::RequestChunk(request_chunk.clone()), addr);
         }
     }
@@ -75,11 +68,7 @@ impl Peer {
 
     fn process_payloads_in(&mut self) {
         if let Some((payload, addr)) = self.recv() {
-            info!(
-                "{} Processing {}",
-                self.peer_num_str(),
-                payload_to_str(&payload)
-            );
+            info!("{} Processing {}", self.peer_num_str(), payload_to_str(&payload));
             match payload {
                 Payload::Ping => {
                     let return_payload = Payload::Pong;
@@ -92,11 +81,7 @@ impl Peer {
                 }
                 Payload::Download => {}
                 Payload::SaveChunk(chunk) => {
-                    trace!(
-                        "SaveChunk: hash {}, chunkIdx {}",
-                        &chunk.hash,
-                        chunk.chunk_idx
-                    );
+                    trace!("SaveChunk: hash {}, chunkIdx {}", &chunk.hash, chunk.chunk_idx);
                     self.local_fs.save_chunk(&self.sync_path, chunk, addr);
                 }
                 Payload::RequestChunk(s) => {
@@ -110,9 +95,7 @@ impl Peer {
     }
 
     fn process_request_chunk(&mut self, request: RequestChunk, addr: SocketAddr) {
-        let chunk = self
-            .local_fs
-            .get_chunk(&self.sync_path, request.hash, request.chunk_idx);
+        let chunk = self.local_fs.get_chunk(&self.sync_path, request.hash, request.chunk_idx);
         self.send(Payload::SaveChunk(chunk), addr);
     }
 
@@ -129,12 +112,7 @@ impl Peer {
     }
 
     fn send(&self, pay: Payload, addr: SocketAddr) {
-        info!(
-            "{} Send payload {} to peer {}",
-            self.peer_num_str(),
-            payload_to_str(&pay),
-            addr
-        );
+        info!("{} Send payload {} to peer {}", self.peer_num_str(), payload_to_str(&pay), addr);
         let encoded = pay.encode().unwrap();
         self.net.send(&encoded, addr).unwrap();
     }
@@ -167,12 +145,7 @@ mod test {
             let _ = remove_dir_all(&test_path);
             let mut peers: Vec<Peer> = vec![];
             for pnum in 0..num_peers {
-                peers.push(Peer::new_default_test(
-                    &test_path,
-                    pnum as i16,
-                    num_peers,
-                    port_offset,
-                ));
+                peers.push(Peer::new_default_test(&test_path, pnum as i16, num_peers, port_offset));
             }
             Swarm { peers, test_path }
         }
@@ -193,9 +166,7 @@ mod test {
     }
 
     fn setup_logger() {
-        let logger = env_logger::Builder::new()
-            .filter(None, log::LevelFilter::Trace)
-            .build();
+        let logger = env_logger::Builder::new().filter(None, log::LevelFilter::Trace).build();
         async_log::Logger::wrap(logger, || 0) // should capture thread id instead of 0
             .start(log::LevelFilter::Trace)
             .unwrap();
@@ -227,10 +198,7 @@ mod test {
     fn ping_pong() -> Result<(), Box<dyn Error>> {
         let mut swarm = Swarm::new("test_peer_ping_pong", 2, 9210);
         let pay = Payload::Ping;
-        swarm.peers[0].send(
-            pay,
-            swarm.peers[1].peer_ids.get_address(swarm.peers[1].peer_num),
-        );
+        swarm.peers[0].send(pay, swarm.peers[1].peer_ids.get_address(swarm.peers[1].peer_num));
         swarm.cycle(1);
         // not really sure how to verify, but last time I tried it worked...
         Ok(())

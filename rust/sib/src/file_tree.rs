@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-#[derive(Serialize, Deserialize, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct FileTree {
     // peer that uploaded this fileTree
     pub peer_num: i16,
@@ -21,20 +21,18 @@ impl FileTree {
     }
 
     pub fn encode(&self) -> String {
-        let json_str =
-            serde_json::to_string_pretty(&self).expect("Could not encode fileTree to json format");
+        let json_str = serde_json::to_string_pretty(&self).expect("Could not encode fileTree to json format");
         json_str
     }
 
     pub fn decode(json_str: &str) -> FileTree {
-        let file_tree: FileTree =
-            serde_json::from_str(&json_str).expect("Could not parse fileTree json file");
+        let file_tree: FileTree = serde_json::from_str(&json_str).expect("Could not parse fileTree json file");
         file_tree
     }
 }
 
 pub struct FileTreeShardIter {
-    file_tree: FileTree,
+    pub file_tree: FileTree,
     blob_idx: usize,
     shard_idx: usize,
 }
@@ -57,9 +55,7 @@ impl Iterator for FileTreeShardIter {
     /// Return shard num and shard hash
     fn next(&mut self) -> Option<(usize, ShardHash)> {
         loop {
-            if let Some((_blob_hash, (_blob_size, shards, _paths))) =
-                self.file_tree.blobs.iter().nth(self.blob_idx)
-            {
+            if let Some((_blob_hash, (_blob_size, shards, _paths))) = self.file_tree.blobs.iter().nth(self.blob_idx) {
                 if let Some(shard_hash) = shards.iter().nth(self.shard_idx) {
                     let old_shard_idx = self.shard_idx;
                     self.shard_idx += 1;
@@ -87,10 +83,7 @@ mod test {
         ft_in.peer_num = 2;
         let mut path = PathBuf::new();
         path.push("testing");
-        ft_in.blobs.insert(
-            String::from("123"),
-            (99, vec![String::from("456")], vec![path]),
-        );
+        ft_in.blobs.insert(String::from("123"), (99, vec![String::from("456")], vec![path]));
         let json_str = ft_in.encode();
         println!("{}", json_str);
         let ft_out = FileTree::decode(&json_str);

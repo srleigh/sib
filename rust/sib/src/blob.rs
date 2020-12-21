@@ -31,18 +31,9 @@ impl Blob {
 
     pub fn open(&mut self) {
         self.file = None; // close in case already open
-        match OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .open(&self.path)
-        {
+        match OpenOptions::new().read(true).write(true).create(true).open(&self.path) {
             Ok(f) => self.file = Some(f),
-            Err(e) => panic!(
-                "Could not open blob file: {}, Error: {:?}",
-                self.path.to_str().unwrap(),
-                e
-            ),
+            Err(e) => panic!("Could not open blob file: {}, Error: {:?}", self.path.to_str().unwrap(), e),
         }
     }
 
@@ -80,8 +71,7 @@ impl Blob {
         self.ensure_open();
         match self.file {
             Some(ref mut f) => {
-                f.seek(SeekFrom::Start(chunk_idx * (CHUNK_SIZE as u64)))
-                    .expect("Seek error");
+                f.seek(SeekFrom::Start(chunk_idx * (CHUNK_SIZE as u64))).expect("Seek error");
                 let mut buffer = [0_u8; CHUNK_SIZE];
                 f.read(&mut buffer).expect("Read error");
                 buffer.to_vec()
@@ -124,15 +114,12 @@ pub struct Blobs {
 
 impl Blobs {
     pub fn new() -> Blobs {
-        Blobs {
-            blobs: HashMap::new(),
-        }
+        Blobs { blobs: HashMap::new() }
     }
 
     /// Compress, encrypt, encode, and move to stage_path
     pub fn stage(&self, in_path: &Path, stage_path: &Path) -> (usize, Vec<String>) {
-        let mut file_contents: Vec<u8> =
-            read(in_path).expect("Failed to read path while staging blob");
+        let mut file_contents: Vec<u8> = read(in_path).expect("Failed to read path while staging blob");
         let size = file_contents.len();
         file_contents.extend(vec![0; size % 4]); // pad with 0 so chunks are all same size
         let rs_encoder = RSEnoder::new();
@@ -150,14 +137,7 @@ impl Blobs {
         (size, shard_hashes)
     }
 
-    pub fn checkout(
-        &self,
-        sync_path: &Path,
-        hash: String,
-        size: usize,
-        shard_hashes: Vec<String>,
-        out_paths: Vec<PathBuf>,
-    ) {
+    pub fn checkout(&self, sync_path: &Path, hash: String, size: usize, shard_hashes: Vec<String>, out_paths: Vec<PathBuf>) {
         let mut store_path = PathBuf::from(sync_path);
         store_path.push(".sib/store");
         let rs_encoder = RSEnoder::new();
@@ -171,10 +151,7 @@ impl Blobs {
             .collect();
         let mut decoded_file = rs_encoder.decode(&shards);
         decoded_file.resize(size, 0);
-        assert!(
-            sha256_hash(&decoded_file) == hash,
-            "Decoded file does not match encoded file"
-        );
+        assert!(sha256_hash(&decoded_file) == hash, "Decoded file does not match encoded file");
         for p in out_paths {
             let mut out_path_absolute = PathBuf::from(sync_path);
             out_path_absolute.push(p);
@@ -182,12 +159,7 @@ impl Blobs {
         }
     }
 
-    fn get_or_insert_blob(
-        &mut self,
-        shard_size: u64,
-        sync_path: &Path,
-        hash: ShardHash,
-    ) -> &mut Blob {
+    fn get_or_insert_blob(&mut self, shard_size: u64, sync_path: &Path, hash: ShardHash) -> &mut Blob {
         let blob = self.blobs.entry(hash.clone()).or_insert_with(|| {
             let mut blob_path = PathBuf::from(sync_path);
             blob_path.push(".sib/store");

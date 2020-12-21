@@ -33,8 +33,7 @@ impl PeerIds {
                     addr,
                     shards: vec![false, false, false, false, true, true, true, true],
                 });
-                let addr =
-                    SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), port_offset + 1);
+                let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), port_offset + 1);
                 pids.ids.push(PeerId {
                     peer_num: 1,
                     addr,
@@ -56,14 +55,12 @@ impl PeerIds {
 
     pub fn read(path: &Path) -> PeerIds {
         let json_str = read_to_string(path).expect("Could not open peer ID file: {}");
-        let peer_ids: PeerIds =
-            serde_json::from_str(&json_str).expect("Could not parse peer ID json file");
+        let peer_ids: PeerIds = serde_json::from_str(&json_str).expect("Could not parse peer ID json file");
         peer_ids
     }
 
     pub fn write(&self, path: &Path) {
-        let json_str =
-            serde_json::to_string_pretty(&self).expect("Could not encode peer IDs to json format");
+        let json_str = serde_json::to_string_pretty(&self).expect("Could not encode peer IDs to json format");
         write(&path, json_str).expect("Could not write peer IDs to json file");
     }
 
