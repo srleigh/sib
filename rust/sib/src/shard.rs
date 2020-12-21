@@ -10,20 +10,20 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 extern crate hex;
 
-pub struct Blob {
+pub struct Shard {
     path: PathBuf,
     chunker: Chunker,
     file: Option<File>,
 }
 
-impl Blob {
-    pub fn new(shard_size: u64, path: &Path) -> Blob {
+impl Shard {
+    pub fn new(shard_size: u64, path: &Path) -> Shard {
         let mut actual_shard_size = shard_size;
         if shard_size == 0 {
             let metadata = metadata(&path).expect("");
             actual_shard_size = metadata.len();
         }
-        Blob {
+        Shard {
             path: PathBuf::from(path),
             chunker: Chunker::new(actual_shard_size as usize, path),
             file: None,
@@ -35,7 +35,7 @@ impl Blob {
         match OpenOptions::new().read(true).write(true).create(true).open(&self.path) {
             Ok(f) => self.file = Some(f),
             Err(e) => panic!(
-                "Could not open blob file: {}, Error: {:?}",
+                "Could not open shard file: {}, Error: {:?}",
                 self.path.to_str().unwrap(),
                 e
             ),
@@ -98,7 +98,7 @@ impl Blob {
                 buffer
             }
             None => {
-                panic!("Reading whole blob failed")
+                panic!("Reading whole shard failed")
             }
         }
     }
@@ -108,7 +108,7 @@ impl Blob {
         match self.file {
             Some(ref mut f) => f.seek(SeekFrom::End(0)).expect("Seek error"),
             None => {
-                panic!("Reading whole blob failed")
+                panic!("Reading whole shard failed")
             }
         }
     }
@@ -126,22 +126,26 @@ impl Blob {
     }
 }
 
-pub struct Blobs {
-    blobs: HashMap<ShardHash, Blob>,
+pub struct Shards {
+    shards: HashMap<ShardHash, Shard>,
+    sync_path: PathBuf,
 }
 
-impl Blobs {
-    pub fn new() -> Blobs {
-        Blobs { blobs: HashMap::new() }
+impl Shards {
+    pub fn new(sync_path: &Path) -> Shards {
+        Shards {
+            shards: HashMap::new(),
+            sync_path: PathBuf::from(sync_path),
+        }
     }
 
     /// Compress, encrypt, encode, and move to stage_path
     pub fn stage(&self, in_path: &Path, stage_path: &Path) -> (usize, Vec<String>) {
         let mut file_contents: Vec<u8> = vec![];
         {
-            let mut f = File::open(in_path).expect("Failed to open path while staging blob");
+            let mut f = File::open(in_path).expect("Failed to open path while staging shard");
             f.read_to_end(&mut file_contents)
-                .expect("Failed to read path while staging blob");
+                .expect("Failed to read path while staging shard");
         }
         let size = file_contents.len();
         file_contents.extend(vec![0; 4 - size % 4]); // pad with 0 so chunks are all same size
@@ -160,15 +164,8 @@ impl Blobs {
         (size, shard_hashes)
     }
 
-    pub fn checkout(
-        &self,
-        sync_path: &Path,
-        hash: String,
-        size: usize,
-        shard_hashes: Vec<String>,
-        out_paths: Vec<PathBuf>,
-    ) {
-        let mut store_path = PathBuf::from(sync_path);
+    pub fn checkout(&self, hash: String, size: usize, shard_hashes: Vec<String>, out_paths: Vec<PathBuf>) {
+        let mut store_path = PathBuf::from(&self.sync_path);
         store_path.push(".sib/store");
         let rs_encoder = RSEnoder::new();
         let shards = shard_hashes
@@ -186,56 +183,56 @@ impl Blobs {
             "Decoded file does not match encoded file"
         );
         for p in out_paths {
-            let mut out_path_absolute = PathBuf::from(sync_path);
+            let mut out_path_absolute = PathBuf::from(&self.sync_path);
             out_path_absolute.push(p);
             write(out_path_absolute, &decoded_file).expect("Failed to write decoded file");
         }
     }
 
-    fn get_or_insert_blob(&mut self, shard_size: u64, sync_path: &Path, hash: ShardHash) -> &mut Blob {
-        let blob = self.blobs.entry(hash.clone()).or_insert_with(|| {
-            let mut blob_path = PathBuf::from(sync_path);
-            blob_path.push(".sib/store");
-            blob_path.push(hash.clone());
-            Blob::new(shard_size, &blob_path)
+    fn get_or_insert_shard(&mut self, shard_size: u64, hash: ShardHash) -> &mut Shard {
+        let mut shard_path = PathBuf::from(&self.sync_path);
+        let shard = self.shards.entry(hash.clone()).or_insert_with(|| {
+            shard_path.push(".sib/store");
+            shard_path.push(hash.clone());
+            Shard::new(shard_size, &shard_path)
         });
-        blob
+        shard
     }
 
-    pub fn save_chunk(&mut self, sync_path: &Path, chunk: SaveChunk) {
-        let blob = self.get_or_insert_blob(chunk.shard_size, sync_path, chunk.hash.clone());
-        blob.save_chunk(chunk.shard_size, chunk.data, chunk.chunk_idx);
+    pub fn save_chunk(&mut self, chunk: SaveChunk) {
+        let shard = self.get_or_insert_shard(chunk.shard_size, chunk.hash.clone());
+        shard.save_chunk(chunk.shard_size, chunk.data, chunk.chunk_idx);
     }
 
-    pub fn read_all(&mut self, sync_path: &Path, hash: ShardHash) -> String {
-        let blob = self.get_or_insert_blob(0, sync_path, hash.clone());
-        blob.read_all()
+    pub fn read_all(&mut self, hash: ShardHash) -> String {
+        let shard = self.get_or_insert_shard(0, hash.clone());
+        shard.read_all()
     }
 
-    pub fn get_size(&mut self, sync_path: &Path, hash: ShardHash) -> u64 {
-        let blob = self.get_or_insert_blob(0, sync_path, hash.clone());
-        blob.get_size()
+    pub fn get_size(&mut self, hash: ShardHash) -> u64 {
+        let shard = self.get_or_insert_shard(0, hash.clone());
+        shard.get_size()
     }
 
-    pub fn get_num_chunks(&mut self, sync_path: &Path, hash: ShardHash) -> u64 {
-        let blob = self.get_or_insert_blob(0, sync_path, hash.clone());
-        blob.get_num_chunks()
+    pub fn get_num_chunks(&mut self, hash: ShardHash) -> u64 {
+        let shard = self.get_or_insert_shard(0, hash.clone());
+        shard.get_num_chunks()
     }
 
-    pub fn is_chunk_received(&mut self, sync_path: &Path, hash: ShardHash, chunk_idx: u64) -> bool {
-        let blob = self.get_or_insert_blob(0, sync_path, hash.clone());
-        blob.is_chunk_received(chunk_idx)
+    pub fn is_chunk_received(&mut self, hash: ShardHash, chunk_idx: u64) -> bool {
+        let shard = self.get_or_insert_shard(0, hash.clone());
+        shard.is_chunk_received(chunk_idx)
     }
 
-    pub fn all_chunks_received(&mut self, sync_path: &Path, hash: ShardHash) -> bool {
-        let blob = self.get_or_insert_blob(0, sync_path, hash.clone());
-        blob.all_chunks_received()
+    pub fn all_chunks_received(&mut self, hash: ShardHash) -> bool {
+        let shard = self.get_or_insert_shard(0, hash.clone());
+        shard.all_chunks_received()
     }
 
-    pub fn get_chunk(&mut self, sync_path: &Path, hash: ShardHash, chunk_idx: u64) -> SaveChunk {
-        let blob = self.get_or_insert_blob(0, sync_path, hash.clone());
-        let data: Vec<u8> = blob.get_chunk(chunk_idx);
-        let shard_size = blob.get_size();
+    pub fn get_chunk(&mut self, hash: ShardHash, chunk_idx: u64) -> SaveChunk {
+        let shard = self.get_or_insert_shard(0, hash.clone());
+        let data: Vec<u8> = shard.get_chunk(chunk_idx);
+        let shard_size = shard.get_size();
         SaveChunk {
             hash,
             shard_size,
@@ -254,10 +251,10 @@ mod test {
 
     #[test]
     fn open_close() -> Result<(), Box<dyn Error>> {
-        let p = Path::new("./temp_blob_open_close/test.txt");
+        let p = Path::new("./temp_shard_open_close/test.txt");
         create_dir_all(p.parent().ok_or("")?)?;
         File::create(p).expect("");
-        let mut b = Blob::new(0, &p);
+        let mut b = Shard::new(0, &p);
         b.open();
         b.close();
         remove_dir_all(p.parent().ok_or("")?)?;
@@ -266,9 +263,9 @@ mod test {
 
     #[test]
     fn stage() -> Result<(), Box<dyn Error>> {
-        let b = Blobs::new();
-        let p_in = Path::new("./temp_blobs_stage/test.txt");
-        let p_stage = Path::new("./temp_blobs_stage");
+        let p_in = Path::new("./temp_shards_stage/test.txt");
+        let p_stage = Path::new("./temp_shards_stage");
+        let b = Shards::new(&p_stage);
         create_dir_all(p_in.parent().ok_or("")?)?;
         write(p_in, "testing123")?;
         let hash = b.stage(p_in, p_stage);

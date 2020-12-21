@@ -8,12 +8,12 @@ mod chunker;
 mod peer;
 mod reed_solomon;
 use peer::Peer;
-mod blob;
 mod file_tree;
 mod local_fs;
 mod payloads;
 mod peer_id;
 mod peer_net;
+mod shard;
 mod util;
 
 fn main() {

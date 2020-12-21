@@ -2,7 +2,7 @@ use crate::local_fs::{LocalFS, RequestBy};
 use crate::payloads::{payload_to_str, Payload, RequestChunk, SaveChunk};
 use crate::peer_id::PeerIds;
 use crate::peer_net::Net;
-use log::{info, trace, warn};
+use log::{debug, info, trace, warn};
 use std::error::Error;
 use std::fs::create_dir_all;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -28,7 +28,7 @@ impl Peer {
         create_dir_all(&store_path).unwrap();
 
         Peer {
-            local_fs: LocalFS::new(),
+            local_fs: LocalFS::new(&sync_path),
             net: Net::new(my_addr),
             peer_ids: peer_ids,
             peer_num,
@@ -37,35 +37,41 @@ impl Peer {
         }
     }
 
-    pub fn new(sync_folder: &Path, peer_num: i16) -> Peer {
-        let mut peer_id_path = PathBuf::from(sync_folder);
+    pub fn new(sync_path: &Path, peer_num: i16) -> Peer {
+        let mut peer_id_path = PathBuf::from(sync_path);
         peer_id_path.push("/.sib/peerIds.json");
         let peer_ids = PeerIds::new(&peer_id_path);
         let my_addr = peer_ids.get_address(peer_num);
         Peer {
-            local_fs: LocalFS::new(),
+            local_fs: LocalFS::new(&sync_path),
             net: Net::new(my_addr),
             peer_ids: peer_ids,
             peer_num: peer_num,
-            sync_path: PathBuf::from(sync_folder),
+            sync_path: PathBuf::from(sync_path),
             ticks: 0,
         }
     }
 
     pub fn cycle(&mut self) {
         self.ticks += 1;
-        info!("{} tick {}", self.peer_num_str(), self.ticks);
+        if self.ticks % 1000 == 0 {
+            info!("{} tick {}", self.peer_num_str(), self.ticks);
+        } else {
+            debug!("{} tick {}", self.peer_num_str(), self.ticks);
+        }
+
         self.process_payloads_in();
 
         let my_shards = self.peer_ids.get_shards(self.peer_num);
-        if let Some((request_chunk, request_by)) = self.local_fs.get_next_download(&self.sync_path, my_shards) {
+        if let Some((request_chunk, request_by)) = self.local_fs.get_next_download(my_shards) {
             let addr = match request_by {
                 RequestBy::Peer(p) => self.peer_ids.get_address(p),
                 RequestBy::ShardIdx(shard_idx) => self.peer_ids.get_address_by_shard(shard_idx as i16),
             };
             self.send(Payload::RequestChunk(request_chunk.clone()), addr);
         }
-        self.local_fs.cycle(&self.sync_path, self.ticks);
+
+        self.local_fs.cycle(self.ticks);
     }
 
     fn peer_num_str(&self) -> String {
@@ -74,7 +80,7 @@ impl Peer {
 
     fn process_payloads_in(&mut self) {
         if let Some((payload, addr)) = self.recv() {
-            info!("{} Processing {}", self.peer_num_str(), payload_to_str(&payload));
+            debug!("{} Processing {}", self.peer_num_str(), payload_to_str(&payload));
             match payload {
                 Payload::Ping => {
                     let return_payload = Payload::Pong;
@@ -91,7 +97,7 @@ impl Peer {
                 Payload::SaveChunk(chunk) => {
                     trace!("SaveChunk: hash {}, chunkIdx {}", &chunk.hash, chunk.chunk_idx);
                     let peer_num = self.peer_ids.get_peer_num_by_addr(&addr);
-                    self.local_fs.save_chunk(&self.sync_path, chunk, peer_num);
+                    self.local_fs.save_chunk(chunk, peer_num);
                 }
                 Payload::RequestChunk(s) => {
                     self.process_request_chunk(s, addr);
@@ -104,15 +110,13 @@ impl Peer {
     }
 
     fn process_request_chunk(&mut self, request: RequestChunk, addr: SocketAddr) {
-        let chunk = self
-            .local_fs
-            .get_chunk(&self.sync_path, request.hash, request.chunk_idx);
+        let chunk = self.local_fs.get_chunk(request.hash, request.chunk_idx);
         self.send(Payload::SaveChunk(chunk), addr);
     }
 
     fn process_upload(&mut self) {
-        let file_tree_hash = self.local_fs.stage(self.peer_num, &self.sync_path);
-        let chunk = self.local_fs.get_chunk(&self.sync_path, file_tree_hash, 0);
+        let file_tree_hash = self.local_fs.stage(self.peer_num);
+        let chunk = self.local_fs.get_chunk(file_tree_hash, 0);
         for peer_id in self.peer_ids.ids.iter() {
             if peer_id.peer_num == self.peer_num {
                 continue;
@@ -123,7 +127,7 @@ impl Peer {
     }
 
     fn process_download(&mut self) {
-        self.local_fs.begin_download(&self.sync_path);
+        self.local_fs.begin_download();
     }
 
     fn send(&self, pay: Payload, addr: SocketAddr) {
