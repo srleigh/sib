@@ -44,6 +44,12 @@ pub struct RequestChunk {
     pub chunk_idx: u64,
 }
 
+impl RequestChunk {
+    pub fn new(hash: ShardHash, chunk_idx: u64) -> RequestChunk {
+        RequestChunk { hash, chunk_idx }
+    }
+}
+
 impl Payload {
     pub fn encode(&self) -> std::result::Result<Vec<u8>, Box<bincode::ErrorKind>> {
         bincode::serialize(&self)

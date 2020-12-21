@@ -1,4 +1,5 @@
 use crate::util::ShardHash;
+use log::{info, trace, warn};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -44,6 +45,18 @@ impl FileTreeShardIter {
             blob_idx: 0,
             shard_idx: 0,
         }
+    }
+    pub fn current(&mut self) -> Option<(usize, ShardHash)> {
+        if let Some((_blob_hash, (_blob_size, shards, _paths))) = self.file_tree.blobs.iter().nth(self.blob_idx) {
+            if let Some(shard_hash) = shards.iter().nth(self.shard_idx) {
+                return Some((self.shard_idx, shard_hash.clone()));
+            }
+            trace!("FileTreeShartIter end1");
+            trace!("FileTreeShartIter shard_idx {}", self.shard_idx);
+            trace!("{}", self.file_tree.encode());
+        }
+        trace!("FileTreeShartIter end");
+        None
     }
 }
 

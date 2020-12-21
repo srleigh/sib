@@ -2,6 +2,7 @@ use crate::chunker::Chunker;
 use crate::payloads::SaveChunk;
 use crate::reed_solomon::RSEnoder;
 use crate::util::{sha256_hash, ShardHash, CHUNK_SIZE};
+use log::{info, trace, warn};
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 use std::fs::{create_dir_all, metadata, read, remove_dir_all, write, File, OpenOptions};
@@ -102,9 +103,17 @@ impl Blob {
         match self.file {
             Some(ref mut f) => f.seek(SeekFrom::End(0)).expect("Seek error"),
             None => {
-                panic!("Get blob length failed")
+                panic!("Reading whole blob failed")
             }
         }
+    }
+
+    pub fn get_num_chunks(&mut self) -> u64 {
+        self.chunker.get_size()
+    }
+
+    pub fn is_chunk_received(&mut self, chunk_idx: u64) -> bool {
+        self.chunker.get(chunk_idx)
     }
 }
 
@@ -119,9 +128,13 @@ impl Blobs {
 
     /// Compress, encrypt, encode, and move to stage_path
     pub fn stage(&self, in_path: &Path, stage_path: &Path) -> (usize, Vec<String>) {
-        let mut file_contents: Vec<u8> = read(in_path).expect("Failed to read path while staging blob");
+        let mut file_contents: Vec<u8> = vec![];
+        {
+            let mut f = File::open(in_path).expect("Failed to open path while staging blob");
+            f.read_to_end(&mut file_contents).expect("Failed to read path while staging blob");
+        }
         let size = file_contents.len();
-        file_contents.extend(vec![0; size % 4]); // pad with 0 so chunks are all same size
+        file_contents.extend(vec![0; 4 - size % 4]); // pad with 0 so chunks are all same size
         let rs_encoder = RSEnoder::new();
         let encoded_shards = rs_encoder.encode(&file_contents);
         let shard_hashes = encoded_shards
@@ -177,6 +190,21 @@ impl Blobs {
     pub fn read_all(&mut self, sync_path: &Path, hash: ShardHash) -> String {
         let blob = self.get_or_insert_blob(0, sync_path, hash.clone());
         blob.read_all()
+    }
+
+    pub fn get_size(&mut self, sync_path: &Path, hash: ShardHash) -> u64 {
+        let blob = self.get_or_insert_blob(0, sync_path, hash.clone());
+        blob.get_size()
+    }
+
+    pub fn get_num_chunks(&mut self, sync_path: &Path, hash: ShardHash) -> u64 {
+        let blob = self.get_or_insert_blob(0, sync_path, hash.clone());
+        blob.get_num_chunks()
+    }
+
+    pub fn is_chunk_received(&mut self, sync_path: &Path, hash: ShardHash, chunk_idx: u64) -> bool {
+        let blob = self.get_or_insert_blob(0, sync_path, hash.clone());
+        blob.is_chunk_received(chunk_idx)
     }
 
     pub fn get_chunk(&mut self, sync_path: &Path, hash: ShardHash, chunk_idx: u64) -> SaveChunk {

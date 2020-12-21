@@ -50,6 +50,10 @@ impl Chunker {
         self.chunks[chunk_idx as usize] == 1
     }
 
+    pub fn get_size(&self) -> u64 {
+        self.chunks.len() as u64
+    }
+
     pub fn flush(&self) {
         write(&self.path, &self.chunks).expect("Could not write chunk file");
     }

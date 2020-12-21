@@ -129,6 +129,7 @@ impl Peer {
 #[cfg(test)]
 mod test {
     use super::*;
+    use rand::Rng;
     use std::error::Error;
     use std::fs::*;
     use std::result::Result;
@@ -161,7 +162,7 @@ mod test {
 
     impl Drop for Swarm {
         fn drop(&mut self) {
-            let _ = remove_dir_all(&self.test_path).unwrap();
+            //let _ = remove_dir_all(&self.test_path).unwrap();
         }
     }
 
@@ -172,12 +173,22 @@ mod test {
             .unwrap();
     }
 
+    fn large_random_string(lines: i32) -> String {
+        let mut large_string = String::new();
+        let mut rng = rand::thread_rng();
+        for i in 0..lines {
+            large_string.push_str(&format!("{:>10} : {}\n", i, rng.gen::<u64>()));
+        }
+        large_string
+    }
+
     #[test]
     fn upload() -> Result<(), Box<dyn Error>> {
         //setup_logger();
         let mut swarm = Swarm::new("test_peer_upload", 2, 9220);
         let p_test_file = PathBuf::from("./test_peer_upload/sync0/test.txt");
-        write(&p_test_file, "testing123")?;
+        let large_string = large_random_string(100);
+        write(&p_test_file, large_string)?;
         swarm.peers[0].process_upload();
         swarm.cycle(100);
         Ok(())
