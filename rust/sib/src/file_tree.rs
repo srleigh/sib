@@ -61,7 +61,7 @@ impl FileTreeShardIter {
         None
     }
 
-    pub fn reset(&mut self){
+    pub fn reset(&mut self) {
         self.blob_idx = 0;
         self.shard_idx = 0;
     }

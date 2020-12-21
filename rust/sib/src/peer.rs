@@ -153,6 +153,7 @@ mod test {
     use std::error::Error;
     use std::fs::*;
     use std::result::Result;
+    use walkdir::WalkDir;
 
     struct Swarm {
         pub peers: Vec<Peer>,
@@ -202,29 +203,55 @@ mod test {
         large_string
     }
 
+    fn tree_compare(path1: &Path, path2: &Path) {
+        let all_file_names = |path: &Path| -> Vec<String> {
+            let mut sib_path = PathBuf::from(path);
+            sib_path.push(".sib");
+            let mut names: Vec<String> = read_dir(path)
+                .unwrap()
+                .filter_map(Result::ok)
+                .filter(|x| !x.path().starts_with(&sib_path)) // ignore sib folder
+                .map(|x| String::from(x.path().file_name().unwrap().to_str().unwrap()))
+                .collect();
+            names.sort();
+            names
+        };
+        assert_eq!(all_file_names(path1), all_file_names(path2));
+    }
+
     #[test]
-    fn upload_download_small_file() -> Result<(), Box<dyn Error>> {
+    fn transfer_small_file() -> Result<(), Box<dyn Error>> {
         //setup_logger();
-        let mut swarm = Swarm::new("test_peer_upload_download_small_file", 2, 9220);
-        let p_test_file = PathBuf::from("./test_peer_upload_download_small_file/sync0/test.txt");
+        let mut swarm = Swarm::new("test_peer_transfer_small_file", 2, 9220);
+        let p_test_file = PathBuf::from("./test_peer_transfer_small_file/sync0/test.txt");
         let large_string = large_random_string(1);
-        write(&p_test_file, large_string)?;
+        write(&p_test_file, &large_string)?;
         swarm.peers[0].process_upload();
         swarm.cycle(20);
         swarm.peers[1].process_download();
         swarm.cycle(120);
+        tree_compare(
+            &PathBuf::from("./test_peer_transfer_small_file/sync0"),
+            &PathBuf::from("./test_peer_transfer_small_file/sync1"),
+        );
         Ok(())
     }
 
     #[test]
-    fn upload_large_file() -> Result<(), Box<dyn Error>> {
+    fn transfer_large_file() -> Result<(), Box<dyn Error>> {
         //setup_logger();
-        let mut swarm = Swarm::new("test_peer_upload_large_file", 2, 9230);
-        let p_test_file = PathBuf::from("./test_peer_upload_large_file/sync0/test.txt");
-        let large_string = large_random_string(100);
+        let mut swarm = Swarm::new("test_peer_transfer_large_file", 2, 9230);
+        let p_test_file = PathBuf::from("./test_peer_transfer_large_file/sync0/test.txt");
+        let large_string = large_random_string(1000);
         write(&p_test_file, large_string)?;
         swarm.peers[0].process_upload();
-        swarm.cycle(100);
+        swarm.cycle(500);
+        swarm.peers[1].process_download();
+        swarm.cycle(500);
+        tree_compare(
+            &PathBuf::from("./test_peer_transfer_large_file/sync0"),
+            &PathBuf::from("./test_peer_transfer_large_file/sync1"),
+        );
         Ok(())
     }
 

@@ -31,7 +31,7 @@ pub struct FileTreeState {
 
 pub enum RequestBy {
     Peer(i16),
-    ShardIdx(usize)
+    ShardIdx(usize),
 }
 
 impl FileTreeState {
@@ -115,8 +115,8 @@ impl LocalFS {
         file_tree_hash
     }
 
-    pub fn cycle(&mut self, sync_path: &Path, tick: u64){
-        if tick%20 !=0 {
+    pub fn cycle(&mut self, sync_path: &Path, tick: u64) {
+        if tick % 20 != 0 {
             return;
         }
         if self.verify_all_downloaded(sync_path) {
@@ -147,21 +147,24 @@ impl LocalFS {
                 }
                 file_tree_state.chunk_idx += 1;
                 let request_by = RequestBy::Peer(file_tree_state.peer_num.clone());
-                Some((RequestChunk::new(file_tree_state.hash.clone(), chunk_idx_out), request_by))
+                Some((
+                    RequestChunk::new(file_tree_state.hash.clone(), chunk_idx_out),
+                    request_by,
+                ))
             }
             DownloadState::ShardsChunk0((ref mut file_tree_shard_iterator, ref peer_num)) => {
                 while let Some((shard_idx, shard_hash)) = file_tree_shard_iterator.next() {
-                    if !my_shards[shard_idx] && peer_num.is_some(){
+                    if !my_shards[shard_idx] && peer_num.is_some() {
                         continue;
                     }
                     if my_shards[shard_idx] && !peer_num.is_some() {
                         continue;
                     }
                     let request_chunk = RequestChunk::new(shard_hash, 0);
-                    match peer_num{
+                    match peer_num {
                         Some(p) => {
                             return Some((request_chunk, RequestBy::Peer(p.clone())));
-                        },
+                        }
                         None => {
                             return Some((request_chunk, RequestBy::ShardIdx(shard_idx.clone())));
                         }
@@ -173,11 +176,7 @@ impl LocalFS {
                     DownloadState::ShardsChunksAll((file_tree_shard_iterator_new, peer_num.clone(), 1));
                 return None;
             }
-            DownloadState::ShardsChunksAll((
-                ref mut file_tree_shard_iterator,
-                ref peer_num,
-                ref mut chunk_idx,
-            )) => {
+            DownloadState::ShardsChunksAll((ref mut file_tree_shard_iterator, ref peer_num, ref mut chunk_idx)) => {
                 while let Some((shard_idx, shard_hash)) = file_tree_shard_iterator.current() {
                     if !my_shards[shard_idx] && peer_num.is_some() {
                         file_tree_shard_iterator.next();
@@ -199,20 +198,20 @@ impl LocalFS {
                     }
                     let request_chunk = RequestChunk::new(shard_hash, chunk_idx.clone());
                     *chunk_idx += 1;
-                    match peer_num{
+                    match peer_num {
                         Some(p) => {
                             return Some((request_chunk, RequestBy::Peer(p.clone())));
-                        },
+                        }
                         None => {
                             return Some((request_chunk, RequestBy::ShardIdx(shard_idx.clone())));
                         }
                     }
                 }
                 trace!("Download Done");
-                match peer_num{
+                match peer_num {
                     Some(_) => {
                         self.download_state = DownloadState::Done;
-                    },
+                    }
                     None => {
                         self.download_state = DownloadState::Checkout(file_tree_shard_iterator.clone());
                     }
@@ -232,15 +231,16 @@ impl LocalFS {
         self.download_state = DownloadState::ShardsChunk0((file_tree_shard_iterator, None));
     }
 
-    pub fn verify_all_downloaded(&mut self, sync_path: &Path) -> bool{
-        match self.download_state{
+    pub fn verify_all_downloaded(&mut self, sync_path: &Path) -> bool {
+        match self.download_state {
             DownloadState::Checkout(ref ft) => {
                 let mut file_tree_iter = ft.clone();
                 file_tree_iter.reset();
-                file_tree_iter.filter(|(_shard_idx, shard_hash)|{
-                    !self.blobs.all_chunks_received(sync_path, shard_hash.clone())
-                }).count() == 0
-            },
+                file_tree_iter
+                    .filter(|(_shard_idx, shard_hash)| !self.blobs.all_chunks_received(sync_path, shard_hash.clone()))
+                    .count()
+                    == 0
+            }
             _ => false,
         }
     }

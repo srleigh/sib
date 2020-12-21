@@ -82,7 +82,7 @@ impl PeerIds {
         peer.addr
     }
 
-    pub fn get_peer_num_by_addr(&self, addr: &SocketAddr) -> i16{
+    pub fn get_peer_num_by_addr(&self, addr: &SocketAddr) -> i16 {
         let peer = self
             .ids
             .iter()
