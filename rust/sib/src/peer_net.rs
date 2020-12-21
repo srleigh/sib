@@ -23,7 +23,10 @@ impl Net {
     pub fn send(&self, data: &[u8], addr: SocketAddr) -> std::io::Result<usize> {
         match self.socket {
             Some(ref s) => s.send_to(data, addr),
-            _ => Err(Error::new(ErrorKind::NotConnected, "Tried to send data over unconnected socket")),
+            _ => Err(Error::new(
+                ErrorKind::NotConnected,
+                "Tried to send data over unconnected socket",
+            )),
         }
     }
 

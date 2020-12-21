@@ -79,7 +79,9 @@ impl Peer {
                 Payload::Upload => {
                     self.process_upload();
                 }
-                Payload::Download => {}
+                Payload::Download => {
+                    self.process_upload();
+                }
                 Payload::SaveChunk(chunk) => {
                     trace!("SaveChunk: hash {}, chunkIdx {}", &chunk.hash, chunk.chunk_idx);
                     self.local_fs.save_chunk(&self.sync_path, chunk, addr);
@@ -95,7 +97,9 @@ impl Peer {
     }
 
     fn process_request_chunk(&mut self, request: RequestChunk, addr: SocketAddr) {
-        let chunk = self.local_fs.get_chunk(&self.sync_path, request.hash, request.chunk_idx);
+        let chunk = self
+            .local_fs
+            .get_chunk(&self.sync_path, request.hash, request.chunk_idx);
         self.send(Payload::SaveChunk(chunk), addr);
     }
 
@@ -112,7 +116,12 @@ impl Peer {
     }
 
     fn send(&self, pay: Payload, addr: SocketAddr) {
-        info!("{} Send payload {} to peer {}", self.peer_num_str(), payload_to_str(&pay), addr);
+        info!(
+            "{} Send payload {} to peer {}",
+            self.peer_num_str(),
+            payload_to_str(&pay),
+            addr
+        );
         let encoded = pay.encode().unwrap();
         self.net.send(&encoded, addr).unwrap();
     }
@@ -162,7 +171,7 @@ mod test {
 
     impl Drop for Swarm {
         fn drop(&mut self) {
-            //let _ = remove_dir_all(&self.test_path).unwrap();
+            let _ = remove_dir_all(&self.test_path).unwrap();
         }
     }
 
@@ -183,9 +192,21 @@ mod test {
     }
 
     #[test]
-    fn upload() -> Result<(), Box<dyn Error>> {
+    fn upload_small_file() -> Result<(), Box<dyn Error>> {
         //setup_logger();
-        let mut swarm = Swarm::new("test_peer_upload", 2, 9220);
+        let mut swarm = Swarm::new("test_peer_upload_small_file", 2, 9220);
+        let p_test_file = PathBuf::from("./test_peer_upload/sync0/test.txt");
+        let large_string = large_random_string(1);
+        write(&p_test_file, large_string)?;
+        swarm.peers[0].process_upload();
+        swarm.cycle(10);
+        Ok(())
+    }
+
+    #[test]
+    fn upload_large_file() -> Result<(), Box<dyn Error>> {
+        //setup_logger();
+        let mut swarm = Swarm::new("test_peer_upload_large_file", 2, 9230);
         let p_test_file = PathBuf::from("./test_peer_upload/sync0/test.txt");
         let large_string = large_random_string(100);
         write(&p_test_file, large_string)?;

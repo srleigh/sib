@@ -149,10 +149,16 @@ impl LocalFS {
                 }
                 trace!("Finished requesting first chunk of all shards");
                 let file_tree_shard_iterator_new = FileTreeShardIter::new(file_tree_shard_iterator.file_tree.clone());
-                self.download_state = DownloadState::ShardsChunksAll((file_tree_shard_iterator_new, *addr, 1, *only_my_shards));
+                self.download_state =
+                    DownloadState::ShardsChunksAll((file_tree_shard_iterator_new, *addr, 1, *only_my_shards));
                 return None;
             }
-            DownloadState::ShardsChunksAll((ref mut file_tree_shard_iterator, ref addr, ref mut chunk_idx, ref only_my_shards)) => {
+            DownloadState::ShardsChunksAll((
+                ref mut file_tree_shard_iterator,
+                ref addr,
+                ref mut chunk_idx,
+                ref only_my_shards,
+            )) => {
                 while let Some((shard_idx, shard_hash)) = file_tree_shard_iterator.current() {
                     if !my_shards[shard_idx] && *only_my_shards {
                         file_tree_shard_iterator.next();
@@ -189,7 +195,8 @@ impl LocalFS {
         self.blobs.save_chunk(sync_path, chunk.clone());
         match self.download_state {
             DownloadState::None => {
-                self.download_state = DownloadState::FileTree(FileTreeState::new(chunk.hash.clone(), addr, 1, chunk.shard_size, true));
+                self.download_state =
+                    DownloadState::FileTree(FileTreeState::new(chunk.hash.clone(), addr, 1, chunk.shard_size, true));
             }
             DownloadState::FileTree(ref file_tree_state) => {
                 let total_chunks = (chunk.shard_size + CHUNK_SIZE as u64 - 1) / CHUNK_SIZE as u64;
@@ -198,7 +205,8 @@ impl LocalFS {
                     let file_tree_str = self.blobs.read_all(sync_path, file_tree_state.hash.clone());
                     let file_tree = FileTree::decode(&file_tree_str);
                     let file_tree_shard_iterator = FileTreeShardIter::new(file_tree);
-                    self.download_state = DownloadState::ShardsChunk0((file_tree_shard_iterator, addr, file_tree_state.only_my_shards));
+                    self.download_state =
+                        DownloadState::ShardsChunk0((file_tree_shard_iterator, addr, file_tree_state.only_my_shards));
                 }
             }
             _ => {}

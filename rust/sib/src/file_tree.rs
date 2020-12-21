@@ -96,7 +96,9 @@ mod test {
         ft_in.peer_num = 2;
         let mut path = PathBuf::new();
         path.push("testing");
-        ft_in.blobs.insert(String::from("123"), (99, vec![String::from("456")], vec![path]));
+        ft_in
+            .blobs
+            .insert(String::from("123"), (99, vec![String::from("456")], vec![path]));
         let json_str = ft_in.encode();
         println!("{}", json_str);
         let ft_out = FileTree::decode(&json_str);
