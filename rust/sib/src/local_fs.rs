@@ -233,7 +233,7 @@ impl LocalFS {
                 let mut file_tree_iter = ft.clone();
                 file_tree_iter.reset();
                 file_tree_iter
-                    .filter(|(_shard_idx, shard_hash)| !self.shards.all_chunks_received(shard_hash.clone()))
+                    .filter(|(_shard_idx, shard_hash)| !self.shards.all_chunks_received(shard_hash))
                     .count()
                     == 0
             }

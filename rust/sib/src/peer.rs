@@ -55,9 +55,9 @@ impl Peer {
     pub fn cycle(&mut self) {
         self.ticks += 1;
         if self.ticks % 1000 == 0 {
-            info!("{} tick {}", self.peer_num_str(), self.ticks);
+            info!("[{}] tick {}", self.peer_num, self.ticks);
         } else {
-            debug!("{} tick {}", self.peer_num_str(), self.ticks);
+            debug!("[{}] tick {}", self.peer_num, self.ticks);
         }
 
         self.process_payloads_in();
@@ -74,13 +74,9 @@ impl Peer {
         self.local_fs.cycle(self.ticks);
     }
 
-    fn peer_num_str(&self) -> String {
-        String::from("[") + &self.peer_num.to_string() + "]"
-    }
-
     fn process_payloads_in(&mut self) {
         if let Some((payload, addr)) = self.recv() {
-            debug!("{} Processing {}", self.peer_num_str(), payload_to_str(&payload));
+            debug!("[{}] Processing {}", self.peer_num, payload_to_str(&payload));
             match payload {
                 Payload::Ping => {
                     let return_payload = Payload::Pong;
@@ -103,7 +99,7 @@ impl Peer {
                     self.process_request_chunk(s, addr);
                 }
                 _ => {
-                    warn!("{} Processing unknow packet???", self.peer_num_str());
+                    warn!("[{}] Processing unknow packet???", self.peer_num);
                 }
             }
         }
@@ -132,8 +128,8 @@ impl Peer {
 
     fn send(&self, pay: Payload, addr: SocketAddr) {
         info!(
-            "{} Send payload {} to peer {}",
-            self.peer_num_str(),
+            "[{}] Send payload {} to peer {}",
+            self.peer_num,
             payload_to_str(&pay),
             addr
         );
@@ -197,7 +193,7 @@ mod test {
             .unwrap();
     }
 
-    fn large_random_string(lines: i32) -> String {
+    fn random_string(lines: i32) -> String {
         let mut large_string = String::new();
         let mut rng = rand::thread_rng();
         for i in 0..lines {
@@ -206,36 +202,96 @@ mod test {
         large_string
     }
 
-    fn tree_compare(path1: &Path, path2: &Path) {
-        let all_file_names = |path: &Path| -> Vec<String> {
-            let mut sib_path = PathBuf::from(path);
+    // todo: also compare contents
+    fn tree_compare<P: AsRef<Path>>(path1: P, path2: P) {
+        let all_file_paths = |path: P| -> Vec<String> {
+            let mut sib_path = PathBuf::from(path.as_ref());
             sib_path.push(".sib");
-            let mut names: Vec<String> = read_dir(path)
+            let mut names: Vec<String> = read_dir(&path)
                 .unwrap()
                 .filter_map(Result::ok)
                 .filter(|x| !x.path().starts_with(&sib_path)) // ignore sib folder
-                .map(|x| String::from(x.path().file_name().unwrap().to_str().unwrap()))
+                .map(|x| {
+                    String::from(
+                        x.path()
+                            .strip_prefix(&path)
+                            .expect("Failed to find root source path")
+                            .to_str()
+                            .unwrap(),
+                    )
+                })
                 .collect();
             names.sort();
             names
         };
-        assert_eq!(all_file_names(path1), all_file_names(path2));
+        assert_eq!(all_file_paths(path1), all_file_paths(path2));
+    }
+
+
+    #[test]
+    fn transfer_many_peers() -> Result<(), Box<dyn Error>> {
+        //setup_logger();
+        let mut swarm = Swarm::new("test_peer_transfer_many_peers", 8, 9260);
+        let large_string = random_string(1000);
+        write("./test_peer_transfer_many_peers/sync0/test.txt", large_string)?;
+        swarm.peers[0].process_upload();
+        swarm.cycle(500);
+        swarm.peers[2].process_download();
+        swarm.cycle(500);
+        tree_compare(
+            "./test_peer_transfer_many_peers/sync0",
+            "./test_peer_transfer_many_peers/sync2",
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn transfer_three_peers() -> Result<(), Box<dyn Error>> {
+        //setup_logger();
+        let mut swarm = Swarm::new("test_peer_transfer_three_peers", 3, 9240);
+        let large_string = random_string(1000);
+        write("./test_peer_transfer_three_peers/sync0/test.txt", large_string)?;
+        swarm.peers[0].process_upload();
+        swarm.cycle(500);
+        swarm.peers[2].process_download();
+        swarm.cycle(500);
+        tree_compare(
+            "./test_peer_transfer_three_peers/sync0",
+            "./test_peer_transfer_three_peers/sync2",
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn transfer_several_files() -> Result<(), Box<dyn Error>> {
+        //setup_logger();
+        let mut swarm = Swarm::new("test_peer_transfer_several_files", 2, 9250);
+        let large_string = random_string(1000);
+        write("./test_peer_transfer_several_files/sync0/test.txt", large_string)?;
+        swarm.peers[0].process_upload();
+        swarm.cycle(500);
+        swarm.peers[1].process_download();
+        swarm.cycle(500);
+        tree_compare(
+            "./test_peer_transfer_several_files/sync0",
+            "./test_peer_transfer_several_files/sync1",
+        );
+        Ok(())
     }
 
     #[test]
     fn transfer_small_file() -> Result<(), Box<dyn Error>> {
         //setup_logger();
         let mut swarm = Swarm::new("test_peer_transfer_small_file", 2, 9220);
-        let p_test_file = PathBuf::from("./test_peer_transfer_small_file/sync0/test.txt");
-        let large_string = large_random_string(1);
-        write(&p_test_file, &large_string)?;
+        let small_string = random_string(1);
+        write("./test_peer_transfer_small_file/sync0/test.txt", &small_string)?;
         swarm.peers[0].process_upload();
         swarm.cycle(20);
         swarm.peers[1].process_download();
         swarm.cycle(120);
         tree_compare(
-            &PathBuf::from("./test_peer_transfer_small_file/sync0"),
-            &PathBuf::from("./test_peer_transfer_small_file/sync1"),
+            "./test_peer_transfer_small_file/sync0",
+            "./test_peer_transfer_small_file/sync1",
         );
         Ok(())
     }
@@ -244,16 +300,15 @@ mod test {
     fn transfer_large_file() -> Result<(), Box<dyn Error>> {
         //setup_logger();
         let mut swarm = Swarm::new("test_peer_transfer_large_file", 2, 9230);
-        let p_test_file = PathBuf::from("./test_peer_transfer_large_file/sync0/test.txt");
-        let large_string = large_random_string(1000);
-        write(&p_test_file, large_string)?;
+        let large_string = random_string(1000);
+        write("./test_peer_transfer_large_file/sync0/test.txt", large_string)?;
         swarm.peers[0].process_upload();
         swarm.cycle(500);
         swarm.peers[1].process_download();
         swarm.cycle(500);
         tree_compare(
-            &PathBuf::from("./test_peer_transfer_large_file/sync0"),
-            &PathBuf::from("./test_peer_transfer_large_file/sync1"),
+            "./test_peer_transfer_large_file/sync0",
+            "./test_peer_transfer_large_file/sync1",
         );
         Ok(())
     }

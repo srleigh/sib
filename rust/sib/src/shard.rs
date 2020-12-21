@@ -220,13 +220,17 @@ impl Shards {
     }
 
     pub fn is_chunk_received(&mut self, hash: ShardHash, chunk_idx: u64) -> bool {
-        let shard = self.get_or_insert_shard(0, hash.clone());
-        shard.is_chunk_received(chunk_idx)
+        match self.shards.get_mut(&hash.clone()){
+            Some(s) => s.is_chunk_received(chunk_idx),
+            None => false,
+        }
     }
 
-    pub fn all_chunks_received(&mut self, hash: ShardHash) -> bool {
-        let shard = self.get_or_insert_shard(0, hash.clone());
-        shard.all_chunks_received()
+    pub fn all_chunks_received(&self, hash: &ShardHash) -> bool {
+        match self.shards.get(hash){
+            Some(s) => s.all_chunks_received(),
+            None => false,
+        }
     }
 
     pub fn get_chunk(&mut self, hash: ShardHash, chunk_idx: u64) -> SaveChunk {

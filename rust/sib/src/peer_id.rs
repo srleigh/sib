@@ -15,6 +15,21 @@ pub struct PeerIds {
     pub ids: Vec<PeerId>,
 }
 
+fn string_to_vec_bool(s: &str) -> Vec<bool> {
+    s.chars()
+        .into_iter()
+        .map(|c| match c {
+            '1' => true,
+            '0' => false,
+            _ => panic!("only use 1 or 0"),
+        })
+        .collect()
+}
+
+fn home_addr(port: u16) -> SocketAddr {
+    SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), port)
+}
+
 impl PeerIds {
     pub fn new(path: &Path) -> PeerIds {
         PeerIds::read(path)
@@ -26,26 +41,82 @@ impl PeerIds {
     pub fn new_default_test(num_peers: u8, port_offset: u16) -> PeerIds {
         let mut pids = PeerIds { ids: vec![] };
         match num_peers {
-            2 => {
-                let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), port_offset);
+            1 => {
                 pids.ids.push(PeerId {
                     peer_num: 0,
-                    addr,
-                    shards: vec![false, false, false, false, true, true, true, true],
-                });
-                let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), port_offset + 1);
-                pids.ids.push(PeerId {
-                    peer_num: 1,
-                    addr,
-                    shards: vec![true, true, true, true, false, false, false, false],
+                    addr: home_addr(port_offset),
+                    shards: string_to_vec_bool("11111111"),
                 });
             }
-            1 => {
-                let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), port_offset);
+            2 => {
                 pids.ids.push(PeerId {
                     peer_num: 0,
-                    addr,
-                    shards: vec![true, true, true, true, true, true, true, true],
+                    addr: home_addr(port_offset),
+                    shards: string_to_vec_bool("00001111"),
+                });
+                pids.ids.push(PeerId {
+                    peer_num: 1,
+                    addr: home_addr(port_offset + 1),
+                    shards: string_to_vec_bool("11110000"),
+                });
+            }
+            3 => {
+                pids.ids.push(PeerId {
+                    peer_num: 0,
+                    addr: home_addr(port_offset),
+                    shards: string_to_vec_bool("11000000"),
+                });
+                pids.ids.push(PeerId {
+                    peer_num: 1,
+                    addr: home_addr(port_offset + 1),
+                    shards: string_to_vec_bool("00110000"),
+                });
+                pids.ids.push(PeerId {
+                    peer_num: 2,
+                    addr: home_addr(port_offset + 2),
+                    shards: string_to_vec_bool("00001111"),
+                });
+            }
+            8 => {
+                pids.ids.push(PeerId {
+                    peer_num: 0,
+                    addr: home_addr(port_offset),
+                    shards: string_to_vec_bool("10000000"),
+                });
+                pids.ids.push(PeerId {
+                    peer_num: 1,
+                    addr: home_addr(port_offset + 1),
+                    shards: string_to_vec_bool("01000000"),
+                });
+                pids.ids.push(PeerId {
+                    peer_num: 2,
+                    addr: home_addr(port_offset + 2),
+                    shards: string_to_vec_bool("00100000"),
+                });
+                pids.ids.push(PeerId {
+                    peer_num: 3,
+                    addr: home_addr(port_offset + 3),
+                    shards: string_to_vec_bool("00010000"),
+                });
+                pids.ids.push(PeerId {
+                    peer_num: 4,
+                    addr: home_addr(port_offset + 4),
+                    shards: string_to_vec_bool("00001000"),
+                });
+                pids.ids.push(PeerId {
+                    peer_num: 5,
+                    addr: home_addr(port_offset + 5),
+                    shards: string_to_vec_bool("00000100"),
+                });
+                pids.ids.push(PeerId {
+                    peer_num: 6,
+                    addr: home_addr(port_offset + 6),
+                    shards: string_to_vec_bool("00000010"),
+                });
+                pids.ids.push(PeerId {
+                    peer_num: 7,
+                    addr: home_addr(port_offset + 7),
+                    shards: string_to_vec_bool("00000001"),
                 });
             }
             _ => panic!("Unknown number of default peers"),
