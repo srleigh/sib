@@ -157,7 +157,6 @@ mod test {
     use std::error::Error;
     use std::fs::*;
     use std::result::Result;
-    use walkdir::WalkDir;
 
     struct Swarm {
         pub peers: Vec<Peer>,

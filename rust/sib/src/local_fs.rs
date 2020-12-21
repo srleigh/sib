@@ -2,12 +2,11 @@ use crate::file_tree::{FileTree, FileTreeShardIter};
 use crate::payloads::{RequestChunk, SaveChunk};
 use crate::shard::{Shard, Shards};
 use crate::util::{sha256_hash, ShardHash, CHUNK_SIZE};
-use log::{info, trace, warn};
+use log::{debug, info, trace, warn};
 use std::collections::HashMap;
-use std::fs::{create_dir_all, read, read_to_string, write};
+use std::fs::{create_dir_all, read, read_dir, read_to_string, write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use walkdir::WalkDir;
 
 pub struct LocalFS {
     shards: Shards,
@@ -65,10 +64,10 @@ impl LocalFS {
         create_dir_all(&store_path).expect("Failed to create store folder");
 
         // Hash all files in souce folder
-        let all_file_hashes: Vec<(String, PathBuf)> = WalkDir::new(&self.sync_path)
-            .into_iter()
+        let all_file_hashes: Vec<(String, PathBuf)> = read_dir(&self.sync_path)
+            .unwrap()
             .filter_map(Result::ok)
-            .filter(|x| !x.file_type().is_dir())
+            .filter(|x| !x.path().is_dir())
             .filter(|x| !x.path().starts_with(&sib_path)) // ignore all files in .sib folder
             .map(|x| {
                 let file_contents: Vec<u8> = read(x.path()).expect("Failed to read path while staging shard");
@@ -79,15 +78,10 @@ impl LocalFS {
         // Find all files with duplicate hashes
         let mut all_hashes_no_dupe: HashMap<String, Vec<PathBuf>> = HashMap::new();
         for (hash, path) in all_file_hashes {
-            match all_hashes_no_dupe.get_mut(&hash) {
-                Some(paths) => {
-                    paths.push(path);
-                    ()
-                }
-                None => {
-                    all_hashes_no_dupe.insert(hash, vec![path; 1]);
-                    ()
-                }
+            if let Some(paths) = all_hashes_no_dupe.get_mut(&hash) {
+                paths.push(path);
+            } else {
+                all_hashes_no_dupe.insert(hash, vec![path; 1]);
             }
         }
 
@@ -111,7 +105,7 @@ impl LocalFS {
             .collect();
 
         file_tree.peer_num = peer_num;
-        println!("\nFile Tree: \n{}", file_tree.encode());
+        debug!("\nFile Tree: \n{}", file_tree.encode());
 
         // Write file tree to own shard
         let file_tree_json = file_tree.encode();
@@ -154,10 +148,8 @@ impl LocalFS {
                 }
                 file_tree_state.chunk_idx += 1;
                 let request_by = RequestBy::Peer(file_tree_state.peer_num.clone());
-                Some((
-                    RequestChunk::new(file_tree_state.hash.clone(), chunk_idx_out),
-                    request_by,
-                ))
+                let request_chunk = RequestChunk::new(file_tree_state.hash.clone(), chunk_idx_out);
+                Some((request_chunk, request_by))
             }
             DownloadState::ShardsChunk0((ref mut file_tree_shard_iterator, ref peer_num)) => {
                 while let Some((shard_idx, shard_hash)) = file_tree_shard_iterator.next() {
@@ -168,16 +160,13 @@ impl LocalFS {
                         continue;
                     }
                     let request_chunk = RequestChunk::new(shard_hash, 0);
-                    match peer_num {
-                        Some(p) => {
-                            return Some((request_chunk, RequestBy::Peer(p.clone())));
-                        }
-                        None => {
-                            return Some((request_chunk, RequestBy::ShardIdx(shard_idx.clone())));
-                        }
-                    }
+                    let request_by = match peer_num {
+                        Some(p) => RequestBy::Peer(p.clone()),
+                        None => RequestBy::ShardIdx(shard_idx.clone()),
+                    };
+                    return Some((request_chunk, request_by));
                 }
-                trace!("Finished requesting first chunk of all shards");
+                debug!("Finished requesting first chunk of all shards");
                 let file_tree_shard_iterator_new = FileTreeShardIter::new(file_tree_shard_iterator.file_tree.clone());
                 self.download_state =
                     DownloadState::ShardsChunksAll((file_tree_shard_iterator_new, peer_num.clone(), 1));
