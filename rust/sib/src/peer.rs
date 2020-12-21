@@ -1,4 +1,4 @@
-use crate::local_fs::LocalFS;
+use crate::local_fs::{LocalFS, RequestBy};
 use crate::payloads::{payload_to_str, Payload, RequestChunk, SaveChunk};
 use crate::peer_id::PeerIds;
 use crate::peer_net::Net;
@@ -56,10 +56,16 @@ impl Peer {
         self.ticks += 1;
         info!("{} tick {}", self.peer_num_str(), self.ticks);
         self.process_payloads_in();
+
         let my_shards = self.peer_ids.get_shards(self.peer_num);
-        if let Some((request_chunk, addr)) = self.local_fs.get_next_download(&self.sync_path, my_shards) {
+        if let Some((request_chunk, request_by)) = self.local_fs.get_next_download(&self.sync_path, my_shards) {
+            let addr = match request_by {
+                RequestBy::Peer(p) => self.peer_ids.get_address(p),
+                RequestBy::ShardIdx(shard_idx) => self.peer_ids.get_address_by_shard(shard_idx as i16),
+            };
             self.send(Payload::RequestChunk(request_chunk.clone()), addr);
         }
+        self.local_fs.cycle(&self.sync_path, self.ticks);
     }
 
     fn peer_num_str(&self) -> String {
@@ -80,11 +86,12 @@ impl Peer {
                     self.process_upload();
                 }
                 Payload::Download => {
-                    self.process_upload();
+                    self.process_download();
                 }
                 Payload::SaveChunk(chunk) => {
                     trace!("SaveChunk: hash {}, chunkIdx {}", &chunk.hash, chunk.chunk_idx);
-                    self.local_fs.save_chunk(&self.sync_path, chunk, addr);
+                    let peer_num = self.peer_ids.get_peer_num_by_addr(&addr);
+                    self.local_fs.save_chunk(&self.sync_path, chunk, peer_num);
                 }
                 Payload::RequestChunk(s) => {
                     self.process_request_chunk(s, addr);
@@ -113,6 +120,10 @@ impl Peer {
             let payload = Payload::SaveChunk(chunk.clone());
             self.send(payload, peer_id.addr);
         }
+    }
+
+    fn process_download(&mut self) {
+        self.local_fs.begin_download(&self.sync_path);
     }
 
     fn send(&self, pay: Payload, addr: SocketAddr) {
@@ -192,14 +203,16 @@ mod test {
     }
 
     #[test]
-    fn upload_small_file() -> Result<(), Box<dyn Error>> {
+    fn upload_download_small_file() -> Result<(), Box<dyn Error>> {
         //setup_logger();
-        let mut swarm = Swarm::new("test_peer_upload_small_file", 2, 9220);
-        let p_test_file = PathBuf::from("./test_peer_upload/sync0/test.txt");
+        let mut swarm = Swarm::new("test_peer_upload_download_small_file", 2, 9220);
+        let p_test_file = PathBuf::from("./test_peer_upload_download_small_file/sync0/test.txt");
         let large_string = large_random_string(1);
         write(&p_test_file, large_string)?;
         swarm.peers[0].process_upload();
-        swarm.cycle(10);
+        swarm.cycle(20);
+        swarm.peers[1].process_download();
+        swarm.cycle(120);
         Ok(())
     }
 
@@ -207,7 +220,7 @@ mod test {
     fn upload_large_file() -> Result<(), Box<dyn Error>> {
         //setup_logger();
         let mut swarm = Swarm::new("test_peer_upload_large_file", 2, 9230);
-        let p_test_file = PathBuf::from("./test_peer_upload/sync0/test.txt");
+        let p_test_file = PathBuf::from("./test_peer_upload_large_file/sync0/test.txt");
         let large_string = large_random_string(100);
         write(&p_test_file, large_string)?;
         swarm.peers[0].process_upload();

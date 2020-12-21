@@ -73,6 +73,24 @@ impl PeerIds {
         peer.addr
     }
 
+    pub fn get_address_by_shard(&self, shard: i16) -> SocketAddr {
+        let peer = self
+            .ids
+            .iter()
+            .find(|x| x.shards[shard as usize])
+            .expect("Tried to get peer address by shard, but peer num not found");
+        peer.addr
+    }
+
+    pub fn get_peer_num_by_addr(&self, addr: &SocketAddr) -> i16{
+        let peer = self
+            .ids
+            .iter()
+            .find(|x| x.addr == *addr)
+            .expect("Tried to get peer num by address, but peer with address not found");
+        peer.peer_num
+    }
+
     pub fn get_shards(&self, peer_num: i16) -> &Vec<bool> {
         let peer = self
             .ids

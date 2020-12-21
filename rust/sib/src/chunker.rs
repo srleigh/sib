@@ -50,6 +50,10 @@ impl Chunker {
         self.chunks[chunk_idx as usize] == 1
     }
 
+    pub fn all_received(&self) -> bool {
+        self.chunks.iter().filter(|x| (**x == 0)).count() == 0
+    }
+
     pub fn get_size(&self) -> u64 {
         self.chunks.len() as u64
     }

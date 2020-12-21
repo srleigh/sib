@@ -32,6 +32,7 @@ impl FileTree {
     }
 }
 
+#[derive(Clone)]
 pub struct FileTreeShardIter {
     pub file_tree: FileTree,
     blob_idx: usize,
@@ -46,6 +47,7 @@ impl FileTreeShardIter {
             shard_idx: 0,
         }
     }
+
     pub fn current(&mut self) -> Option<(usize, ShardHash)> {
         if let Some((_blob_hash, (_blob_size, shards, _paths))) = self.file_tree.blobs.iter().nth(self.blob_idx) {
             if let Some(shard_hash) = shards.iter().nth(self.shard_idx) {
@@ -57,6 +59,11 @@ impl FileTreeShardIter {
         }
         trace!("FileTreeShartIter end");
         None
+    }
+
+    pub fn reset(&mut self){
+        self.blob_idx = 0;
+        self.shard_idx = 0;
     }
 }
 

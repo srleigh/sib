@@ -17,27 +17,29 @@ pub struct LocalFS {
 enum DownloadState {
     None,
     FileTree(FileTreeState),
-    ShardsChunk0((FileTreeShardIter, SocketAddr, bool)), // file tree shard iterator, address to get it from, only_my_shards
-    ShardsChunksAll((FileTreeShardIter, SocketAddr, u64, bool)), // hash of file tree, address to get it from, blob index in file tree, shard index in file tree, chunk num to get, only_my_shards
+    ShardsChunk0((FileTreeShardIter, Option<i16>)), // file tree shard iterator, possible peer_num to get it from
+    ShardsChunksAll((FileTreeShardIter, Option<i16>, u64)), // hash of file tree, possible peer_num to get it from, chunk num to get
+    Checkout(FileTreeShardIter),
     Done,
 }
 
 pub struct FileTreeState {
     pub hash: ShardHash,
-    pub addr: SocketAddr,
+    pub peer_num: i16,
     pub chunk_idx: u64,
-    pub size: u64,
-    pub only_my_shards: bool,
+}
+
+pub enum RequestBy {
+    Peer(i16),
+    ShardIdx(usize)
 }
 
 impl FileTreeState {
-    pub fn new(hash: ShardHash, addr: SocketAddr, chunk_idx: u64, size: u64, only_my_shards: bool) -> FileTreeState {
+    pub fn new(hash: ShardHash, peer_num: i16, chunk_idx: u64) -> FileTreeState {
         FileTreeState {
             hash,
-            addr,
+            peer_num,
             chunk_idx,
-            size,
-            only_my_shards,
         }
     }
 }
@@ -113,6 +115,18 @@ impl LocalFS {
         file_tree_hash
     }
 
+    pub fn cycle(&mut self, sync_path: &Path, tick: u64){
+        if tick%20 !=0 {
+            return;
+        }
+        if self.verify_all_downloaded(sync_path) {
+            let head_hash = self.load_head(sync_path);
+            trace!("Downloads finished, doing checkout of file tree {}", head_hash);
+            self.checkout(&head_hash, sync_path);
+            self.download_state = DownloadState::Done;
+        }
+    }
+
     pub fn checkout(&self, file_tree_hash: &str, sync_path: &Path) {
         let mut file_tree_path = PathBuf::from(sync_path);
         file_tree_path.push(".sib/store");
@@ -123,48 +137,53 @@ impl LocalFS {
         }
     }
 
-    pub fn get_next_download(&mut self, sync_path: &Path, my_shards: &Vec<bool>) -> Option<(RequestChunk, SocketAddr)> {
+    pub fn get_next_download(&mut self, sync_path: &Path, my_shards: &Vec<bool>) -> Option<(RequestChunk, RequestBy)> {
         match self.download_state {
             DownloadState::FileTree(ref mut file_tree_state) => {
-                let total_chunks = (file_tree_state.size + CHUNK_SIZE as u64 - 1) / CHUNK_SIZE as u64;
+                let total_chunks = self.blobs.get_num_chunks(sync_path, file_tree_state.hash.clone());
                 let chunk_idx_out = file_tree_state.chunk_idx;
                 if chunk_idx_out >= total_chunks {
                     return None; // wait for last file tree chunk
                 }
                 file_tree_state.chunk_idx += 1;
-                Some((
-                    RequestChunk::new(file_tree_state.hash.clone(), chunk_idx_out),
-                    file_tree_state.addr.clone(),
-                ))
+                let request_by = RequestBy::Peer(file_tree_state.peer_num.clone());
+                Some((RequestChunk::new(file_tree_state.hash.clone(), chunk_idx_out), request_by))
             }
-            DownloadState::ShardsChunk0((ref mut file_tree_shard_iterator, ref addr, ref only_my_shards)) => {
+            DownloadState::ShardsChunk0((ref mut file_tree_shard_iterator, ref peer_num)) => {
                 while let Some((shard_idx, shard_hash)) = file_tree_shard_iterator.next() {
-                    if !my_shards[shard_idx] && *only_my_shards {
+                    if !my_shards[shard_idx] && peer_num.is_some(){
                         continue;
                     }
-                    if my_shards[shard_idx] && !*only_my_shards {
+                    if my_shards[shard_idx] && !peer_num.is_some() {
                         continue;
                     }
-                    return Some((RequestChunk::new(shard_hash, 0), addr.clone()));
+                    let request_chunk = RequestChunk::new(shard_hash, 0);
+                    match peer_num{
+                        Some(p) => {
+                            return Some((request_chunk, RequestBy::Peer(p.clone())));
+                        },
+                        None => {
+                            return Some((request_chunk, RequestBy::ShardIdx(shard_idx.clone())));
+                        }
+                    }
                 }
                 trace!("Finished requesting first chunk of all shards");
                 let file_tree_shard_iterator_new = FileTreeShardIter::new(file_tree_shard_iterator.file_tree.clone());
                 self.download_state =
-                    DownloadState::ShardsChunksAll((file_tree_shard_iterator_new, *addr, 1, *only_my_shards));
+                    DownloadState::ShardsChunksAll((file_tree_shard_iterator_new, peer_num.clone(), 1));
                 return None;
             }
             DownloadState::ShardsChunksAll((
                 ref mut file_tree_shard_iterator,
-                ref addr,
+                ref peer_num,
                 ref mut chunk_idx,
-                ref only_my_shards,
             )) => {
                 while let Some((shard_idx, shard_hash)) = file_tree_shard_iterator.current() {
-                    if !my_shards[shard_idx] && *only_my_shards {
+                    if !my_shards[shard_idx] && peer_num.is_some() {
                         file_tree_shard_iterator.next();
                         continue;
                     }
-                    if my_shards[shard_idx] && !*only_my_shards {
+                    if my_shards[shard_idx] && !peer_num.is_some() {
                         file_tree_shard_iterator.next();
                         continue;
                     }
@@ -178,12 +197,26 @@ impl LocalFS {
                         *chunk_idx = 1;
                         continue;
                     }
-                    let old_chunk_idx = *chunk_idx;
+                    let request_chunk = RequestChunk::new(shard_hash, chunk_idx.clone());
                     *chunk_idx += 1;
-                    return Some((RequestChunk::new(shard_hash, old_chunk_idx), addr.clone()));
+                    match peer_num{
+                        Some(p) => {
+                            return Some((request_chunk, RequestBy::Peer(p.clone())));
+                        },
+                        None => {
+                            return Some((request_chunk, RequestBy::ShardIdx(shard_idx.clone())));
+                        }
+                    }
                 }
                 trace!("Download Done");
-                self.download_state = DownloadState::Done;
+                match peer_num{
+                    Some(_) => {
+                        self.download_state = DownloadState::Done;
+                    },
+                    None => {
+                        self.download_state = DownloadState::Checkout(file_tree_shard_iterator.clone());
+                    }
+                }
                 return None;
             }
             DownloadState::None => None,
@@ -191,12 +224,46 @@ impl LocalFS {
         }
     }
 
-    pub fn save_chunk(&mut self, sync_path: &Path, chunk: SaveChunk, addr: SocketAddr) {
+    pub fn begin_download(&mut self, sync_path: &Path) {
+        let file_tree_hash = self.load_head(sync_path);
+        let file_tree_str = self.blobs.read_all(sync_path, file_tree_hash);
+        let file_tree = FileTree::decode(&file_tree_str);
+        let file_tree_shard_iterator = FileTreeShardIter::new(file_tree);
+        self.download_state = DownloadState::ShardsChunk0((file_tree_shard_iterator, None));
+    }
+
+    pub fn verify_all_downloaded(&mut self, sync_path: &Path) -> bool{
+        match self.download_state{
+            DownloadState::Checkout(ref ft) => {
+                let mut file_tree_iter = ft.clone();
+                file_tree_iter.reset();
+                file_tree_iter.filter(|(_shard_idx, shard_hash)|{
+                    !self.blobs.all_chunks_received(sync_path, shard_hash.clone())
+                }).count() == 0
+            },
+            _ => false,
+        }
+    }
+
+    pub fn save_head(&self, sync_path: &Path, hash: ShardHash) {
+        let mut head_path = PathBuf::from(&sync_path);
+        head_path.push(".sib/head");
+        write(head_path, hash).expect("Failed to write head file");
+    }
+
+    pub fn load_head(&self, sync_path: &Path) -> ShardHash {
+        let mut head_path = PathBuf::from(&sync_path);
+        head_path.push(".sib/head");
+        read_to_string(head_path).expect("Failed to read head file")
+    }
+
+    pub fn save_chunk(&mut self, sync_path: &Path, chunk: SaveChunk, peer_num: i16) {
         self.blobs.save_chunk(sync_path, chunk.clone());
         match self.download_state {
             DownloadState::None => {
-                self.download_state =
-                    DownloadState::FileTree(FileTreeState::new(chunk.hash.clone(), addr, 1, chunk.shard_size, true));
+                let file_tree_state = FileTreeState::new(chunk.hash.clone(), peer_num, 1);
+                self.download_state = DownloadState::FileTree(file_tree_state);
+                self.save_head(sync_path, chunk.hash.clone());
             }
             DownloadState::FileTree(ref file_tree_state) => {
                 let total_chunks = (chunk.shard_size + CHUNK_SIZE as u64 - 1) / CHUNK_SIZE as u64;
@@ -205,8 +272,8 @@ impl LocalFS {
                     let file_tree_str = self.blobs.read_all(sync_path, file_tree_state.hash.clone());
                     let file_tree = FileTree::decode(&file_tree_str);
                     let file_tree_shard_iterator = FileTreeShardIter::new(file_tree);
-                    self.download_state =
-                        DownloadState::ShardsChunk0((file_tree_shard_iterator, addr, file_tree_state.only_my_shards));
+                    let shard_chunk_0_state = (file_tree_shard_iterator, Some(peer_num));
+                    self.download_state = DownloadState::ShardsChunk0(shard_chunk_0_state);
                 }
             }
             _ => {}

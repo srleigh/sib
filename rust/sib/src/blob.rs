@@ -120,6 +120,10 @@ impl Blob {
     pub fn is_chunk_received(&mut self, chunk_idx: u64) -> bool {
         self.chunker.get(chunk_idx)
     }
+
+    pub fn all_chunks_received(&self) -> bool {
+        self.chunker.all_received()
+    }
 }
 
 pub struct Blobs {
@@ -221,6 +225,11 @@ impl Blobs {
     pub fn is_chunk_received(&mut self, sync_path: &Path, hash: ShardHash, chunk_idx: u64) -> bool {
         let blob = self.get_or_insert_blob(0, sync_path, hash.clone());
         blob.is_chunk_received(chunk_idx)
+    }
+
+    pub fn all_chunks_received(&mut self, sync_path: &Path, hash: ShardHash) -> bool {
+        let blob = self.get_or_insert_blob(0, sync_path, hash.clone());
+        blob.all_chunks_received()
     }
 
     pub fn get_chunk(&mut self, sync_path: &Path, hash: ShardHash, chunk_idx: u64) -> SaveChunk {
