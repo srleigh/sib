@@ -2,6 +2,7 @@ use crate::local_fs::{LocalFS, RequestBy};
 use crate::payloads::{payload_to_str, Payload, RequestChunk, SaveChunk};
 use crate::peer_id::PeerIds;
 use crate::peer_net::Net;
+use crate::util::ShardHash;
 use log::{debug, info, trace, warn};
 use std::error::Error;
 use std::fs::create_dir_all;
@@ -83,6 +84,9 @@ impl Peer {
                     self.send(return_payload, addr);
                 }
                 Payload::Pong => {}
+                Payload::Verify(hash) => {
+                    self.process_verify(hash);
+                }
                 Payload::None => {}
                 Payload::Upload => {
                     self.process_upload();
@@ -103,6 +107,11 @@ impl Peer {
                 }
             }
         }
+    }
+
+    pub fn process_verify(&mut self, hash: ShardHash) {
+        let my_shards = self.peer_ids.get_shards(self.peer_num);
+        self.local_fs.verify(hash, my_shards);
     }
 
     fn process_request_chunk(&mut self, request: RequestChunk, addr: SocketAddr) {

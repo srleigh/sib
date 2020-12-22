@@ -227,6 +227,17 @@ impl LocalFS {
         self.download_state = DownloadState::ShardsChunk0((file_tree_shard_iterator, None));
     }
 
+    pub fn verify(&mut self, hash: ShardHash, shards: &Vec<bool>) -> bool {
+        let file_tree_str = self.shards.read_all(hash.clone());
+        let file_tree = FileTree::decode(&file_tree_str);
+        let file_tree_shard_iterator = FileTreeShardIter::new(file_tree);
+        file_tree_shard_iterator
+            .filter(|(_shard_idx, _shard_hash)| shards[*_shard_idx])
+            .filter(|(_shard_idx, shard_hash)| !self.shards.all_chunks_received(shard_hash))
+            .count()
+            == 0
+    }
+
     pub fn verify_all_downloaded(&mut self) -> bool {
         match self.download_state {
             DownloadState::Checkout(ref ft) => {
