@@ -42,6 +42,10 @@ impl Chunker {
         self.chunks[chunk_idx as usize] = 1;
     }
 
+    pub fn set_all(&mut self) {
+        self.chunks = self.chunks.iter().map(|_| 1).collect();
+    }
+
     pub fn reset(&mut self, chunk_idx: u64) {
         self.chunks[chunk_idx as usize] = 0;
     }

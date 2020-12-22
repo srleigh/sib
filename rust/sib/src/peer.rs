@@ -1,14 +1,14 @@
 use crate::local_fs::{LocalFS, RequestBy};
-use crate::payloads::{Verify, payload_to_str, Payload, RequestChunk, SaveChunk};
+use crate::payloads::{payload_to_str, Payload, RequestChunk, SaveChunk, Verify};
 use crate::peer_id::PeerIds;
 use crate::peer_net::Net;
 use crate::util::ShardHash;
 use log::{debug, info, trace, warn};
+use std::collections::HashMap;
 use std::error::Error;
 use std::fs::create_dir_all;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
-use std::collections::HashMap;
 
 pub struct Peer {
     local_fs: LocalFS,
@@ -92,6 +92,10 @@ impl Peer {
                     self.process_verify(hash, addr);
                 }
                 Payload::None => {}
+                Payload::Clean => {
+                    let my_shards = self.peer_ids.get_shards(self.peer_num);
+                    self.local_fs.clean(my_shards);
+                }
                 Payload::Upload => {
                     self.process_upload();
                 }
@@ -113,6 +117,12 @@ impl Peer {
         }
     }
 
+    pub fn clean_all(&self) {
+        for peer_id in self.peer_ids.ids.iter() {
+            self.send(Payload::Clean, peer_id.addr);
+        }
+    }
+
     fn process_verify(&mut self, verify_type: Verify, addr: SocketAddr) {
         match verify_type {
             Verify::Request(hash) => {
@@ -124,7 +134,9 @@ impl Peer {
                 let peer_num = self.peer_ids.get_peer_num_by_addr(&addr);
                 *self.verified_peers.entry(peer_num).or_insert(false) = success;
                 debug!("[{}] Verification from peer {}: {}", self.peer_num, peer_num, success);
-                if self.all_verified() { info!("[{}] All peers verified", self.peer_num);}
+                if self.all_verified() {
+                    info!("[{}] All peers verified", self.peer_num);
+                }
             }
             Verify::Init => {
                 let head_hash = self.local_fs.load_head();
@@ -138,10 +150,12 @@ impl Peer {
 
     pub fn all_verified(&self) -> bool {
         let all_peer_nums: Vec<i16> = self.peer_ids.ids.iter().map(|x| x.peer_num).collect();
-        all_peer_nums.iter()
-            .filter_map(|x| { self.verified_peers.get(x) })
-            .map(|x| !x)
-            .count() == 0
+        all_peer_nums
+            .iter()
+            .filter_map(|x| self.verified_peers.get(x))
+            .filter(|x| !**x)
+            .count()
+            == 0
     }
 
     fn process_request_chunk(&mut self, request: RequestChunk, addr: SocketAddr) {
@@ -199,6 +213,20 @@ mod test {
         async_log::Logger::wrap(logger, || 0) // should capture thread id instead of 0
             .start(log::LevelFilter::Trace)
             .unwrap();
+    }
+
+    #[test]
+    fn clean() -> Result<(), Box<dyn Error>> {
+        //setup_logger();
+        let mut swarm = Swarm::new("test_peer_clean", 8, 9280);
+        write("./test_peer_clean/sync0/test.txt", random_string(0.1))?;
+        swarm.peers[0].process_upload();
+        swarm.cycle(100);
+        swarm.peers[2].process_download();
+        swarm.cycle(100);
+        swarm.peers[0].clean_all();
+        swarm.cycle(10);
+        Ok(())
     }
 
     #[test]

@@ -5,7 +5,7 @@ use crate::util::{sha256_hash, ShardHash, CHUNK_SIZE};
 use log::{info, trace, warn};
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
-use std::fs::{create_dir_all, metadata, read, remove_dir_all, write, File, OpenOptions};
+use std::fs::{create_dir_all, metadata, read, remove_dir_all, remove_file, write, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 extern crate hex;
@@ -65,6 +65,20 @@ impl Shard {
                 }
                 f.write(&to_write).expect("Write error");
                 self.chunker.set(chunk_idx);
+            }
+            None => {
+                panic!("Save chunk failed")
+            }
+        }
+    }
+
+    pub fn write_all(&mut self, data: &Vec<u8>) {
+        self.ensure_open();
+        match self.file {
+            Some(ref mut f) => {
+                f.seek(SeekFrom::Start(0)).expect("Seek error");
+                f.write(data).expect("Write error");
+                self.chunker.set_all();
             }
             None => {
                 panic!("Save chunk failed")
@@ -140,7 +154,7 @@ impl Shards {
     }
 
     /// Compress, encrypt, encode, and move to stage_path
-    pub fn stage(&self, in_path: &Path) -> (usize, Vec<String>) {
+    pub fn stage(&mut self, in_path: &Path) -> (usize, Vec<String>) {
         let mut file_contents: Vec<u8> = vec![];
         {
             let mut f = File::open(in_path).expect("Failed to open path while staging shard");
@@ -158,7 +172,8 @@ impl Shards {
                 let mut shard_path = PathBuf::from(&self.sync_path);
                 shard_path.push(".sib/store");
                 shard_path.push(&hash);
-                write(&shard_path, x).expect("Failed to write shard to file");
+                self.write_all(hash.clone(), x);
+                //write(&shard_path, x).expect("Failed to write shard to file");
                 hash
             })
             .collect();
@@ -200,6 +215,11 @@ impl Shards {
         shard
     }
 
+    pub fn write_all(&mut self, hash: ShardHash, data: &Vec<u8>) {
+        let shard = self.get_or_insert_shard(data.len() as u64, hash.clone());
+        shard.write_all(data);
+    }
+
     pub fn save_chunk(&mut self, chunk: SaveChunk) {
         let shard = self.get_or_insert_shard(chunk.shard_size, chunk.hash.clone());
         shard.save_chunk(chunk.shard_size, chunk.data, chunk.chunk_idx);
@@ -225,6 +245,18 @@ impl Shards {
             Some(s) => s.is_chunk_received(chunk_idx),
             None => false,
         }
+    }
+
+    pub fn delete(&mut self, hash: &ShardHash) {
+        self.shards.remove(hash);
+        let mut shard_path = PathBuf::from(&self.sync_path);
+        shard_path.push(".sib/store");
+        shard_path.push(hash.clone());
+        remove_file(shard_path).unwrap_or(());
+        let mut chunk_path = PathBuf::from(&self.sync_path);
+        chunk_path.push(".sib/store");
+        chunk_path.push(hash.clone() + "_c");
+        remove_file(chunk_path).unwrap_or(());
     }
 
     pub fn all_chunks_received(&self, hash: &ShardHash) -> bool {
@@ -271,7 +303,7 @@ mod test {
         let p_in = Path::new("./temp_shards_stage/test.txt");
         let p_sync = Path::new("./temp_shards_stage");
         let p_store = Path::new("./temp_shards_stage/.sib/store");
-        let b = Shards::new(&p_sync);
+        let mut b = Shards::new(&p_sync);
         create_dir_all(p_in.parent().ok_or("")?)?;
         create_dir_all(p_store)?;
         write(p_in, "testing123")?;

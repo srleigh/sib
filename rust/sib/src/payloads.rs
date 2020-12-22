@@ -32,9 +32,9 @@ pub fn payload_to_str(payload: &Payload) -> String {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum Verify {
-   Init,
-   Request(ShardHash),
-   Success(bool),
+    Init,
+    Request(ShardHash),
+    Success(bool),
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
