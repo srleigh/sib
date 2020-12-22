@@ -12,6 +12,17 @@ pub fn sha256_hash(data: &[u8]) -> String {
     hex::encode(result_arr)
 }
 
+pub fn string_to_vec_bool(s: &str) -> Vec<bool> {
+    s.chars()
+        .into_iter()
+        .map(|c| match c {
+            '1' => true,
+            '0' => false,
+            _ => panic!("only use 1 or 0"),
+        })
+        .collect()
+}
+
 pub fn random_string(kilo_bytes: f32) -> String {
     let mut large_string = String::new();
     let mut rng = rand::thread_rng();

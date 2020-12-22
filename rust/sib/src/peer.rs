@@ -1,5 +1,5 @@
 use crate::local_fs::{LocalFS, RequestBy};
-use crate::payloads::{payload_to_str, Payload, RequestChunk, SaveChunk};
+use crate::payloads::{Verify, payload_to_str, Payload, RequestChunk, SaveChunk};
 use crate::peer_id::PeerIds;
 use crate::peer_net::Net;
 use crate::util::ShardHash;
@@ -85,7 +85,7 @@ impl Peer {
                 }
                 Payload::Pong => {}
                 Payload::Verify(hash) => {
-                    self.process_verify(hash);
+                    self.process_verify(hash, addr);
                 }
                 Payload::None => {}
                 Payload::Upload => {
@@ -109,9 +109,16 @@ impl Peer {
         }
     }
 
-    pub fn process_verify(&mut self, hash: ShardHash) {
-        let my_shards = self.peer_ids.get_shards(self.peer_num);
-        self.local_fs.verify(hash, my_shards);
+    fn process_verify(&mut self, verify_type: Verify, addr: SocketAddr) {
+        match verify_type {
+            Verify::Request(hash) => {
+                let my_shards = self.peer_ids.get_shards(self.peer_num);
+                let verify_response = Verify::Success(self.local_fs.verify(hash, my_shards));
+                self.send(Payload::Verify(verify_response), addr);
+            }
+            Verify::Success(success) => todo!(),
+            _ => {}
+        }
     }
 
     fn process_request_chunk(&mut self, request: RequestChunk, addr: SocketAddr) {

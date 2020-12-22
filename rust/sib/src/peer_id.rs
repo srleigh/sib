@@ -1,3 +1,4 @@
+use crate::util::string_to_vec_bool;
 use serde::{Deserialize, Serialize};
 use std::fs::{read_to_string, write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
@@ -13,17 +14,6 @@ pub struct PeerId {
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub struct PeerIds {
     pub ids: Vec<PeerId>,
-}
-
-fn string_to_vec_bool(s: &str) -> Vec<bool> {
-    s.chars()
-        .into_iter()
-        .map(|c| match c {
-            '1' => true,
-            '0' => false,
-            _ => panic!("only use 1 or 0"),
-        })
-        .collect()
 }
 
 fn home_addr(port: u16) -> SocketAddr {

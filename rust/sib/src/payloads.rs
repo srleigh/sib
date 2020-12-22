@@ -9,7 +9,7 @@ pub enum Payload {
     Exit,
     Upload,
     Download,
-    Verify(ShardHash),
+    Verify(Verify),
     Clean,
     SaveChunk(SaveChunk),
     RequestChunk(RequestChunk),
@@ -28,6 +28,12 @@ pub fn payload_to_str(payload: &Payload) -> String {
         Payload::SaveChunk(_) => String::from("SaveChunk"),
         Payload::RequestChunk(_) => String::from("RequestChunk"),
     }
+}
+
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub enum Verify {
+   Request(ShardHash),
+   Success(bool),
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]

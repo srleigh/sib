@@ -1,7 +1,7 @@
 use crate::file_tree::{FileTree, FileTreeShardIter};
 use crate::payloads::{RequestChunk, SaveChunk};
 use crate::shard::{Shard, Shards};
-use crate::util::{sha256_hash, ShardHash, CHUNK_SIZE};
+use crate::util::{sha256_hash, string_to_vec_bool, ShardHash, CHUNK_SIZE};
 use log::{debug, info, trace, warn};
 use std::collections::HashMap;
 use std::fs::{create_dir_all, read, read_dir, read_to_string, write};
@@ -231,8 +231,11 @@ impl LocalFS {
         let file_tree_str = self.shards.read_all(hash.clone());
         let file_tree = FileTree::decode(&file_tree_str);
         let file_tree_shard_iterator = FileTreeShardIter::new(file_tree);
-        file_tree_shard_iterator
-            .filter(|(_shard_idx, _shard_hash)| shards[*_shard_idx])
+        self.verify_tree(file_tree_shard_iterator, shards)
+    }
+
+    fn verify_tree(&mut self, tree: FileTreeShardIter, shards: &Vec<bool>) -> bool {
+        tree.filter(|(_shard_idx, _shard_hash)| shards[*_shard_idx])
             .filter(|(_shard_idx, shard_hash)| !self.shards.all_chunks_received(shard_hash))
             .count()
             == 0
@@ -243,10 +246,8 @@ impl LocalFS {
             DownloadState::Checkout(ref ft) => {
                 let mut file_tree_iter = ft.clone();
                 file_tree_iter.reset();
-                file_tree_iter
-                    .filter(|(_shard_idx, shard_hash)| !self.shards.all_chunks_received(shard_hash))
-                    .count()
-                    == 0
+                let all_shards = string_to_vec_bool("11111111");
+                self.verify_tree(file_tree_iter, &all_shards)
             }
             _ => false,
         }
