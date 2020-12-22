@@ -1,4 +1,5 @@
 use rand::Rng;
+use rand::distributions::Alphanumeric;
 use sha2::{Digest, Sha256};
 use std::convert::TryInto;
 use std::fs::read_dir;
@@ -11,11 +12,15 @@ pub fn sha256_hash(data: &[u8]) -> String {
     hex::encode(result_arr)
 }
 
-pub fn random_string(lines: i32) -> String {
+pub fn random_string(kilo_bytes: f32) -> String {
     let mut large_string = String::new();
     let mut rng = rand::thread_rng();
-    for i in 0..lines {
-        large_string.push_str(&format!("{:>10} : {}\n", i, rng.gen::<u64>()));
+    for _i in 0..((kilo_bytes*10_f32) as u32) {
+        for _j in 0..100{
+            large_string.push_str(&String::from(char::from(rng.sample(Alphanumeric))));
+        }
+        large_string.push('\n');
+        //large_string.push_str(&format!("{:>10} : {}\n", i,   rng.gen::<u64>()));
     }
     large_string
 }

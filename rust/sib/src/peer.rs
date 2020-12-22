@@ -166,7 +166,7 @@ mod test {
     fn transfer_many_peers() -> Result<(), Box<dyn Error>> {
         //setup_logger();
         let mut swarm = Swarm::new("test_peer_transfer_many_peers", 8, 9260);
-        let large_string = random_string(1000);
+        let large_string = random_string(1.0);
         write("./test_peer_transfer_many_peers/sync0/test.txt", large_string)?;
         swarm.peers[0].process_upload();
         swarm.cycle(500);
@@ -183,7 +183,7 @@ mod test {
     fn transfer_three_peers() -> Result<(), Box<dyn Error>> {
         //setup_logger();
         let mut swarm = Swarm::new("test_peer_transfer_three_peers", 3, 9240);
-        let large_string = random_string(1000);
+        let large_string = random_string(1.0);
         write("./test_peer_transfer_three_peers/sync0/test.txt", large_string)?;
         swarm.peers[0].process_upload();
         swarm.cycle(500);
@@ -200,7 +200,7 @@ mod test {
     fn transfer_several_files() -> Result<(), Box<dyn Error>> {
         //setup_logger();
         let mut swarm = Swarm::new("test_peer_transfer_several_files", 2, 9250);
-        let large_string = random_string(1000);
+        let large_string = random_string(1.0);
         write("./test_peer_transfer_several_files/sync0/test.txt", large_string)?;
         swarm.peers[0].process_upload();
         swarm.cycle(500);
@@ -217,7 +217,7 @@ mod test {
     fn transfer_small_file() -> Result<(), Box<dyn Error>> {
         //setup_logger();
         let mut swarm = Swarm::new("test_peer_transfer_small_file", 2, 9220);
-        let small_string = random_string(1);
+        let small_string = random_string(0.1);
         write("./test_peer_transfer_small_file/sync0/test.txt", &small_string)?;
         swarm.peers[0].process_upload();
         swarm.cycle(20);
@@ -234,7 +234,7 @@ mod test {
     fn transfer_large_file() -> Result<(), Box<dyn Error>> {
         //setup_logger();
         let mut swarm = Swarm::new("test_peer_transfer_large_file", 2, 9230);
-        let large_string = random_string(1000);
+        let large_string = random_string(1.0);
         write("./test_peer_transfer_large_file/sync0/test.txt", large_string)?;
         swarm.peers[0].process_upload();
         swarm.cycle(500);
