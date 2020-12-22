@@ -110,7 +110,7 @@ impl Peer {
         self.send(Payload::SaveChunk(chunk), addr);
     }
 
-    fn process_upload(&mut self) {
+    pub fn process_upload(&mut self) {
         let file_tree_hash = self.local_fs.stage(self.peer_num);
         let chunk = self.local_fs.get_chunk(file_tree_hash, 0);
         for peer_id in self.peer_ids.ids.iter() {
@@ -122,7 +122,7 @@ impl Peer {
         }
     }
 
-    fn process_download(&mut self) {
+    pub fn process_download(&mut self) {
         self.local_fs.begin_download();
     }
 
@@ -149,42 +149,11 @@ impl Peer {
 #[cfg(test)]
 mod test {
     use super::*;
-    use rand::Rng;
+    use crate::swarm::*;
+    use crate::util::*;
     use std::error::Error;
     use std::fs::*;
     use std::result::Result;
-
-    struct Swarm {
-        pub peers: Vec<Peer>,
-        pub test_path: PathBuf,
-    }
-
-    impl Swarm {
-        pub fn new(test_folder_name: &str, num_peers: u8, port_offset: u16) -> Swarm {
-            let mut test_path = std::env::current_dir().unwrap();
-            test_path.push(test_folder_name);
-            let _ = remove_dir_all(&test_path);
-            let mut peers: Vec<Peer> = vec![];
-            for pnum in 0..num_peers {
-                peers.push(Peer::new_default_test(&test_path, pnum as i16, num_peers, port_offset));
-            }
-            Swarm { peers, test_path }
-        }
-
-        pub fn cycle(&mut self, num_cycles: i32) {
-            for _i in 0..num_cycles {
-                for p in self.peers.iter_mut() {
-                    p.cycle();
-                }
-            }
-        }
-    }
-
-    impl Drop for Swarm {
-        fn drop(&mut self) {
-            let _ = remove_dir_all(&self.test_path).unwrap();
-        }
-    }
 
     fn setup_logger() {
         let logger = env_logger::Builder::new().filter(None, log::LevelFilter::Trace).build();
@@ -192,41 +161,6 @@ mod test {
             .start(log::LevelFilter::Trace)
             .unwrap();
     }
-
-    fn random_string(lines: i32) -> String {
-        let mut large_string = String::new();
-        let mut rng = rand::thread_rng();
-        for i in 0..lines {
-            large_string.push_str(&format!("{:>10} : {}\n", i, rng.gen::<u64>()));
-        }
-        large_string
-    }
-
-    // todo: also compare contents
-    fn tree_compare<P: AsRef<Path>>(path1: P, path2: P) {
-        let all_file_paths = |path: P| -> Vec<String> {
-            let mut sib_path = PathBuf::from(path.as_ref());
-            sib_path.push(".sib");
-            let mut names: Vec<String> = read_dir(&path)
-                .unwrap()
-                .filter_map(Result::ok)
-                .filter(|x| !x.path().starts_with(&sib_path)) // ignore sib folder
-                .map(|x| {
-                    String::from(
-                        x.path()
-                            .strip_prefix(&path)
-                            .expect("Failed to find root source path")
-                            .to_str()
-                            .unwrap(),
-                    )
-                })
-                .collect();
-            names.sort();
-            names
-        };
-        assert_eq!(all_file_paths(path1), all_file_paths(path2));
-    }
-
 
     #[test]
     fn transfer_many_peers() -> Result<(), Box<dyn Error>> {

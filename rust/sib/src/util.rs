@@ -1,11 +1,48 @@
+use rand::Rng;
 use sha2::{Digest, Sha256};
 use std::convert::TryInto;
+use std::fs::read_dir;
+use std::path::{Path, PathBuf};
 
 pub fn sha256_hash(data: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(data);
     let result_arr: [u8; 32] = hasher.finalize().try_into().expect("Could not compute file hash");
     hex::encode(result_arr)
+}
+
+pub fn random_string(lines: i32) -> String {
+    let mut large_string = String::new();
+    let mut rng = rand::thread_rng();
+    for i in 0..lines {
+        large_string.push_str(&format!("{:>10} : {}\n", i, rng.gen::<u64>()));
+    }
+    large_string
+}
+
+// todo: also compare file contents
+pub fn tree_compare<P: AsRef<Path>>(path1: P, path2: P) {
+    let all_file_paths = |path: P| -> Vec<String> {
+        let mut sib_path = PathBuf::from(path.as_ref());
+        sib_path.push(".sib");
+        let mut names: Vec<String> = read_dir(&path)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|x| !x.path().starts_with(&sib_path)) // ignore sib folder
+            .map(|x| {
+                String::from(
+                    x.path()
+                        .strip_prefix(&path)
+                        .expect("Failed to find root source path")
+                        .to_str()
+                        .unwrap(),
+                )
+            })
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(all_file_paths(path1), all_file_paths(path2));
 }
 
 pub const CHUNK_SIZE: usize = 256;

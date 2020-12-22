@@ -1,4 +1,5 @@
 use reed_solomon_erasure::galois_8::ReedSolomon;
+use reed_solomon_erasure::shards;
 
 pub struct RSEnoder {
     encoder: ReedSolomon,

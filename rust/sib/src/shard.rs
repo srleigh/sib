@@ -220,14 +220,14 @@ impl Shards {
     }
 
     pub fn is_chunk_received(&mut self, hash: ShardHash, chunk_idx: u64) -> bool {
-        match self.shards.get_mut(&hash.clone()){
+        match self.shards.get_mut(&hash.clone()) {
             Some(s) => s.is_chunk_received(chunk_idx),
             None => false,
         }
     }
 
     pub fn all_chunks_received(&self, hash: &ShardHash) -> bool {
-        match self.shards.get(hash){
+        match self.shards.get(hash) {
             Some(s) => s.all_chunks_received(),
             None => false,
         }
