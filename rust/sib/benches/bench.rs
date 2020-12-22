@@ -47,10 +47,5 @@ fn upload_download(c: &mut Criterion) {
     group.finish();
 }
 
-fn example(c: &mut Criterion) {
-    const N: usize = 1024;
-    c.bench_function("example", |b| b.iter(|| vec![0u8; N]));
-}
-
-criterion_group!(benches, create_destroy, upload, upload_download, example);
+criterion_group!(benches, create_destroy, upload, upload_download);
 criterion_main!(benches);
