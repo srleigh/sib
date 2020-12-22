@@ -140,7 +140,7 @@ impl Shards {
     }
 
     /// Compress, encrypt, encode, and move to stage_path
-    pub fn stage(&self, in_path: &Path, stage_path: &Path) -> (usize, Vec<String>) {
+    pub fn stage(&self, in_path: &Path) -> (usize, Vec<String>) {
         let mut file_contents: Vec<u8> = vec![];
         {
             let mut f = File::open(in_path).expect("Failed to open path while staging shard");
@@ -155,7 +155,8 @@ impl Shards {
             .iter()
             .map(|x| {
                 let hash = sha256_hash(x);
-                let mut shard_path = PathBuf::from(stage_path);
+                let mut shard_path = PathBuf::from(&self.sync_path);
+                shard_path.push(".sib/store");
                 shard_path.push(&hash);
                 write(&shard_path, x).expect("Failed to write shard to file");
                 hash
@@ -268,11 +269,13 @@ mod test {
     #[test]
     fn stage() -> Result<(), Box<dyn Error>> {
         let p_in = Path::new("./temp_shards_stage/test.txt");
-        let p_stage = Path::new("./temp_shards_stage");
-        let b = Shards::new(&p_stage);
+        let p_sync = Path::new("./temp_shards_stage");
+        let p_store = Path::new("./temp_shards_stage/.sib/store");
+        let b = Shards::new(&p_sync);
         create_dir_all(p_in.parent().ok_or("")?)?;
+        create_dir_all(p_store)?;
         write(p_in, "testing123")?;
-        let hash = b.stage(p_in, p_stage);
+        let hash = b.stage(p_in);
         println!("hash: {:?}", hash);
         remove_dir_all(p_in.parent().ok_or("")?)?;
         Ok(())

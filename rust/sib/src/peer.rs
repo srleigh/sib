@@ -8,6 +8,7 @@ use std::error::Error;
 use std::fs::create_dir_all;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
+use std::collections::HashMap;
 
 pub struct Peer {
     local_fs: LocalFS,
@@ -16,6 +17,7 @@ pub struct Peer {
     peer_num: i16,
     sync_path: PathBuf,
     ticks: u64,
+    verified_peers: HashMap<i16, bool>,
 }
 
 impl Peer {
@@ -35,6 +37,7 @@ impl Peer {
             peer_num,
             sync_path,
             ticks: 0,
+            verified_peers: HashMap::new(),
         }
     }
 
@@ -50,6 +53,7 @@ impl Peer {
             peer_num: peer_num,
             sync_path: PathBuf::from(sync_path),
             ticks: 0,
+            verified_peers: HashMap::new(),
         }
     }
 
@@ -116,9 +120,28 @@ impl Peer {
                 let verify_response = Verify::Success(self.local_fs.verify(hash, my_shards));
                 self.send(Payload::Verify(verify_response), addr);
             }
-            Verify::Success(success) => todo!(),
-            _ => {}
+            Verify::Success(success) => {
+                let peer_num = self.peer_ids.get_peer_num_by_addr(&addr);
+                *self.verified_peers.entry(peer_num).or_insert(false) = success;
+                debug!("[{}] Verification from peer {}: {}", self.peer_num, peer_num, success);
+                if self.all_verified() { info!("[{}] All peers verified", self.peer_num);}
+            }
+            Verify::Init => {
+                let head_hash = self.local_fs.load_head();
+                for peer_id in self.peer_ids.ids.iter() {
+                    self.send(Payload::Verify(Verify::Request(head_hash.clone())), peer_id.addr);
+                    *self.verified_peers.entry(peer_id.peer_num).or_insert(false) = false;
+                }
+            }
         }
+    }
+
+    pub fn all_verified(&self) -> bool {
+        let all_peer_nums: Vec<i16> = self.peer_ids.ids.iter().map(|x| x.peer_num).collect();
+        all_peer_nums.iter()
+            .filter_map(|x| { self.verified_peers.get(x) })
+            .map(|x| !x)
+            .count() == 0
     }
 
     fn process_request_chunk(&mut self, request: RequestChunk, addr: SocketAddr) {
@@ -179,11 +202,23 @@ mod test {
     }
 
     #[test]
+    fn verify() -> Result<(), Box<dyn Error>> {
+        //setup_logger();
+        let mut swarm = Swarm::new("test_peer_verify", 8, 9270);
+        write("./test_peer_verify/sync0/test.txt", random_string(0.1))?;
+        swarm.peers[0].process_upload();
+        swarm.cycle(100);
+        swarm.peers[0].process_verify(Verify::Init, "127.0.0.1:9999".parse().unwrap());
+        swarm.cycle(10);
+        assert!(swarm.peers[0].all_verified());
+        Ok(())
+    }
+
+    #[test]
     fn transfer_many_peers() -> Result<(), Box<dyn Error>> {
         //setup_logger();
         let mut swarm = Swarm::new("test_peer_transfer_many_peers", 8, 9260);
-        let large_string = random_string(1.0);
-        write("./test_peer_transfer_many_peers/sync0/test.txt", large_string)?;
+        write("./test_peer_transfer_many_peers/sync0/test.txt", random_string(1.0))?;
         swarm.peers[0].process_upload();
         swarm.cycle(500);
         swarm.peers[2].process_download();

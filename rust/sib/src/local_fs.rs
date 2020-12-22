@@ -90,7 +90,7 @@ impl LocalFS {
         file_tree.blobs = all_hashes_no_dupe
             .drain()
             .map(|(hash, paths)| {
-                let (size, shard_hashes) = self.shards.stage(&paths[0], &store_path);
+                let (size, shard_hashes) = self.shards.stage(&paths[0]);
                 let relative_paths = paths
                     .iter()
                     .map(|p| {
@@ -113,6 +113,7 @@ impl LocalFS {
         let mut file_tree_path = PathBuf::from(store_path);
         file_tree_path.push(&file_tree_hash);
         write(file_tree_path, file_tree_json).expect("Failed to write file tree to shard");
+        self.save_head(file_tree_hash.clone());
         file_tree_hash
     }
 
