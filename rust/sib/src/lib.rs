@@ -12,11 +12,4 @@ pub mod reed_solomon;
 pub mod shard;
 pub mod swarm;
 pub mod util;
-//use peer::Peer;
-
-//fn main() {
-//    let cwd = std::env::current_dir().unwrap();
-//    let mut peer = Peer::new_default_test(&cwd, 0, 2, 8090);
-//    peer.cycle();
-//    println!("Hello, world!");
-//}
+pub mod cli;
