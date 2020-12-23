@@ -36,7 +36,7 @@ impl Net {
     pub fn recv(&self) -> Option<(Vec<u8>, SocketAddr)> {
         let mut buf = [0_u8; 1024];
         match &self.socket {
-            Some(ref s) => match s.recv_from(&mut buf) {
+            Some(ref s) => match s.recv_from(&mut buf) {  // todo: this system call takes 50% of cycle time.  Make async?
                 Ok((len_bytes_received, addr)) => {
                     let mut buf_vec = buf.to_vec();
                     buf_vec.resize(len_bytes_received, 0);
