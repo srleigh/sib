@@ -60,6 +60,14 @@ pub fn tree_compare<P: AsRef<Path>>(path1: P, path2: P) {
     assert_eq!(all_file_paths(path1), all_file_paths(path2));
 }
 
+
+pub fn setup_logger(level: log::LevelFilter) {
+    let logger = env_logger::Builder::new().filter(None, level).build();
+    async_log::Logger::wrap(logger, || 0) // should capture thread id instead of 0
+        .start(log::LevelFilter::Trace)
+        .unwrap();
+}
+
 pub const CHUNK_SIZE: usize = 256;
 pub const NUM_SHARDS: usize = 8;
 pub type ShardHash = String;

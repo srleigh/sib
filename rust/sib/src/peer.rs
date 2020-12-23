@@ -57,15 +57,18 @@ impl Peer {
         }
     }
 
-    pub fn cycle(&mut self) {
-        self.ticks += 1;
+    pub fn cycle(&mut self) -> bool{
         if self.ticks % 1000 == 0 {
             info!("[{}] tick {}", self.peer_num, self.ticks);
         } else {
-            debug!("[{}] tick {}", self.peer_num, self.ticks);
+            trace!("[{}] tick {}", self.peer_num, self.ticks);
         }
+        self.ticks += 1;
 
-        self.process_payloads_in();
+        let should_exit = self.process_payloads_in();
+        if should_exit{
+            return true;
+        }
 
         let my_shards = self.peer_ids.get_shards(self.peer_num);
         if let Some((request_chunk, request_by)) = self.local_fs.get_next_download(my_shards) {
@@ -77,9 +80,11 @@ impl Peer {
         }
 
         self.local_fs.cycle(self.ticks);
+        false
     }
 
-    fn process_payloads_in(&mut self) {
+    fn process_payloads_in(&mut self) -> bool{
+        let mut should_exit = false;
         if let Some((payload, addr)) = self.recv() {
             debug!("[{}] Processing {}", self.peer_num, payload_to_str(&payload));
             match payload {
@@ -96,6 +101,9 @@ impl Peer {
                     let my_shards = self.peer_ids.get_shards(self.peer_num);
                     self.local_fs.clean(my_shards);
                 }
+                Payload::Exit => {
+                    should_exit = true;
+                }
                 Payload::Upload => {
                     self.process_upload();
                 }
@@ -110,11 +118,9 @@ impl Peer {
                 Payload::RequestChunk(s) => {
                     self.process_request_chunk(s, addr);
                 }
-                _ => {
-                    warn!("[{}] Processing unknow packet???", self.peer_num);
-                }
             }
         }
+        should_exit
     }
 
     pub fn clean_all(&self) {
@@ -207,13 +213,6 @@ mod test {
     use std::error::Error;
     use std::fs::*;
     use std::result::Result;
-
-    fn setup_logger() {
-        let logger = env_logger::Builder::new().filter(None, log::LevelFilter::Trace).build();
-        async_log::Logger::wrap(logger, || 0) // should capture thread id instead of 0
-            .start(log::LevelFilter::Trace)
-            .unwrap();
-    }
 
     #[test]
     fn clean() -> Result<(), Box<dyn Error>> {
