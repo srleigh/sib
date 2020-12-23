@@ -34,12 +34,13 @@ impl Net {
     ///
     /// Returns None if no packet was received
     pub fn recv(&self) -> Option<(Vec<u8>, SocketAddr)> {
-        let mut buf = vec![0_u8; 1024];
+        let mut buf = [0_u8; 1024];
         match &self.socket {
             Some(ref s) => match s.recv_from(&mut buf) {
                 Ok((len_bytes_received, addr)) => {
-                    buf.resize(len_bytes_received, 0);
-                    Some((buf, addr))
+                    let mut buf_vec = buf.to_vec();
+                    buf_vec.resize(len_bytes_received, 0);
+                    Some((buf_vec, addr))
                 }
                 Err(ref e) if e.kind() == ErrorKind::WouldBlock => None,
                 Err(ref e) => panic!("Error receiveing from socket: {:?}", e),
