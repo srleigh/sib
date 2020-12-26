@@ -1,7 +1,7 @@
 use crate::file_tree::{FileTree, FileTreeShardIter};
 use crate::payloads::{RequestChunk, SaveChunk};
 use crate::shard::{Shard, Shards};
-use crate::util::{sha256_hash, string_to_vec_bool, ShardHash, CHUNK_SIZE, setup_logger};
+use crate::util::{sha256_hash, string_to_vec_bool, ShardHash, CHUNK_SIZE, setup_logger, DATA_SHARDS};
 use log::{debug, info, trace, warn};
 use std::collections::{HashMap, HashSet};
 use std::fs::{create_dir_all, read, read_dir, read_to_string, write};
@@ -121,8 +121,7 @@ impl LocalFS {
         if tick % 20 != 0 {
             return;
         }
-        // this only does checkout when all chunks are received, but we want to checkout whenever we have enough shards
-        if self.verify_all_downloaded() {
+        if self.can_do_checkout() {
             let head_hash = self.load_head();
             debug!("Downloads finished, doing checkout of file tree {}", head_hash);
             self.checkout(&head_hash);
@@ -237,13 +236,16 @@ impl LocalFS {
             == 0
     }
 
-    pub fn verify_all_downloaded(&mut self) -> bool {
+    pub fn can_do_checkout(&mut self) -> bool {
         match self.download_state {
             DownloadState::Checkout(ref ft) => {
-                let mut file_tree_iter = ft.clone();
-                file_tree_iter.reset();
-                let all_shards = string_to_vec_bool("11111111");
-                self.verify_tree(file_tree_iter, &all_shards)
+                // See if we have enough shards of every blob to do a checkout
+                for (_hash, (_size, shard_hashes, _paths)) in ft.file_tree.blobs.iter() {
+                    if shard_hashes.iter().filter(|x| self.shards.all_chunks_received(x)).count() < DATA_SHARDS {
+                        return false;
+                    }
+                }
+                true
             }
             _ => false,
         }

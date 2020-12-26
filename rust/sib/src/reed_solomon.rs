@@ -1,8 +1,6 @@
 use reed_solomon_erasure::galois_8::ReedSolomon;
 use reed_solomon_erasure::shards;
-
-const DATA_SHARDS: usize = 4;
-const PARITY_SHARDS: usize = 4;
+use crate::util::{PARITY_SHARDS, DATA_SHARDS};
 
 pub struct RSEnoder {
     encoder: ReedSolomon,

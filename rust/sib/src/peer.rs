@@ -321,7 +321,7 @@ mod test {
 
     #[test]
     fn transfer_small_file() -> Result<(), Box<dyn Error>> {
-        //setup_logger();
+        //setup_logger(log::LevelFilter::Trace);
         let mut swarm = Swarm::new("test_peer_transfer_small_file", 2, 9220);
         let small_string = random_string(0.1);
         write("./test_peer_transfer_small_file/sync0/test.txt", &small_string)?;

@@ -3,14 +3,14 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=3000 download
 
 #### Todo
  A
-[ ] reconstruct from missing shards
+[ ] Quic protocol (rust create: quinn)
+    [ ] congestion control
+    [ ] encryption
  B
 [ ] clean command cleans all peers
 [ ] chunk file actually write
-[ ] encrypt
+[ ] encrypt (rust crate: snow)
 [ ] compress
-[ ] Quic protocol
-    [ ] congestion control
 [ ] multiple peers store same shards
 [ ] move socket recv_form to separate thread.  System call is really really slow
  C
@@ -28,5 +28,6 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=3000 download
 [ ] show progress info (eg. upload/download)
 
 #### Done
+[x] reconstruct from missing shards
 [x] broadcast to discover local peers
 [x] command to add/change/update peer info
