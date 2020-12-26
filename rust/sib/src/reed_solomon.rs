@@ -1,15 +1,17 @@
 use reed_solomon_erasure::galois_8::ReedSolomon;
 use reed_solomon_erasure::shards;
 
+const DATA_SHARDS: usize = 4;
+const PARITY_SHARDS: usize = 4;
+
 pub struct RSEnoder {
     encoder: ReedSolomon,
 }
 
 impl RSEnoder {
     pub fn new() -> RSEnoder {
-        // 4 data shards, 4 parity shards
         RSEnoder {
-            encoder: ReedSolomon::new(4, 4).unwrap(),
+            encoder: ReedSolomon::new(DATA_SHARDS, PARITY_SHARDS).unwrap(),
         }
     }
 
@@ -24,8 +26,12 @@ impl RSEnoder {
         shards
     }
 
-    pub fn decode(&self, shards_in: &Vec<Vec<u8>>) -> Vec<u8> {
-        let mut shards: Vec<_> = shards_in.iter().cloned().map(Some).collect();
+    pub fn decode(&self, shards_in: &Vec<Option<Vec<u8>>>) -> Vec<u8> {
+        let mut shards = shards_in.clone();
+        let missing_shards = shards.iter().filter(|x| !x.is_some()).count();
+        if missing_shards > PARITY_SHARDS {
+            panic!("Missing too many shards to reconstruct.  Parity shards: {}, missing shards: {}", PARITY_SHARDS, missing_shards);
+        }
         self.encoder.reconstruct(&mut shards).unwrap();
         let result: Vec<_> = shards.into_iter().filter_map(|x| x).collect();
         let mut out: Vec<u8> = result.into_iter().flatten().collect();
@@ -42,7 +48,8 @@ mod test {
     fn encode_decode_simple() {
         let _encoder = RSEnoder::new();
         let test_vec = vec![0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7];
-        let shards = _encoder.encode(&test_vec);
+        let shards_encoded = _encoder.encode(&test_vec);
+        let shards: Vec<_> = shards_encoded.iter().cloned().map(Some).collect();
         let out_vec = _encoder.decode(&shards);
         assert_eq!(test_vec, out_vec);
     }

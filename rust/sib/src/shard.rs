@@ -2,7 +2,7 @@ use crate::chunker::Chunker;
 use crate::payloads::SaveChunk;
 use crate::reed_solomon::RSEnoder;
 use crate::util::{sha256_hash, ShardHash, CHUNK_SIZE};
-use log::{info, trace, warn};
+use log::{info, trace, warn, debug};
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 use std::fs::{create_dir_all, metadata, read, remove_dir_all, remove_file, write, File, OpenOptions};
@@ -102,13 +102,28 @@ impl Shard {
         }
     }
 
-    pub fn read_all(&mut self) -> String {
+    pub fn read_to_string(&mut self) -> String {
         self.ensure_open();
         match self.file {
             Some(ref mut f) => {
                 f.seek(SeekFrom::Start(0)).expect("Seek error");
                 let mut buffer = String::new();
                 f.read_to_string(&mut buffer).expect("Read error");
+                buffer
+            }
+            None => {
+                panic!("Reading whole shard failed")
+            }
+        }
+    }
+
+    pub fn read_to_end(&mut self) -> Vec<u8> {
+        self.ensure_open();
+        match self.file {
+            Some(ref mut f) => {
+                f.seek(SeekFrom::Start(0)).expect("Seek error");
+                let mut buffer = Vec::new();
+                f.read_to_end(&mut buffer).expect("Read error");
                 buffer
             }
             None => {
@@ -173,23 +188,24 @@ impl Shards {
                 shard_path.push(".sib/store");
                 shard_path.push(&hash);
                 self.write_all(hash.clone(), x);
-                //write(&shard_path, x).expect("Failed to write shard to file");
                 hash
             })
             .collect();
         (size, shard_hashes)
     }
 
-    pub fn checkout(&self, hash: String, size: usize, shard_hashes: Vec<String>, out_paths: Vec<PathBuf>) {
+    pub fn checkout(&mut self, hash: String, size: usize, shard_hashes: Vec<String>, out_paths: Vec<PathBuf>) {
+        trace!("Checking out {}", hash);
         let mut store_path = PathBuf::from(&self.sync_path);
         store_path.push(".sib/store");
         let rs_encoder = RSEnoder::new();
-        let shards = shard_hashes
+        let shards: Vec<Option<Vec<u8>>> = shard_hashes
             .iter()
             .map(|hash| {
-                let mut shard_path = PathBuf::from(&store_path);
-                shard_path.push(hash);
-                read(shard_path).expect("Failed reading shard file")
+                if !self.all_chunks_received(&hash){
+                    return None;
+                }
+                Some(self.read_to_end(hash.clone()))
             })
             .collect();
         let mut decoded_file = rs_encoder.decode(&shards);
@@ -225,9 +241,14 @@ impl Shards {
         shard.save_chunk(chunk.shard_size, chunk.data, chunk.chunk_idx);
     }
 
-    pub fn read_all(&mut self, hash: ShardHash) -> String {
+    pub fn read_to_string(&mut self, hash: ShardHash) -> String {
         let shard = self.get_or_insert_shard(0, hash.clone());
-        shard.read_all()
+        shard.read_to_string()
+    }
+
+    pub fn read_to_end(&mut self, hash: ShardHash) -> Vec<u8> {
+        let shard = self.get_or_insert_shard(0, hash.clone());
+        shard.read_to_end()
     }
 
     pub fn get_size(&mut self, hash: ShardHash) -> u64 {

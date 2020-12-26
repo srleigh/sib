@@ -1,7 +1,7 @@
 use crate::file_tree::{FileTree, FileTreeShardIter};
 use crate::payloads::{RequestChunk, SaveChunk};
 use crate::shard::{Shard, Shards};
-use crate::util::{sha256_hash, string_to_vec_bool, ShardHash, CHUNK_SIZE};
+use crate::util::{sha256_hash, string_to_vec_bool, ShardHash, CHUNK_SIZE, setup_logger};
 use log::{debug, info, trace, warn};
 use std::collections::{HashMap, HashSet};
 use std::fs::{create_dir_all, read, read_dir, read_to_string, write};
@@ -121,15 +121,16 @@ impl LocalFS {
         if tick % 20 != 0 {
             return;
         }
+        // this only does checkout when all chunks are received, but we want to checkout whenever we have enough shards
         if self.verify_all_downloaded() {
             let head_hash = self.load_head();
-            trace!("Downloads finished, doing checkout of file tree {}", head_hash);
+            debug!("Downloads finished, doing checkout of file tree {}", head_hash);
             self.checkout(&head_hash);
             self.download_state = DownloadState::Done;
         }
     }
 
-    pub fn checkout(&self, file_tree_hash: &str) {
+    pub fn checkout(&mut self, file_tree_hash: &str) {
         let mut file_tree_path = PathBuf::from(&self.sync_path);
         file_tree_path.push(".sib/store");
         file_tree_path.push(file_tree_hash);
@@ -261,7 +262,7 @@ impl LocalFS {
     }
 
     fn make_file_tree_iter(&mut self, file_tree_hash: ShardHash) -> FileTreeShardIter {
-        let file_tree_str = self.shards.read_all(file_tree_hash);
+        let file_tree_str = self.shards.read_to_string(file_tree_hash);
         let file_tree = FileTree::decode(&file_tree_str);
         FileTreeShardIter::new(file_tree)
     }
@@ -278,7 +279,7 @@ impl LocalFS {
                 let total_chunks = (chunk.shard_size + CHUNK_SIZE as u64 - 1) / CHUNK_SIZE as u64;
                 if chunk.chunk_idx == (total_chunks - 1) {
                     // last chunk of file tree received
-                    let file_tree_str = self.shards.read_all(file_tree_state.hash.clone());
+                    let file_tree_str = self.shards.read_to_string(file_tree_state.hash.clone());
                     let file_tree = FileTree::decode(&file_tree_str);
                     let file_tree_shard_iterator = FileTreeShardIter::new(file_tree);
                     let shard_chunk_0_state = (file_tree_shard_iterator, Some(peer_num));
@@ -326,6 +327,7 @@ mod test {
 
     #[test]
     fn stage_checkout() -> Result<(), Box<dyn Error>> {
+        //setup_logger(log::LevelFilter::Trace);
         let curr_dir = std::env::current_dir()?;
         let mut p_sync = PathBuf::from(&curr_dir);
         p_sync.push("temp_local_fs_stage/sync");
