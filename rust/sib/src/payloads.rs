@@ -1,5 +1,6 @@
 use crate::util::{ShardHash, CHUNK_SIZE};
 use serde::{Deserialize, Serialize};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum Payload {
@@ -11,6 +12,7 @@ pub enum Payload {
     Download,
     Verify(Verify),
     Clean,
+    PeerId(PeerId),
     SaveChunk(SaveChunk),
     RequestChunk(RequestChunk),
 }
@@ -25,10 +27,19 @@ pub fn payload_to_str(payload: &Payload) -> String {
         Payload::Download => String::from("Download"),
         Payload::Verify(_) => String::from("Verify"),
         Payload::Clean => String::from("Clean"),
+        Payload::PeerId(_) => String::from("PeerId"),
         Payload::SaveChunk(_) => String::from("SaveChunk"),
         Payload::RequestChunk(_) => String::from("RequestChunk"),
     }
 }
+
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub struct PeerId {
+    pub peer_num: i16,
+    pub addr: SocketAddr,
+    pub shards: Vec<bool>,
+}
+
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum Verify {

@@ -3,13 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::fs::{read_to_string, write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::Path;
-
-#[derive(Serialize, Deserialize, Debug, PartialEq)]
-pub struct PeerId {
-    pub peer_num: i16,
-    pub addr: SocketAddr,
-    pub shards: Vec<bool>,
-}
+use crate::payloads::PeerId;
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub struct PeerIds {
@@ -125,13 +119,24 @@ impl PeerIds {
         write(&path, json_str).expect("Could not write peer IDs to json file");
     }
 
+    pub fn set(&mut self, peer_id: &PeerId) {
+        if let Some(pos) = self.ids.iter().position(|x| x.peer_num == peer_id.peer_num) {
+            self.ids.remove(pos);
+        }
+        self.ids.push(peer_id.clone());
+    }
+
     pub fn get_address(&self, peer_num: i16) -> SocketAddr {
+        self.get_peer_id(peer_num).addr
+    }
+
+    pub fn get_peer_id(&self, peer_num: i16) -> PeerId {
         let peer = self
             .ids
             .iter()
             .find(|x| x.peer_num == peer_num)
             .expect("Tried to get peer address by peer num, but peer num not found");
-        peer.addr
+        peer.clone()
     }
 
     pub fn get_address_by_shard(&self, shard: i16) -> SocketAddr {

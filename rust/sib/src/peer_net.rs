@@ -15,9 +15,22 @@ impl Net {
     pub fn bind(&mut self, addr: SocketAddr) -> std::io::Result<()> {
         let s = UdpSocket::bind(addr)?;
         s.set_nonblocking(true)?;
+        s.set_broadcast(true)?;
         self.socket = Some(s);
         Ok(())
     }
+
+    pub fn broadcast(&self, data: &[u8], port: u16) -> std::io::Result<usize> {
+        let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(255,255,255,255)), port);
+        match self.socket {
+            Some(ref s) => s.send_to(data, addr),
+            _ => Err(Error::new(
+                ErrorKind::NotConnected,
+                "Tried to send data over unconnected socket",
+            )),
+        }
+    }
+
 
     /// Returns number of bytes sent
     pub fn send(&self, data: &[u8], addr: SocketAddr) -> std::io::Result<usize> {
