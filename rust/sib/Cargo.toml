@@ -19,6 +19,7 @@ lto = true
 
 [profile.bench]
 debug = true
+lto = true
 
 [dependencies]
 async-log = "2.0.0"
@@ -27,8 +28,9 @@ clap = "3.0.0-beta.2"
 env_logger = "0.8.2"
 hex = "0.4.2"
 log = "0.4.11"
-quiche = "0.6.0"
-quinn = "0.6.1"
+# latest crate is not working so use master
+# quiche = "0.6.0"
+quiche = {git = "https://github.com/cloudflare/quiche"}
 rand = "0.8.0"
 reed-solomon-erasure = "4.0.2"
 serde = { version = "1.0.118", features = ["derive"] }
