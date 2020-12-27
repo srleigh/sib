@@ -11,11 +11,12 @@ const MAX_DATAGRAM_SIZE: usize = 1350;
 struct Quiche{
     socket: Option<UdpSocket>,
     quic_conn: Option<Pin<Box<quiche::Connection>>>,
+    name: String
 }
 
 impl Quiche {
-    pub fn new() -> Quiche {
-        Quiche {socket: None, quic_conn: None}
+    pub fn new(name: String) -> Quiche {
+        Quiche {socket: None, quic_conn: None, name}
     }
 
     pub fn bind(&mut self, addr: SocketAddr) -> std::io::Result<()> {
@@ -101,6 +102,7 @@ impl Quiche {
     }
 
     pub fn cycle(&mut self, addr: SocketAddr){
+        trace!("cycle {}", self.name);
         let mut data = [0_u8;1024*1024];
 		loop{
 			let mut bytes_sent = 0;
@@ -108,11 +110,11 @@ impl Quiche {
 				bytes_sent = match conn.send(&mut data) {
 					Ok(b) => b,
 					Err(quiche::Error::Done) => {
-						trace!("send done {}", addr);
+						trace!("{}: send done", self.name);
 						break;
 					},
 					Err(_e) => {
-						trace!("send error {}", addr);
+						trace!("{}: send error", self.name);
 						break;
 					},
 				};
@@ -131,13 +133,13 @@ impl Quiche {
 			if let Some(ref mut conn) = self.quic_conn{
 				let _read = match conn.recv(&mut recv_buf[0..len]) {
 					Ok(_v) => { 
-						trace!("recv from {}", addr);
+						trace!("{}: recv from {}", self.name, addr);
 					},
 					Err(quiche::Error::Done) => { 
-						trace!("recv done");
+						trace!("{}: recv done", self.name);
 						return; },
 					Err(e) => { 
-						trace!("recv error {}, {:?}", addr, e);
+						trace!("{}: recv error {}, {:?}", self.name, addr, e);
 						return; },
 				};
 			}
@@ -147,6 +149,9 @@ impl Quiche {
     pub fn connect(&mut self) {
         let mut config = Config::new(quiche::PROTOCOL_VERSION).unwrap();
         config.verify_peer(false);
+        config
+            .set_application_protos(b"\x05hq-29\x05hq-28\x05hq-27\x08http/0.9")
+            .unwrap();
 		config.set_max_idle_timeout(5000);
 		config.set_max_recv_udp_payload_size(MAX_DATAGRAM_SIZE);
 		config.set_max_send_udp_payload_size(MAX_DATAGRAM_SIZE);
@@ -172,6 +177,9 @@ impl Quiche {
 		config
 			.load_priv_key_from_pem_file("./src/cert.key")
 			.unwrap();
+        config
+            .set_application_protos(b"\x05hq-29\x05hq-28\x05hq-27\x08http/0.9")
+            .unwrap();
 		config.set_max_idle_timeout(5000);
 		config.set_max_recv_udp_payload_size(MAX_DATAGRAM_SIZE);
 		config.set_max_send_udp_payload_size(MAX_DATAGRAM_SIZE);
@@ -207,12 +215,12 @@ mod test {
     use crate::util::setup_logger;
 
     #[test]
-    fn init() -> Result<(), Box<dyn Error>> {
-        setup_logger(log::LevelFilter::Trace);
-        let mut quiche1 = Quiche::new();
+    fn quiche() -> Result<(), Box<dyn Error>> {
+        //setup_logger(log::LevelFilter::Trace);
+        let mut quiche1 = Quiche::new(String::from("client"));
         let addr1: SocketAddr = "127.0.0.1:7991".parse().unwrap();
         quiche1.bind(addr1).unwrap();
-        let mut quiche2 = Quiche::new();
+        let mut quiche2 = Quiche::new(String::from("server"));
         let addr2: SocketAddr = "127.0.0.1:7992".parse().unwrap();
         quiche2.bind(addr2).unwrap();
         //let data = vec![1,2,3]; 
@@ -224,7 +232,7 @@ mod test {
             quiche2.cycle(addr1);
         }
         assert!(quiche1.is_quic_connect());
-        //assert!(quiche2.is_quic_connect());
+        assert!(quiche2.is_quic_connect());
         Ok(())
     }
 }
