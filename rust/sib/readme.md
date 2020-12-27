@@ -3,7 +3,7 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=3000 download
 
 #### Todo
  A
-[ ] Quic protocol (rust create: quinn)
+[ ] Quic protocol (rust create: quiche)
     [ ] congestion control
     [ ] encryption
  B
@@ -14,6 +14,7 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=3000 download
 [ ] multiple peers store same shards
 [ ] move socket recv_form to separate thread.  System call is really really slow
  C
+[ ] integration tests
 [ ] accounts
 [ ] relay
 [ ] hole punch

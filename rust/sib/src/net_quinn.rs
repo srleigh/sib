@@ -3,14 +3,16 @@ use quiche::ConnectionId;
 use quiche::{connect, accept};
 use std::io::{Error, ErrorKind};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use std::pin::Pin;
 
 struct Quiche{
     socket: Option<UdpSocket>,
+    quic_conn: Option<Pin<Box<quiche::Connection>>>
 }
 
 impl Quiche {
     pub fn new() -> Quiche {
-        Quiche {socket: None}
+        Quiche {socket: None, quic_conn: None}
     }
 
     pub fn bind(&mut self, addr: SocketAddr) -> std::io::Result<()> {
@@ -47,18 +49,55 @@ impl Quiche {
         }
     }
 
-    pub fn connect(&self) {
-        let mut config = quiche::Config::new(quiche::PROTOCOL_VERSION).unwrap();
+    pub fn connect(&mut self) {
+        let mut config = Config::new(quiche::PROTOCOL_VERSION).unwrap();
         config.verify_peer(false);
-
         let scid = vec![1,2,3];
-        //let scid = quiche::ConnectionId::from_vec(scid);
-        //let id = quiche::ConnectionId{};
+        let scid = ConnectionId::from_vec(scid);
+        let server_name = String::from("testServer");
+        self.quic_conn = Some(connect(Some(&server_name), &scid, &mut config).unwrap());
     }
 
-    pub fn accept(&self) {
+    pub fn accept(&mut self) {
         let mut config = quiche::Config::new(quiche::PROTOCOL_VERSION).unwrap();
         config.verify_peer(false);
+        let scid = vec![1,2,3];
+        let scid = ConnectionId::from_vec(scid);
+        self.quic_conn = Some(accept(&scid, None, &mut config).unwrap());
+    }
+
+
+    pub fn cycle(&mut self) {
+        let mut buf = [0_u8; 1024*1024];
+        if let Some(sock) = &self.socket{
+            let read = sock.recv(&mut buf).unwrap();
+            if let Some(ref mut conn) = self.quic_conn{
+                let _read = match conn.recv(&mut buf[..read]) {
+                    Ok(v) => v,
+                    Err(quiche::Error::Done) => {
+                        // Done reading.
+                        return;
+                    },
+                    Err(_e) => {
+                        // An error occurred, handle it.
+                        return;
+                    },
+                };
+
+                let write = match conn.send(&mut buf) {
+                    Ok(v) => v,
+                    Err(quiche::Error::Done) => {
+                        // Done writing.
+                        return;
+                    },
+                    Err(_e) => {
+                        // An error occurred, handle it.
+                        return;
+                    },
+                };
+                sock.send(&buf[..write]).unwrap();
+            }
+        }
     }
 }
 
@@ -82,6 +121,7 @@ mod test {
         quiche1.send(&data, addr2).unwrap();
         quiche1.connect();
         quiche2.accept();
+        //quiche1.cycle();
         Ok(())
     }
 }
