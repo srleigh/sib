@@ -9,13 +9,15 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::pin::Pin;
 
 const MAX_DATAGRAM_SIZE: usize = 1350;
+const STREAM_ID: u64 = 2;
 
 struct Quiche {
     socket: Option<UdpSocket>,
     quic_conn: Option<Pin<Box<quiche::Connection>>>,
     name: String,
     quic_recieved_bytes: VecDeque<u8>,
-    quic_to_send_bytes: VecDeque<u8>,
+    // Currently one bad peer can block communication for all.  Might need this buffer for every connection.
+    quic_to_send_bytes: VecDeque<u8>,  
     quic_connections: HashMap<SocketAddr, Pin<Box<quiche::Connection>>>,
 }
 
@@ -174,7 +176,20 @@ impl Quiche {
         config
     }
 
-    pub fn connect(&mut self, addr: SocketAddr) {
+    /// Connect/accept Quic
+    ///
+    /// Quic is server/client with slightly asymetric connections, and we want p2p with
+    /// symmetric connections.  For consistency this will map the larger peer number to the server.
+    pub fn quic_bind(&mut self, addr: SocketAddr, peer_num: i16, my_peer_num: i16){
+        if my_peer_num < peer_num{
+            self.connect(addr);
+        } else {
+            self.accept(addr);
+        }
+    }
+
+    /// Quic connect
+    fn connect(&mut self, addr: SocketAddr) {
         let mut config = Quiche::default_config();
         let scid = ConnectionId::from_vec(vec![1, 2, 3]);
         let server_name = String::from("testServer");
@@ -182,7 +197,8 @@ impl Quiche {
             .insert(addr, connect(Some(&server_name), &scid, &mut config).unwrap());
     }
 
-    pub fn accept(&mut self, addr: SocketAddr) {
+    /// Quic accept
+    fn accept(&mut self, addr: SocketAddr) {
         let mut config = Quiche::default_config();
         config.load_cert_chain_from_pem_file("./src/cert.crt").unwrap();
         config.load_priv_key_from_pem_file("./src/cert.key").unwrap();
@@ -198,13 +214,28 @@ impl Quiche {
         false
     }
 
+    /// Sends data through Quic connection
+    ///
+    /// Never fails (as long as the connection actually exists), but the data may wait in a queue
+    /// until congestion is reduced.
     pub fn send_quic_packet(&mut self, data: &[u8], addr: SocketAddr) {
+        let mut data_len: VecDeque<u8> = VecDeque::from((data.len() as u16).to_be_bytes().to_vec());
+        self.quic_to_send_bytes.append(&mut data_len);
+        let mut data_queue: VecDeque<u8> = VecDeque::from(data.to_vec());
+        self.quic_to_send_bytes.append(&mut data_queue);
+
         if let Some(ref mut conn) = &mut self.quic_connections.get_mut(&addr) {
-            let data_len = (data.len() as u16).to_be_bytes();
-            let stream_id = 4_u64;
-            conn.stream_send(stream_id, &data_len, false).unwrap();
-            conn.stream_send(stream_id, &data, false).unwrap();
+            let to_send = self.quic_to_send_bytes.make_contiguous();
+            let bytes_sent = conn.stream_send(STREAM_ID, &to_send, false).unwrap();
+            self.quic_to_send_bytes.drain(0..bytes_sent);
         }
+        else{
+            error!("tried to send quic packet on non-existant connection");
+        }
+    }
+
+    pub fn can_send_quic_packet(&self) -> bool {
+        return self.quic_to_send_bytes.len() == 0
     }
 }
 
@@ -219,15 +250,15 @@ mod test {
 
     #[test]
     fn handshake() -> Result<(), Box<dyn Error>> {
-        //setup_logger(log::LevelFilter::Trace);
+        setup_logger(log::LevelFilter::Trace);
         let mut quiche1 = Quiche::new(String::from("client"));
         let addr1: SocketAddr = "127.0.0.1:7991".parse().unwrap();
         quiche1.bind(addr1).unwrap();
         let mut quiche2 = Quiche::new(String::from("server"));
         let addr2: SocketAddr = "127.0.0.1:7992".parse().unwrap();
         quiche2.bind(addr2).unwrap();
-        quiche1.connect(addr2);
-        quiche2.accept(addr1);
+        quiche1.quic_bind(addr2, 2, 1);
+        quiche2.quic_bind(addr1, 1, 2);
         for _i in 0..10 {
             quiche1.cycle();
             quiche2.cycle();
@@ -235,14 +266,19 @@ mod test {
         assert!(quiche1.is_quic_connect(addr2));
         assert!(quiche2.is_quic_connect(addr1));
 
-        let data_in = vec![1, 2, 3];
-        quiche1.send_quic_packet(&data_in, addr2);
+
+        let data_in1 = vec![1, 2, 3];
+        let data_in2 = vec![4, 5];
+        quiche1.send_quic_packet(&data_in1, addr2);
+ //       quiche2.send_quic_packet(&data_in2, addr1);
         for _i in 0..5 {
             quiche1.cycle();
             quiche2.cycle();
         }
-        let data_out = quiche2.recv_quic_packet(addr1).unwrap();
-        assert_eq!(data_in, data_out);
+        let data_out1 = quiche2.recv_quic_packet(addr1).unwrap();
+//        let data_out2 = quiche1.recv_quic_packet(addr2).unwrap();
+        assert_eq!(data_in1, data_out1);
+        //assert_eq!(data_in2, data_out2);
 
         Ok(())
     }
