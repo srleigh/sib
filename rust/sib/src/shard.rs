@@ -2,7 +2,7 @@ use crate::chunker::Chunker;
 use crate::payloads::SaveChunk;
 use crate::reed_solomon::RSEnoder;
 use crate::util::{sha256_hash, ShardHash, CHUNK_SIZE};
-use log::{info, trace, warn, debug};
+use log::{debug, info, trace, warn};
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 use std::fs::{create_dir_all, metadata, read, remove_dir_all, remove_file, write, File, OpenOptions};
@@ -202,7 +202,7 @@ impl Shards {
         let shards: Vec<Option<Vec<u8>>> = shard_hashes
             .iter()
             .map(|hash| {
-                if !self.all_chunks_received(&hash){
+                if !self.all_chunks_received(&hash) {
                     return None;
                 }
                 Some(self.read_to_end(hash.clone()))

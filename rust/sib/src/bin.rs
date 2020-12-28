@@ -1,6 +1,6 @@
-use sib::peer::Peer;
 use clap::App;
 use sib::cli::Cli;
+use sib::peer::Peer;
 use sib::util::setup_logger;
 use std::{thread, time};
 
@@ -23,36 +23,30 @@ fn main() {
     setup_logger(log::LevelFilter::Debug);
 
     if matches.is_present("server") {
-        let peer_num :i16 = matches.value_of_t("number").unwrap();
+        let peer_num: i16 = matches.value_of_t("number").unwrap();
         let cwd = std::env::current_dir().unwrap();
         let mut peer = Peer::new_default_test(&cwd, peer_num, 2, 8888);
-        loop{
+        loop {
             let should_exit = peer.cycle();
             if should_exit {
                 break;
             }
             thread::sleep(time::Duration::from_millis(1));
         }
-    }
-    else{
+    } else {
         let cli = Cli::new();
-        let port :u16 = matches.value_of_t("port").unwrap();
+        let port: u16 = matches.value_of_t("port").unwrap();
         if matches.is_present("exit") {
             cli.exit(port);
-        }
-        else if matches.is_present("verify") {
+        } else if matches.is_present("verify") {
             cli.verify(port);
-        }
-        else if matches.is_present("clean") {
+        } else if matches.is_present("clean") {
             cli.clean(port);
-        }
-        else if matches.is_present("download") {
+        } else if matches.is_present("download") {
             cli.download(port);
-        }
-        else if matches.is_present("upload") {
+        } else if matches.is_present("upload") {
             cli.upload(port);
-        }
-        else if matches.is_present("ping") {
+        } else if matches.is_present("ping") {
             cli.ping(port);
         }
     }

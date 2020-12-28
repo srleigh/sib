@@ -1,6 +1,6 @@
+use crate::util::{DATA_SHARDS, PARITY_SHARDS};
 use reed_solomon_erasure::galois_8::ReedSolomon;
 use reed_solomon_erasure::shards;
-use crate::util::{PARITY_SHARDS, DATA_SHARDS};
 
 pub struct RSEnoder {
     encoder: ReedSolomon,
@@ -28,7 +28,10 @@ impl RSEnoder {
         let mut shards = shards_in.clone();
         let missing_shards = shards.iter().filter(|x| !x.is_some()).count();
         if missing_shards > PARITY_SHARDS {
-            panic!("Missing too many shards to reconstruct.  Parity shards: {}, missing shards: {}", PARITY_SHARDS, missing_shards);
+            panic!(
+                "Missing too many shards to reconstruct.  Parity shards: {}, missing shards: {}",
+                PARITY_SHARDS, missing_shards
+            );
         }
         self.encoder.reconstruct(&mut shards).unwrap();
         let result: Vec<_> = shards.into_iter().filter_map(|x| x).collect();

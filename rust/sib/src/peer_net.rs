@@ -21,7 +21,7 @@ impl Net {
     }
 
     pub fn broadcast(&self, data: &[u8], port: u16) -> std::io::Result<usize> {
-        let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(255,255,255,255)), port);
+        let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(255, 255, 255, 255)), port);
         match self.socket {
             Some(ref s) => s.send_to(data, addr),
             _ => Err(Error::new(
@@ -30,7 +30,6 @@ impl Net {
             )),
         }
     }
-
 
     /// Returns number of bytes sent
     pub fn send(&self, data: &[u8], addr: SocketAddr) -> std::io::Result<usize> {
@@ -49,7 +48,8 @@ impl Net {
     pub fn recv(&self) -> Option<(Vec<u8>, SocketAddr)> {
         let mut buf = [0_u8; 1024];
         match &self.socket {
-            Some(ref s) => match s.recv_from(&mut buf) {  // todo: this system call takes 50% of cycle time.  Make async?
+            Some(ref s) => match s.recv_from(&mut buf) {
+                // todo: this system call takes 50% of cycle time.  Make async?
                 Ok((len_bytes_received, addr)) => {
                     let mut buf_vec = buf.to_vec();
                     buf_vec.resize(len_bytes_received, 0);

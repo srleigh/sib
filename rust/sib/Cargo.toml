@@ -32,14 +32,13 @@ log = "0.4.11"
 # quiche = "0.6.0"
 quiche = {git = "https://github.com/cloudflare/quiche"}
 #quinn = "0.6.1"
-quinn = { git = "https://github.com/quinn-rs/quinn", branch = "main"}
+#quinn = { git = "https://github.com/quinn-rs/quinn", branch = "main"}
 #rustls = { version = "*", features = ["dangerous_configuration", "quic"] }
 rand = "0.8.0"
 reed-solomon-erasure = "4.0.2"
 serde = { version = "1.0.118", features = ["derive"] }
 serde_json = "1.0.60"
 sha2 = "0.9.2"
-rcgen = "0.8"
 
 [dev-dependencies]
 criterion = "0.3"
@@ -48,6 +47,3 @@ criterion = "0.3"
 name = "bench"
 harness = false
 
-[features]
-default = ["rustls"]
-rustls = []

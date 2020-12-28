@@ -1,5 +1,5 @@
 use crate::local_fs::{LocalFS, RequestBy};
-use crate::payloads::{payload_to_str, Payload, RequestChunk, SaveChunk, Verify, PeerId};
+use crate::payloads::{payload_to_str, Payload, PeerId, RequestChunk, SaveChunk, Verify};
 use crate::peer_id::PeerIds;
 use crate::peer_net::Net;
 use crate::util::ShardHash;
@@ -9,7 +9,7 @@ use std::error::Error;
 use std::fs::create_dir_all;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
-use std::time::{Instant, Duration};
+use std::time::{Duration, Instant};
 
 pub struct Peer {
     local_fs: LocalFS,
@@ -61,7 +61,7 @@ impl Peer {
         }
     }
 
-    pub fn cycle(&mut self) -> bool{
+    pub fn cycle(&mut self) -> bool {
         if self.ticks % 1000 == 0 {
             info!("[{}] tick {}", self.peer_num, self.ticks);
         } else {
@@ -70,7 +70,7 @@ impl Peer {
         self.ticks += 1;
 
         let should_exit = self.process_payloads_in();
-        if should_exit{
+        if should_exit {
             return true;
         }
 
@@ -91,24 +91,26 @@ impl Peer {
     /// Our peer id info is broadcast every 5 seconds in case LAN IPs change
     ///
     /// It is currently assumed that ports never change
-    fn cycle_discovery(&mut self){
+    fn cycle_discovery(&mut self) {
         let five_seconds = Duration::new(5, 0);
         let now = Instant::now();
-        if now.duration_since(self.last_discovery_time) > five_seconds{
+        if now.duration_since(self.last_discovery_time) > five_seconds {
             self.last_discovery_time = now;
             let my_peer_id = self.peer_ids.get_peer_id(self.peer_num);
             let payload = Payload::PeerId(my_peer_id.clone());
             let broadcast_data = payload.encode().expect("Failed to encode broadcast packet");
-            for peer in self.peer_ids.ids.iter(){
-                if peer.peer_num == self.peer_num{
+            for peer in self.peer_ids.ids.iter() {
+                if peer.peer_num == self.peer_num {
                     continue;
                 }
-                self.net.broadcast(&broadcast_data, peer.addr.port()).expect("Failed to send broadcast packet");
+                self.net
+                    .broadcast(&broadcast_data, peer.addr.port())
+                    .expect("Failed to send broadcast packet");
             }
         }
     }
 
-    fn process_payloads_in(&mut self) -> bool{
+    fn process_payloads_in(&mut self) -> bool {
         let mut should_exit = false;
         if let Some((payload, addr)) = self.recv() {
             debug!("[{}] Processing {}", self.peer_num, payload_to_str(&payload));

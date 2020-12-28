@@ -1,21 +1,21 @@
-use crate::peer_net::Net;
 use crate::payloads::{Payload, Verify};
+use crate::peer_net::Net;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 
-pub struct Cli{
+pub struct Cli {
     net: Net,
 }
 
 impl Cli {
-    pub fn new () -> Cli {
+    pub fn new() -> Cli {
         let addr: SocketAddr = "127.0.0.1:9999".parse().unwrap();
-        Cli { net: Net::new(addr)}
+        Cli { net: Net::new(addr) }
     }
 
     pub fn exit(&self, port: u16) {
         self.send(Payload::Exit, port);
     }
-    
+
     pub fn upload(&self, port: u16) {
         self.send(Payload::Upload, port);
     }
@@ -31,7 +31,7 @@ impl Cli {
     pub fn clean(&self, port: u16) {
         self.send(Payload::Clean, port);
     }
-    
+
     pub fn verify(&self, port: u16) {
         self.send(Payload::Verify(Verify::Init), port);
     }

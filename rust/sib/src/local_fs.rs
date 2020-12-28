@@ -1,7 +1,7 @@
 use crate::file_tree::{FileTree, FileTreeShardIter};
 use crate::payloads::{RequestChunk, SaveChunk};
 use crate::shard::{Shard, Shards};
-use crate::util::{sha256_hash, string_to_vec_bool, ShardHash, CHUNK_SIZE, setup_logger, DATA_SHARDS};
+use crate::util::{setup_logger, sha256_hash, string_to_vec_bool, ShardHash, CHUNK_SIZE, DATA_SHARDS};
 use log::{debug, info, trace, warn};
 use std::collections::{HashMap, HashSet};
 use std::fs::{create_dir_all, read, read_dir, read_to_string, write};
@@ -241,7 +241,12 @@ impl LocalFS {
             DownloadState::Checkout(ref ft) => {
                 // See if we have enough shards of every blob to do a checkout
                 for (_hash, (_size, shard_hashes, _paths)) in ft.file_tree.blobs.iter() {
-                    if shard_hashes.iter().filter(|x| self.shards.all_chunks_received(x)).count() < DATA_SHARDS {
+                    if shard_hashes
+                        .iter()
+                        .filter(|x| self.shards.all_chunks_received(x))
+                        .count()
+                        < DATA_SHARDS
+                    {
                         return false;
                     }
                 }

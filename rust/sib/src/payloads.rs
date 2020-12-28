@@ -40,7 +40,6 @@ pub struct PeerId {
     pub shards: Vec<bool>,
 }
 
-
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum Verify {
     Init,

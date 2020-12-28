@@ -1,9 +1,9 @@
+use crate::payloads::PeerId;
 use crate::util::string_to_vec_bool;
 use serde::{Deserialize, Serialize};
 use std::fs::{read_to_string, write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::Path;
-use crate::payloads::PeerId;
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub struct PeerIds {
