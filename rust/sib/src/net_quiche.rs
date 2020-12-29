@@ -163,7 +163,8 @@ impl Net {
     }
 
     pub fn recv_any_quic_packet(&mut self) -> Option<(Vec<u8>, SocketAddr)> {
-        let addrs: Vec<SocketAddr> = self.quic_connections.iter().map(|(key, _val)| key.clone()).collect();
+        //let addrs: Vec<SocketAddr> = self.quic_connections.iter().map(|(key, _val)| key.clone()).collect();
+        let addrs: Vec<SocketAddr> = self.quic_connections.keys().map(|key| key.clone()).collect();
         for addr in addrs{
             let packet = self.recv_quic_packet(addr);
             if packet.is_some(){
