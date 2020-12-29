@@ -136,7 +136,7 @@ impl Net {
     /// Can/should be called repeatedly until None is returned
     pub fn recv_quic_packet(&mut self, addr: SocketAddr) -> Option<(Vec<u8>, SocketAddr)> {
         if let Some(ref mut conn_state) = &mut self.quic_connections.get_mut(&addr) {
-            let mut data = [0_u8; 1024 * 1024];
+            let mut data = [0_u8; 1024 * 4];
             for s in conn_state.conn.readable() {
                 while let Ok((read, _fin)) = conn_state.conn.stream_recv(s, &mut data) {
                     debug!("received stream data");
