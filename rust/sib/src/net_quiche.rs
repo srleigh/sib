@@ -78,35 +78,34 @@ impl Net {
         }
     }
 
+
     /// Send all data from quic out socket
     fn cycle_recv(&mut self) {
         let mut data = [0_u8; 1024 * 4];
-        let addrs: Vec<SocketAddr> = self.quic_connections.keys().map(|x| x.clone()).collect();
-        for addr in addrs {
-            loop {
-                let bytes_sent;
-                if let Some(ref mut conn_state) = self.quic_connections.get_mut(&addr) {
-                    bytes_sent = match conn_state.conn.send(&mut data) {
-                        Ok(b) => b,
-                        Err(quiche::Error::Done) => {
-                            trace!("send done");
-                            break;
-                        }
-                        Err(_e) => {
-                            trace!("send error");
-                            break;
-                        }
-                    };
-                } else {
-                    break;
+        for (addr, ref mut conn_state) in self.quic_connections.iter_mut(){
+            loop{
+                let bytes_sent = match conn_state.conn.send(&mut data) {
+                    Ok(b) => b,
+                    Err(quiche::Error::Done) => {
+                        trace!("send done");
+                        break;
+                    }
+                    Err(_e) => {
+                        trace!("send error");
+                        break;
+                    }
+                };
+
+                if let Some(ref s) = self.socket {
+                    s.send_to(&data[0..bytes_sent], addr).unwrap();
                 }
-                let mut buf: Vec<u8> = data.to_vec();
-                buf.resize(bytes_sent, 0);
-                self.send(&buf, addr).unwrap();
-                trace!("sent to {}", addr);
+                else{
+                    panic!("Tried to send data over unconnected socket");
+                }
             }
         }
     }
+
 
     /// Read all data from socket and forward to quic
     fn cycle_send(&mut self) {
