@@ -1,7 +1,8 @@
 use crate::local_fs::{LocalFS, RequestBy};
 use crate::payloads::{payload_to_str, Payload, PeerId, RequestChunk, SaveChunk, Verify};
 use crate::peer_id::PeerIds;
-use crate::peer_net::Net;
+//use crate::peer_net::Net;
+use crate::net_quiche::Net;
 use crate::util::ShardHash;
 use log::{debug, info, trace, warn};
 use std::collections::HashMap;
@@ -32,7 +33,7 @@ impl Peer {
         store_path.push(".sib/store");
         create_dir_all(&store_path).unwrap();
 
-        Peer {
+        let mut p = Peer {
             local_fs: LocalFS::new(&sync_path),
             net: Net::new(my_addr),
             peer_ids: peer_ids,
@@ -41,7 +42,9 @@ impl Peer {
             ticks: 0,
             verified_peers: HashMap::new(),
             last_discovery_time: Instant::now(),
-        }
+        };
+        p.quic_connect();
+        p
     }
 
     pub fn new(sync_path: &Path, peer_num: i16) -> Peer {
@@ -49,7 +52,7 @@ impl Peer {
         peer_id_path.push("/.sib/peerIds.json");
         let peer_ids = PeerIds::new(&peer_id_path);
         let my_addr = peer_ids.get_address(peer_num);
-        Peer {
+        let mut p = Peer {
             local_fs: LocalFS::new(&sync_path),
             net: Net::new(my_addr),
             peer_ids: peer_ids,
@@ -58,6 +61,17 @@ impl Peer {
             ticks: 0,
             verified_peers: HashMap::new(),
             last_discovery_time: Instant::now(),
+        };
+        p.quic_connect();
+        p
+    }
+
+    pub fn quic_connect(&mut self){
+        for peer in self.peer_ids.ids.iter(){
+            if peer.peer_num == self.peer_num{
+                continue;
+            }
+            self.net.quic_bind(peer.addr, peer.peer_num, self.peer_num);
         }
     }
 
@@ -69,6 +83,7 @@ impl Peer {
         }
         self.ticks += 1;
 
+        self.net.cycle();
         let should_exit = self.process_payloads_in();
         if should_exit {
             return true;
@@ -153,8 +168,9 @@ impl Peer {
         should_exit
     }
 
-    pub fn clean_all(&self) {
-        for peer_id in self.peer_ids.ids.iter() {
+    pub fn clean_all(&mut self) {
+        let peer_ids = self.peer_ids.ids.clone();
+        for peer_id in peer_ids {
             self.send(Payload::Clean, peer_id.addr);
         }
     }
@@ -176,10 +192,14 @@ impl Peer {
             }
             Verify::Init => {
                 let head_hash = self.local_fs.load_head();
-                for peer_id in self.peer_ids.ids.iter() {
+                let peer_ids = self.peer_ids.ids.clone();
+                for peer_id in peer_ids {
                     self.send(Payload::Verify(Verify::Request(head_hash.clone())), peer_id.addr);
                     *self.verified_peers.entry(peer_id.peer_num).or_insert(false) = false;
                 }
+                let my_shards = self.peer_ids.get_shards(self.peer_num);
+                let self_verified = self.local_fs.verify(head_hash, my_shards);
+                *self.verified_peers.entry(self.peer_num).or_insert(false) = self_verified;
             }
         }
     }
@@ -202,7 +222,8 @@ impl Peer {
     pub fn process_upload(&mut self) {
         let file_tree_hash = self.local_fs.stage(self.peer_num);
         let chunk = self.local_fs.get_chunk(file_tree_hash, 0);
-        for peer_id in self.peer_ids.ids.iter() {
+        let peer_ids = self.peer_ids.ids.clone();
+        for peer_id in peer_ids {
             if peer_id.peer_num == self.peer_num {
                 continue;
             }
@@ -215,7 +236,7 @@ impl Peer {
         self.local_fs.begin_download();
     }
 
-    fn send(&self, pay: Payload, addr: SocketAddr) {
+    fn send(&mut self, pay: Payload, addr: SocketAddr) {
         info!(
             "[{}] Send payload {} to peer {}",
             self.peer_num,
@@ -223,12 +244,14 @@ impl Peer {
             addr
         );
         let encoded = pay.encode().unwrap();
-        self.net.send(&encoded, addr).unwrap();
+        //self.net.send(&encoded, addr).unwrap();
+        self.net.send_quic_packet(&encoded, addr);
     }
 
-    fn recv(&self) -> Option<(Payload, SocketAddr)> {
-        if let Some((raw_payload, addr)) = self.net.recv() {
-            Some((Payload::decode(&raw_payload), addr))
+    fn recv(&mut self) -> Option<(Payload, SocketAddr)> {
+        //if let Some((raw_payload, addr)) = self.net.recv() {
+        if let Some((raw_payload, addr)) = self.net.recv_any_quic_packet() {
+            Some((Payload::decode(&raw_payload[..]), addr))
         } else {
             None
         }
@@ -357,12 +380,12 @@ mod test {
 
     #[test]
     fn send_receive_payload() -> Result<(), Box<dyn Error>> {
-        let swarm = Swarm::new("test_peer_send_receive_payload", 2, 9200);
-        let addr = swarm.peers[0].peer_ids.get_address(swarm.peers[0].peer_num);
+        //setup_logger(log::LevelFilter::Trace);
+        let mut swarm = Swarm::new("test_peer_send_receive_payload", 2, 9200);
+        let addr = swarm.peers[0].peer_ids.get_address(swarm.peers[1].peer_num);
         let pay_out = Payload::Ping;
         swarm.peers[0].send(pay_out.clone(), addr);
-        let (pay_in, _addr) = swarm.peers[0].recv().unwrap();
-        assert_eq!(pay_out, pay_in);
+        swarm.cycle(6);
         Ok(())
     }
 
@@ -370,7 +393,8 @@ mod test {
     fn ping_pong() -> Result<(), Box<dyn Error>> {
         let mut swarm = Swarm::new("test_peer_ping_pong", 2, 9210);
         let pay = Payload::Ping;
-        swarm.peers[0].send(pay, swarm.peers[1].peer_ids.get_address(swarm.peers[1].peer_num));
+        let addr = swarm.peers[1].peer_ids.get_address(swarm.peers[1].peer_num);
+        swarm.peers[0].send(pay, addr);
         swarm.cycle(1);
         // not really sure how to verify, but last time I tried it worked...
         Ok(())

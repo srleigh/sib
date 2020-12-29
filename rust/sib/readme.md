@@ -3,6 +3,8 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=3000 download
 
 #### Todo
  A
+[ ] Fix broadcast
+[ ] Fix cli. Should use quic
 [ ] Quic protocol (rust create: quiche)
     [ ] congestion control
     [ ] encryption

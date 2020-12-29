@@ -10,11 +10,6 @@ use std::pin::Pin;
 
 const MAX_DATAGRAM_SIZE: usize = 1350;
 
-struct Quiche {
-    socket: Option<UdpSocket>,
-    quic_connections: HashMap<SocketAddr, ConnectionState>,
-}
-
 struct ConnectionState {
     conn: Pin<Box<quiche::Connection>>,
     is_server: bool,
@@ -33,9 +28,14 @@ impl ConnectionState {
     }
 }
 
-impl Quiche {
-    pub fn new(addr: SocketAddr) -> Quiche {
-        let mut q = Quiche {
+pub struct Net {
+    socket: Option<UdpSocket>,
+    quic_connections: HashMap<SocketAddr, ConnectionState>,
+}
+
+impl Net {
+    pub fn new(addr: SocketAddr) -> Net {
+        let mut q = Net {
             socket: None,
             quic_connections: HashMap::new(),
         };
@@ -192,11 +192,23 @@ impl Quiche {
         config.set_initial_max_stream_data_bidi_local(1_000_000);
         config.set_initial_max_stream_data_bidi_remote(1_000_000);
         config.set_initial_max_stream_data_uni(1_000_000);
-        config.set_initial_max_streams_bidi(2);
-        config.set_initial_max_streams_uni(2);
+        config.set_initial_max_streams_bidi(100);
+        config.set_initial_max_streams_uni(100);
         config.set_disable_active_migration(true);
         config.enable_early_data();
         config
+    }
+
+    pub fn broadcast(&self, data: &[u8], port: u16) -> std::io::Result<usize> {
+    //    let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(255, 255, 255, 255)), port);
+    //    match self.socket {
+    //        Some(ref s) => s.send_to(data, addr),
+    //        _ => Err(Error::new(
+    //            ErrorKind::NotConnected,
+    //            "Tried to send data over unconnected socket",
+    //        )),
+    //    }
+        Ok(0)
     }
 
     /// Connect/accept Quic
@@ -213,7 +225,7 @@ impl Quiche {
 
     /// Quic connect
     fn connect(&mut self, addr: SocketAddr) {
-        let mut config = Quiche::default_config();
+        let mut config = Net::default_config();
         let scid = [0x0; 1];
         let server_name = String::from("testServer");
         let conn_state = ConnectionState::new(connect(Some(&server_name), &scid, &mut config).unwrap(), false);
@@ -222,7 +234,7 @@ impl Quiche {
 
     /// Quic accept
     fn accept(&mut self, addr: SocketAddr) {
-        let mut config = Quiche::default_config();
+        let mut config = Net::default_config();
         config.load_cert_chain_from_pem_file("./src/cert.crt").unwrap();
         config.load_priv_key_from_pem_file("./src/cert.key").unwrap();
         let scid = [0x0; 1];
@@ -251,6 +263,8 @@ impl Quiche {
             let to_send = conn_state.to_send.make_contiguous();
             // this is needed because without this tests break because reasons
             let stream_id = 4 + (conn_state.is_server as u64);
+            trace!("{:?}", to_send);
+            assert!(conn_state.conn.is_established(), "Tried to send data over unestablished connection");
             let bytes_sent = conn_state.conn.stream_send(stream_id, &to_send, false).unwrap();
             conn_state.to_send.drain(0..bytes_sent);
         } else {
@@ -286,9 +300,9 @@ mod test {
     fn handshake_transmit() -> Result<(), Box<dyn Error>> {
         //setup_logger(log::LevelFilter::Trace);
         let addr1: SocketAddr = "127.0.0.1:7991".parse().unwrap();
-        let mut quiche1 = Quiche::new(addr1);
+        let mut quiche1 = Net::new(addr1);
         let addr2: SocketAddr = "127.0.0.1:7992".parse().unwrap();
-        let mut quiche2 = Quiche::new(addr2);
+        let mut quiche2 = Net::new(addr2);
         quiche1.quic_bind(addr2, 2, 1);
         quiche2.quic_bind(addr1, 1, 2);
         for _i in 0..10 {
