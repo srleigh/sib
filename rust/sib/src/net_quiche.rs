@@ -91,7 +91,7 @@ impl Net {
                         break;
                     }
                     Err(_e) => {
-                        trace!("send error");
+                        error!("quic send error");
                         break;
                     }
                 };
