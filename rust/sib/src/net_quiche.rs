@@ -136,7 +136,7 @@ impl Net {
     /// Can/should be called repeatedly until None is returned
     pub fn recv_quic_packet(&mut self, addr: SocketAddr) -> Option<(Vec<u8>, SocketAddr)> {
         if let Some(ref mut conn_state) = &mut self.quic_connections.get_mut(&addr) {
-            let mut data = [0_u8; 1024 * 4];
+            let mut data = [0_u8; 1024 * 2];
             for s in conn_state.conn.readable() {
                 while let Ok((read, _fin)) = conn_state.conn.stream_recv(s, &mut data) {
                     debug!("received stream data");
@@ -193,8 +193,8 @@ impl Net {
         config.set_initial_max_stream_data_bidi_local(1_000_000);
         config.set_initial_max_stream_data_bidi_remote(1_000_000);
         config.set_initial_max_stream_data_uni(1_000_000);
-        config.set_initial_max_streams_bidi(100);
-        config.set_initial_max_streams_uni(100);
+        config.set_initial_max_streams_bidi(4);
+        config.set_initial_max_streams_uni(4);
         config.set_disable_active_migration(true);
         config.enable_early_data();
         config
