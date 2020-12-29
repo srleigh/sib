@@ -12,7 +12,6 @@ const MAX_DATAGRAM_SIZE: usize = 1350;
 
 struct Quiche {
     socket: Option<UdpSocket>,
-    name: String,
     quic_connections: HashMap<SocketAddr, ConnectionState>,
 }
 
@@ -35,12 +34,13 @@ impl ConnectionState {
 }
 
 impl Quiche {
-    pub fn new(name: String) -> Quiche {
-        Quiche {
+    pub fn new(addr: SocketAddr) -> Quiche {
+        let mut q = Quiche {
             socket: None,
-            name,
             quic_connections: HashMap::new(),
-        }
+        };
+        q.bind(addr).expect("Failed to bind socket");
+        q
     }
 
     pub fn bind(&mut self, addr: SocketAddr) -> std::io::Result<()> {
@@ -89,11 +89,11 @@ impl Quiche {
                     bytes_sent = match conn_state.conn.send(&mut data) {
                         Ok(b) => b,
                         Err(quiche::Error::Done) => {
-                            trace!("{}: send done", self.name);
+                            trace!("send done");
                             break;
                         }
                         Err(_e) => {
-                            trace!("{}: send error", self.name);
+                            trace!("send error");
                             break;
                         }
                     };
@@ -116,13 +116,13 @@ impl Quiche {
             if let Some(ref mut conn_state) = self.quic_connections.get_mut(&addr) {
                 let _read = match conn_state.conn.recv(&mut data[0..len]) {
                     Ok(_v) => {
-                        trace!("{}: recv from {}", self.name, addr);
+                        trace!("recv from {}", addr);
                     }
                     Err(quiche::Error::Done) => {
-                        trace!("{}: recv done", self.name);
+                        trace!("recv done");
                     }
                     Err(e) => {
-                        trace!("{}: recv error {}, {:?}", self.name, addr, e);
+                        trace!("recv error {}, {:?}", addr, e);
                     }
                 };
             } else {
@@ -134,7 +134,7 @@ impl Quiche {
     /// Read from quic stream and try to reconstruct packet
     ///
     /// Can/should be called repeatedly until None is returned
-    pub fn recv_quic_packet(&mut self, addr: SocketAddr) -> Option<Vec<u8>> {
+    pub fn recv_quic_packet(&mut self, addr: SocketAddr) -> Option<(Vec<u8>, SocketAddr)> {
         if let Some(ref mut conn_state) = &mut self.quic_connections.get_mut(&addr) {
             let mut data = [0_u8; 1024 * 1024];
             for s in conn_state.conn.readable() {
@@ -155,15 +155,26 @@ impl Quiche {
             conn_state.received.drain(0..2);
             let data: Vec<u8> = conn_state.received.drain(0..packet_len).collect();
             debug!("{:?}", data);
-            return Some(data);
+            return Some((data, addr));
         } else {
             error!("Connection doesn't exists!");
             None
         }
     }
 
+    pub fn recv_any_quic_packet(&mut self) -> Option<(Vec<u8>, SocketAddr)> {
+        let addrs: Vec<SocketAddr> = self.quic_connections.iter().map(|(key, _val)| key.clone()).collect();
+        for addr in addrs{
+            let packet = self.recv_quic_packet(addr);
+            if packet.is_some(){
+                return packet;
+            }
+        }
+        None
+    }
+
     pub fn cycle(&mut self) {
-        trace!("cycle {}", self.name);
+        trace!("quiche cycle");
         self.cycle_recv();
         self.cycle_send();
     }
@@ -181,8 +192,8 @@ impl Quiche {
         config.set_initial_max_stream_data_bidi_local(1_000_000);
         config.set_initial_max_stream_data_bidi_remote(1_000_000);
         config.set_initial_max_stream_data_uni(1_000_000);
-        config.set_initial_max_streams_bidi(100);
-        config.set_initial_max_streams_uni(100);
+        config.set_initial_max_streams_bidi(2);
+        config.set_initial_max_streams_uni(2);
         config.set_disable_active_migration(true);
         config.enable_early_data();
         config
@@ -247,9 +258,16 @@ impl Quiche {
         }
     }
 
+    /// If is not connected, or another packet is already waiting we should no try to send more
     pub fn can_send_quic_packet(&self, addr: SocketAddr) -> bool {
         if let Some(ref conn_state) = self.quic_connections.get(&addr) {
-            return conn_state.to_send.len() == 0;
+            if !conn_state.conn.is_established(){
+                return false;
+            }
+            if conn_state.to_send.len() > 0{
+                return false;
+            }
+            return true;
         }
         false
     }
@@ -267,12 +285,10 @@ mod test {
     #[test]
     fn handshake_transmit() -> Result<(), Box<dyn Error>> {
         //setup_logger(log::LevelFilter::Trace);
-        let mut quiche1 = Quiche::new(String::from("client"));
         let addr1: SocketAddr = "127.0.0.1:7991".parse().unwrap();
-        quiche1.bind(addr1).unwrap();
-        let mut quiche2 = Quiche::new(String::from("server"));
+        let mut quiche1 = Quiche::new(addr1);
         let addr2: SocketAddr = "127.0.0.1:7992".parse().unwrap();
-        quiche2.bind(addr2).unwrap();
+        let mut quiche2 = Quiche::new(addr2);
         quiche1.quic_bind(addr2, 2, 1);
         quiche2.quic_bind(addr1, 1, 2);
         for _i in 0..10 {
@@ -295,8 +311,8 @@ mod test {
             quiche1.cycle();
             quiche2.cycle();
         }
-        let data_out1 = quiche2.recv_quic_packet(addr1).unwrap();
-        let data_out2 = quiche1.recv_quic_packet(addr2).unwrap();
+        let (data_out1, _) = quiche2.recv_quic_packet(addr1).unwrap();
+        let (data_out2, _) = quiche1.recv_quic_packet(addr2).unwrap();
         assert_eq!(data_in1, data_out1);
         assert_eq!(data_in2, data_out2);
 
