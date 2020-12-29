@@ -32,11 +32,11 @@ fn stage(c: &mut Criterion) {
 
 fn upload(c: &mut Criterion) {
     let mut swarm = Swarm::new("bench_upload", 8, 7250);
-    let large_string = random_string(1.0);
+    let large_string = random_string(10.0);
     write("./bench_upload/sync0/test.txt", large_string).unwrap();
 
     let mut group = c.benchmark_group("upload");
-    group.throughput(Throughput::Bytes(1000));
+    group.throughput(Throughput::Bytes(10000));
     group.bench_function("upload", |b| {
         b.iter(|| {
             swarm.peers[0].process_upload();
@@ -48,13 +48,13 @@ fn upload(c: &mut Criterion) {
 
 fn download(c: &mut Criterion) {
     let mut swarm = Swarm::new("bench_download", 8, 7260);
-    let large_string = random_string(1.0);
+    let large_string = random_string(10.0);
     write("./bench_download/sync0/test.txt", large_string).unwrap();
     swarm.peers[0].process_upload();
     swarm.cycle(500);
 
     let mut group = c.benchmark_group("download");
-    group.throughput(Throughput::Bytes(1000));
+    group.throughput(Throughput::Bytes(10000));
     group.bench_function("download", |b| {
         b.iter(|| {
             swarm.peers[2].process_download();
