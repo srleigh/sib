@@ -1,6 +1,6 @@
 Generate flamegraph eg.
 $ sudo sysctl -w kernel.perf_event_paranoid=1
-$ cargo flamegraph --bench bench -- --bench --sample-size=3000 download
+$ cargo flamegraph --bench bench -- --bench --sample-size=10 download
 
 #### Todo
  A
