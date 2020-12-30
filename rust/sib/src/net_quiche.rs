@@ -33,6 +33,7 @@ impl ConnectionState {
 
 pub struct Net {
     socket: Option<UdpSocket>,
+    socket_insecure: Option<UdpSocket>,
     quic_connections: HashMap<SocketAddr, ConnectionState>,
 }
 
@@ -40,17 +41,27 @@ impl Net {
     pub fn new(addr: SocketAddr) -> Net {
         let mut q = Net {
             socket: None,
+            socket_insecure: None,
             quic_connections: HashMap::new(),
         };
-        q.bind(addr).expect("Failed to bind socket");
+        q.bind(addr).expect("Failed to bind quic socket");
+        let addr_insecure = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), addr.port() + 100);
+        q.bind_insecure(addr_insecure).expect("Failed to bind insecure socket");
         q
     }
 
     pub fn bind(&mut self, addr: SocketAddr) -> std::io::Result<()> {
         let s = UdpSocket::bind(addr)?;
         s.set_nonblocking(true)?;
-        s.set_broadcast(true)?;
         self.socket = Some(s);
+        Ok(())
+    }
+
+    pub fn bind_insecure(&mut self, addr: SocketAddr) -> std::io::Result<()> {
+        let s = UdpSocket::bind(addr)?;
+        s.set_nonblocking(true)?;
+        s.set_broadcast(true)?;
+        self.socket_insecure = Some(s);
         Ok(())
     }
 
