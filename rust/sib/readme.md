@@ -5,10 +5,6 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=3000 download
 #### Todo
  A
 [ ] Fix broadcast
-[ ] Fix cli. Should use quic
-[ ] Quic protocol (rust create: quiche)
-    [ ] congestion control
-    [ ] encryption
  B
 [ ] clean command cleans all peers
 [ ] chunk file actually write
@@ -16,6 +12,8 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=3000 download
 [ ] compress
 [ ] multiple peers store same shards
 [ ] move socket recv_form to separate thread.  System call is really really slow
+[ ] Quic protocol encryption
+[ ] use irc channel as STUN server
  C
 [ ] integration tests
 [ ] accounts
@@ -32,6 +30,9 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=3000 download
 [ ] show progress info (eg. upload/download)
 
 #### Done
+[x] Quic protocol (rust create: quiche)
+    [x] congestion control
+[x] Fix cli. Should use quic
 [x] reconstruct from missing shards
 [x] broadcast to discover local peers
 [x] command to add/change/update peer info
