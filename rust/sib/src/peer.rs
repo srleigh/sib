@@ -20,6 +20,7 @@ pub struct Peer {
     ticks: u64,
     verified_peers: HashMap<i16, bool>,
     last_discovery_time: Instant,
+    last_keep_alive_time: Instant,
 }
 
 impl Peer {
@@ -41,8 +42,11 @@ impl Peer {
             ticks: 0,
             verified_peers: HashMap::new(),
             last_discovery_time: Instant::now(),
+            last_keep_alive_time: Instant::now(),
         };
         p.quic_connect();
+        debug!("{:?}", p.peer_num);
+        debug!("{:?}", p.peer_ids);
         p
     }
 
@@ -60,8 +64,11 @@ impl Peer {
             ticks: 0,
             verified_peers: HashMap::new(),
             last_discovery_time: Instant::now(),
+            last_keep_alive_time: Instant::now(),
         };
         p.quic_connect();
+        debug!("{:?}", p.peer_num);
+        debug!("{:?}", p.peer_ids);
         p
     }
 
@@ -74,8 +81,25 @@ impl Peer {
         }
     }
 
+    /// Keep connections alive
+    ///
+    /// It might have been difficult to establish the connection through NATs
+    fn cycle_keep_alive(&mut self) {
+        let ten_sec = Duration::new(10, 0);
+        let now = Instant::now();
+        if now.duration_since(self.last_keep_alive_time) > ten_sec {
+            self.last_keep_alive_time = now;
+            for peer in self.peer_ids.ids.clone().iter() {
+                if peer.peer_num == self.peer_num {
+                    continue;
+                }
+                self.send(Payload::Ping, peer.addr);
+            }
+        }
+    }
+
     pub fn cycle(&mut self) -> bool {
-        if self.ticks % 1000 == 0 {
+        if self.ticks % 5000 == 0 {
             info!("[{}] tick {}", self.peer_num, self.ticks);
         } else {
             trace!("[{}] tick {}", self.peer_num, self.ticks);
@@ -99,12 +123,13 @@ impl Peer {
 
         self.local_fs.cycle(self.ticks);
         self.cycle_discovery();
+        self.cycle_keep_alive();
         false
     }
 
     /// Our peer id info is broadcast every 5 seconds in case LAN IPs change
     ///
-    /// It is currently assumed that ports never change
+    /// It is currently assumed that ports don't change
     fn cycle_discovery(&mut self) {
         let five_seconds = Duration::new(5, 0);
         let now = Instant::now();
@@ -117,8 +142,9 @@ impl Peer {
                 if peer.peer_num == self.peer_num {
                     continue;
                 }
+                let peer_discovery_port = peer.addr.port() + 100;
                 self.net
-                    .broadcast(&broadcast_data, peer.addr.port())
+                    .broadcast(&broadcast_data, peer_discovery_port)
                     .expect("Failed to send broadcast packet");
             }
         }
@@ -193,6 +219,9 @@ impl Peer {
                 let head_hash = self.local_fs.load_head();
                 let peer_ids = self.peer_ids.ids.clone();
                 for peer_id in peer_ids {
+                    if peer_id.peer_num == self.peer_num{
+                        continue;
+                    }
                     self.send(Payload::Verify(Verify::Request(head_hash.clone())), peer_id.addr);
                     *self.verified_peers.entry(peer_id.peer_num).or_insert(false) = false;
                 }
@@ -243,15 +272,15 @@ impl Peer {
             addr
         );
         let encoded = pay.encode().unwrap();
-        //self.net.send(&encoded, addr).unwrap();
         self.net.send_quic_packet(&encoded, addr);
     }
 
     fn recv(&mut self) -> Option<(Payload, SocketAddr)> {
-        //if let Some((raw_payload, addr)) = self.net.recv() {
         if let Some((raw_payload, addr)) = self.net.recv_any_quic_packet() {
             Some((Payload::decode(&raw_payload[..]), addr))
-        } else {
+        } else if let Some((raw_payload, addr)) = self.net.recv_insecure() {
+            Some((Payload::decode(&raw_payload[..]), addr))
+        } else{
             None
         }
     }

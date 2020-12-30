@@ -50,7 +50,7 @@ impl Net {
         q
     }
 
-    pub fn bind_quic(&mut self, addr: SocketAddr) -> std::io::Result<()> {
+    fn bind_quic(&mut self, addr: SocketAddr) -> std::io::Result<()> {
         let s = UdpSocket::bind(addr)?;
         s.set_nonblocking(true)?;
         self.socket_quic = Some(s);
@@ -60,7 +60,7 @@ impl Net {
     /// An insecure UDP socket is opened 100 ports above normal Quic port
     ///
     /// This is for eg. peer discovery broadcasts
-    pub fn bind_insecure(&mut self, addr: SocketAddr) -> std::io::Result<()> {
+    fn bind_insecure(&mut self, addr: SocketAddr) -> std::io::Result<()> {
         let s = UdpSocket::bind(addr)?;
         s.set_nonblocking(true)?;
         s.set_broadcast(true)?;
@@ -68,8 +68,8 @@ impl Net {
         Ok(())
     }
 
-    pub fn send(&self, data: &[u8], addr: SocketAddr) -> std::io::Result<usize> {
-        match self.socket_quic {
+    fn send_insecure(&self, data: &[u8], addr: SocketAddr) -> std::io::Result<usize> {
+        match self.socket_insecure {
             Some(ref s) => s.send_to(data, addr),
             _ => Err(Error::new(
                 ErrorKind::NotConnected,
@@ -78,7 +78,7 @@ impl Net {
         }
     }
 
-    pub fn recv(&self) -> Option<(Vec<u8>, SocketAddr)> {
+    fn recv_quic(&self) -> Option<(Vec<u8>, SocketAddr)> {
         let mut buf = [0_u8; 1024 * 2];
         match &self.socket_quic {
             Some(ref s) => match s.recv_from(&mut buf) {
@@ -89,9 +89,26 @@ impl Net {
                     Some((buf_vec, addr))
                 }
                 Err(ref e) if e.kind() == ErrorKind::WouldBlock => None,
-                Err(ref e) => panic!("Error receiveing from socket: {:?}", e),
+                Err(ref e) => panic!("Error receiveing from quic socket: {:?}", e),
             },
-            e => panic!("Tried to receive data over unconnected socket: {:?}", e),
+            e => panic!("Tried to receive data over unconnected quic socket: {:?}", e),
+        }
+    }
+
+    pub fn recv_insecure(&self) -> Option<(Vec<u8>, SocketAddr)> {
+        let mut buf = [0_u8; 1024 * 2];
+        match &self.socket_insecure {
+            Some(ref s) => match s.recv_from(&mut buf) {
+                // todo: this system call takes 50% of cycle time.  Use Mio
+                Ok((len_bytes_received, addr)) => {
+                    let mut buf_vec = buf.to_vec();
+                    buf_vec.resize(len_bytes_received, 0);
+                    Some((buf_vec, addr))
+                }
+                Err(ref e) if e.kind() == ErrorKind::WouldBlock => None,
+                Err(ref e) => panic!("Error receiveing from insecure socket: {:?}", e),
+            },
+            e => panic!("Tried to receive data over unconnected insecure socket: {:?}", e),
         }
     }
 
@@ -123,7 +140,7 @@ impl Net {
 
     /// Read all data from socket and forward to quic
     fn cycle_quic_send(&mut self) {
-        while let Some((mut data, addr)) = self.recv() {
+        while let Some((mut data, addr)) = self.recv_quic() {
             let len = data.len();
             data.resize(1024 * 4, 0);
             if !self.quic_connections.contains_key(&addr) {
@@ -139,7 +156,7 @@ impl Net {
                         trace!("recv done");
                     }
                     Err(e) => {
-                        trace!("recv error {}, {:?}", addr, e);
+                        error!("recv error {}, {:?}", addr, e);
                     }
                 };
             } else {
@@ -156,7 +173,7 @@ impl Net {
             let mut data = [0_u8; 1024 * 2];
             for s in conn_state.conn.readable() {
                 while let Ok((read, _fin)) = conn_state.conn.stream_recv(s, &mut data) {
-                    debug!("received stream data");
+                    trace!("received stream data from {:?}", addr);
                     let mut d: VecDeque<u8> = VecDeque::from(data[0..read].to_vec());
                     conn_state.received.append(&mut d);
                 }
@@ -168,10 +185,10 @@ impl Net {
             if conn_state.received.len() < 2 + packet_len {
                 return None;
             }
-            debug!("full packet received");
+            debug!("Full packet received");
             conn_state.received.drain(0..2);
             let data: Vec<u8> = conn_state.received.drain(0..packet_len).collect();
-            debug!("{:?}", data);
+            trace!("{:?}", data);
             return Some((data, addr));
         } else {
             error!("Connection doesn't exists!");
@@ -234,7 +251,7 @@ impl Net {
         config
             .set_application_protos(b"\x05hq-29\x05hq-28\x05hq-27\x08http/0.9")
             .unwrap();
-        config.set_max_idle_timeout(5000);
+        config.set_max_idle_timeout(20000);  // 20 sec
         config.set_max_recv_udp_payload_size(MAX_DATAGRAM_SIZE);
         config.set_max_send_udp_payload_size(MAX_DATAGRAM_SIZE);
         config.set_initial_max_data(10_000_000);
@@ -248,16 +265,15 @@ impl Net {
         config
     }
 
-    pub fn broadcast(&self, _data: &[u8], _port: u16) -> std::io::Result<usize> {
-        //    let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(255, 255, 255, 255)), port);
-        //    match self.socket {
-        //        Some(ref s) => s.send_to(data, addr),
-        //        _ => Err(Error::new(
-        //            ErrorKind::NotConnected,
-        //            "Tried to send data over unconnected socket",
-        //        )),
-        //    }
-        Ok(0)
+    pub fn broadcast(&self, data: &[u8], port: u16) -> std::io::Result<usize> {
+        let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(255, 255, 255, 255)), port);
+        match self.socket_insecure {
+            Some(ref s) => s.send_to(data, addr),
+            _ => Err(Error::new(
+                    ErrorKind::NotConnected,
+                    "Tried to send data over unconnected socket",
+                    )),
+        }
     }
 
     /// Connect/accept Quic
@@ -331,7 +347,7 @@ impl Net {
             let bytes_sent = conn_state.conn.stream_send(stream_id, &to_send, false).unwrap();
             conn_state.to_send.drain(0..bytes_sent);
         } else {
-            error!("tried to send quic packet on non-existant connection");
+            error!("tried to send quic packet on non-existant connection {:?}", addr);
         }
     }
 
