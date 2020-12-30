@@ -32,7 +32,7 @@ impl ConnectionState {
 }
 
 pub struct Net {
-    socket: Option<UdpSocket>,
+    socket_quic: Option<UdpSocket>,
     socket_insecure: Option<UdpSocket>,
     quic_connections: HashMap<SocketAddr, ConnectionState>,
 }
@@ -40,23 +40,26 @@ pub struct Net {
 impl Net {
     pub fn new(addr: SocketAddr) -> Net {
         let mut q = Net {
-            socket: None,
+            socket_quic: None,
             socket_insecure: None,
             quic_connections: HashMap::new(),
         };
-        q.bind(addr).expect("Failed to bind quic socket");
+        q.bind_quic(addr).expect("Failed to bind quic socket");
         let addr_insecure = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), addr.port() + 100);
         q.bind_insecure(addr_insecure).expect("Failed to bind insecure socket");
         q
     }
 
-    pub fn bind(&mut self, addr: SocketAddr) -> std::io::Result<()> {
+    pub fn bind_quic(&mut self, addr: SocketAddr) -> std::io::Result<()> {
         let s = UdpSocket::bind(addr)?;
         s.set_nonblocking(true)?;
-        self.socket = Some(s);
+        self.socket_quic = Some(s);
         Ok(())
     }
 
+    /// An insecure UDP socket is opened 100 ports above normal Quic port
+    ///
+    /// This is for eg. peer discovery broadcasts
     pub fn bind_insecure(&mut self, addr: SocketAddr) -> std::io::Result<()> {
         let s = UdpSocket::bind(addr)?;
         s.set_nonblocking(true)?;
@@ -66,7 +69,7 @@ impl Net {
     }
 
     pub fn send(&self, data: &[u8], addr: SocketAddr) -> std::io::Result<usize> {
-        match self.socket {
+        match self.socket_quic {
             Some(ref s) => s.send_to(data, addr),
             _ => Err(Error::new(
                 ErrorKind::NotConnected,
@@ -77,7 +80,7 @@ impl Net {
 
     pub fn recv(&self) -> Option<(Vec<u8>, SocketAddr)> {
         let mut buf = [0_u8; 1024 * 2];
-        match &self.socket {
+        match &self.socket_quic {
             Some(ref s) => match s.recv_from(&mut buf) {
                 // todo: this system call takes 50% of cycle time.  Use Mio
                 Ok((len_bytes_received, addr)) => {
@@ -93,7 +96,7 @@ impl Net {
     }
 
     /// Send all data from quic out socket
-    fn cycle_recv(&mut self) {
+    fn cycle_quic_recv(&mut self) {
         let mut data = [0_u8; 1024 * 4];
         for (addr, ref mut conn_state) in self.quic_connections.iter_mut() {
             loop {
@@ -109,7 +112,7 @@ impl Net {
                     }
                 };
 
-                if let Some(ref s) = self.socket {
+                if let Some(ref s) = self.socket_quic {
                     s.send_to(&data[0..bytes_sent], addr).unwrap();
                 } else {
                     panic!("Tried to send data over unconnected socket");
@@ -119,7 +122,7 @@ impl Net {
     }
 
     /// Read all data from socket and forward to quic
-    fn cycle_send(&mut self) {
+    fn cycle_quic_send(&mut self) {
         while let Some((mut data, addr)) = self.recv() {
             let len = data.len();
             data.resize(1024 * 4, 0);
@@ -189,8 +192,8 @@ impl Net {
 
     pub fn cycle(&mut self) {
         trace!("quiche cycle");
-        self.cycle_recv();
-        self.cycle_send();
+        self.cycle_quic_recv();
+        self.cycle_quic_send();
         self.cycle_timeouts();
         self.cycle_remove_closed();
     }
