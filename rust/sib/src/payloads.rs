@@ -15,6 +15,7 @@ pub enum Payload {
     PeerId(PeerId),
     SaveChunk(SaveChunk),
     RequestChunk(RequestChunk),
+    Head(Head),
 }
 
 pub fn payload_to_str(payload: &Payload) -> String {
@@ -30,6 +31,26 @@ pub fn payload_to_str(payload: &Payload) -> String {
         Payload::PeerId(_) => String::from("PeerId"),
         Payload::SaveChunk(_) => String::from("SaveChunk"),
         Payload::RequestChunk(_) => String::from("RequestChunk"),
+        Payload::Head(_) => String::from("Head"),
+    }
+}
+
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub struct Head {
+    pub file_tree_hash: ShardHash,
+    pub file_tree_size : u64,
+    pub uploading_peer: i16,
+}
+
+impl Head {
+    pub fn encode(&self) -> String {
+        let json_str = serde_json::to_string_pretty(&self).expect("Could not encode head to json format");
+        json_str
+    }
+
+    pub fn decode(json_str: &str) -> Head {
+        let head: Head = serde_json::from_str(&json_str).expect("Could not parse head json file");
+        head
     }
 }
 

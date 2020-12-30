@@ -8,9 +8,7 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=10 download
 [ ] chunk file actually write
 [ ] compress
 [ ] multiple peers store same shards
-[ ] able to connect and reconnect with quic
  B
-[ ] new payload: HEAD, used to indicate new head hash
 [ ] STUN server.  (Use irc channel as backup STUN server)
 [ ] move socket recv_form to separate thread.  System call is really really slow (better: use Mio)
 [ ] encrypt (rust crate: snow)
@@ -32,6 +30,8 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=10 download
 [ ] test on windows/mac/pi?
 
 #### Done
+[x] new payload: HEAD, used to indicate new head hash
+[x] able to connect and reconnect with quic
 [x] Fix broadcast
 [x] Quic protocol (rust create: quiche)
     [x] congestion control

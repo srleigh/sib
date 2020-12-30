@@ -1,5 +1,5 @@
 use crate::file_tree::{FileTree, FileTreeShardIter};
-use crate::payloads::{RequestChunk, SaveChunk};
+use crate::payloads::{Head, RequestChunk, SaveChunk};
 use crate::shard::{Shard, Shards};
 use crate::util::{setup_logger, sha256_hash, string_to_vec_bool, ShardHash, CHUNK_SIZE, DATA_SHARDS};
 use log::{debug, info, trace, warn};
@@ -56,7 +56,7 @@ impl LocalFS {
     /// Prepare all files in sib folder for uploading to peers
     ///
     /// Returns hash of the resulting file tree
-    pub fn stage(&mut self, peer_num: i16) -> String {
+    pub fn stage(&mut self, peer_num: i16) -> Head {
         let mut sib_path = PathBuf::from(&self.sync_path);
         sib_path.push(".sib");
         let mut store_path = PathBuf::from(&sib_path);
@@ -112,9 +112,12 @@ impl LocalFS {
         let file_tree_hash = sha256_hash(&file_tree_json.as_bytes());
         let mut file_tree_path = PathBuf::from(store_path);
         file_tree_path.push(&file_tree_hash);
+        let head = Head{file_tree_hash: file_tree_hash.clone(),
+        file_tree_size: file_tree_json.len() as u64,
+        uploading_peer: peer_num};
         write(file_tree_path, file_tree_json).expect("Failed to write file tree to shard");
-        self.save_head(file_tree_hash.clone());
-        file_tree_hash
+        self.save_head(head.clone());
+        head
     }
 
     pub fn cycle(&mut self, tick: u64) {
@@ -236,10 +239,10 @@ impl LocalFS {
             == 0
     }
 
+    /// See if we have enough shards of every blob to do a checkout
     pub fn can_do_checkout(&mut self) -> bool {
         match self.download_state {
             DownloadState::Checkout(ref ft) => {
-                // See if we have enough shards of every blob to do a checkout
                 for (_hash, (_size, shard_hashes, _paths)) in ft.file_tree.blobs.iter() {
                     if shard_hashes
                         .iter()
@@ -256,16 +259,19 @@ impl LocalFS {
         }
     }
 
-    pub fn save_head(&self, hash: ShardHash) {
+    pub fn save_head(&self, head: Head) {
         let mut head_path = PathBuf::from(&self.sync_path);
         head_path.push(".sib/head");
-        write(head_path, hash).expect("Failed to write head file");
+        let head_json = head.encode();
+        write(head_path, head_json).expect("Failed to write head file");
     }
 
     pub fn load_head(&self) -> ShardHash {
         let mut head_path = PathBuf::from(&self.sync_path);
         head_path.push(".sib/head");
-        read_to_string(head_path).expect("Failed to read head file")
+        let head_json = read_to_string(head_path).expect("Failed to read head file");
+        let head = Head::decode(&head_json);
+        head.file_tree_hash
     }
 
     fn make_file_tree_iter(&mut self, file_tree_hash: ShardHash) -> FileTreeShardIter {
@@ -274,14 +280,16 @@ impl LocalFS {
         FileTreeShardIter::new(file_tree)
     }
 
+    pub fn new_head(&mut self, head: Head) {
+        let file_tree_state = FileTreeState::new(head.file_tree_hash.clone(), head.uploading_peer, 0);
+        self.download_state = DownloadState::FileTree(file_tree_state);
+        self.save_head(head.clone());
+        self.shards.init_shard(head.file_tree_size, head.file_tree_hash);
+    }
+
     pub fn save_chunk(&mut self, chunk: SaveChunk, peer_num: i16) {
         self.shards.save_chunk(chunk.clone());
         match self.download_state {
-            DownloadState::None => {
-                let file_tree_state = FileTreeState::new(chunk.hash.clone(), peer_num, 1);
-                self.download_state = DownloadState::FileTree(file_tree_state);
-                self.save_head(chunk.hash.clone());
-            }
             DownloadState::FileTree(ref mut file_tree_state) => {
                 let total_chunks = (chunk.shard_size + CHUNK_SIZE as u64 - 1) / CHUNK_SIZE as u64;
                 if chunk.chunk_idx == (total_chunks - 1) {
@@ -345,11 +353,15 @@ mod test {
         write(&p_test_file, "testing123")?;
 
         let mut local_fs = LocalFS::new(&p_sync);
-        let file_tree_hash_1 = local_fs.stage(7);
+        let head_1 = local_fs.stage(7);
+        //let file_tree_hash_1 = local_fs.stage(7);
         remove_file(&p_test_file)?;
-        local_fs.checkout(&file_tree_hash_1);
-        let file_tree_hash_2 = local_fs.stage(7);
-        assert_eq!(file_tree_hash_1, file_tree_hash_2);
+        local_fs.checkout(&head_1.file_tree_hash);
+        //local_fs.checkout(&file_tree_hash_1);
+        let head_2 = local_fs.stage(7);
+        //let file_tree_hash_2 = local_fs.stage(7);
+        assert_eq!(head_1.file_tree_hash, head_2.file_tree_hash);
+        //assert_eq!(file_tree_hash_1, file_tree_hash_2);
         remove_dir_all(p_sync.parent().ok_or("")?)?;
         Ok(())
     }

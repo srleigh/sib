@@ -231,6 +231,10 @@ impl Shards {
         shard
     }
 
+    pub fn init_shard(&mut self, shard_size: u64, hash: ShardHash) {
+        self.get_or_insert_shard(shard_size, hash);
+    }
+
     pub fn write_all(&mut self, hash: ShardHash, data: &Vec<u8>) {
         let shard = self.get_or_insert_shard(data.len() as u64, hash.clone());
         shard.write_all(data);

@@ -213,6 +213,25 @@ impl Net {
         self.cycle_quic_send();
         self.cycle_timeouts();
         self.cycle_remove_closed();
+        self.cycle_quic_stream_send();
+    }
+
+    /// Try to send and data in send stream buffer
+    fn cycle_quic_stream_send(&mut self) {
+        let addrs: Vec<SocketAddr> = self.quic_connections.keys().map(|key| key.clone()).collect();
+        for addr in addrs {
+            if let Some(conn_state) = self.quic_connections.get_mut(&addr) {
+                if !conn_state.conn.is_established() || conn_state.to_send.len() == 0 {
+                    continue;
+                }
+                let to_send = conn_state.to_send.make_contiguous();
+                // this is needed because without this tests break because reasons
+                let stream_id = 4 + (conn_state.is_server as u64);
+                trace!("{:?}", to_send);
+                let bytes_sent = conn_state.conn.stream_send(stream_id, &to_send, false).unwrap();
+                conn_state.to_send.drain(0..bytes_sent);
+            }
+        }
     }
 
     fn cycle_remove_closed(&mut self) {
@@ -328,7 +347,7 @@ impl Net {
     /// Sends data through Quic connection
     ///
     /// Never fails (as long as the connection actually exists), but the data may wait in a queue
-    /// until congestion is reduced.
+    /// until connection is made or congestion is reduced.
     pub fn send_quic_packet(&mut self, data: &[u8], addr: SocketAddr) {
         let mut new_queue: VecDeque<u8> = VecDeque::new();
         new_queue.append(&mut VecDeque::from((data.len() as u16).to_be_bytes().to_vec()));
@@ -336,22 +355,24 @@ impl Net {
 
         if let Some(ref mut conn_state) = &mut self.quic_connections.get_mut(&addr) {
             conn_state.to_send.append(&mut new_queue);
+            if !conn_state.conn.is_established(){
+                error!( "Tried to send data over unestablished connection");
+                return;
+            }
             let to_send = conn_state.to_send.make_contiguous();
             // this is needed because without this tests break because reasons
             let stream_id = 4 + (conn_state.is_server as u64);
             trace!("{:?}", to_send);
-            assert!(
-                conn_state.conn.is_established(),
-                "Tried to send data over unestablished connection"
-            );
             let bytes_sent = conn_state.conn.stream_send(stream_id, &to_send, false).unwrap();
             conn_state.to_send.drain(0..bytes_sent);
         } else {
-            error!("tried to send quic packet on non-existant connection {:?}", addr);
+            self.connect(addr);
         }
     }
 
-    /// If is not connected, or another packet is already waiting we should no try to send more
+    /// Check to see if we can send data to this peer
+    ///
+    /// If is not connected, or another packet is already waiting we should not try to send more
     pub fn can_send_quic_packet(&self, addr: SocketAddr) -> bool {
         if let Some(ref conn_state) = self.quic_connections.get(&addr) {
             if !conn_state.conn.is_established() {

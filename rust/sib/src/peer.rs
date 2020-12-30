@@ -1,5 +1,5 @@
 use crate::local_fs::{LocalFS, RequestBy};
-use crate::payloads::{payload_to_str, Payload, PeerId, RequestChunk, SaveChunk, Verify};
+use crate::payloads::{payload_to_str, Payload, PeerId, RequestChunk, SaveChunk, Verify, Head};
 use crate::peer_id::PeerIds;
 use crate::net_quiche::Net;
 use crate::util::ShardHash;
@@ -83,7 +83,9 @@ impl Peer {
 
     /// Keep connections alive
     ///
-    /// It might have been difficult to establish the connection through NATs
+    /// Quic has the capability to restart connections with almost no overhead, but
+    /// in this case it might have be difficult to establish the connection through NATs
+    /// again so better to try and keep it alive
     fn cycle_keep_alive(&mut self) {
         let ten_sec = Duration::new(10, 0);
         let now = Instant::now();
@@ -171,6 +173,9 @@ impl Peer {
                 Payload::Exit => {
                     should_exit = true;
                 }
+                Payload::Head(head) => {
+                    self.local_fs.new_head(head);
+                }
                 Payload::Upload => {
                     self.process_upload();
                 }
@@ -248,14 +253,13 @@ impl Peer {
     }
 
     pub fn process_upload(&mut self) {
-        let file_tree_hash = self.local_fs.stage(self.peer_num);
-        let chunk = self.local_fs.get_chunk(file_tree_hash, 0);
+        let head = self.local_fs.stage(self.peer_num);
         let peer_ids = self.peer_ids.ids.clone();
         for peer_id in peer_ids {
             if peer_id.peer_num == self.peer_num {
                 continue;
             }
-            let payload = Payload::SaveChunk(chunk.clone());
+            let payload = Payload::Head(head.clone());
             self.send(payload, peer_id.addr);
         }
     }
