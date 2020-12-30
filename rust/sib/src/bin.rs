@@ -34,20 +34,20 @@ fn main() {
             thread::sleep(time::Duration::from_millis(1));
         }
     } else {
-        let mut cli = Cli::new();
         let port: u16 = matches.value_of_t("port").unwrap();
+        let mut cli = Cli::new(port);
         if matches.is_present("exit") {
-            cli.exit(port);
+            cli.exit();
         } else if matches.is_present("verify") {
-            cli.verify(port);
+            cli.verify();
         } else if matches.is_present("clean") {
-            cli.clean(port);
+            cli.clean();
         } else if matches.is_present("download") {
-            cli.download(port);
+            cli.download();
         } else if matches.is_present("upload") {
-            cli.upload(port);
+            cli.upload();
         } else if matches.is_present("ping") {
-            cli.ping(port);
+            cli.ping();
         }
     }
 }

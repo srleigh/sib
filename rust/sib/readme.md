@@ -8,24 +8,25 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=3000 download
  B
 [ ] clean command cleans all peers
 [ ] chunk file actually write
-[ ] encrypt (rust crate: snow)
 [ ] compress
 [ ] multiple peers store same shards
-[ ] move socket recv_form to separate thread.  System call is really really slow
-[ ] Quic protocol encryption
-[ ] use irc channel as STUN server
  C
+[ ] use irc channel as STUN server
+[ ] move socket recv_form to separate thread.  System call is really really slow (better: use Mio)
+[ ] encrypt (rust crate: snow)
+[ ] Quic protocol encryption
 [ ] integration tests
 [ ] accounts
 [ ] relay
 [ ] hole punch
 [ ] rebalance shards on peer change
+[ ] split file tree in to list of shards and encrypt the rest
+ D
 [ ] gui
 [ ] small files are really inefficient
 [ ] update program automatically
 [ ] give user estimation on likelihood of total file loss
 [ ] write log to circular file
-[ ] split file tree in to list of shards and encrypt the rest
 [ ] ipv6
 [ ] show progress info (eg. upload/download)
 

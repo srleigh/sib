@@ -1,7 +1,6 @@
 use crate::local_fs::{LocalFS, RequestBy};
 use crate::payloads::{payload_to_str, Payload, PeerId, RequestChunk, SaveChunk, Verify};
 use crate::peer_id::PeerIds;
-//use crate::peer_net::Net;
 use crate::net_quiche::Net;
 use crate::util::ShardHash;
 use log::{debug, info, trace, warn};
@@ -332,7 +331,9 @@ mod test {
         //setup_logger();
         let mut swarm = Swarm::new("test_peer_transfer_several_files", 2, 9250);
         let large_string = random_string(1.0);
-        write("./test_peer_transfer_several_files/sync0/test.txt", large_string)?;
+        write("./test_peer_transfer_several_files/sync0/test0.txt", &large_string)?;
+        write("./test_peer_transfer_several_files/sync0/test1.txt", &large_string)?;
+        write("./test_peer_transfer_several_files/sync0/test2.txt", large_string)?;
         swarm.peers[0].process_upload();
         swarm.cycle(500);
         swarm.peers[1].process_download();
@@ -348,7 +349,7 @@ mod test {
     fn transfer_small_file() -> Result<(), Box<dyn Error>> {
         //setup_logger(log::LevelFilter::Trace);
         let mut swarm = Swarm::new("test_peer_transfer_small_file", 2, 9220);
-        let small_string = random_string(0.1);
+        let small_string = random_string(0.1);  // 0.1KB
         write("./test_peer_transfer_small_file/sync0/test.txt", &small_string)?;
         swarm.peers[0].process_upload();
         swarm.cycle(20);
@@ -365,12 +366,12 @@ mod test {
     fn transfer_large_file() -> Result<(), Box<dyn Error>> {
         //setup_logger();
         let mut swarm = Swarm::new("test_peer_transfer_large_file", 2, 9230);
-        let large_string = random_string(1.0);
+        let large_string = random_string(1000.0);  // 1MB
         write("./test_peer_transfer_large_file/sync0/test.txt", large_string)?;
         swarm.peers[0].process_upload();
-        swarm.cycle(500);
+        swarm.cycle(5000);
         swarm.peers[1].process_download();
-        swarm.cycle(500);
+        swarm.cycle(5000);
         tree_compare(
             "./test_peer_transfer_large_file/sync0",
             "./test_peer_transfer_large_file/sync1",
