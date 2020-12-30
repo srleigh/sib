@@ -34,7 +34,7 @@ fn main() {
             thread::sleep(time::Duration::from_millis(1));
         }
     } else {
-        let cli = Cli::new();
+        let mut cli = Cli::new();
         let port: u16 = matches.value_of_t("port").unwrap();
         if matches.is_present("exit") {
             cli.exit(port);

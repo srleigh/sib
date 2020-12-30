@@ -66,9 +66,9 @@ impl Peer {
         p
     }
 
-    pub fn quic_connect(&mut self){
-        for peer in self.peer_ids.ids.iter(){
-            if peer.peer_num == self.peer_num{
+    pub fn quic_connect(&mut self) {
+        for peer in self.peer_ids.ids.iter() {
+            if peer.peer_num == self.peer_num {
                 continue;
             }
             self.net.quic_bind(peer.addr, peer.peer_num, self.peer_num);

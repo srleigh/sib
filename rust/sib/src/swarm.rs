@@ -17,7 +17,7 @@ impl Swarm {
             peers.push(Peer::new_default_test(&test_path, pnum as i16, num_peers, port_offset));
         }
         let mut s = Swarm { peers, test_path };
-        s.cycle(10);  // make quic connections
+        s.cycle(10); // make quic connections
         s
     }
 

@@ -1,4 +1,4 @@
-use log::{debug, error, trace};
+use log::{debug, error, info, trace};
 use quiche::Config;
 use quiche::ConnectionId;
 use quiche::{accept, connect};
@@ -7,6 +7,7 @@ use std::convert::TryInto;
 use std::io::{Error, ErrorKind};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::pin::Pin;
+use std::time::{Duration, Instant};
 
 const MAX_DATAGRAM_SIZE: usize = 1350;
 
@@ -15,15 +16,17 @@ struct ConnectionState {
     is_server: bool,
     to_send: VecDeque<u8>,
     received: VecDeque<u8>,
+    next_timeout: Option<Instant>,
 }
 
 impl ConnectionState {
-    pub fn new(conn: Pin<Box<quiche::Connection>>, is_server: bool) -> ConnectionState {
+    pub fn new(conn: Pin<Box<quiche::Connection>>, is_server: bool, next_timeout: Option<Instant>) -> ConnectionState {
         ConnectionState {
             conn,
             is_server,
             to_send: VecDeque::new(),
             received: VecDeque::new(),
+            next_timeout,
         }
     }
 }
@@ -78,12 +81,11 @@ impl Net {
         }
     }
 
-
     /// Send all data from quic out socket
     fn cycle_recv(&mut self) {
         let mut data = [0_u8; 1024 * 4];
-        for (addr, ref mut conn_state) in self.quic_connections.iter_mut(){
-            loop{
+        for (addr, ref mut conn_state) in self.quic_connections.iter_mut() {
+            loop {
                 let bytes_sent = match conn_state.conn.send(&mut data) {
                     Ok(b) => b,
                     Err(quiche::Error::Done) => {
@@ -98,20 +100,22 @@ impl Net {
 
                 if let Some(ref s) = self.socket {
                     s.send_to(&data[0..bytes_sent], addr).unwrap();
-                }
-                else{
+                } else {
                     panic!("Tried to send data over unconnected socket");
                 }
             }
         }
     }
 
-
     /// Read all data from socket and forward to quic
     fn cycle_send(&mut self) {
         while let Some((mut data, addr)) = self.recv() {
             let len = data.len();
             data.resize(1024 * 4, 0);
+            if !self.quic_connections.contains_key(&addr) {
+                self.accept(addr);
+                debug!("Accepted new quic connection {:?}", addr);
+            }
             if let Some(ref mut conn_state) = self.quic_connections.get_mut(&addr) {
                 let _read = match conn_state.conn.recv(&mut data[0..len]) {
                     Ok(_v) => {
@@ -125,7 +129,7 @@ impl Net {
                     }
                 };
             } else {
-                error!("can't find connection");
+                error!("Can't find quic connection {:?}", addr);
             }
         }
     }
@@ -162,11 +166,10 @@ impl Net {
     }
 
     pub fn recv_any_quic_packet(&mut self) -> Option<(Vec<u8>, SocketAddr)> {
-        //let addrs: Vec<SocketAddr> = self.quic_connections.iter().map(|(key, _val)| key.clone()).collect();
         let addrs: Vec<SocketAddr> = self.quic_connections.keys().map(|key| key.clone()).collect();
-        for addr in addrs{
+        for addr in addrs {
             let packet = self.recv_quic_packet(addr);
-            if packet.is_some(){
+            if packet.is_some() {
                 return packet;
             }
         }
@@ -177,6 +180,38 @@ impl Net {
         trace!("quiche cycle");
         self.cycle_recv();
         self.cycle_send();
+        self.cycle_timeouts();
+        self.cycle_remove_closed();
+    }
+
+    fn cycle_remove_closed(&mut self) {
+        let addrs: Vec<SocketAddr> = self.quic_connections.keys().map(|key| key.clone()).collect();
+        for addr in addrs {
+            let remove: bool;
+            if let Some(conn_state) = self.quic_connections.get(&addr) {
+                remove = conn_state.conn.is_closed();
+            } else {
+                remove = false;
+            }
+            if remove {
+                self.quic_connections.remove(&addr);
+                debug!("Removed connection {:?}", addr);
+            }
+        }
+    }
+
+    fn cycle_timeouts(&mut self) {
+        let now = Instant::now();
+        for (_addr, ref mut conn_state) in self.quic_connections.iter_mut() {
+            if let Some(timeout) = conn_state.next_timeout {
+                if timeout < now {
+                    conn_state.conn.on_timeout();
+                    conn_state.next_timeout = Net::next_timeout(conn_state.conn.timeout());
+                }
+            } else {
+                conn_state.next_timeout = Net::next_timeout(conn_state.conn.timeout());
+            }
+        }
     }
 
     fn default_config() -> quiche::Config {
@@ -199,15 +234,15 @@ impl Net {
         config
     }
 
-    pub fn broadcast(&self, data: &[u8], port: u16) -> std::io::Result<usize> {
-    //    let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(255, 255, 255, 255)), port);
-    //    match self.socket {
-    //        Some(ref s) => s.send_to(data, addr),
-    //        _ => Err(Error::new(
-    //            ErrorKind::NotConnected,
-    //            "Tried to send data over unconnected socket",
-    //        )),
-    //    }
+    pub fn broadcast(&self, _data: &[u8], _port: u16) -> std::io::Result<usize> {
+        //    let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(255, 255, 255, 255)), port);
+        //    match self.socket {
+        //        Some(ref s) => s.send_to(data, addr),
+        //        _ => Err(Error::new(
+        //            ErrorKind::NotConnected,
+        //            "Tried to send data over unconnected socket",
+        //        )),
+        //    }
         Ok(0)
     }
 
@@ -223,12 +258,21 @@ impl Net {
         }
     }
 
+    fn next_timeout(maybe_dur: Option<Duration>) -> Option<Instant> {
+        if let Some(dur) = maybe_dur {
+            return Some(Instant::now() + dur);
+        }
+        None
+    }
+
     /// Quic connect
-    fn connect(&mut self, addr: SocketAddr) {
+    pub fn connect(&mut self, addr: SocketAddr) {
         let mut config = Net::default_config();
         let scid = [0x0; 1];
         let server_name = String::from("testServer");
-        let conn_state = ConnectionState::new(connect(Some(&server_name), &scid, &mut config).unwrap(), false);
+        let conn = connect(Some(&server_name), &scid, &mut config).unwrap();
+        let next_timeout = Net::next_timeout(conn.timeout());
+        let conn_state = ConnectionState::new(conn, false, next_timeout);
         self.quic_connections.insert(addr, conn_state);
     }
 
@@ -238,7 +282,9 @@ impl Net {
         config.load_cert_chain_from_pem_file("./src/cert.crt").unwrap();
         config.load_priv_key_from_pem_file("./src/cert.key").unwrap();
         let scid = [0x0; 1];
-        let conn_state = ConnectionState::new(accept(&scid, None, &mut config).unwrap(), true);
+        let conn = accept(&scid, None, &mut config).unwrap();
+        let next_timeout = Net::next_timeout(conn.timeout());
+        let conn_state = ConnectionState::new(conn, true, next_timeout);
         self.quic_connections.insert(addr, conn_state);
     }
 
@@ -264,7 +310,10 @@ impl Net {
             // this is needed because without this tests break because reasons
             let stream_id = 4 + (conn_state.is_server as u64);
             trace!("{:?}", to_send);
-            assert!(conn_state.conn.is_established(), "Tried to send data over unestablished connection");
+            assert!(
+                conn_state.conn.is_established(),
+                "Tried to send data over unestablished connection"
+            );
             let bytes_sent = conn_state.conn.stream_send(stream_id, &to_send, false).unwrap();
             conn_state.to_send.drain(0..bytes_sent);
         } else {
@@ -275,15 +324,38 @@ impl Net {
     /// If is not connected, or another packet is already waiting we should no try to send more
     pub fn can_send_quic_packet(&self, addr: SocketAddr) -> bool {
         if let Some(ref conn_state) = self.quic_connections.get(&addr) {
-            if !conn_state.conn.is_established(){
+            if !conn_state.conn.is_established() {
                 return false;
             }
-            if conn_state.to_send.len() > 0{
+            if conn_state.to_send.len() > 0 {
                 return false;
             }
             return true;
         }
         false
+    }
+
+    pub fn close(&mut self, addr: SocketAddr) {
+        if let Some(ref mut conn_state) = self.quic_connections.get_mut(&addr) {
+            let app = true;
+            let err = 0_u64;
+            let reason = [0_u8; 1];
+            conn_state.conn.close(app, err, &reason).unwrap();
+        }
+    }
+
+    pub fn is_closed(&self, addr: SocketAddr) -> bool {
+        if let Some(ref conn_state) = self.quic_connections.get(&addr) {
+            conn_state.conn.is_closed()
+        } else {
+            true
+        }
+    }
+
+    pub fn error_stats(&self, addr: SocketAddr) {
+        if let Some(ref conn_state) = self.quic_connections.get(&addr) {
+            error!("{:?}", conn_state.conn.stats());
+        }
     }
 }
 
