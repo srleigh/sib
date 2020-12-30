@@ -54,7 +54,7 @@ fn download(c: &mut Criterion) {
     swarm.cycle(5000);
 
     let mut group = c.benchmark_group("download");
-    group.throughput(Throughput::Bytes(10000));
+    group.throughput(Throughput::Bytes(1000_000));
     group.sample_size(5);
     group.bench_function("download", |b| {
         b.iter(|| {
