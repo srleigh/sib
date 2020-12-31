@@ -1,6 +1,8 @@
 use crate::peer::*;
+use crate::payloads::*;
 use std::fs::*;
 use std::path::*;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 pub struct Swarm {
     pub peers: Vec<Peer>,
@@ -38,6 +40,21 @@ impl Swarm {
             }
         }
     }
+
+
+    pub fn cycle_until_verify(&mut self) {
+        let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 1111);
+        self.cycle(100);
+        loop{
+            self.peers[0].process_verify(Verify::Init, addr);
+            self.cycle(100);
+            if self.peers[0].all_verified(){
+                break;
+            }
+        }
+    }
+
+
 }
 
 impl Drop for Swarm {
