@@ -37,17 +37,17 @@ fn main() {
         let port: u16 = matches.value_of_t("port").unwrap();
         let mut cli = Cli::new(port);
         if matches.is_present("exit") {
-            cli.exit();
+            cli.exit().unwrap();
         } else if matches.is_present("verify") {
-            cli.verify();
+            cli.verify().unwrap();
         } else if matches.is_present("clean") {
-            cli.clean();
+            cli.clean().unwrap();
         } else if matches.is_present("download") {
-            cli.download();
+            cli.download().unwrap();
         } else if matches.is_present("upload") {
-            cli.upload();
+            cli.upload().unwrap();
         } else if matches.is_present("ping") {
-            cli.ping();
+            cli.ping().unwrap();
         }
     }
 }

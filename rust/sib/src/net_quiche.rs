@@ -44,7 +44,7 @@ impl Net {
             socket_insecure: None,
             quic_connections: HashMap::new(),
         };
-        q.bind_quic(addr).expect("Failed to bind quic socket");
+        q.bind_quic(addr).expect(&format!("Failed to bind quic socket {}", addr));
         let addr_insecure = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), addr.port() + 100);
         q.bind_insecure(addr_insecure).expect("Failed to bind insecure socket");
         q
