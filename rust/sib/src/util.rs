@@ -67,7 +67,7 @@ pub fn setup_logger(level: log::LevelFilter) {
         .unwrap();
 }
 
-pub const CHUNK_SIZE: usize = 1024;
+pub const CHUNK_SIZE: usize = 512;
 pub const DATA_SHARDS: usize = 4;
 pub const PARITY_SHARDS: usize = 4;
 pub const NUM_SHARDS: usize = DATA_SHARDS + PARITY_SHARDS;
