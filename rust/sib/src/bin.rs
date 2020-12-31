@@ -1,6 +1,6 @@
 use clap::App;
 use sib::cli::Cli;
-use sib::peer::Peer;
+use sib::peer::{Peer, CycleEvent};
 use sib::util::setup_logger;
 use std::{thread, time};
 
@@ -26,11 +26,7 @@ fn main() {
         let peer_num: i16 = matches.value_of_t("number").unwrap();
         let cwd = std::env::current_dir().unwrap();
         let mut peer = Peer::new_default_test(&cwd, peer_num, 2, 8888);
-        loop {
-            let should_exit = peer.cycle();
-            if should_exit {
-                break;
-            }
+        while peer.cycle() != CycleEvent::Exit{
             thread::sleep(time::Duration::from_millis(1));
         }
     } else {

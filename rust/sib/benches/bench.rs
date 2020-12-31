@@ -53,18 +53,24 @@ fn upload(c: &mut Criterion) {
 
 fn download(c: &mut Criterion) {
     let mut swarm = Swarm::new("bench_download", 8, 7260);
-    let large_string = random_string(500.0);
+    let large_string = random_string(1000.0);
     write("./bench_download/sync0/test.txt", large_string).unwrap();
     swarm.peers[0].process_upload();
-    swarm.cycle(5000);
+    swarm.cycle(10000);
 
     let mut group = c.benchmark_group("download");
-    group.throughput(Throughput::Bytes(500_000));
+    group.throughput(Throughput::Bytes(1_000_000));
     group.sample_size(10);
     group.bench_function("download", |b| {
         b.iter(|| {
             swarm.peers[2].process_download();
-            swarm.cycle(5000);
+            loop{
+                for pnum in 0..8{
+                    if swarm.peers[pnum].cycle() == sib::peer::CycleEvent::DownloadFinished{
+                        return;
+                    }
+                }
+            }
             //tree_compare("./bench_upload_download/sync0", "./bench_upload_download/sync2");
         })
     });

@@ -11,6 +11,14 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+#[derive(PartialEq)]
+pub enum CycleEvent{
+    Exit,
+    DownloadFinished,
+//    UploadFinished,
+    None,
+}
+
 pub struct Peer {
     local_fs: LocalFS,
     net: Net,
@@ -100,7 +108,7 @@ impl Peer {
         }
     }
 
-    pub fn cycle(&mut self) -> bool {
+    pub fn cycle(&mut self) -> CycleEvent {
         if self.ticks % 5000 == 0 {
             info!("[{}] tick {}", self.peer_num, self.ticks);
         } else {
@@ -111,7 +119,7 @@ impl Peer {
         self.net.cycle();
         let should_exit = self.process_payloads_in();
         if should_exit {
-            return true;
+            return CycleEvent::Exit;
         }
 
         let my_shards = self.peer_ids.get_shards(self.peer_num);
@@ -123,10 +131,12 @@ impl Peer {
             self.send(Payload::RequestChunk(request_chunk.clone()), addr);
         }
 
-        self.local_fs.cycle(self.ticks);
         self.cycle_discovery();
         self.cycle_keep_alive();
-        false
+        if self.local_fs.cycle(self.ticks){
+            return CycleEvent::DownloadFinished;
+        }
+        CycleEvent::None
     }
 
     /// Our peer id info is broadcast every 5 seconds in case LAN IPs change

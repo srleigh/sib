@@ -6,23 +6,22 @@ use std::fs::*;
 use std::error::Error;
 
 fn wait_for_count(recv: &mpsc::Receiver<bool>, count: i32, max_wait_duration: time::Duration){
-    let mut finished = 0;
+    let mut comsumed = 0;
     let max_wait_time = time::Instant::now() + max_wait_duration;
     while max_wait_time > time::Instant::now(){
         if let Ok(_) = recv.try_recv(){
-            finished += 1;
+            comsumed += 1;
         }
         thread::sleep(time::Duration::from_millis(1));
     }
-
-    assert_eq!(finished, count);
+    assert_eq!(comsumed, count);
 }
 
 #[test]
-fn integration_small_file() -> Result<(), Box<dyn Error>> {
+fn integration_exit() -> Result<(), Box<dyn Error>> {
     let (tx, rx) = mpsc::channel();
     let mut test_path = std::env::current_dir().unwrap();
-    test_path.push("integration_small_file");
+    test_path.push("integration_exit");
     let _ = remove_dir_all(&test_path);
     let test_path_p1 = test_path.clone();
     let test_path_p2 = test_path.clone();
@@ -31,13 +30,13 @@ fn integration_small_file() -> Result<(), Box<dyn Error>> {
     let p1_thread = thread::spawn(move ||{
         let mut peer1 = Peer::new_default_test(&test_path_p1, 0, 2, 10100);
         tx1.send(true).unwrap();
-        while !peer1.cycle(){}
+        while peer1.cycle() != CycleEvent::Exit {}
         tx1.send(true).unwrap();
     });
     let p2_thread = thread::spawn(move ||{
         let mut peer2 = Peer::new_default_test(&test_path_p2, 1, 2, 10100);
         tx2.send(true).unwrap();
-        while !peer2.cycle(){}
+        while peer2.cycle()!= CycleEvent::Exit{}
         tx2.send(true).unwrap();
     });
 

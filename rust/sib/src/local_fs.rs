@@ -120,16 +120,19 @@ impl LocalFS {
         head
     }
 
-    pub fn cycle(&mut self, tick: u64) {
+    /// True when downloading is finished
+    pub fn cycle(&mut self, tick: u64) -> bool{
         if tick % 20 != 0 {
-            return;
+            return false;
         }
         if self.can_do_checkout() {
             let head_hash = self.load_head();
-            debug!("Downloads finished, doing checkout of file tree {}", head_hash);
+            info!("Downloads finished, doing checkout of file tree {}", head_hash);
             self.checkout(&head_hash);
             self.download_state = DownloadState::Done;
+            return true;
         }
+        false
     }
 
     pub fn checkout(&mut self, file_tree_hash: &str) {
