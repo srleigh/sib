@@ -8,6 +8,7 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=10 download
 [ ] chunk file actually write
 [ ] compress
 [ ] multiple peers store same shards
+[ ] test error cases
  B
 [ ] STUN server.  (Use irc channel as backup STUN server)
 [ ] move socket recv_form to separate thread.  System call is really really slow (better: use Mio)

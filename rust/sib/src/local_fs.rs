@@ -112,16 +112,18 @@ impl LocalFS {
         let file_tree_hash = sha256_hash(&file_tree_json.as_bytes());
         let mut file_tree_path = PathBuf::from(store_path);
         file_tree_path.push(&file_tree_hash);
-        let head = Head{file_tree_hash: file_tree_hash.clone(),
-        file_tree_size: file_tree_json.len() as u64,
-        uploading_peer: peer_num};
-        write(file_tree_path, file_tree_json).expect("Failed to write file tree to shard");
+        let head = Head {
+            file_tree_hash: file_tree_hash.clone(),
+            file_tree_size: file_tree_json.len() as u64,
+            uploading_peer: peer_num,
+        };
+        self.shards.write_all(file_tree_hash, &file_tree_json.into());
         self.save_head(head.clone());
         head
     }
 
     /// True when downloading is finished
-    pub fn cycle(&mut self, tick: u64) -> bool{
+    pub fn cycle(&mut self, tick: u64) -> bool {
         if tick % 20 != 0 {
             return false;
         }
@@ -231,6 +233,9 @@ impl LocalFS {
     }
 
     pub fn verify(&mut self, hash: ShardHash, shards: &Vec<bool>) -> bool {
+        if !self.shards.all_chunks_received(&hash){
+            return false;
+        }
         let tree_iter = self.make_file_tree_iter(hash.clone());
         self.verify_tree(tree_iter, shards)
     }

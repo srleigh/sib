@@ -1,9 +1,9 @@
 use crate::net_quiche::Net;
 use crate::payloads::{Payload, Verify};
 use log::{debug, info, trace, warn};
+use std::error::Error;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::{thread, time};
-use std::error::Error;
 
 pub struct Cli {
     net: Net,
@@ -25,7 +25,7 @@ impl Cli {
         }
     }
 
-    pub fn exit(&mut self) -> Result<(), Box<dyn Error>>{
+    pub fn exit(&mut self) -> Result<(), Box<dyn Error>> {
         self.send(Payload::Exit)?;
         Ok(())
     }
@@ -35,28 +35,28 @@ impl Cli {
         Ok(())
     }
 
-    pub fn ping(&mut self)  -> Result<(), Box<dyn Error>>{
+    pub fn ping(&mut self) -> Result<(), Box<dyn Error>> {
         self.send(Payload::Ping)?;
         Ok(())
     }
 
-    pub fn download(&mut self)  -> Result<(), Box<dyn Error>>{
+    pub fn download(&mut self) -> Result<(), Box<dyn Error>> {
         self.send(Payload::Download)?;
         Ok(())
     }
 
-    pub fn clean(&mut self)  -> Result<(), Box<dyn Error>>{
+    pub fn clean(&mut self) -> Result<(), Box<dyn Error>> {
         self.send(Payload::Clean)?;
         Ok(())
     }
 
-    pub fn verify(&mut self)  -> Result<(), Box<dyn Error>>{
+    pub fn verify(&mut self) -> Result<(), Box<dyn Error>> {
         self.send(Payload::Verify(Verify::Init))?;
         Ok(())
     }
 
     /// Do Quic handshake
-    fn establish_quic(&mut self) -> Result<(), Box<dyn Error>>{
+    fn establish_quic(&mut self) -> Result<(), Box<dyn Error>> {
         self.net.connect(self.peer_addr);
         // try for 1 sec
         for _i in 0..1000 {
@@ -74,7 +74,7 @@ impl Cli {
     }
 
     /// Close Quic connection
-    fn close_quic(&mut self) -> Result<(), Box<dyn Error>>{
+    fn close_quic(&mut self) -> Result<(), Box<dyn Error>> {
         self.net.close(self.peer_addr);
         // try for 5 sec
         for _i in 0..5000 {
@@ -91,7 +91,7 @@ impl Cli {
         Ok(())
     }
 
-    fn send(&mut self, payload: Payload)-> Result<(), Box<dyn Error>> {
+    fn send(&mut self, payload: Payload) -> Result<(), Box<dyn Error>> {
         info!("Sending command: {:?}", payload);
         self.establish_quic()?;
         let encoded = payload.encode()?;

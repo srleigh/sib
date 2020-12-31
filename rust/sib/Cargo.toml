@@ -20,7 +20,8 @@ path = "src/bin.rs"
 
 [profile.bench]
 debug = true
-lto = true
+# todo: turn lto on for real benchmarks
+#lto = true
 
 [dependencies]
 async-log = "2.0.0"

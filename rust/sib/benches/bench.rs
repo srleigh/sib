@@ -2,12 +2,18 @@ use criterion::*;
 use sib;
 use sib::swarm::*;
 use sib::util::*;
+use sib::payloads::*;
 use std::fs::*;
+use std::time::*;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 fn create_destroy(c: &mut Criterion) {
     let mut group = c.benchmark_group("create_destroy");
+    let twenty_sec = Duration::new(20, 0);
+    group.measurement_time(twenty_sec);
+    group.sampling_mode(SamplingMode::Flat);
     group.sample_size(10);
-    group.bench_function("create_destroy", |b| {
+    group.bench_function("bench", |b| {
         b.iter(|| {
             let mut swarm = Swarm::new("create_destroy", 8, 7240);
             let large_string = random_string(1.0);
@@ -25,8 +31,11 @@ fn stage(c: &mut Criterion) {
 
     let mut group = c.benchmark_group("stage");
     group.throughput(Throughput::Bytes(1000));
+    let twenty_sec = Duration::new(20, 0);
+    group.measurement_time(twenty_sec);
+    group.sampling_mode(SamplingMode::Flat);
     group.sample_size(10);
-    group.bench_function("stage", |b| {
+    group.bench_function("bench", |b| {
         b.iter(|| {
             swarm.peers[0].process_upload();
         })
@@ -40,9 +49,12 @@ fn upload(c: &mut Criterion) {
     write("./bench_upload/sync0/test.txt", large_string).unwrap();
 
     let mut group = c.benchmark_group("upload");
-    group.throughput(Throughput::Bytes(100_000));
+    group.throughput(Throughput::Bytes(500_000));
+    group.sampling_mode(SamplingMode::Flat);
     group.sample_size(10);
-    group.bench_function("upload", |b| {
+    let twenty_sec = Duration::new(20, 0);
+    group.measurement_time(twenty_sec);
+    group.bench_function("bench", |b| {
         b.iter(|| {
             swarm.peers[0].process_upload();
             swarm.cycle(5000);
@@ -56,21 +68,27 @@ fn download(c: &mut Criterion) {
     let large_string = random_string(1000.0);
     write("./bench_download/sync0/test.txt", large_string).unwrap();
     swarm.peers[0].process_upload();
-    swarm.cycle(10000);
+
+    let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 7260);
+    swarm.cycle(100);
+    loop{
+        swarm.peers[0].process_verify(Verify::Init, addr);
+        swarm.cycle(100);
+        if swarm.peers[0].all_verified(){
+            break;
+        }
+    }
 
     let mut group = c.benchmark_group("download");
     group.throughput(Throughput::Bytes(1_000_000));
+    let twenty_sec = Duration::new(20, 0);
+    group.measurement_time(twenty_sec);
+    group.sampling_mode(SamplingMode::Flat);
     group.sample_size(10);
-    group.bench_function("download", |b| {
+    group.bench_function("bench", |b| {
         b.iter(|| {
             swarm.peers[2].process_download();
-            loop{
-                for pnum in 0..8{
-                    if swarm.peers[pnum].cycle() == sib::peer::CycleEvent::DownloadFinished{
-                        return;
-                    }
-                }
-            }
+            swarm.cycle_until_download();
             //tree_compare("./bench_upload_download/sync0", "./bench_upload_download/sync2");
         })
     });

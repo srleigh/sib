@@ -1,7 +1,7 @@
 use crate::local_fs::{LocalFS, RequestBy};
-use crate::payloads::{payload_to_str, Payload, PeerId, RequestChunk, SaveChunk, Verify, Head};
-use crate::peer_id::PeerIds;
 use crate::net_quiche::Net;
+use crate::payloads::{payload_to_str, Head, Payload, PeerId, RequestChunk, SaveChunk, Verify};
+use crate::peer_id::PeerIds;
 use crate::util::ShardHash;
 use log::{debug, info, trace, warn};
 use std::collections::HashMap;
@@ -12,10 +12,10 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 #[derive(PartialEq)]
-pub enum CycleEvent{
+pub enum CycleEvent {
     Exit,
     DownloadFinished,
-//    UploadFinished,
+    //    UploadFinished,
     None,
 }
 
@@ -133,7 +133,7 @@ impl Peer {
 
         self.cycle_discovery();
         self.cycle_keep_alive();
-        if self.local_fs.cycle(self.ticks){
+        if self.local_fs.cycle(self.ticks) {
             return CycleEvent::DownloadFinished;
         }
         CycleEvent::None
@@ -215,7 +215,7 @@ impl Peer {
         }
     }
 
-    fn process_verify(&mut self, verify_type: Verify, addr: SocketAddr) {
+    pub fn process_verify(&mut self, verify_type: Verify, addr: SocketAddr) {
         match verify_type {
             Verify::Request(hash) => {
                 let my_shards = self.peer_ids.get_shards(self.peer_num);
@@ -234,7 +234,7 @@ impl Peer {
                 let head_hash = self.local_fs.load_head();
                 let peer_ids = self.peer_ids.ids.clone();
                 for peer_id in peer_ids {
-                    if peer_id.peer_num == self.peer_num{
+                    if peer_id.peer_num == self.peer_num {
                         continue;
                     }
                     self.send(Payload::Verify(Verify::Request(head_hash.clone())), peer_id.addr);
@@ -294,7 +294,7 @@ impl Peer {
             Some((Payload::decode(&raw_payload[..]), addr))
         } else if let Some((raw_payload, addr)) = self.net.recv_insecure() {
             Some((Payload::decode(&raw_payload[..]), addr))
-        } else{
+        } else {
             None
         }
     }
@@ -325,7 +325,7 @@ mod test {
 
     #[test]
     fn verify() -> Result<(), Box<dyn Error>> {
-        //setup_logger();
+        //setup_logger(log::LevelFilter::Debug);
         let mut swarm = Swarm::new("test_peer_verify", 8, 9270);
         write("./test_peer_verify/sync0/test.txt", random_string(0.1))?;
         swarm.peers[0].process_upload();
@@ -338,7 +338,7 @@ mod test {
 
     #[test]
     fn transfer_many_peers() -> Result<(), Box<dyn Error>> {
-        //setup_logger();
+        //setup_logger(log::LevelFilter::Trace);
         let mut swarm = Swarm::new("test_peer_transfer_many_peers", 8, 9260);
         write("./test_peer_transfer_many_peers/sync0/test.txt", random_string(1.0))?;
         swarm.peers[0].process_upload();
@@ -354,14 +354,14 @@ mod test {
 
     #[test]
     fn transfer_three_peers() -> Result<(), Box<dyn Error>> {
-        //setup_logger();
+        //setup_logger(log::LevelFilter::Trace);
         let mut swarm = Swarm::new("test_peer_transfer_three_peers", 3, 9240);
         let large_string = random_string(1.0);
         write("./test_peer_transfer_three_peers/sync0/test.txt", large_string)?;
         swarm.peers[0].process_upload();
         swarm.cycle(500);
         swarm.peers[2].process_download();
-        swarm.cycle(500);
+        swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_three_peers/sync0",
             "./test_peer_transfer_three_peers/sync2",
@@ -371,7 +371,7 @@ mod test {
 
     #[test]
     fn transfer_several_files() -> Result<(), Box<dyn Error>> {
-        //setup_logger();
+        //setup_logger(log::LevelFilter::Trace);
         let mut swarm = Swarm::new("test_peer_transfer_several_files", 2, 9250);
         let large_string = random_string(1.0);
         write("./test_peer_transfer_several_files/sync0/test0.txt", &large_string)?;
@@ -380,7 +380,7 @@ mod test {
         swarm.peers[0].process_upload();
         swarm.cycle(500);
         swarm.peers[1].process_download();
-        swarm.cycle(500);
+        swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_several_files/sync0",
             "./test_peer_transfer_several_files/sync1",
@@ -392,12 +392,12 @@ mod test {
     fn transfer_small_file() -> Result<(), Box<dyn Error>> {
         //setup_logger(log::LevelFilter::Trace);
         let mut swarm = Swarm::new("test_peer_transfer_small_file", 2, 9220);
-        let small_string = random_string(0.1);  // 0.1KB
+        let small_string = random_string(0.1); // 0.1KB
         write("./test_peer_transfer_small_file/sync0/test.txt", &small_string)?;
         swarm.peers[0].process_upload();
         swarm.cycle(20);
         swarm.peers[1].process_download();
-        swarm.cycle(120);
+        swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_small_file/sync0",
             "./test_peer_transfer_small_file/sync1",
@@ -409,12 +409,12 @@ mod test {
     fn transfer_large_file() -> Result<(), Box<dyn Error>> {
         //setup_logger();
         let mut swarm = Swarm::new("test_peer_transfer_large_file", 2, 9230);
-        let large_string = random_string(1000.0);  // 1MB
+        let large_string = random_string(1000.0); // 1MB
         write("./test_peer_transfer_large_file/sync0/test.txt", large_string)?;
         swarm.peers[0].process_upload();
         swarm.cycle(5000);
         swarm.peers[1].process_download();
-        swarm.cycle(5000);
+        swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_large_file/sync0",
             "./test_peer_transfer_large_file/sync1",

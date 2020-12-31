@@ -28,6 +28,16 @@ impl Swarm {
             }
         }
     }
+
+    pub fn cycle_until_download(&mut self) {
+        loop {
+            for p in self.peers.iter_mut() {
+                if p.cycle() == CycleEvent::DownloadFinished {
+                    return;
+                }
+            }
+        }
+    }
 }
 
 impl Drop for Swarm {

@@ -38,7 +38,7 @@ pub fn payload_to_str(payload: &Payload) -> String {
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct Head {
     pub file_tree_hash: ShardHash,
-    pub file_tree_size : u64,
+    pub file_tree_size: u64,
     pub uploading_peer: i16,
 }
 

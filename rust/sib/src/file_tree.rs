@@ -27,7 +27,8 @@ impl FileTree {
     }
 
     pub fn decode(json_str: &str) -> FileTree {
-        let file_tree: FileTree = serde_json::from_str(&json_str).expect("Could not parse fileTree json file");
+        let file_tree: FileTree = serde_json::from_str(&json_str)
+            .expect(&format!("Could not parse fileTree json file\n {:?}", json_str));
         file_tree
     }
 }

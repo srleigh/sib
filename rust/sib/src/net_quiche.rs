@@ -44,7 +44,8 @@ impl Net {
             socket_insecure: None,
             quic_connections: HashMap::new(),
         };
-        q.bind_quic(addr).expect(&format!("Failed to bind quic socket {}", addr));
+        q.bind_quic(addr)
+            .expect(&format!("Failed to bind quic socket {}", addr));
         let addr_insecure = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), addr.port() + 100);
         q.bind_insecure(addr_insecure).expect("Failed to bind insecure socket");
         q
@@ -270,7 +271,7 @@ impl Net {
         config
             .set_application_protos(b"\x05hq-29\x05hq-28\x05hq-27\x08http/0.9")
             .unwrap();
-        config.set_max_idle_timeout(20000);  // 20 sec
+        config.set_max_idle_timeout(20000); // 20 sec
         config.set_max_recv_udp_payload_size(MAX_DATAGRAM_SIZE);
         config.set_max_send_udp_payload_size(MAX_DATAGRAM_SIZE);
         config.set_initial_max_data(10_000_000);
@@ -289,9 +290,9 @@ impl Net {
         match self.socket_insecure {
             Some(ref s) => s.send_to(data, addr),
             _ => Err(Error::new(
-                    ErrorKind::NotConnected,
-                    "Tried to send data over unconnected socket",
-                    )),
+                ErrorKind::NotConnected,
+                "Tried to send data over unconnected socket",
+            )),
         }
     }
 
@@ -355,8 +356,8 @@ impl Net {
 
         if let Some(ref mut conn_state) = &mut self.quic_connections.get_mut(&addr) {
             conn_state.to_send.append(&mut new_queue);
-            if !conn_state.conn.is_established(){
-                error!( "Tried to send data over unestablished connection");
+            if !conn_state.conn.is_established() {
+                error!("Tried to send data over unestablished connection");
                 return;
             }
             let to_send = conn_state.to_send.make_contiguous();

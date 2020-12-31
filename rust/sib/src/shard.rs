@@ -20,7 +20,7 @@ impl Shard {
     pub fn new(shard_size: u64, path: &Path) -> Shard {
         let mut actual_shard_size = shard_size;
         if shard_size == 0 {
-            let metadata = metadata(&path).expect("");
+            let metadata = metadata(&path).expect(&format!("{:?}", path));
             actual_shard_size = metadata.len();
         }
         Shard {
@@ -243,6 +243,19 @@ impl Shards {
     pub fn save_chunk(&mut self, chunk: SaveChunk) {
         let shard = self.get_or_insert_shard(chunk.shard_size, chunk.hash.clone());
         shard.save_chunk(chunk.shard_size, chunk.data, chunk.chunk_idx);
+    }
+
+    pub fn exists(&mut self, hash: ShardHash) -> bool {
+        if self.shards.get(&hash).is_some(){
+            return true;
+        }
+        let mut shard_path = PathBuf::from(&self.sync_path);
+        shard_path.push(".sib/store");
+        shard_path.push(hash);
+        if shard_path.exists(){
+            return true;
+        }
+        false
     }
 
     pub fn read_to_string(&mut self, hash: ShardHash) -> String {
