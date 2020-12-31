@@ -11,16 +11,17 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=10 download
 [ ] test error cases
  B
 [ ] STUN server.  (Use irc channel as backup STUN server)
-[ ] move socket recv_form to separate thread.  System call is really really slow (better: use Mio)
-[ ] encrypt (rust crate: snow)
-[ ] Quic protocol encryption
+[ ] encryption
+    [ ] encrypt shards (rust crate: snow or ring)
+    [ ] Quic protocol encryption
+    [ ] split file tree in to list of shards and encrypt the rest
+    [ ] broadcast channel safer
 [ ] integration tests
 [ ] accounts
 [ ] relay
-[ ] hole punch
 [ ] rebalance shards on peer change
-[ ] split file tree in to list of shards and encrypt the rest
  C
+[ ] move socket recv_form to separate thread.  System call is really really slow (better: use Mio)
 [ ] gui
 [ ] small files are really inefficient
 [ ] update program automatically
@@ -29,6 +30,18 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=10 download
 [ ] ipv6
 [ ] show progress info (eg. upload/download)
 [ ] test on windows/mac/pi?
+[ ] Create documentation in HTML with diagrams in Mermaid!
+[ ] Partial folder sync
+[ ] Handle multiple uploads and downloads (non-concurrent)
+[ ] Upload new PeerId json to all peers
+[ ] Handle two peers both uploading changes
+[ ] Add chaos monkey for testing
+[ ] Over 128 peers (>8 bit RS codes)
+[ ] Watch for file changes
+[ ] Version control
+[ ] Diff file changes to save space
+[ ] Code coverage
+[ ] Run unit tests and coverage on github
 
 #### Done
 [x] new payload: HEAD, used to indicate new head hash
