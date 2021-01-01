@@ -1,5 +1,5 @@
 use crate::net_quiche::Net;
-use crate::payloads::{Payload, Verify};
+use crate::payloads::{Payload, Verify, Clean};
 use log::{debug, info, trace, warn};
 use std::error::Error;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
@@ -46,7 +46,7 @@ impl Cli {
     }
 
     pub fn clean(&mut self) -> Result<(), Box<dyn Error>> {
-        self.send(Payload::Clean)?;
+        self.send(Payload::Clean(Clean::Init))?;
         Ok(())
     }
 

@@ -332,6 +332,7 @@ mod test {
         let mut b = Shard::new(0, &p);
         b.open();
         b.close();
+        drop(b);
         remove_dir_all(p.parent().ok_or("")?)?;
         Ok(())
     }
@@ -347,6 +348,7 @@ mod test {
         write(p_in, "testing123")?;
         let hash = b.stage(p_in);
         println!("hash: {:?}", hash);
+        drop(b);
         remove_dir_all(p_in.parent().ok_or("")?)?;
         Ok(())
     }

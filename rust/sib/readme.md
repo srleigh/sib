@@ -4,11 +4,11 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=10 download
 
 #### Todo
  A
-[ ] clean command cleans all peers
-[ ] chunk file actually write
 [ ] compress
 [ ] multiple peers store same shards
 [ ] test error cases
+[ ] integration tests
+[ ] sync command that downloads any missing shards
  B
 [ ] STUN server.  (Use irc channel as backup STUN server)
 [ ] encryption
@@ -16,7 +16,6 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=10 download
     [ ] Quic protocol encryption
     [ ] split file tree in to list of shards and encrypt the rest
     [ ] broadcast channel safer
-[ ] integration tests
 [ ] accounts
 [ ] relay
 [ ] rebalance shards on peer change
@@ -44,6 +43,8 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=10 download
 [ ] Run unit tests and coverage on github
 
 #### Done
+[x] chunk file actually write
+[x] clean command cleans all peers
 [x] new payload: HEAD, used to indicate new head hash
 [x] able to connect and reconnect with quic
 [x] Fix broadcast

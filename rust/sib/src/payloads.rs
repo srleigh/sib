@@ -2,6 +2,7 @@ use crate::util::{ShardHash, CHUNK_SIZE};
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 
+/// These are all the messages peers can send to eachother
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum Payload {
     None,
@@ -11,7 +12,7 @@ pub enum Payload {
     Upload,
     Download,
     Verify(Verify),
-    Clean,
+    Clean(Clean),
     PeerId(PeerId),
     SaveChunk(SaveChunk),
     RequestChunk(RequestChunk),
@@ -27,12 +28,18 @@ pub fn payload_to_str(payload: &Payload) -> String {
         Payload::Upload => String::from("Upload"),
         Payload::Download => String::from("Download"),
         Payload::Verify(_) => String::from("Verify"),
-        Payload::Clean => String::from("Clean"),
+        Payload::Clean(_) => String::from("Clean"),
         Payload::PeerId(_) => String::from("PeerId"),
         Payload::SaveChunk(_) => String::from("SaveChunk"),
         Payload::RequestChunk(_) => String::from("RequestChunk"),
         Payload::Head(_) => String::from("Head"),
     }
+}
+
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub enum Clean {
+    Init,  // Shall send clean command to all peers
+    Do,    // Shall clean
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]

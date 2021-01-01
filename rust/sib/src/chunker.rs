@@ -1,5 +1,6 @@
 use crate::util::CHUNK_SIZE;
 use std::fs::{create_dir_all, read, remove_dir_all, write, File};
+use log::{error, debug, info, trace, warn};
 use std::path::{Path, PathBuf};
 
 pub struct Chunker {
@@ -12,13 +13,15 @@ impl Chunker {
         let mut chunk_path = PathBuf::from(path);
         let blob_file_name = path
             .file_name()
-            .expect("No file found at chunk path")
+            .expect(&format!("No file found at chunk path {:?}", path))
             .to_str()
-            .expect("Can't extract blob file name");
+            .expect(&format!("Can't extract blob file name {:?}", path));
+        chunk_path.pop();
         chunk_path.push(String::from(blob_file_name) + "_c");
         if chunk_path.exists() {
             Chunker::from_path(&chunk_path)
         } else {
+            let _ = create_dir_all(path.parent().unwrap());
             Chunker {
                 chunks: vec![0; Chunker::bytes_to_chunks(size)],
                 path: PathBuf::from(chunk_path),
@@ -63,7 +66,17 @@ impl Chunker {
     }
 
     pub fn flush(&self) {
-        write(&self.path, &self.chunks).expect("Could not write chunk file");
+        match write(&self.path, &self.chunks){
+            Err(_e) =>{},
+            //Err(e) =>{error!("{:?} Could not write chunk file {:?}", e, self.path)},
+            _ => {},
+        }
+    }
+}
+
+impl Drop for Chunker{
+    fn drop(&mut self) {
+        self.flush();
     }
 }
 
@@ -72,14 +85,19 @@ mod test {
     use super::*;
     use std::error::Error;
     use std::fs::create_dir_all;
+    use crate::util::*;
 
     #[test]
     fn get_set() -> Result<(), Box<dyn Error>> {
-        let p = Path::new("./temp_chunker_get_set");
+        //setup_logger(log::LevelFilter::Trace);
+        let p = Path::new("./temp_chunker_get_set/1234");
+        let _ = remove_dir_all(p.parent().unwrap());
         let mut c = Chunker::new(5000, &p);
-        assert!(!c.get(3));
+        assert!(!c.get(3), "Chunk was received when it should not have been");
         c.set(3);
         assert!(c.get(3));
+        drop(c);
+        remove_dir_all(p.parent().unwrap())?;
         Ok(())
     }
 }

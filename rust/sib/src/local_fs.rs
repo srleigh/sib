@@ -362,14 +362,12 @@ mod test {
 
         let mut local_fs = LocalFS::new(&p_sync);
         let head_1 = local_fs.stage(7);
-        //let file_tree_hash_1 = local_fs.stage(7);
         remove_file(&p_test_file)?;
         local_fs.checkout(&head_1.file_tree_hash);
-        //local_fs.checkout(&file_tree_hash_1);
         let head_2 = local_fs.stage(7);
-        //let file_tree_hash_2 = local_fs.stage(7);
         assert_eq!(head_1.file_tree_hash, head_2.file_tree_hash);
-        //assert_eq!(file_tree_hash_1, file_tree_hash_2);
+
+        drop(local_fs);
         remove_dir_all(p_sync.parent().ok_or("")?)?;
         Ok(())
     }
