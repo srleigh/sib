@@ -177,6 +177,7 @@ impl Shards {
             f.read_to_end(&mut file_contents)
                 .expect("Failed to read path while staging shard");
         }
+        let mut file_contents = Compress::compress(&file_contents);
         let size = file_contents.len();
         file_contents.extend(vec![0; 4 - size % 4]); // pad with 0 so chunks are all same size
         let rs_encoder = RSEnoder::new();
@@ -208,6 +209,7 @@ impl Shards {
             .collect();
         let mut decoded_file = rs_encoder.decode(&shards);
         decoded_file.resize(size, 0);
+        let decoded_file = Compress::decompress(&decoded_file);
         assert!(
             sha256_hash(&decoded_file) == hash,
             format!("Decoded file does not match encoded file {:?}", hash)
