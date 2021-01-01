@@ -3,6 +3,7 @@ use sib::cli::Cli;
 use sib::peer::{CycleEvent, Peer};
 use sib::util::setup_logger;
 use std::{thread, time};
+use std::path::PathBuf;
 
 fn main() {
     let matches = App::new("sib")
@@ -23,13 +24,34 @@ fn main() {
     setup_logger(log::LevelFilter::Debug);
 
     if matches.is_present("server") {
+        if !matches.is_present("number"){
+            println!("You need to specify a peer number (--number)");
+            return;
+        }
         let peer_num: i16 = matches.value_of_t("number").unwrap();
         let cwd = std::env::current_dir().unwrap();
-        let mut peer = Peer::new_default_test(&cwd, peer_num, 2, 8888);
+        println!("cwd: {}", cwd.to_str().unwrap());
+        let mut peer;
+        let mut peer_ids = PathBuf::from(&cwd);
+        peer_ids.push(".sib/peerIds.json");
+        if peer_ids.exists(){
+            println!("Found config at {}/.sib/peerIds.json.  Using that config.", cwd.to_str().unwrap());
+            peer = Peer::new(&cwd, peer_num);
+        }
+        else{
+            println!("Did not find config at {}/.sib/peerIds.json.  Using default test with two peers.", cwd.to_str().unwrap());
+            peer = Peer::new_default_test(&cwd, peer_num, 2, 8888);
+        }
+
+
         while peer.cycle() != CycleEvent::Exit {
             thread::sleep(time::Duration::from_millis(1));
         }
-    } else {
+    } else if !matches.is_present("port"){
+        println!("You may need to specify the port");
+        return;
+    }
+    else{
         let port: u16 = matches.value_of_t("port").unwrap();
         let mut cli = Cli::new(port);
         if matches.is_present("exit") {
