@@ -1,4 +1,5 @@
 use crate::chunker::Chunker;
+use crate::compress::Compress;
 use crate::payloads::SaveChunk;
 use crate::reed_solomon::RSEnoder;
 use crate::util::{sha256_hash, ShardHash, CHUNK_SIZE};
@@ -184,9 +185,6 @@ impl Shards {
             .iter()
             .map(|x| {
                 let hash = sha256_hash(x);
-                let mut shard_path = PathBuf::from(&self.sync_path);
-                shard_path.push(".sib/store");
-                shard_path.push(&hash);
                 self.write_all(hash.clone(), x);
                 hash
             })
@@ -212,7 +210,7 @@ impl Shards {
         decoded_file.resize(size, 0);
         assert!(
             sha256_hash(&decoded_file) == hash,
-            "Decoded file does not match encoded file"
+            format!("Decoded file does not match encoded file {:?}", hash)
         );
         for p in out_paths {
             let mut out_path_absolute = PathBuf::from(&self.sync_path);
@@ -246,13 +244,13 @@ impl Shards {
     }
 
     pub fn exists(&mut self, hash: ShardHash) -> bool {
-        if self.shards.get(&hash).is_some(){
+        if self.shards.get(&hash).is_some() {
             return true;
         }
         let mut shard_path = PathBuf::from(&self.sync_path);
         shard_path.push(".sib/store");
         shard_path.push(hash);
-        if shard_path.exists(){
+        if shard_path.exists() {
             return true;
         }
         false

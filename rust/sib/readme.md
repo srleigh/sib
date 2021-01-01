@@ -7,7 +7,6 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=10 download
 [ ] compress
 [ ] test error cases
 [ ] integration tests
-[ ] sync command that downloads any missing shards
  B
 [ ] STUN server.  (Use irc channel as backup STUN server)
 [ ] encryption
@@ -19,6 +18,8 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=10 download
 [ ] relay
 [ ] rebalance shards on peer change
  C
+[ ] sync command that downloads any missing shards
+[ ] transfer files from all peers at once to maximize bandwidth
 [ ] move socket recv_form to separate thread.  System call is really really slow (better: use Mio)
 [ ] gui
 [ ] small files are really inefficient
@@ -41,8 +42,10 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=10 download
 [ ] Code coverage
 [ ] Run unit tests and coverage on github
 [ ] Chunks and shards should be purged from memory once in a while
+[ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always transfered)
 
 #### Done
+[x] uploading same file tree causes little file transfer
 [x] multiple peers store same shards
 [x] chunk file actually write
 [x] clean command cleans all peers

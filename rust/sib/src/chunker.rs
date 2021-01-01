@@ -1,6 +1,6 @@
 use crate::util::CHUNK_SIZE;
+use log::{debug, error, info, trace, warn};
 use std::fs::{create_dir_all, read, remove_dir_all, write, File};
-use log::{error, debug, info, trace, warn};
 use std::path::{Path, PathBuf};
 
 pub struct Chunker {
@@ -66,15 +66,15 @@ impl Chunker {
     }
 
     pub fn flush(&self) {
-        match write(&self.path, &self.chunks){
-            Err(_e) =>{},
+        match write(&self.path, &self.chunks) {
+            Err(_e) => {}
             //Err(e) =>{error!("{:?} Could not write chunk file {:?}", e, self.path)},
-            _ => {},
+            _ => {}
         }
     }
 }
 
-impl Drop for Chunker{
+impl Drop for Chunker {
     fn drop(&mut self) {
         self.flush();
     }
@@ -83,9 +83,9 @@ impl Drop for Chunker{
 #[cfg(test)]
 mod test {
     use super::*;
+    use crate::util::*;
     use std::error::Error;
     use std::fs::create_dir_all;
-    use crate::util::*;
 
     #[test]
     fn get_set() -> Result<(), Box<dyn Error>> {

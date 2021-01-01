@@ -1,5 +1,5 @@
 use crate::net_quiche::Net;
-use crate::payloads::{Payload, Verify, Clean};
+use crate::payloads::{Clean, Payload, Verify};
 use log::{debug, info, trace, warn};
 use std::error::Error;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};

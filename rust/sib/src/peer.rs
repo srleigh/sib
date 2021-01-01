@@ -1,6 +1,6 @@
 use crate::local_fs::{LocalFS, RequestBy};
 use crate::net_quiche::Net;
-use crate::payloads::{payload_to_str, Head, Payload, PeerId, RequestChunk, SaveChunk, Verify, Clean};
+use crate::payloads::{payload_to_str, Clean, Head, Payload, PeerId, RequestChunk, SaveChunk, Verify};
 use crate::peer_id::PeerIds;
 use crate::util::ShardHash;
 use log::{debug, info, trace, warn};
@@ -207,15 +207,15 @@ impl Peer {
         should_exit
     }
 
-    fn process_clean(&mut self, clean: Clean){
+    fn process_clean(&mut self, clean: Clean) {
         match clean {
             Clean::Init => {
                 self.clean_all();
-            },
+            }
             Clean::Do => {
                 let my_shards = self.peer_ids.get_shards(self.peer_num);
                 self.local_fs.clean(my_shards);
-            },
+            }
         }
     }
 

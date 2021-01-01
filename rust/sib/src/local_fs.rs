@@ -55,7 +55,7 @@ impl LocalFS {
 
     /// Prepare all files in sib folder for uploading to peers
     ///
-    /// Returns hash of the resulting file tree
+    /// Returns resulting head file
     pub fn stage(&mut self, peer_num: i16) -> Head {
         let mut sib_path = PathBuf::from(&self.sync_path);
         sib_path.push(".sib");
@@ -200,6 +200,11 @@ impl LocalFS {
                         *chunk_idx = 1;
                         continue;
                     }
+                    if self.shards.is_chunk_received(shard_hash.clone(), *chunk_idx) {
+                        // We already have this chunk
+                        *chunk_idx += 1;
+                        continue;
+                    }
                     let request_chunk = RequestChunk::new(shard_hash, chunk_idx.clone());
                     *chunk_idx += 1;
                     match peer_num {
@@ -233,7 +238,7 @@ impl LocalFS {
     }
 
     pub fn verify(&mut self, hash: ShardHash, shards: &Vec<bool>) -> bool {
-        if !self.shards.all_chunks_received(&hash){
+        if !self.shards.all_chunks_received(&hash) {
             return false;
         }
         let tree_iter = self.make_file_tree_iter(hash.clone());

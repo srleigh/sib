@@ -38,8 +38,8 @@ pub fn payload_to_str(payload: &Payload) -> String {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum Clean {
-    Init,  // Shall send clean command to all peers
-    Do,    // Shall clean
+    Init, // Shall send clean command to all peers
+    Do,   // Shall clean
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]

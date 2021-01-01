@@ -95,7 +95,7 @@ impl PeerIds {
                 pids.ids.push(PeerId {
                     peer_num: 6,
                     addr: home_addr(port_offset + 6),
-                    shards: string_to_vec_bool("00000110"),  // Some peers store same shards
+                    shards: string_to_vec_bool("00000110"), // Some peers store same shards
                 });
                 pids.ids.push(PeerId {
                     peer_num: 7,
