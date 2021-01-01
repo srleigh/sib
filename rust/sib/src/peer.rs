@@ -418,6 +418,25 @@ mod test {
     }
 
     #[test]
+    fn two_upload_downloads() -> Result<(), Box<dyn Error>> {
+        //setup_logger(log::LevelFilter::Trace);
+        let mut swarm = Swarm::new("test_peer_two_upload_downloads", 2, 9290);
+        for i in 0..2{
+            let small_string = random_string(0.1); // 0.1KB
+            write(String::from("./test_peer_two_upload_downloads/sync0/test") + &i.to_string() + ".txt", &small_string)?;
+            swarm.peers[0].process_upload();
+            swarm.cycle_until_verify();
+            swarm.peers[1].process_download();
+            swarm.cycle_until_download();
+        }
+        tree_compare(
+            "./test_peer_two_upload_downloads/sync0",
+            "./test_peer_two_upload_downloads/sync1",
+        );
+        Ok(())
+    }
+
+    #[test]
     fn transfer_large_file() -> Result<(), Box<dyn Error>> {
         //setup_logger(log::LevelFilter::Trace);
         let mut swarm = Swarm::new("test_peer_transfer_large_file", 2, 9230);

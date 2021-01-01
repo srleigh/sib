@@ -325,7 +325,10 @@ impl LocalFS {
             .filter(|(shard_idx, _)| shards[*shard_idx as usize])
             .map(|(_, hash)| hash)
             .collect();
-        my_hashes.insert(file_tree_hash);
+        // also keep chunk files
+        my_hashes.extend(my_hashes.clone().iter().map(|x| String::from(x) + "_c").collect::<HashSet<ShardHash>>());
+        my_hashes.insert(file_tree_hash.clone());
+        my_hashes.insert(String::from(file_tree_hash) + "_c");
         let mut store_path = PathBuf::from(&self.sync_path);
         store_path.push(".sib/store");
         read_dir(store_path)
