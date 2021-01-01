@@ -13,3 +13,6 @@ test/
 rust/sib/target
 rust/sib/cert.crt
 rust/sib/cert.key
+rust/sib/peerIds.json.2
+rust/sib/peerIds.json.3
+rust/sib/peerIds.json.8
