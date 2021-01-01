@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs::{create_dir_all, read, read_dir, read_to_string, write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use walkdir::WalkDir;
 
 pub struct LocalFS {
     shards: Shards,
@@ -64,8 +65,8 @@ impl LocalFS {
         create_dir_all(&store_path).expect("Failed to create store folder");
 
         // Hash all files in souce folder
-        let all_file_hashes: Vec<(String, PathBuf)> = read_dir(&self.sync_path)
-            .unwrap()
+        let all_file_hashes: Vec<(String, PathBuf)> = WalkDir::new(&self.sync_path)
+            .into_iter()
             .filter_map(Result::ok)
             .filter(|x| !x.path().is_dir())
             .filter(|x| !x.path().starts_with(&sib_path)) // ignore all files in .sib folder
@@ -326,7 +327,13 @@ impl LocalFS {
             .map(|(_, hash)| hash)
             .collect();
         // also keep chunk files
-        my_hashes.extend(my_hashes.clone().iter().map(|x| String::from(x) + "_c").collect::<HashSet<ShardHash>>());
+        my_hashes.extend(
+            my_hashes
+                .clone()
+                .iter()
+                .map(|x| String::from(x) + "_c")
+                .collect::<HashSet<ShardHash>>(),
+        );
         my_hashes.insert(file_tree_hash.clone());
         my_hashes.insert(String::from(file_tree_hash) + "_c");
         let mut store_path = PathBuf::from(&self.sync_path);
@@ -352,16 +359,19 @@ impl LocalFS {
 #[cfg(test)]
 mod test {
     use super::*;
+    use crate::util::*;
     use std::error::Error;
     use std::fs::*;
     use std::result::Result;
 
     #[test]
-    fn stage_checkout() -> Result<(), Box<dyn Error>> {
+    fn stage_checkout_one_file() -> Result<(), Box<dyn Error>> {
+        // Basic checkout and stage of single file
+
         //setup_logger(log::LevelFilter::Trace);
         let curr_dir = std::env::current_dir()?;
         let mut p_sync = PathBuf::from(&curr_dir);
-        p_sync.push("temp_local_fs_stage/sync");
+        p_sync.push("temp_local_fs_stage_checkout_one_file/sync");
         create_dir_all(&p_sync)?;
 
         let mut p_test_file = PathBuf::from(&p_sync);
@@ -374,6 +384,94 @@ mod test {
         local_fs.checkout(&head_1.file_tree_hash);
         let head_2 = local_fs.stage(7);
         assert_eq!(head_1.file_tree_hash, head_2.file_tree_hash);
+
+        drop(local_fs);
+        remove_dir_all(p_sync.parent().ok_or("")?)?;
+        Ok(())
+    }
+
+    #[test]
+    fn stage_checkout_folder() -> Result<(), Box<dyn Error>> {
+        // Basic folder is handled
+
+        //setup_logger(log::LevelFilter::Trace);
+        let curr_dir = std::env::current_dir()?;
+
+        // comparison folder (what we expect)
+        let mut p_compare = PathBuf::from(&curr_dir);
+        p_compare.push("temp_local_fs_stage_checkout_folder/compare");
+        write_random_file("temp_local_fs_stage_checkout_folder/compare/b.txt", 0.1);
+        write_random_file("temp_local_fs_stage_checkout_folder/compare/folder/c.txt", 0.1);
+
+        // sync folder
+        let mut p_sync = PathBuf::from(&curr_dir);
+        p_sync.push("temp_local_fs_stage_checkout_folder/sync");
+        let mut p_sync_sub_folder = p_sync.clone();
+        p_sync_sub_folder.push("folder");
+        create_dir_all(p_sync_sub_folder).unwrap();
+        copy(
+            "./temp_local_fs_stage_checkout_folder/compare/b.txt",
+            "./temp_local_fs_stage_checkout_folder/sync/b.txt",
+        )
+        .unwrap();
+        copy(
+            "./temp_local_fs_stage_checkout_folder/compare/folder/c.txt",
+            "./temp_local_fs_stage_checkout_folder/sync/folder/c.txt",
+        )
+        .unwrap();
+
+        let mut local_fs = LocalFS::new(&p_sync);
+        let head_1 = local_fs.stage(7);
+        remove_file("./temp_local_fs_stage_checkout_folder/sync/b.txt")?;
+        remove_file("./temp_local_fs_stage_checkout_folder/sync/folder/c.txt")?;
+        local_fs.checkout(&head_1.file_tree_hash);
+
+        tree_compare(&p_compare, &p_sync);
+
+        drop(local_fs);
+        remove_dir_all(p_sync.parent().ok_or("")?)?;
+        Ok(())
+    }
+
+    #[test]
+    fn stage_duplicate() -> Result<(), Box<dyn Error>> {
+        // Duplicate files are only stored once
+
+        //setup_logger(log::LevelFilter::Trace);
+        let curr_dir = std::env::current_dir()?;
+
+        // comparison folder (what we expect)
+        let mut p_compare = PathBuf::from(&curr_dir);
+        p_compare.push("temp_local_fs_duplicate/compare");
+        write_random_file("temp_local_fs_duplicate/compare/b.txt", 0.1);
+        copy(
+            "./temp_local_fs_duplicate/compare/b.txt",
+            "./temp_local_fs_duplicate/compare/c.txt",
+        )
+        .unwrap();
+
+        // sync folder
+        let mut p_sync = PathBuf::from(&curr_dir);
+        p_sync.push("temp_local_fs_duplicate/sync");
+        create_dir_all(&p_sync).unwrap();
+        copy(
+            "./temp_local_fs_duplicate/compare/b.txt",
+            "./temp_local_fs_duplicate/sync/b.txt",
+        )
+        .unwrap();
+        copy(
+            "./temp_local_fs_duplicate/compare/c.txt",
+            "./temp_local_fs_duplicate/sync/c.txt",
+        )
+        .unwrap();
+
+        let mut local_fs = LocalFS::new(&p_sync);
+        let head_1 = local_fs.stage(7);
+        remove_file("./temp_local_fs_duplicate/sync/b.txt")?;
+        remove_file("./temp_local_fs_duplicate/sync/c.txt")?;
+        local_fs.checkout(&head_1.file_tree_hash);
+
+        tree_compare(&p_compare, &p_sync);
 
         drop(local_fs);
         remove_dir_all(p_sync.parent().ok_or("")?)?;

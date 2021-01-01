@@ -109,7 +109,7 @@ impl Peer {
     }
 
     pub fn cycle(&mut self) -> CycleEvent {
-        if self.ticks % 5000 == 0 {
+        if self.ticks % 10000 == 0 {
             info!("[{}] tick {}", self.peer_num, self.ticks);
         } else {
             trace!("[{}] tick {}", self.peer_num, self.ticks);
@@ -119,6 +119,7 @@ impl Peer {
         self.net.cycle();
         let should_exit = self.process_payloads_in();
         if should_exit {
+            info!("Exiting");
             return CycleEvent::Exit;
         }
 
@@ -134,6 +135,7 @@ impl Peer {
         self.cycle_discovery();
         self.cycle_keep_alive();
         if self.local_fs.cycle(self.ticks) {
+            info!("Download finished");
             return CycleEvent::DownloadFinished;
         }
         CycleEvent::None
@@ -286,6 +288,7 @@ impl Peer {
             let payload = Payload::Head(head.clone());
             self.send(payload, peer_id.addr);
         }
+        info!("Staging finished.  Notification sent to peers.");
     }
 
     pub fn process_download(&mut self) {
@@ -421,9 +424,12 @@ mod test {
     fn two_upload_downloads() -> Result<(), Box<dyn Error>> {
         //setup_logger(log::LevelFilter::Trace);
         let mut swarm = Swarm::new("test_peer_two_upload_downloads", 2, 9290);
-        for i in 0..2{
+        for i in 0..2 {
             let small_string = random_string(0.1); // 0.1KB
-            write(String::from("./test_peer_two_upload_downloads/sync0/test") + &i.to_string() + ".txt", &small_string)?;
+            write(
+                String::from("./test_peer_two_upload_downloads/sync0/test") + &i.to_string() + ".txt",
+                &small_string,
+            )?;
             swarm.peers[0].process_upload();
             swarm.cycle_until_verify();
             swarm.peers[1].process_download();

@@ -4,6 +4,7 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=10 download
 
 #### Todo
  A
+[ ] checkout never removes files
 [ ] test for uploading twice
 [ ] test error cases
 [ ] integration tests

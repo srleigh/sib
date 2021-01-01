@@ -2,8 +2,9 @@ use rand::distributions::Alphanumeric;
 use rand::Rng;
 use sha2::{Digest, Sha256};
 use std::convert::TryInto;
-use std::fs::read_dir;
+use std::fs::{create_dir_all, read_dir, write};
 use std::path::{Path, PathBuf};
+use walkdir::WalkDir;
 
 pub fn sha256_hash(data: &[u8]) -> String {
     let mut hasher = Sha256::new();
@@ -39,12 +40,13 @@ pub fn random_string(kilo_bytes: f32) -> String {
 }
 
 // todo: also compare file contents
+#[cfg(test)]
 pub fn tree_compare<P: AsRef<Path>>(path1: P, path2: P) {
     let all_file_paths = |path: P| -> Vec<String> {
         let mut sib_path = PathBuf::from(path.as_ref());
         sib_path.push(".sib");
-        let mut names: Vec<String> = read_dir(&path)
-            .unwrap()
+        let mut names: Vec<String> = WalkDir::new(&path)
+            .into_iter()
             .filter_map(Result::ok)
             .filter(|x| !x.path().starts_with(&sib_path)) // ignore sib folder
             .map(|x| {
@@ -61,6 +63,15 @@ pub fn tree_compare<P: AsRef<Path>>(path1: P, path2: P) {
         names
     };
     assert_eq!(all_file_paths(path1), all_file_paths(path2));
+}
+
+#[cfg(test)]
+pub fn write_random_file<P: AsRef<Path>>(path: P, kilo_bytes: f32) {
+    let p = std::env::current_dir().unwrap();
+    let mut p = PathBuf::from(p);
+    p.push(path);
+    let _ = create_dir_all(p.parent().unwrap());
+    write(p, random_string(kilo_bytes)).unwrap();
 }
 
 pub fn setup_logger(level: log::LevelFilter) {
