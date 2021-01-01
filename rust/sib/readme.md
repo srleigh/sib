@@ -5,7 +5,6 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=10 download
 #### Todo
  A
 [ ] compress
-[ ] multiple peers store same shards
 [ ] test error cases
 [ ] integration tests
 [ ] sync command that downloads any missing shards
@@ -41,8 +40,10 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=10 download
 [ ] Diff file changes to save space
 [ ] Code coverage
 [ ] Run unit tests and coverage on github
+[ ] Chunks and shards should be purged from memory once in a while
 
 #### Done
+[x] multiple peers store same shards
 [x] chunk file actually write
 [x] clean command cleans all peers
 [x] new payload: HEAD, used to indicate new head hash

@@ -95,12 +95,12 @@ impl PeerIds {
                 pids.ids.push(PeerId {
                     peer_num: 6,
                     addr: home_addr(port_offset + 6),
-                    shards: string_to_vec_bool("00000010"),
+                    shards: string_to_vec_bool("00000110"),  // Some peers store same shards
                 });
                 pids.ids.push(PeerId {
                     peer_num: 7,
                     addr: home_addr(port_offset + 7),
-                    shards: string_to_vec_bool("00000001"),
+                    shards: string_to_vec_bool("00000011"),
                 });
             }
             _ => panic!("Unknown number of default peers"),
