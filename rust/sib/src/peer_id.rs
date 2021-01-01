@@ -109,7 +109,7 @@ impl PeerIds {
     }
 
     pub fn read(path: &Path) -> PeerIds {
-        let json_str = read_to_string(path).expect("Could not open peer ID file: {}");
+        let json_str = read_to_string(path).expect(&format!("Could not open peer ID file: {:?}", path));
         let peer_ids: PeerIds = serde_json::from_str(&json_str).expect("Could not parse peer ID json file");
         peer_ids
     }

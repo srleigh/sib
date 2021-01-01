@@ -60,7 +60,7 @@ impl Peer {
 
     pub fn new(sync_path: &Path, peer_num: i16) -> Peer {
         let mut peer_id_path = PathBuf::from(sync_path);
-        peer_id_path.push("/.sib/peerIds.json");
+        peer_id_path.push(".sib/peerIds.json");
         let peer_ids = PeerIds::new(&peer_id_path);
         let my_addr = peer_ids.get_address(peer_num);
         let mut p = Peer {
