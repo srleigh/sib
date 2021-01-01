@@ -23,6 +23,9 @@ pub fn string_to_vec_bool(s: &str) -> Vec<bool> {
         .collect()
 }
 
+/// Create a string of random alphanumeric characters
+///
+/// 100 characters per line
 pub fn random_string(kilo_bytes: f32) -> String {
     let mut large_string = String::new();
     let mut rng = rand::thread_rng();

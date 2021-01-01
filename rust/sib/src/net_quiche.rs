@@ -8,6 +8,9 @@ use std::io::{Error, ErrorKind};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::pin::Pin;
 use std::time::{Duration, Instant};
+use std::fs::write;
+use std::path::{Path, PathBuf};
+use rcgen::generate_simple_self_signed;
 
 const MAX_DATAGRAM_SIZE: usize = 1350;
 
@@ -327,10 +330,27 @@ impl Net {
     }
 
     /// Quic accept
+    ///
+    /// Makes some self signed certs
     fn accept(&mut self, addr: SocketAddr) {
         let mut config = Net::default_config();
-        config.load_cert_chain_from_pem_file("./src/cert.crt").unwrap();
-        config.load_priv_key_from_pem_file("./src/cert.key").unwrap();
+
+        let mut cert_path = PathBuf::from(std::env::current_dir().unwrap());
+        let mut key_path = cert_path.clone();
+        cert_path.push("cert.crt");
+        key_path.push("cert.key");
+        if !cert_path.exists() || !key_path.exists(){
+            let subject_alt_names = vec!["sib.test".to_string(),
+            "localhost".to_string()];
+            let cert = generate_simple_self_signed(subject_alt_names).unwrap();
+            trace!("New cert:\n{}", cert.serialize_pem().unwrap());
+            trace!("New key:\n{}", cert.serialize_private_key_pem());
+            write(&cert_path, &cert.serialize_pem().unwrap()).expect("Failed to write cert file");
+            write(&key_path, &cert.serialize_private_key_pem()).expect("Failed to write key file");
+        }
+        config.load_cert_chain_from_pem_file(&cert_path.to_str().unwrap()).unwrap();
+        config.load_priv_key_from_pem_file(&key_path.to_str().unwrap()).unwrap();
+
         let scid = [0x0; 1];
         let conn = accept(&scid, None, &mut config).unwrap();
         let next_timeout = Net::next_timeout(conn.timeout());

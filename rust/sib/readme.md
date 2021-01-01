@@ -4,7 +4,6 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=10 download
 
 #### Todo
  A
-[ ] compress
 [ ] test error cases
 [ ] integration tests
  B
@@ -45,6 +44,7 @@ $ cargo flamegraph --bench bench -- --bench --sample-size=10 download
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always transfered)
 
 #### Done
+[x] compress
 [x] uploading same file tree causes little file transfer
 [x] multiple peers store same shards
 [x] chunk file actually write
