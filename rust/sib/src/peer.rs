@@ -211,6 +211,8 @@ impl Peer {
         match clean {
             Clean::Init => {
                 self.clean_all();
+                let my_shards = self.peer_ids.get_shards(self.peer_num);
+                self.local_fs.clean(my_shards);
             }
             Clean::Do => {
                 let my_shards = self.peer_ids.get_shards(self.peer_num);
@@ -219,6 +221,7 @@ impl Peer {
         }
     }
 
+    /// Send clean command to all peers
     pub fn clean_all(&mut self) {
         let peer_ids = self.peer_ids.ids.clone();
         for peer_id in peer_ids {
