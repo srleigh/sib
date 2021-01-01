@@ -8,7 +8,7 @@ use std::io::{Error, ErrorKind};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::pin::Pin;
 use std::time::{Duration, Instant};
-use std::fs::write;
+use std::fs::{write, create_dir_all};
 use std::path::{Path, PathBuf};
 use rcgen::generate_simple_self_signed;
 
@@ -337,9 +337,10 @@ impl Net {
 
         let mut cert_path = PathBuf::from(std::env::current_dir().unwrap());
         let mut key_path = cert_path.clone();
-        cert_path.push("cert.crt");
-        key_path.push("cert.key");
+        cert_path.push(".sib/cert.crt");
+        key_path.push(".sib/cert.key");
         if !cert_path.exists() || !key_path.exists(){
+            let _ = create_dir_all(cert_path.parent().unwrap());
             let subject_alt_names = vec!["sib.test".to_string(),
             "localhost".to_string()];
             let cert = generate_simple_self_signed(subject_alt_names).unwrap();
