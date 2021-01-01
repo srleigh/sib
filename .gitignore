@@ -11,3 +11,5 @@ nul
 sibTemp/
 test/
 rust/sib/target
+rust/sib/cert.crt
+rust/sib/cert.key

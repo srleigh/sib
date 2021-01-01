@@ -51,5 +51,6 @@ fn integration_exit() -> Result<(), Box<dyn Error>> {
 
     p1_thread.join().unwrap();
     p2_thread.join().unwrap();
+    let _ = remove_dir_all(&test_path);
     Ok(())
 }
