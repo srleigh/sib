@@ -2,7 +2,7 @@ use crate::file_tree::{FileTree, FileTreeShardIter};
 use crate::payloads::{Head, RequestChunk, SaveChunk};
 use crate::shard::{Shard, Shards};
 use crate::util::{setup_logger, sha256_hash, string_to_vec_bool, ShardHash, CHUNK_SIZE, DATA_SHARDS};
-use log::{debug, info, trace, warn};
+use log::{error, debug, info, trace, warn};
 use std::collections::{HashMap, HashSet};
 use std::fs::{create_dir_all, read, read_dir, read_to_string, write};
 use std::net::SocketAddr;
@@ -176,13 +176,17 @@ impl LocalFS {
                     };
                     return Some((request_chunk, request_by));
                 }
-                debug!("Finished requesting first chunk of all shards");
-                let tree_iter = FileTreeShardIter::new(file_tree_shard_iterator.file_tree.clone());
+                //debug!("Finished requesting first chunk of all shards");
+                error!("Finished requesting first chunk of all shards");
+                let mut tree_iter = FileTreeShardIter::new(file_tree_shard_iterator.file_tree.clone());
+                tree_iter.reset();
+                error!("{:?}", tree_iter.file_tree.encode());
                 self.download_state = DownloadState::ShardsChunksAll((tree_iter, peer_num.clone(), 1));
                 return None;
             }
             DownloadState::ShardsChunksAll((ref mut file_tree_shard_iterator, ref peer_num, ref mut chunk_idx)) => {
                 while let Some((shard_idx, shard_hash)) = file_tree_shard_iterator.current() {
+                    error!("shard_idx: {:?}, hash: {:?}, chunk_idx: {:?}", shard_idx, shard_hash, *chunk_idx);
                     if !my_shards[shard_idx] && peer_num.is_some() {
                         file_tree_shard_iterator.next();
                         continue;
@@ -195,6 +199,7 @@ impl LocalFS {
                         return None; // Have not received first chunk of this shard
                     }
                     let total_chunks = self.shards.get_num_chunks(shard_hash.clone());
+                    //debug!("num_chunks {}", total_chunks);
                     if *chunk_idx >= total_chunks {
                         // we have requested last chunk for this shard
                         file_tree_shard_iterator.next();
@@ -207,6 +212,8 @@ impl LocalFS {
                         continue;
                     }
                     let request_chunk = RequestChunk::new(shard_hash, chunk_idx.clone());
+                    error!("Request: {:?}", request_chunk);
+                    debug!("chunk_idx: {:?}", *chunk_idx);
                     *chunk_idx += 1;
                     match peer_num {
                         Some(p) => {
@@ -217,7 +224,8 @@ impl LocalFS {
                         }
                     }
                 }
-                trace!("Download Done");
+                //debug!("Download Done");
+                error!("Download Done");
                 match peer_num {
                     Some(_) => {
                         self.download_state = DownloadState::Done;
@@ -240,6 +248,7 @@ impl LocalFS {
 
     pub fn verify(&mut self, hash: ShardHash, shards: &Vec<bool>) -> bool {
         if !self.shards.all_chunks_received(&hash) {
+            debug!("Verification failed.  Full file tree not received.");
             return false;
         }
         let tree_iter = self.make_file_tree_iter(hash.clone());
@@ -248,7 +257,14 @@ impl LocalFS {
 
     fn verify_tree(&mut self, tree: FileTreeShardIter, shards: &Vec<bool>) -> bool {
         tree.filter(|(_shard_idx, _shard_hash)| shards[*_shard_idx])
-            .filter(|(_shard_idx, shard_hash)| !self.shards.all_chunks_received(shard_hash))
+            .filter(|(_shard_idx, shard_hash)| {
+           let is_received = self.shards.all_chunks_received(shard_hash);
+            if !is_received{
+                //debug!("Verification failed.  This shard is not fully received: {}", shard_hash);
+                error!("Verification failed.  This shard is not fully received: {}", shard_hash);
+            }
+           !is_received
+            })
             .count()
             == 0
     }
@@ -313,6 +329,7 @@ impl LocalFS {
                     let file_tree_shard_iterator = FileTreeShardIter::new(file_tree);
                     let shard_chunk_0_state = (file_tree_shard_iterator, Some(peer_num));
                     self.download_state = DownloadState::ShardsChunk0(shard_chunk_0_state);
+                    debug!("Got whole file tree");
                 }
             }
             _ => {}

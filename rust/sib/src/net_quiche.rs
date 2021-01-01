@@ -124,7 +124,7 @@ impl Net {
                 let bytes_sent = match conn_state.conn.send(&mut data) {
                     Ok(b) => b,
                     Err(quiche::Error::Done) => {
-                        trace!("send done");
+                        //trace!("send done");
                         break;
                     }
                     Err(_e) => {
@@ -154,10 +154,10 @@ impl Net {
             if let Some(ref mut conn_state) = self.quic_connections.get_mut(&addr) {
                 let _read = match conn_state.conn.recv(&mut data[0..len]) {
                     Ok(_v) => {
-                        trace!("recv from {}", addr);
+                        //trace!("recv from {}", addr);
                     }
                     Err(quiche::Error::Done) => {
-                        trace!("recv done");
+                        //trace!("recv done");
                     }
                     Err(e) => {
                         error!("recv error {}, {:?}", addr, e);
@@ -177,7 +177,7 @@ impl Net {
             let mut data = [0_u8; 1024 * 2];
             for s in conn_state.conn.readable() {
                 while let Ok((read, _fin)) = conn_state.conn.stream_recv(s, &mut data) {
-                    trace!("received stream data from {:?}", addr);
+                    //trace!("received stream data from {:?}", addr);
                     let mut d: VecDeque<u8> = VecDeque::from(data[0..read].to_vec());
                     conn_state.received.append(&mut d);
                 }
@@ -189,10 +189,10 @@ impl Net {
             if conn_state.received.len() < 2 + packet_len {
                 return None;
             }
-            debug!("Full packet received");
+            //debug!("Full packet received");
             conn_state.received.drain(0..2);
             let data: Vec<u8> = conn_state.received.drain(0..packet_len).collect();
-            trace!("{:?}", data);
+            //trace!("{:?}", data);
             return Some((data, addr));
         } else {
             error!("Connection doesn't exists!");
