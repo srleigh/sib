@@ -2,7 +2,7 @@ use crate::file_tree::{FileTree, FileTreeShardIter};
 use crate::payloads::{Head, RequestChunk, SaveChunk};
 use crate::shard::{Shard, Shards};
 use crate::util::{setup_logger, sha256_hash, string_to_vec_bool, ShardHash, CHUNK_SIZE, DATA_SHARDS};
-use log::{error, debug, info, trace, warn};
+use log::{debug, error, info, trace, warn};
 use std::collections::{HashMap, HashSet};
 use std::fs::{create_dir_all, read, read_dir, read_to_string, write};
 use std::net::SocketAddr;
@@ -253,11 +253,11 @@ impl LocalFS {
     fn verify_tree(&mut self, tree: FileTreeShardIter, shards: &Vec<bool>) -> bool {
         tree.filter(|(_shard_idx, _shard_hash)| shards[*_shard_idx])
             .filter(|(_shard_idx, shard_hash)| {
-           let is_received = self.shards.all_chunks_received(shard_hash);
-            if !is_received{
-                debug!("Verification failed.  This shard is not fully received: {}", shard_hash);
-            }
-           !is_received
+                let is_received = self.shards.all_chunks_received(shard_hash);
+                if !is_received {
+                    debug!("Verification failed.  This shard is not fully received: {}", shard_hash);
+                }
+                !is_received
             })
             .count()
             == 0

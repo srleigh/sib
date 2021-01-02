@@ -77,10 +77,9 @@ impl Iterator for FileTreeShardIter {
     ///
     /// Return shard num and shard hash
     fn next(&mut self) -> Option<(usize, ShardHash)> {
-        if !self.is_first{
+        if !self.is_first {
             self.shard_idx += 1;
-        }
-        else{
+        } else {
             self.is_first = false;
         }
 

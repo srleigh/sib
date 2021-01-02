@@ -22,8 +22,8 @@ fn main() {
         .arg("--ping 'Ping command'")
         .get_matches();
 
-    let log_level_str: std::result::Result<String, clap::Error>= matches.value_of_t("log");
-    match log_level_str{
+    let log_level_str: std::result::Result<String, clap::Error> = matches.value_of_t("log");
+    match log_level_str {
         Ok(s) if s == "error" => setup_logger(log::LevelFilter::Error),
         Ok(s) if s == "warn" => setup_logger(log::LevelFilter::Warn),
         Ok(s) if s == "info" => setup_logger(log::LevelFilter::Info),

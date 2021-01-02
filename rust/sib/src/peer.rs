@@ -412,17 +412,17 @@ mod test {
     fn transfer_a_lot_of_files() -> Result<(), Box<dyn Error>> {
         //setup_logger(log::LevelFilter::Error);
         let mut swarm = Swarm::new("transfer_a_lot_of_files", 2, 9255);
-        for i in 0..5{
-            write_random_file(String::from("./transfer_a_lot_of_files/sync0/test") + &i.to_string() + ".txt", 10.0);
+        for i in 0..5 {
+            write_random_file(
+                String::from("./transfer_a_lot_of_files/sync0/test") + &i.to_string() + ".txt",
+                10.0,
+            );
         }
         swarm.peers[0].process_upload();
         swarm.cycle_until_verify();
         swarm.peers[1].process_download();
         swarm.cycle_until_download();
-        tree_compare(
-            "./transfer_a_lot_of_files/sync0",
-            "./transfer_a_lot_of_files/sync1",
-        );
+        tree_compare("./transfer_a_lot_of_files/sync0", "./transfer_a_lot_of_files/sync1");
         Ok(())
     }
 

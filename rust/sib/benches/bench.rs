@@ -61,6 +61,26 @@ fn upload(c: &mut Criterion) {
     group.finish();
 }
 
+fn upload_two_peers_many_files(c: &mut Criterion) {
+    let name = String::from("upload_two_peers_many_files");
+    let base_port = 7290;
+    let num_peers = 2;
+    let measure_upload = true;
+    let measure_download = false;
+    let num_files = 50;
+    let kilo_bytes = 1024;
+    transfer_parameterized(
+        c,
+        &name,
+        base_port,
+        num_peers,
+        measure_upload,
+        measure_download,
+        num_files,
+        kilo_bytes,
+    );
+}
+
 fn download_two_peers_many_files(c: &mut Criterion) {
     let name = String::from("download_two_peers_many_files");
     let base_port = 7280;
@@ -69,7 +89,16 @@ fn download_two_peers_many_files(c: &mut Criterion) {
     let measure_download = true;
     let num_files = 50;
     let kilo_bytes = 1024;
-    transfer_parameterized(c, &name, base_port, num_peers, measure_upload, measure_download, num_files, kilo_bytes);
+    transfer_parameterized(
+        c,
+        &name,
+        base_port,
+        num_peers,
+        measure_upload,
+        measure_download,
+        num_files,
+        kilo_bytes,
+    );
 }
 
 fn download_general(c: &mut Criterion) {
@@ -80,10 +109,29 @@ fn download_general(c: &mut Criterion) {
     let measure_download = true;
     let num_files = 1;
     let kilo_bytes = 1024;
-    transfer_parameterized(c, &name, base_port, num_peers, measure_upload, measure_download, num_files, kilo_bytes);
+    transfer_parameterized(
+        c,
+        &name,
+        base_port,
+        num_peers,
+        measure_upload,
+        measure_download,
+        num_files,
+        kilo_bytes,
+    );
 }
 
-fn transfer_parameterized(c: &mut Criterion, name: &String, base_port: u16, num_peers: u8, measure_upload: bool, measure_download: bool, num_files: i32, kilo_bytes: u64) {
+/// Parametrized benchmark helper
+fn transfer_parameterized(
+    c: &mut Criterion,
+    name: &String,
+    base_port: u16,
+    num_peers: u8,
+    measure_upload: bool,
+    measure_download: bool,
+    num_files: i32,
+    kilo_bytes: u64,
+) {
     let mut group = c.benchmark_group(String::from("group_") + &name);
     group.throughput(Throughput::Bytes(kilo_bytes * 1024));
     let twenty_sec = Duration::new(20, 0);
@@ -92,20 +140,23 @@ fn transfer_parameterized(c: &mut Criterion, name: &String, base_port: u16, num_
     group.sample_size(10);
 
     let mut swarm = Swarm::new(&(String::from("bench_") + &name), num_peers, base_port);
-    for i in 0..num_files{
-        write_random_file(String::from("./bench_") + &name + "/sync0/test" + &i.to_string() + ".txt", kilo_bytes as f32);
+    for i in 0..num_files {
+        write_random_file(
+            String::from("./bench_") + &name + "/sync0/test" + &i.to_string() + ".txt",
+            kilo_bytes as f32,
+        );
     }
-    if !measure_upload{
+    if !measure_upload {
         swarm.peers[0].process_upload();
         swarm.cycle_until_verify();
     }
     group.bench_function(name, |b| {
         b.iter(|| {
-            if measure_upload{
+            if measure_upload {
                 swarm.peers[0].process_upload();
                 swarm.cycle_until_verify();
             }
-            if measure_download{
+            if measure_download {
                 swarm.peers[1].process_download();
                 swarm.cycle_until_download();
             }
@@ -116,5 +167,13 @@ fn transfer_parameterized(c: &mut Criterion, name: &String, base_port: u16, num_
     group.finish();
 }
 
-criterion_group!(benches, create_destroy, stage, upload, download_general, download_two_peers_many_files);
+criterion_group!(
+    benches,
+    create_destroy,
+    stage,
+    upload,
+    download_general,
+    download_two_peers_many_files,
+    upload_two_peers_many_files
+);
 criterion_main!(benches);
