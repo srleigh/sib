@@ -62,7 +62,7 @@ fn upload(c: &mut Criterion) {
 }
 
 fn download_two_peers_many_files(c: &mut Criterion) {
-    let name = String::from("download");
+    let name = String::from("download_two_peers_many_files");
     let base_port = 7280;
     let num_peers = 2;
     let measure_upload = false;
