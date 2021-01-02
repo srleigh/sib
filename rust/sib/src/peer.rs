@@ -289,10 +289,11 @@ impl Peer {
             let payload = Payload::Head(head.clone());
             self.send(payload, peer_id.addr);
         }
-        info!("Staging finished.  Notification sent to peers.");
+        info!("[{}] Staging finished.  Notification sent to peers.", self.peer_num);
     }
 
     pub fn process_download(&mut self) {
+        info!("[{}] Beginning download", self.peer_num);
         self.local_fs.begin_download();
     }
 
