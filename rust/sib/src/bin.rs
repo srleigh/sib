@@ -58,7 +58,7 @@ fn main() {
         }
 
         while peer.cycle() != CycleEvent::Exit {
-            thread::sleep(time::Duration::from_millis(1));
+            //thread::sleep(time::Duration::from_millis(1));
         }
     } else if !matches.is_present("port") {
         println!("You may need to specify the port");

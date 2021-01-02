@@ -133,7 +133,7 @@ fn transfer_parameterized(
     kilo_bytes: u64,
 ) {
     let mut group = c.benchmark_group(String::from("group_") + &name);
-    group.throughput(Throughput::Bytes(kilo_bytes * 1024));
+    group.throughput(Throughput::Bytes(num_files as u64 * kilo_bytes * 1024));
     let twenty_sec = Duration::new(20, 0);
     group.measurement_time(twenty_sec);
     group.sampling_mode(SamplingMode::Flat);
