@@ -31,6 +31,7 @@ pub struct Peer {
     last_discovery_time: Instant,
     last_keep_alive_time: Instant,
     last_verify_time: Instant,
+    last_status_time: Instant,
 }
 
 impl Peer {
@@ -54,6 +55,7 @@ impl Peer {
             last_discovery_time: Instant::now(),
             last_keep_alive_time: Instant::now(),
             last_verify_time: Instant::now() + Duration::new(60*60*24*365*10, 0),
+            last_status_time: Instant::now(),
         };
         p.quic_connect();
         debug!("{:?}", p.peer_num);
@@ -77,6 +79,7 @@ impl Peer {
             last_discovery_time: Instant::now(),
             last_keep_alive_time: Instant::now(),
             last_verify_time: Instant::now() + Duration::new(60*60*24*365*10, 0),
+            last_status_time: Instant::now(),
         };
         p.quic_connect();
         debug!("{:?}", p.peer_num);
@@ -132,6 +135,16 @@ impl Peer {
         }
     }
 
+    fn cycle_status(&mut self) {
+        let five_sec = Duration::new(5, 0);
+        let now = Instant::now();
+        if now.duration_since(self.last_status_time) > five_sec{
+            self.last_status_time = now;
+            info!("{}", &self.net.status());
+            info!("{}", &self.local_fs.status());
+        }
+    }
+
     /// Returns any actions that took place
     ///
     /// None if no actions took place and thread should probably sleep
@@ -171,6 +184,7 @@ impl Peer {
         self.cycle_discovery();
         self.cycle_keep_alive();
         self.cycle_verify();
+        self.cycle_status();
         if self.local_fs.cycle(self.ticks) {
             info!("Checkout finished");
             return CycleEvent::DownloadFinished;

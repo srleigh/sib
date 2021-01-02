@@ -365,6 +365,10 @@ impl LocalFS {
     pub fn get_chunk(&mut self, hash: ShardHash, chunk_idx: u64) -> SaveChunk {
         self.shards.get_chunk(hash, chunk_idx)
     }
+
+    pub fn status(&mut self) -> String {
+        String::from("fs status")
+    }
 }
 
 #[cfg(test)]

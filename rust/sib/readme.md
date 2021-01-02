@@ -33,7 +33,7 @@ $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
 [ ] write log to circular file
 [ ] ipv6
 [ ] show progress info (eg. upload/download)
-[ ] test on windows/mac/pi?
+[ ] test on mac/pi?
 [ ] Create documentation in HTML with diagrams in Mermaid!
 [ ] Partial folder sync
 [ ] Handle multiple uploads and downloads (non-concurrent)
@@ -50,6 +50,7 @@ $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always transfered)
 
 #### Done
+[x] test on windows?
 [x] upload should automatically send verification
 [x] only requesting first blob
 [x] test for uploading twice

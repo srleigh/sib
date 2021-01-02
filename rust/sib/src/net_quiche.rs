@@ -437,6 +437,15 @@ impl Net {
             error!("{:?}", conn_state.conn.stats());
         }
     }
+
+    pub fn status(&mut self) -> String {
+        let mut status = String::from("\nNet status\n");
+        status.push_str(&format!("Active Quic connections: {}", self.quic_connections.len()));
+//        if let Some(ref conn_state) = self.quic_connections.get(&addr) {
+//
+//        }
+        status
+    }
 }
 
 #[cfg(test)]
