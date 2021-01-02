@@ -54,8 +54,8 @@ impl Peer {
             verified_peers: HashMap::new(),
             last_discovery_time: Instant::now(),
             last_keep_alive_time: Instant::now(),
-            last_verify_time: Instant::now() + Duration::new(60*60*24*365*10, 0),
-            last_status_time: Instant::now() - Duration::new(60,0),
+            last_verify_time: Instant::now() + Duration::new(60 * 60 * 24 * 365 * 10, 0),
+            last_status_time: Instant::now() - Duration::new(60, 0),
         };
         p.quic_connect();
         debug!("{:?}", p.peer_num);
@@ -78,8 +78,8 @@ impl Peer {
             verified_peers: HashMap::new(),
             last_discovery_time: Instant::now(),
             last_keep_alive_time: Instant::now(),
-            last_verify_time: Instant::now() + Duration::new(60*60*24*365*10, 0),
-            last_status_time: Instant::now() - Duration::new(60,0),
+            last_verify_time: Instant::now() + Duration::new(60 * 60 * 24 * 365 * 10, 0),
+            last_status_time: Instant::now() - Duration::new(60, 0),
         };
         p.quic_connect();
         debug!("{:?}", p.peer_num);
@@ -121,15 +121,13 @@ impl Peer {
     fn cycle_verify(&mut self) {
         let one_sec = Duration::new(1, 0);
         let now = Instant::now();
-        if self.last_verify_time < now &&
-            now.duration_since(self.last_verify_time) > one_sec {
+        if self.last_verify_time < now && now.duration_since(self.last_verify_time) > one_sec {
             self.last_verify_time = now;
             if self.all_verified() {
                 info!("[{}] All peers verified", self.peer_num);
-                let ten_years = Duration::new(60*60*24*365*10, 0);
+                let ten_years = Duration::new(60 * 60 * 24 * 365 * 10, 0);
                 self.last_verify_time = Instant::now() + ten_years;
-            }
-            else{
+            } else {
                 self.verify_init();
             }
         }
@@ -138,7 +136,7 @@ impl Peer {
     fn cycle_status(&mut self) {
         let ten_sec = Duration::new(10, 0);
         let now = Instant::now();
-        if now.duration_since(self.last_status_time) > ten_sec{
+        if now.duration_since(self.last_status_time) > ten_sec {
             self.last_status_time = now;
             info!("[{}] Tick {}", self.peer_num, self.ticks);
             info!("[{}] {}", self.peer_num, &self.net.status());
@@ -154,16 +152,16 @@ impl Peer {
         trace!("[{}] tick {}", self.peer_num, self.ticks);
         self.ticks += 1;
 
-        if self.net.cycle(){
+        if self.net.cycle() {
             default_cycle_event = CycleEvent::Some;
         }
 
-        loop{
-            match self.process_payloads_in(){
+        loop {
+            match self.process_payloads_in() {
                 CycleEvent::Exit => {
                     info!("Exiting");
                     return CycleEvent::Exit;
-                },
+                }
                 CycleEvent::None => break,
                 event => default_cycle_event = event,
             };
@@ -221,12 +219,11 @@ impl Peer {
                     let return_payload = Payload::Pong;
                     self.send(return_payload, addr);
                 }
-                Payload::Pong => {
-                }
+                Payload::Pong => {}
                 Payload::Verify(hash) => {
                     self.process_verify(hash, addr);
                 }
-                Payload::None => { }
+                Payload::None => {}
                 Payload::Clean(clean) => {
                     self.process_clean(clean);
                 }
@@ -304,7 +301,7 @@ impl Peer {
         }
     }
 
-    fn verify_init(&mut self){
+    fn verify_init(&mut self) {
         let head_hash = self.local_fs.load_head();
         let peer_ids = self.peer_ids.ids.clone();
         for peer_id in peer_ids {

@@ -61,7 +61,7 @@ fn main() {
             match peer.cycle() {
                 CycleEvent::Exit => return,
                 CycleEvent::None => thread::sleep(time::Duration::from_millis(1)),
-                _ => {},
+                _ => {}
             }
         }
     } else if !matches.is_present("port") {

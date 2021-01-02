@@ -212,7 +212,7 @@ impl Net {
     }
 
     /// True is action was taken
-    pub fn cycle(&mut self) -> bool{
+    pub fn cycle(&mut self) -> bool {
         trace!("quiche cycle");
         let mut action = false;
         self.cycle_quic_recv();
@@ -241,7 +241,7 @@ impl Net {
                 action = true;
             }
         }
-       action 
+        action
     }
 
     fn cycle_remove_closed(&mut self) {
@@ -439,21 +439,34 @@ impl Net {
     }
 
     pub fn status(&mut self) -> String {
-        let mut status = String::from("\n    Net status\n");
-        status.push_str(&format!("  {:^20} | {:^6} | {:^6} | {:^6} | {:^6} | {:^6} | {:^6}\n"
-                                 , "addr", "recv", "sent", "lost", "rtt", "cwnd", "rate"));
-        let mut total = quiche::Stats{recv:0, sent:0, lost:0, rtt:Duration::new(0,0), cwnd:0, delivery_rate:0};
+        let mut status = String::from("\n                           Net status\n");
+        status.push_str(&format!(
+            "  {:^20} | {:^6} | {:^6} | {:^6} | {:^6} | {:^6} | {:^6}\n",
+            "addr", "recv", "sent", "lost", "rtt", "cwnd", "rate"
+        ));
+        let mut total = quiche::Stats {
+            recv: 0,
+            sent: 0,
+            lost: 0,
+            rtt: Duration::new(0, 0),
+            cwnd: 0,
+            delivery_rate: 0,
+        };
         for (addr, ref mut conn_state) in self.quic_connections.iter_mut() {
             let stats = conn_state.conn.stats();
-            status.push_str(&format!("  {:20?} | {:^6?} | {:^6?} | {:^6?} | {:^6?} | {:^6?} | {:^6?}\n", addr
-                                     ,stats.recv, stats.sent, stats.lost, stats.rtt, stats.cwnd, stats.delivery_rate));
+            status.push_str(&format!(
+                "  {:20?} | {:>6?} | {:>6?} | {:>6?} | {:>6?} | {:>6?} | {:>6?}\n",
+                addr, stats.recv, stats.sent, stats.lost, stats.rtt, stats.cwnd, stats.delivery_rate
+            ));
             total.recv += stats.recv;
             total.sent += stats.sent;
             total.lost += stats.lost;
             total.delivery_rate += stats.delivery_rate;
         }
-        status.push_str(&format!("  {:20?} | {:^6?} | {:^6?} | {:^6?} | {:^6?} | {:^6?} | {:^6?}\n", "total"
-                                 ,total.recv, total.sent, total.lost, "-", "-", total.delivery_rate));
+        status.push_str(&format!(
+            "  {:^20} | {:>6?} | {:>6?} | {:>6?} | {:>6} | {:>6} | {:>6?}\n",
+            "total", total.recv, total.sent, total.lost, "-", "-", total.delivery_rate
+        ));
         status
     }
 }
