@@ -441,8 +441,8 @@ impl Net {
     pub fn status(&mut self) -> String {
         let mut status = String::from("\n                           Net status\n");
         status.push_str(&format!(
-            "  {:^20} | {:^6} | {:^6} | {:^6} | {:^6} | {:^6} | {:^6}\n",
-            "addr", "recv", "sent", "lost", "rtt", "cwnd", "rate"
+            "  {:^20} | {:^6} | {:^6} | {:^6} | {:^7} | {:^6} | {:^9} |\n",
+            "addr", "recv", "sent", "lost", "rtt[ms]", "cwnd", "rate[bps]"
         ));
         let mut total = quiche::Stats {
             recv: 0,
@@ -455,8 +455,8 @@ impl Net {
         for (addr, ref mut conn_state) in self.quic_connections.iter_mut() {
             let stats = conn_state.conn.stats();
             status.push_str(&format!(
-                "  {:20?} | {:>6?} | {:>6?} | {:>6?} | {:>6?} | {:>6?} | {:>6?}\n",
-                addr, stats.recv, stats.sent, stats.lost, stats.rtt, stats.cwnd, stats.delivery_rate
+                "  {:20?} | {:>6?} | {:>6?} | {:>6?} | {:>7?} | {:>6?} | {:>9?} |\n",
+                addr, stats.recv, stats.sent, stats.lost, stats.rtt.as_millis(), stats.cwnd, stats.delivery_rate
             ));
             total.recv += stats.recv;
             total.sent += stats.sent;
@@ -464,7 +464,7 @@ impl Net {
             total.delivery_rate += stats.delivery_rate;
         }
         status.push_str(&format!(
-            "  {:^20} | {:>6?} | {:>6?} | {:>6?} | {:>6} | {:>6} | {:>6?}\n",
+            "  {:^20} | {:>6?} | {:>6?} | {:>6?} | {:>7} | {:>6} | {:>9?} |\n",
             "total", total.recv, total.sent, total.lost, "-", "-", total.delivery_rate
         ));
         status
