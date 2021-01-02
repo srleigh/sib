@@ -439,7 +439,7 @@ impl Net {
     }
 
     pub fn status(&mut self) -> String {
-        let mut status = String::from("\n  Net status\n");
+        let mut status = String::from("Net status\n");
         status.push_str(&format!(
             "  {:^20} | {:^7} | {:^7} | {:^6} | {:^7} | {:^9} | {:^9} |\n",
             "addr", "recv", "sent", "lost", "rtt[ms]", "cwnd", "rate[Bps]"

@@ -148,12 +148,12 @@ impl Peer {
     ///
     /// None if no actions took place and thread should probably sleep
     pub fn cycle(&mut self) -> CycleEvent {
-        let mut default_cycle_event = CycleEvent::None;
+        let mut cycle_event = CycleEvent::None;
         trace!("[{}] tick {}", self.peer_num, self.ticks);
         self.ticks += 1;
 
         if self.net.cycle() {
-            default_cycle_event = CycleEvent::Some;
+            cycle_event = CycleEvent::Some;
         }
 
         loop {
@@ -163,7 +163,7 @@ impl Peer {
                     return CycleEvent::Exit;
                 }
                 CycleEvent::None => break,
-                event => default_cycle_event = event,
+                event => cycle_event = event,
             };
         }
 
@@ -174,6 +174,7 @@ impl Peer {
                 RequestBy::ShardIdx(shard_idx) => self.peer_ids.get_address_by_shard(shard_idx as i16),
             };
             self.send(Payload::RequestChunk(request_chunk.clone()), addr);
+            cycle_event = CycleEvent::Some;
         }
 
         self.cycle_discovery();
@@ -184,7 +185,7 @@ impl Peer {
             info!("Checkout finished");
             return CycleEvent::DownloadFinished;
         }
-        default_cycle_event
+        cycle_event
     }
 
     /// Our peer id info is broadcast every 5 seconds in case LAN IPs change
