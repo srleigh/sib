@@ -18,10 +18,19 @@ fn main() {
         .arg("-d, --download 'Download command'")
         .arg("-v, --verify 'Verify command'")
         .arg("-c, --clean 'Clean command'")
+        .arg("-l, --log 'Set log level [error, warn, info, debug, trace].  Default: info'")
         .arg("--ping 'Ping command'")
         .get_matches();
 
-    setup_logger(log::LevelFilter::Debug);
+    let log_level_str: std::result::Result<String, clap::Error>= matches.value_of_t("log");
+    match log_level_str{
+        Ok(s) if s == "error" => setup_logger(log::LevelFilter::Error),
+        Ok(s) if s == "warn" => setup_logger(log::LevelFilter::Warn),
+        Ok(s) if s == "info" => setup_logger(log::LevelFilter::Info),
+        Ok(s) if s == "debug" => setup_logger(log::LevelFilter::Debug),
+        Ok(s) if s == "trace" => setup_logger(log::LevelFilter::Trace),
+        _ => setup_logger(log::LevelFilter::Info),
+    }
 
     if matches.is_present("server") {
         if !matches.is_present("number") {
