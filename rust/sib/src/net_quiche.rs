@@ -439,11 +439,14 @@ impl Net {
     }
 
     pub fn status(&mut self) -> String {
-        let mut status = String::from("\nNet status\n");
-        status.push_str(&format!("Active Quic connections: {}", self.quic_connections.len()));
-//        if let Some(ref conn_state) = self.quic_connections.get(&addr) {
-//
-//        }
+        let mut status = String::from("\n=Net status=\n");
+        status.push_str(&format!("  Active Quic connections: {}", self.quic_connections.len()));
+        status.push_str("  addr | recv | sent | lost | rtt | cwnd | rate");
+        for (addr, ref mut conn_state) in self.quic_connections.iter_mut() {
+            let stats = conn_state.conn.stats();
+            status.push_str(&format!("  {:?} | {:?} | {:?} | {:?} | {:?} | {:?} | {:?}", addr
+                                     ,stats.recv, stats.sent, stats.lost, stats.rtt, stats.cwnd, stats.delivery_rate));
+        }
         status
     }
 }

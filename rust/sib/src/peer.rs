@@ -55,7 +55,7 @@ impl Peer {
             last_discovery_time: Instant::now(),
             last_keep_alive_time: Instant::now(),
             last_verify_time: Instant::now() + Duration::new(60*60*24*365*10, 0),
-            last_status_time: Instant::now(),
+            last_status_time: Instant::now() - Duration::new(60,0),
         };
         p.quic_connect();
         debug!("{:?}", p.peer_num);
@@ -79,7 +79,7 @@ impl Peer {
             last_discovery_time: Instant::now(),
             last_keep_alive_time: Instant::now(),
             last_verify_time: Instant::now() + Duration::new(60*60*24*365*10, 0),
-            last_status_time: Instant::now(),
+            last_status_time: Instant::now() - Duration::new(60,0),
         };
         p.quic_connect();
         debug!("{:?}", p.peer_num);
@@ -136,12 +136,13 @@ impl Peer {
     }
 
     fn cycle_status(&mut self) {
-        let five_sec = Duration::new(5, 0);
+        let ten_sec = Duration::new(10, 0);
         let now = Instant::now();
-        if now.duration_since(self.last_status_time) > five_sec{
+        if now.duration_since(self.last_status_time) > ten_sec{
             self.last_status_time = now;
-            info!("{}", &self.net.status());
-            info!("{}", &self.local_fs.status());
+            info!("[{}] Tick {}", self.peer_num, self.ticks);
+            info!("[{}] {}", self.peer_num, &self.net.status());
+            info!("[{}] {}", self.peer_num, &self.local_fs.status());
         }
     }
 
@@ -150,11 +151,7 @@ impl Peer {
     /// None if no actions took place and thread should probably sleep
     pub fn cycle(&mut self) -> CycleEvent {
         let mut default_cycle_event = CycleEvent::None;
-        if self.ticks % 10000 == 0 {
-            info!("[{}] tick {}", self.peer_num, self.ticks);
-        } else {
-            trace!("[{}] tick {}", self.peer_num, self.ticks);
-        }
+        trace!("[{}] tick {}", self.peer_num, self.ticks);
         self.ticks += 1;
 
         if self.net.cycle(){
