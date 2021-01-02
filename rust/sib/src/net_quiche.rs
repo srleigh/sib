@@ -211,17 +211,21 @@ impl Net {
         None
     }
 
-    pub fn cycle(&mut self) {
+    /// True is action was taken
+    pub fn cycle(&mut self) -> bool{
         trace!("quiche cycle");
+        let mut action = false;
         self.cycle_quic_recv();
         self.cycle_quic_send();
         self.cycle_timeouts();
         self.cycle_remove_closed();
-        self.cycle_quic_stream_send();
+        action = action || self.cycle_quic_stream_send();
+        action
     }
 
     /// Try to send and data in send stream buffer
-    fn cycle_quic_stream_send(&mut self) {
+    fn cycle_quic_stream_send(&mut self) -> bool {
+        let mut action = false;
         let addrs: Vec<SocketAddr> = self.quic_connections.keys().map(|key| key.clone()).collect();
         for addr in addrs {
             if let Some(conn_state) = self.quic_connections.get_mut(&addr) {
@@ -234,8 +238,10 @@ impl Net {
                 trace!("{:?}", to_send);
                 let bytes_sent = conn_state.conn.stream_send(stream_id, &to_send, false).unwrap();
                 conn_state.to_send.drain(0..bytes_sent);
+                action = true;
             }
         }
+       action 
     }
 
     fn cycle_remove_closed(&mut self) {

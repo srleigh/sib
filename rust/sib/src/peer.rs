@@ -17,6 +17,7 @@ pub enum CycleEvent {
     DownloadFinished,
     //    UploadFinished,
     None,
+    Some,
 }
 
 pub struct Peer {
@@ -108,7 +109,11 @@ impl Peer {
         }
     }
 
+    /// Returns any actions that took place
+    ///
+    /// None if no actions took place and thread should probably sleep
     pub fn cycle(&mut self) -> CycleEvent {
+        let mut default_cycle_event = CycleEvent::None;
         if self.ticks % 10000 == 0 {
             info!("[{}] tick {}", self.peer_num, self.ticks);
         } else {
@@ -116,7 +121,9 @@ impl Peer {
         }
         self.ticks += 1;
 
-        self.net.cycle();
+        if self.net.cycle(){
+            default_cycle_event = CycleEvent::Some;
+        }
         let should_exit = self.process_payloads_in();
         if should_exit {
             info!("Exiting");
@@ -138,7 +145,7 @@ impl Peer {
             info!("Checkout finished");
             return CycleEvent::DownloadFinished;
         }
-        CycleEvent::None
+        default_cycle_event
     }
 
     /// Our peer id info is broadcast every 5 seconds in case LAN IPs change

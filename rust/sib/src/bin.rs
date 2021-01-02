@@ -57,8 +57,12 @@ fn main() {
             peer = Peer::new_default_test(&cwd, peer_num, 2, 8888);
         }
 
-        while peer.cycle() != CycleEvent::Exit {
-            //thread::sleep(time::Duration::from_millis(1));
+        loop {
+            match peer.cycle() {
+                CycleEvent::Exit => return,
+                CycleEvent::None => thread::sleep(time::Duration::from_millis(1)),
+                _ => {},
+            }
         }
     } else if !matches.is_present("port") {
         println!("You may need to specify the port");
