@@ -4,12 +4,12 @@ $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
 
 #### Todo
  A
+[ ] payloads decoding sometimes fails.  Switch to separate streams for each message?
 [ ] checkout never removes files
 [ ] test error cases
 [ ] integration tests
 [ ] show download status
 [ ] show upload status
-[ ] show network status
 [ ] fix windows integration test
  B
 [ ] STUN server.  (Use irc channel as backup STUN server)
@@ -50,6 +50,7 @@ $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always transfered)
 
 #### Done
+[x] show network status
 [x] test on windows?
 [x] upload should automatically send verification
 [x] only requesting first blob
