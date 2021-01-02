@@ -217,7 +217,8 @@ impl Shards {
         for p in out_paths {
             let mut out_path_absolute = PathBuf::from(&self.sync_path);
             out_path_absolute.push(p);
-            write(out_path_absolute, &decoded_file).expect("Failed to write decoded file");
+            write(&out_path_absolute, &decoded_file)
+                .expect(&format!("Failed to write decoded file {:?}, blob: {:?}", out_path_absolute, hash));
         }
     }
 
