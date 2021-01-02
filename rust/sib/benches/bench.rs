@@ -61,28 +61,60 @@ fn upload(c: &mut Criterion) {
     group.finish();
 }
 
-fn download(c: &mut Criterion) {
-    let mut group = c.benchmark_group("download");
-    group.throughput(Throughput::Bytes(1_000_000));
+fn download_two_peers_many_files(c: &mut Criterion) {
+    let name = String::from("download");
+    let base_port = 7280;
+    let num_peers = 2;
+    let measure_upload = false;
+    let measure_download = true;
+    let num_files = 50;
+    let kilo_bytes = 1024;
+    transfer_parameterized(c, &name, base_port, num_peers, measure_upload, measure_download, num_files, kilo_bytes);
+}
+
+fn download_general(c: &mut Criterion) {
+    let name = String::from("download_general");
+    let base_port = 7260;
+    let num_peers = 8;
+    let measure_upload = false;
+    let measure_download = true;
+    let num_files = 1;
+    let kilo_bytes = 1024;
+    transfer_parameterized(c, &name, base_port, num_peers, measure_upload, measure_download, num_files, kilo_bytes);
+}
+
+fn transfer_parameterized(c: &mut Criterion, name: &String, base_port: u16, num_peers: u8, measure_upload: bool, measure_download: bool, num_files: i32, kilo_bytes: u64) {
+    let mut group = c.benchmark_group(String::from("group_") + &name);
+    group.throughput(Throughput::Bytes(kilo_bytes * 1024));
     let twenty_sec = Duration::new(20, 0);
     group.measurement_time(twenty_sec);
     group.sampling_mode(SamplingMode::Flat);
     group.sample_size(10);
 
-    let mut swarm = Swarm::new("bench_download", 8, 7260);
-    let large_string = random_string(1000.0);
-    write("./bench_download/sync0/test.txt", large_string).unwrap();
-    swarm.peers[0].process_upload();
-    swarm.cycle_until_verify();
-    group.bench_function("bench", |b| {
+    let mut swarm = Swarm::new(&(String::from("bench_") + &name), num_peers, base_port);
+    for i in 0..num_files{
+        write_random_file(String::from("./bench_") + &name + "/sync0/test" + &i.to_string() + ".txt", kilo_bytes as f32);
+    }
+    if !measure_upload{
+        swarm.peers[0].process_upload();
+        swarm.cycle_until_verify();
+    }
+    group.bench_function(name, |b| {
         b.iter(|| {
-            swarm.peers[2].process_download();
-            swarm.cycle_until_download();
+            if measure_upload{
+                swarm.peers[0].process_upload();
+                swarm.cycle_until_verify();
+            }
+            if measure_download{
+                swarm.peers[1].process_download();
+                swarm.cycle_until_download();
+            }
             //tree_compare("./bench_upload_download/sync0", "./bench_upload_download/sync2");
         })
     });
+    drop(swarm);
     group.finish();
 }
 
-criterion_group!(benches, create_destroy, stage, upload, download);
+criterion_group!(benches, create_destroy, stage, upload, download_general, download_two_peers_many_files);
 criterion_main!(benches);

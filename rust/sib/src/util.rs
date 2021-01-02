@@ -65,7 +65,6 @@ pub fn tree_compare<P: AsRef<Path>>(path1: P, path2: P) {
     assert_eq!(all_file_paths(path1), all_file_paths(path2));
 }
 
-#[cfg(test)]
 pub fn write_random_file<P: AsRef<Path>>(path: P, kilo_bytes: f32) {
     let p = std::env::current_dir().unwrap();
     let mut p = PathBuf::from(p);

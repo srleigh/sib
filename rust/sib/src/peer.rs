@@ -186,6 +186,7 @@ impl Peer {
                     should_exit = true;
                 }
                 Payload::Head(head) => {
+                    info!("[{}] New head received.  Downloading new shards.", self.peer_num);
                     self.local_fs.new_head(head);
                 }
                 Payload::Upload => {
