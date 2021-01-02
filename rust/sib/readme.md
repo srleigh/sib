@@ -4,10 +4,11 @@ $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
 
 #### Todo
  A
+[ ] upload should automatically send verification
+[ ] automatic download
 [ ] checkout never removes files
 [ ] test error cases
 [ ] integration tests
-[ ] only requesting first blob
  B
 [ ] STUN server.  (Use irc channel as backup STUN server)
 [ ] encryption
@@ -46,6 +47,7 @@ $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always transfered)
 
 #### Done
+[x] only requesting first blob
 [x] test for uploading twice
 [x] clean delets chunk files
 [x] compress
