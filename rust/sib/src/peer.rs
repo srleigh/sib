@@ -124,10 +124,16 @@ impl Peer {
         if self.net.cycle(){
             default_cycle_event = CycleEvent::Some;
         }
-        let should_exit = self.process_payloads_in();
-        if should_exit {
-            info!("Exiting");
-            return CycleEvent::Exit;
+
+        loop{
+            match self.process_payloads_in(){
+                CycleEvent::Exit => {
+                    info!("Exiting");
+                    return CycleEvent::Exit;
+                },
+                CycleEvent::None => break,
+                event => default_cycle_event = event,
+            };
         }
 
         let my_shards = self.peer_ids.get_shards(self.peer_num);
@@ -171,8 +177,7 @@ impl Peer {
         }
     }
 
-    fn process_payloads_in(&mut self) -> bool {
-        let mut should_exit = false;
+    fn process_payloads_in(&mut self) -> CycleEvent {
         if let Some((payload, addr)) = self.recv() {
             debug!("[{}] Processing {}", self.peer_num, payload_to_str(&payload));
             trace!("[{}] Contents {:?}", self.peer_num, payload);
@@ -181,16 +186,17 @@ impl Peer {
                     let return_payload = Payload::Pong;
                     self.send(return_payload, addr);
                 }
-                Payload::Pong => {}
+                Payload::Pong => {
+                }
                 Payload::Verify(hash) => {
                     self.process_verify(hash, addr);
                 }
-                Payload::None => {}
+                Payload::None => { }
                 Payload::Clean(clean) => {
                     self.process_clean(clean);
                 }
                 Payload::Exit => {
-                    should_exit = true;
+                    return CycleEvent::Exit;
                 }
                 Payload::Head(head) => {
                     info!("[{}] New head received.  Downloading new shards.", self.peer_num);
@@ -214,8 +220,9 @@ impl Peer {
                     self.process_request_chunk(s, addr);
                 }
             }
+            return CycleEvent::Some;
         }
-        should_exit
+        return CycleEvent::None;
     }
 
     fn process_clean(&mut self, clean: Clean) {
