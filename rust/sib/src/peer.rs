@@ -135,7 +135,7 @@ impl Peer {
         self.cycle_discovery();
         self.cycle_keep_alive();
         if self.local_fs.cycle(self.ticks) {
-            info!("Download finished");
+            info!("Checkout finished");
             return CycleEvent::DownloadFinished;
         }
         CycleEvent::None
@@ -211,6 +211,7 @@ impl Peer {
     }
 
     fn process_clean(&mut self, clean: Clean) {
+        info!("[{}] Cleaning unecessary shards", self.peer_num);
         match clean {
             Clean::Init => {
                 self.clean_all();
@@ -280,6 +281,7 @@ impl Peer {
     }
 
     pub fn process_upload(&mut self) {
+        info!("[{}] Beginning staging", self.peer_num);
         let head = self.local_fs.stage(self.peer_num);
         let peer_ids = self.peer_ids.ids.clone();
         for peer_id in peer_ids {
@@ -298,7 +300,7 @@ impl Peer {
     }
 
     fn send(&mut self, pay: Payload, addr: SocketAddr) {
-        info!(
+        debug!(
             "[{}] Send payload {} to peer {}",
             self.peer_num,
             payload_to_str(&pay),
