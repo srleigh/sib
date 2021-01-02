@@ -43,9 +43,9 @@ fn integration_exit() -> Result<(), Box<dyn Error>> {
     // wait for peers to start up
     wait_for_count(&rx, 2, time::Duration::from_millis(1000));
 
-    let mut cli = Cli::new_with_port(10090, 10100);
+    let mut cli = Cli::new_with_port(10080, 10100);
     cli.exit()?;
-    let mut cli = Cli::new_with_port(10091, 10101);
+    let mut cli = Cli::new_with_port(10081, 10101);
     cli.exit()?;
     wait_for_count(&rx, 2, time::Duration::from_millis(1000));
 

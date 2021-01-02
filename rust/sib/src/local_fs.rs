@@ -176,17 +176,15 @@ impl LocalFS {
                     };
                     return Some((request_chunk, request_by));
                 }
-                //debug!("Finished requesting first chunk of all shards");
-                error!("Finished requesting first chunk of all shards");
+                debug!("Finished requesting first chunk of all shards");
                 let mut tree_iter = FileTreeShardIter::new(file_tree_shard_iterator.file_tree.clone());
                 tree_iter.reset();
-                error!("{:?}", tree_iter.file_tree.encode());
+                trace!("{:?}", tree_iter.file_tree.encode());
                 self.download_state = DownloadState::ShardsChunksAll((tree_iter, peer_num.clone(), 1));
                 return None;
             }
             DownloadState::ShardsChunksAll((ref mut file_tree_shard_iterator, ref peer_num, ref mut chunk_idx)) => {
                 while let Some((shard_idx, shard_hash)) = file_tree_shard_iterator.current() {
-                    error!("shard_idx: {:?}, hash: {:?}, chunk_idx: {:?}", shard_idx, shard_hash, *chunk_idx);
                     if !my_shards[shard_idx] && peer_num.is_some() {
                         file_tree_shard_iterator.next();
                         continue;
@@ -212,8 +210,6 @@ impl LocalFS {
                         continue;
                     }
                     let request_chunk = RequestChunk::new(shard_hash, chunk_idx.clone());
-                    error!("Request: {:?}", request_chunk);
-                    debug!("chunk_idx: {:?}", *chunk_idx);
                     *chunk_idx += 1;
                     match peer_num {
                         Some(p) => {
@@ -224,8 +220,7 @@ impl LocalFS {
                         }
                     }
                 }
-                //debug!("Download Done");
-                error!("Download Done");
+                debug!("Download Done");
                 match peer_num {
                     Some(_) => {
                         self.download_state = DownloadState::Done;
@@ -260,8 +255,7 @@ impl LocalFS {
             .filter(|(_shard_idx, shard_hash)| {
            let is_received = self.shards.all_chunks_received(shard_hash);
             if !is_received{
-                //debug!("Verification failed.  This shard is not fully received: {}", shard_hash);
-                error!("Verification failed.  This shard is not fully received: {}", shard_hash);
+                debug!("Verification failed.  This shard is not fully received: {}", shard_hash);
             }
            !is_received
             })
