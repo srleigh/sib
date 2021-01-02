@@ -30,6 +30,7 @@ pub struct Peer {
     verified_peers: HashMap<i16, bool>,
     last_discovery_time: Instant,
     last_keep_alive_time: Instant,
+    last_verify_time: Instant,
 }
 
 impl Peer {
@@ -52,6 +53,7 @@ impl Peer {
             verified_peers: HashMap::new(),
             last_discovery_time: Instant::now(),
             last_keep_alive_time: Instant::now(),
+            last_verify_time: Instant::now() + Duration::new(60*60*24*365*10, 0),
         };
         p.quic_connect();
         debug!("{:?}", p.peer_num);
@@ -74,6 +76,7 @@ impl Peer {
             verified_peers: HashMap::new(),
             last_discovery_time: Instant::now(),
             last_keep_alive_time: Instant::now(),
+            last_verify_time: Instant::now() + Duration::new(60*60*24*365*10, 0),
         };
         p.quic_connect();
         debug!("{:?}", p.peer_num);
@@ -105,6 +108,26 @@ impl Peer {
                     continue;
                 }
                 self.send(Payload::Ping, peer.addr);
+            }
+        }
+    }
+
+    /// Request a shard verification from peers until success
+    ///
+    /// Used to determine when an upload is finished
+    fn cycle_verify(&mut self) {
+        let one_sec = Duration::new(1, 0);
+        let now = Instant::now();
+        if self.last_verify_time < now &&
+            now.duration_since(self.last_verify_time) > one_sec {
+            self.last_verify_time = now;
+            if self.all_verified() {
+                info!("[{}] All peers verified", self.peer_num);
+                let ten_years = Duration::new(60*60*24*365*10, 0);
+                self.last_verify_time = Instant::now() + ten_years;
+            }
+            else{
+                self.verify_init();
             }
         }
     }
@@ -147,6 +170,7 @@ impl Peer {
 
         self.cycle_discovery();
         self.cycle_keep_alive();
+        self.cycle_verify();
         if self.local_fs.cycle(self.ticks) {
             info!("Checkout finished");
             return CycleEvent::DownloadFinished;
@@ -264,20 +288,24 @@ impl Peer {
                 }
             }
             Verify::Init => {
-                let head_hash = self.local_fs.load_head();
-                let peer_ids = self.peer_ids.ids.clone();
-                for peer_id in peer_ids {
-                    if peer_id.peer_num == self.peer_num {
-                        continue;
-                    }
-                    self.send(Payload::Verify(Verify::Request(head_hash.clone())), peer_id.addr);
-                    *self.verified_peers.entry(peer_id.peer_num).or_insert(false) = false;
-                }
-                let my_shards = self.peer_ids.get_shards(self.peer_num);
-                let self_verified = self.local_fs.verify(head_hash, my_shards);
-                *self.verified_peers.entry(self.peer_num).or_insert(false) = self_verified;
+                self.verify_init();
             }
         }
+    }
+
+    fn verify_init(&mut self){
+        let head_hash = self.local_fs.load_head();
+        let peer_ids = self.peer_ids.ids.clone();
+        for peer_id in peer_ids {
+            if peer_id.peer_num == self.peer_num {
+                continue;
+            }
+            self.send(Payload::Verify(Verify::Request(head_hash.clone())), peer_id.addr);
+            *self.verified_peers.entry(peer_id.peer_num).or_insert(false) = false;
+        }
+        let my_shards = self.peer_ids.get_shards(self.peer_num);
+        let self_verified = self.local_fs.verify(head_hash, my_shards);
+        *self.verified_peers.entry(self.peer_num).or_insert(false) = self_verified;
     }
 
     pub fn all_verified(&self) -> bool {
@@ -307,6 +335,7 @@ impl Peer {
             self.send(payload, peer_id.addr);
         }
         info!("[{}] Staging finished.  Notification sent to peers.", self.peer_num);
+        self.last_verify_time = Instant::now() + Duration::new(5, 0);
     }
 
     pub fn process_download(&mut self) {
