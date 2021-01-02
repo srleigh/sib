@@ -4,11 +4,13 @@ $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
 
 #### Todo
  A
-[ ] upload should automatically send verification
-[ ] automatic download
 [ ] checkout never removes files
 [ ] test error cases
 [ ] integration tests
+[ ] show download status
+[ ] show upload status
+[ ] show network status
+[ ] fix windows integration test
  B
 [ ] STUN server.  (Use irc channel as backup STUN server)
 [ ] encryption
@@ -20,6 +22,7 @@ $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
 [ ] relay
 [ ] rebalance shards on peer change
  C
+[ ] automatic download
 [ ] sync command that downloads any missing shards
 [ ] transfer files from all peers at once to maximize bandwidth
 [ ] move socket recv_form to separate thread.  System call is really really slow (better: use Mio)
@@ -47,6 +50,7 @@ $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always transfered)
 
 #### Done
+[x] upload should automatically send verification
 [x] only requesting first blob
 [x] test for uploading twice
 [x] clean delets chunk files
