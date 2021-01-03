@@ -7,7 +7,8 @@ use std::collections::{HashMap, VecDeque};
 use std::convert::TryInto;
 use std::fs::{create_dir_all, write};
 use std::io::{Error, ErrorKind};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use mio::net::UdpSocket;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::time::{Duration, Instant};
@@ -56,7 +57,7 @@ impl Net {
 
     fn bind_quic(&mut self, addr: SocketAddr) -> std::io::Result<()> {
         let s = UdpSocket::bind(addr)?;
-        s.set_nonblocking(true)?;
+        //s.set_nonblocking(true)?;
         self.socket_quic = Some(s);
         Ok(())
     }
@@ -66,7 +67,7 @@ impl Net {
     /// This is for eg. peer discovery broadcasts
     fn bind_insecure(&mut self, addr: SocketAddr) -> std::io::Result<()> {
         let s = UdpSocket::bind(addr)?;
-        s.set_nonblocking(true)?;
+        //s.set_nonblocking(true)?;
         s.set_broadcast(true)?;
         self.socket_insecure = Some(s);
         Ok(())
@@ -86,7 +87,7 @@ impl Net {
         let mut buf = [0_u8; 1024 * 2];
         match &self.socket_quic {
             Some(ref s) => match s.recv_from(&mut buf) {
-                // todo: this system call takes 50% of cycle time.  Use Mio
+                // todo: this system call takes 50% of cycle time.  Use Mio?
                 Ok((len_bytes_received, addr)) => {
                     let mut buf_vec = buf.to_vec();
                     buf_vec.resize(len_bytes_received, 0);
@@ -134,7 +135,7 @@ impl Net {
                 };
 
                 if let Some(ref s) = self.socket_quic {
-                    s.send_to(&data[0..bytes_sent], addr).unwrap();
+                    s.send_to(&data[0..bytes_sent], *addr).unwrap();
                 } else {
                     panic!("Tried to send data over unconnected socket");
                 }
@@ -468,6 +469,12 @@ impl Net {
             "total", total.recv, total.sent, total.lost, "-", "-", total.delivery_rate
         ));
         status
+    }
+
+    pub fn register_events(&mut self, poll: &mut mio::Poll) {
+        if let Some(ref mut s) = self.socket_quic{
+            poll.registry().register(s, mio::Token(0), mio::Interest::READABLE | mio::Interest::WRITABLE).expect("Failed to register udp socket event");
+        }
     }
 }
 

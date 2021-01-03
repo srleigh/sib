@@ -56,14 +56,15 @@ fn main() {
             );
             peer = Peer::new_default_test(&cwd, peer_num, 2, 8888);
         }
+        peer.loop_mio_poll();
 
-        loop {
-            match peer.cycle() {
-                CycleEvent::Exit => return,
-                CycleEvent::None => thread::sleep(time::Duration::from_millis(1)),
-                _ => {}
-            }
-        }
+//        loop {
+//            match peer.cycle() {
+//                CycleEvent::Exit => return,
+//                CycleEvent::None => thread::sleep(time::Duration::from_millis(1)),
+//                _ => {}
+//            }
+//        }
     } else if !matches.is_present("port") {
         println!("You may need to specify the port");
         return;

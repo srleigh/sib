@@ -130,7 +130,7 @@ impl LocalFS {
         }
         if self.can_do_checkout() {
             let head_hash = self.load_head();
-            info!("Downloads finished, doing checkout of file tree {}", head_hash);
+            info!("Downloads finished, doing checkout of file tree\n{}", head_hash);
             self.checkout(&head_hash);
             self.download_state = DownloadState::Done;
             return true;

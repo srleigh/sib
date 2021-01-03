@@ -10,6 +10,8 @@ use std::fs::create_dir_all;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+use mio::{Events, Interest, Poll, Token};
+use mio::net::UdpSocket;
 
 #[derive(PartialEq)]
 pub enum CycleEvent {
@@ -141,6 +143,19 @@ impl Peer {
             info!("[{}] Tick {}", self.peer_num, self.ticks);
             info!("[{}] {}", self.peer_num, &self.net.status());
             info!("[{}] {}", self.peer_num, &self.local_fs.status());
+        }
+    }
+
+    pub fn loop_mio_poll(&mut self){
+        let mut poll = Poll::new().unwrap();
+        let mut events = Events::with_capacity(128);
+        self.net.register_events(&mut poll);
+
+        loop{
+            poll.poll(&mut events, Some(Duration::from_millis(1))).unwrap();
+            if self.cycle() == CycleEvent::Exit {
+                return;
+            }
         }
     }
 
