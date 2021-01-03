@@ -4,14 +4,14 @@ use crate::payloads::{payload_to_str, Clean, Head, Payload, PeerId, RequestChunk
 use crate::peer_id::PeerIds;
 use crate::util::ShardHash;
 use log::{debug, info, trace, warn};
+use mio::net::UdpSocket;
+use mio::{Events, Interest, Poll, Token};
 use std::collections::HashMap;
 use std::error::Error;
 use std::fs::create_dir_all;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-use mio::{Events, Interest, Poll, Token};
-use mio::net::UdpSocket;
 
 #[derive(PartialEq)]
 pub enum CycleEvent {
@@ -121,9 +121,9 @@ impl Peer {
     ///
     /// Used to determine when an upload is finished
     fn cycle_verify(&mut self) {
-        let one_sec = Duration::new(1, 0);
+        let five_sec = Duration::new(5, 0);
         let now = Instant::now();
-        if self.last_verify_time < now && now.duration_since(self.last_verify_time) > one_sec {
+        if self.last_verify_time < now && now.duration_since(self.last_verify_time) > five_sec {
             self.last_verify_time = now;
             if self.all_verified() {
                 info!("[{}] All peers verified", self.peer_num);
@@ -140,7 +140,7 @@ impl Peer {
         let now = Instant::now();
         if now.duration_since(self.last_status_time) > ten_sec {
             self.last_status_time = now;
-            info!("[{}] Tick {}", self.peer_num, self.ticks);
+            info!("[{}] Tick {:20}", self.peer_num, self.ticks);
             info!("[{}] {}", self.peer_num, &self.net.status());
             info!("[{}] {}", self.peer_num, &self.local_fs.status());
         }
@@ -150,12 +150,12 @@ impl Peer {
     ///
     /// Much more responsive than without Mio because it will cycle any
     /// time sockets have new events.
-    pub fn loop_mio_poll(&mut self){
+    pub fn loop_mio_poll(&mut self) {
         let mut poll = Poll::new().unwrap();
         let mut events = Events::with_capacity(128);
         self.net.register_events(&mut poll);
 
-        loop{
+        loop {
             poll.poll(&mut events, Some(Duration::from_millis(1))).unwrap();
             if self.cycle() == CycleEvent::Exit {
                 return;
@@ -179,7 +179,7 @@ impl Peer {
                     return CycleEvent::Exit;
                 }
                 CycleEvent::None => break,
-                _ => {},
+                _ => {}
             };
         }
 

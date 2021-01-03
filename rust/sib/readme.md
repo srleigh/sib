@@ -26,7 +26,6 @@ $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
 [ ] automatic download
 [ ] sync command that downloads any missing shards
 [ ] transfer files from all peers at once to maximize bandwidth
-[ ] move socket recv_form to separate thread.  System call is really really slow (better: use Mio)
 [ ] gui
 [ ] small files are really inefficient
 [ ] update program automatically
@@ -51,6 +50,7 @@ $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always transfered)
 
 #### Done
+[x] move socket recv_form to separate thread.  System call is really really slow (better: use Mio)
 [x] show network status
 [x] test on windows?
 [x] upload should automatically send verification

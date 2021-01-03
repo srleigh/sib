@@ -1,9 +1,9 @@
 use clap::App;
 use sib::cli::Cli;
-use sib::peer::{CycleEvent, Peer};
+use sib::peer::Peer;
 use sib::util::setup_logger;
+use log::info;
 use std::path::PathBuf;
-use std::{thread, time};
 
 fn main() {
     let matches = App::new("sib")
@@ -44,13 +44,13 @@ fn main() {
         let mut peer_ids = PathBuf::from(&cwd);
         peer_ids.push(".sib/peerIds.json");
         if peer_ids.exists() {
-            println!(
+            info!(
                 "Found config at {}/.sib/peerIds.json.  Using that config.",
                 cwd.to_str().unwrap()
             );
             peer = Peer::new(&cwd, peer_num);
         } else {
-            println!(
+            info!(
                 "Did not find config at {}/.sib/peerIds.json.  Using default test with two peers.",
                 cwd.to_str().unwrap()
             );

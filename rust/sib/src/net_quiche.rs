@@ -1,4 +1,5 @@
 use log::{debug, error, info, trace};
+use mio::net::UdpSocket;
 use quiche::Config;
 use quiche::ConnectionId;
 use quiche::{accept, connect};
@@ -8,7 +9,6 @@ use std::convert::TryInto;
 use std::fs::{create_dir_all, write};
 use std::io::{Error, ErrorKind};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use mio::net::UdpSocket;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::time::{Duration, Instant};
@@ -439,6 +439,7 @@ impl Net {
         }
     }
 
+    /// Format network status as nice string
     pub fn status(&mut self) -> String {
         let mut status = String::from("Net status\n");
         status.push_str(&format!(
@@ -457,7 +458,13 @@ impl Net {
             let stats = conn_state.conn.stats();
             status.push_str(&format!(
                 "  {:20?} | {:>7?} | {:>7?} | {:>6?} | {:>7?} | {:>9?} | {:>9?} |\n",
-                addr, stats.recv, stats.sent, stats.lost, stats.rtt.as_millis(), stats.cwnd, stats.delivery_rate
+                addr,
+                stats.recv,
+                stats.sent,
+                stats.lost,
+                stats.rtt.as_millis(),
+                stats.cwnd,
+                stats.delivery_rate
             ));
             total.recv += stats.recv;
             total.sent += stats.sent;
@@ -471,9 +478,14 @@ impl Net {
         status
     }
 
+    /// Register Mio events
+    ///
+    /// Currently only registering Quic socket because that one has by far the most traffic
     pub fn register_events(&mut self, poll: &mut mio::Poll) {
-        if let Some(ref mut s) = self.socket_quic{
-            poll.registry().register(s, mio::Token(0), mio::Interest::READABLE | mio::Interest::WRITABLE).expect("Failed to register udp socket event");
+        if let Some(ref mut s) = self.socket_quic {
+            poll.registry()
+                .register(s, mio::Token(0), mio::Interest::READABLE | mio::Interest::WRITABLE)
+                .expect("Failed to register udp socket event");
         }
     }
 }
