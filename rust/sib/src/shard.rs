@@ -193,12 +193,12 @@ impl Shards {
         (size, shard_hashes)
     }
 
-    pub fn checkout(&mut self, hash: String, size: usize, shard_hashes: Vec<String>, out_paths: Vec<PathBuf>) {
+    pub fn checkout(&mut self, hash: String, size: usize, shard_hashes: Vec<Vec<String>>, out_paths: Vec<PathBuf>) {
         trace!("Checking out {}", hash);
         let mut store_path = PathBuf::from(&self.sync_path);
         store_path.push(".sib/store");
         let rs_encoder = RSEnoder::new();
-        let shards: Vec<Option<Vec<u8>>> = shard_hashes
+        let shards: Vec<Option<Vec<u8>>> = shard_hashes[0]
             .iter()
             .map(|hash| {
                 if !self.all_chunks_received(&hash) {

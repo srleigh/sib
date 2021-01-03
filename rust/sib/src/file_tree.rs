@@ -6,19 +6,15 @@ use std::path::PathBuf;
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct FileTree {
-    // peer that uploaded this fileTree
-    pub peer_num: i16,
-    // key: hash of decompressed file
-    // val: (length of decompresed blob, hashes of shards, all decompresed paths)
-    pub blobs: HashMap<String, (usize, Vec<String>, Vec<PathBuf>)>,
+    pub peer_num: i16,                     // peer that uploaded this fileTree
+    pub blobs: HashMap<String, BlobEntry>, // key: hash of decompressed file
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct BlobEntry {
-    size: u64,
-    hashes: Vec<ShardHash>,
-    //hashes: Vec<Vec<ShardHash>>,  //todo,  switch to this
-    paths: Vec<PathBuf>,
+    pub size: u64,                   // Size of decomressed file
+    pub shards: Vec<Vec<ShardHash>>, // All shards that makup this file
+    pub paths: Vec<PathBuf>,         // All paths in sync folder with this same file's contents
 }
 
 impl FileTree {
@@ -60,8 +56,16 @@ impl FileTreeShardIter {
     }
 
     pub fn current(&mut self) -> Option<(usize, ShardHash)> {
-        if let Some((_blob_hash, (_blob_size, shards, _paths))) = self.file_tree.blobs.iter().nth(self.blob_idx) {
-            if let Some(shard_hash) = shards.iter().nth(self.shard_idx) {
+        if let Some((
+            _blob_hash,
+            BlobEntry {
+                size: _,
+                shards,
+                paths: _,
+            },
+        )) = self.file_tree.blobs.iter().nth(self.blob_idx)
+        {
+            if let Some(shard_hash) = shards[0].iter().nth(self.shard_idx) {
                 return Some((self.shard_idx, shard_hash.clone()));
             }
             trace!("FileTreeShartIter end1");
@@ -92,8 +96,16 @@ impl Iterator for FileTreeShardIter {
         }
 
         loop {
-            if let Some((_blob_hash, (_blob_size, shards, _paths))) = self.file_tree.blobs.iter().nth(self.blob_idx) {
-                if let Some(shard_hash) = shards.iter().nth(self.shard_idx) {
+            if let Some((
+                _blob_hash,
+                BlobEntry {
+                    size: _,
+                    shards,
+                    paths: _,
+                },
+            )) = self.file_tree.blobs.iter().nth(self.blob_idx)
+            {
+                if let Some(shard_hash) = shards[0].iter().nth(self.shard_idx) {
                     return Some((self.shard_idx, shard_hash.clone()));
                 } else {
                     self.blob_idx += 1;
@@ -118,9 +130,14 @@ mod test {
         ft_in.peer_num = 2;
         let mut path = PathBuf::new();
         path.push("testing");
-        ft_in
-            .blobs
-            .insert(String::from("123"), (99, vec![String::from("456")], vec![path]));
+        ft_in.blobs.insert(
+            String::from("123"),
+            BlobEntry {
+                size: 99,
+                shards: vec![vec![String::from("456")]],
+                paths: vec![path],
+            },
+        );
         let json_str = ft_in.encode();
         println!("{}", json_str);
         let ft_out = FileTree::decode(&json_str);

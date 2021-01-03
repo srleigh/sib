@@ -1,4 +1,4 @@
-use crate::file_tree::{FileTree, FileTreeShardIter};
+use crate::file_tree::{BlobEntry, FileTree, FileTreeShardIter};
 use crate::payloads::{Head, RequestChunk, SaveChunk};
 use crate::shard::{Shard, Shards};
 use crate::util::{setup_logger, sha256_hash, string_to_vec_bool, ShardHash, CHUNK_SIZE, DATA_SHARDS};
@@ -101,7 +101,14 @@ impl LocalFS {
                         )
                     })
                     .collect();
-                (hash, (size, shard_hashes, relative_paths))
+                (
+                    hash,
+                    BlobEntry {
+                        size: size as u64,
+                        shards: vec![shard_hashes],
+                        paths: relative_paths,
+                    },
+                )
             })
             .collect();
 
@@ -143,8 +150,16 @@ impl LocalFS {
         file_tree_path.push(".sib/store");
         file_tree_path.push(file_tree_hash);
         let mut file_tree = FileTree::decode(&read_to_string(file_tree_path).expect("Failed reading file tree"));
-        for (hash, (size, shard_hashes, paths)) in file_tree.blobs.drain() {
-            self.shards.checkout(hash, size, shard_hashes, paths);
+        for (
+            hash,
+            BlobEntry {
+                size,
+                shards: shard_hashes,
+                paths,
+            },
+        ) in file_tree.blobs.drain()
+        {
+            self.shards.checkout(hash, size as usize, shard_hashes, paths);
         }
     }
 
@@ -267,8 +282,16 @@ impl LocalFS {
     pub fn can_do_checkout(&mut self) -> bool {
         match self.download_state {
             DownloadState::Checkout(ref ft) => {
-                for (_hash, (_size, shard_hashes, _paths)) in ft.file_tree.blobs.iter() {
-                    if shard_hashes
+                for (
+                    _hash,
+                    BlobEntry {
+                        size: _,
+                        shards: shard_hashes,
+                        paths: _,
+                    },
+                ) in ft.file_tree.blobs.iter()
+                {
+                    if shard_hashes[0]
                         .iter()
                         .filter(|x| self.shards.all_chunks_received(x))
                         .count()

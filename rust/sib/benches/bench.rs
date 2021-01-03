@@ -90,7 +90,7 @@ fn download_huge(c: &mut Criterion) {
     let measure_upload = false;
     let measure_download = true;
     let num_files = 1;
-    let kilo_bytes = 100*1024;
+    let kilo_bytes = 100 * 1024;
     transfer_parameterized(
         c,
         &name,

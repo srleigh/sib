@@ -1,8 +1,8 @@
 use clap::App;
+use log::info;
 use sib::cli::Cli;
 use sib::peer::Peer;
 use sib::util::setup_logger;
-use log::info;
 use std::path::PathBuf;
 
 fn main() {
