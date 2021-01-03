@@ -23,6 +23,7 @@ impl Compress {
         data_out
     }
 
+    /// Very low RAM usage because streaming
     pub fn compress_file(decompressed_file: &File, compressed_file: &mut File) {
         let mut input = BufReader::new(decompressed_file);
         let mut encoder = GzEncoder::new(compressed_file, Compression::fast());
@@ -30,6 +31,7 @@ impl Compress {
         let _ = encoder.finish().unwrap();
     }
 
+    /// Very low RAM usage because streaming
     pub fn decompress_file(compressed_file: &File, mut decompressed_file: &mut File) {
         let input = BufReader::new(compressed_file);
         let mut decoder = GzDecoder::new(input);

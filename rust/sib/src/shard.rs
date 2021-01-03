@@ -207,6 +207,13 @@ impl Shards {
 
     pub fn checkout(&mut self, hash: String, size: usize, shard_hashes: Vec<String>, out_paths: Vec<PathBuf>) {
         trace!("Checking out {}", hash);
+
+        let mut temp_folder = PathBuf::from(&self.sync_path);
+        temp_folder.push(".sib/temp");
+        create_dir_all(temp_folder.clone()).unwrap();
+        //let mut temp_path_decoded = PathBuf::from(&temp_folder);
+        //temp_path_decoded.push(hash.clone() + "_decoded");
+
         let mut store_path = PathBuf::from(&self.sync_path);
         store_path.push(".sib/store");
         let rs_encoder = RSEnoder::new();
@@ -250,15 +257,24 @@ impl Shards {
             sha256_hash(&decoded_file) == hash,
             format!("Decoded file does not match encoded file {:?}", hash)
         );
+        
+        let mut temp_path_decoded = PathBuf::from(&temp_folder);
+        temp_path_decoded.push(hash.clone() + "_decoded");
+        {
+            let mut temp_file_decoded = File::create(&temp_path_decoded).unwrap();
+            temp_file_decoded.write(&decoded_file).unwrap();
+        }
+
         for p in out_paths {
             let mut out_path_absolute = PathBuf::from(&self.sync_path);
             out_path_absolute.push(p);
             let _ = create_dir_all(out_path_absolute.parent().unwrap());
-            write(&out_path_absolute, &decoded_file).expect(&format!(
+            std::fs::copy(temp_path_decoded.clone(), out_path_absolute.clone()).expect(&format!(
                 "Failed to write decoded file {:?}, blob: {:?}",
                 out_path_absolute, hash
             ));
         }
+        std::fs::remove_file(temp_path_decoded).unwrap();
     }
 
     fn get_or_insert_shard(&mut self, shard_size: u64, hash: ShardHash) -> &mut Shard {
