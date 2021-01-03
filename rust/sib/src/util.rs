@@ -84,5 +84,10 @@ pub const CHUNK_SIZE: usize = 512;
 pub const DATA_SHARDS: usize = 4;
 pub const PARITY_SHARDS: usize = 4;
 pub const NUM_SHARDS: usize = DATA_SHARDS + PARITY_SHARDS;
+// Only encode/decode shards of max this size.  Any larger shards will be encoded/decoded in multiple
+// steps to reduce RAM usage.
+pub const MAX_ENCODING_SHARD_SIZE: usize = 1024 * 10;
+// Max bytes of a file to encode/decode at once (to save RAM).
+pub const MAX_ENCODING_SECTION_SIZE: usize = MAX_ENCODING_SHARD_SIZE * DATA_SHARDS;
 
 pub type ShardHash = String;

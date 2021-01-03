@@ -2,7 +2,9 @@ use crate::chunker::Chunker;
 use crate::compress::Compress;
 use crate::payloads::SaveChunk;
 use crate::reed_solomon::RSEnoder;
-use crate::util::{sha256_hash, ShardHash, CHUNK_SIZE};
+use crate::util::{
+    sha256_hash, ShardHash, CHUNK_SIZE, DATA_SHARDS, MAX_ENCODING_SECTION_SIZE, MAX_ENCODING_SHARD_SIZE, PARITY_SHARDS,
+};
 use log::{debug, info, trace, warn};
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
@@ -73,11 +75,11 @@ impl Shard {
         }
     }
 
-    pub fn write_all(&mut self, data: &Vec<u8>) {
+    pub fn write_all(&mut self, data: &Vec<u8>, offset: u64) {
         self.ensure_open();
         match self.file {
             Some(ref mut f) => {
-                f.seek(SeekFrom::Start(0)).expect("Seek error");
+                f.seek(SeekFrom::Start(offset)).expect("Seek error");
                 f.write(data).expect("Write error");
                 self.chunker.set_all();
             }
@@ -179,26 +181,36 @@ impl Shards {
         }
         let mut file_contents = Compress::compress(&file_contents);
         let size = file_contents.len();
-        file_contents.extend(vec![0; 4 - size % 4]); // pad with 0 so chunks are all same size
+        let file_sections = (size + MAX_ENCODING_SECTION_SIZE - 1) / MAX_ENCODING_SECTION_SIZE;
+        file_contents.extend(vec![0; DATA_SHARDS - size % DATA_SHARDS]); // pad with 0 so shards are all same size
+        let mut temp_shards: Vec<Vec<u8>> = vec![Vec::new(); DATA_SHARDS + PARITY_SHARDS];
         let rs_encoder = RSEnoder::new();
-        let encoded_shards = rs_encoder.encode(&file_contents);
-        let shard_hashes = encoded_shards
+        for section in 0..file_sections {
+            let end = std::cmp::min(file_contents.len(), (section + 1) * MAX_ENCODING_SECTION_SIZE);
+            let start = section * MAX_ENCODING_SECTION_SIZE;
+            let file_section = file_contents[start..end].to_vec();
+            let encoded_shards = rs_encoder.encode(&file_section);
+            for (idx, shard) in encoded_shards.iter().enumerate() {
+                temp_shards[idx].extend(shard);
+            }
+        }
+        let shard_hashes = temp_shards
             .iter()
             .map(|x| {
                 let hash = sha256_hash(x);
-                self.write_all(hash.clone(), x);
+                self.write_all(hash.clone(), x, 0);
                 hash
             })
             .collect();
         (size, shard_hashes)
     }
 
-    pub fn checkout(&mut self, hash: String, size: usize, shard_hashes: Vec<Vec<String>>, out_paths: Vec<PathBuf>) {
+    pub fn checkout(&mut self, hash: String, size: usize, shard_hashes: Vec<String>, out_paths: Vec<PathBuf>) {
         trace!("Checking out {}", hash);
         let mut store_path = PathBuf::from(&self.sync_path);
         store_path.push(".sib/store");
         let rs_encoder = RSEnoder::new();
-        let shards: Vec<Option<Vec<u8>>> = shard_hashes[0]
+        let shards: Vec<Option<Vec<u8>>> = shard_hashes
             .iter()
             .map(|hash| {
                 if !self.all_chunks_received(&hash) {
@@ -207,7 +219,31 @@ impl Shards {
                 Some(self.read_to_end(hash.clone()))
             })
             .collect();
-        let mut decoded_file = rs_encoder.decode(&shards);
+        let shard_size_calc = || {
+            for shard in shards.iter() {
+                if let Some(s) = shard {
+                    return s.len();
+                }
+            }
+            panic!("Tried checkout but no shards to decode");
+        };
+        let shard_size = shard_size_calc();
+        let mut decoded_file: Vec<u8> = Vec::new();
+        let sections = (shard_size + MAX_ENCODING_SHARD_SIZE - 1) / MAX_ENCODING_SHARD_SIZE;
+        for section in 0..sections {
+            let end = std::cmp::min(shard_size, (section + 1) * MAX_ENCODING_SHARD_SIZE);
+            let start = section * MAX_ENCODING_SHARD_SIZE;
+            let mut temp_shard_sections: Vec<Option<Vec<u8>>> = vec![None; DATA_SHARDS + PARITY_SHARDS];
+            for (idx, shard) in shards.iter().enumerate() {
+                if let Some(s) = shard {
+                    temp_shard_sections[idx] = Some(s[start..end].to_vec());
+                } else {
+                    temp_shard_sections[idx] = None;
+                }
+            }
+            let decoded_section = rs_encoder.decode(&temp_shard_sections);
+            decoded_file.extend(decoded_section);
+        }
         decoded_file.resize(size, 0);
         let decoded_file = Compress::decompress(&decoded_file);
         assert!(
@@ -239,9 +275,9 @@ impl Shards {
         self.get_or_insert_shard(shard_size, hash);
     }
 
-    pub fn write_all(&mut self, hash: ShardHash, data: &Vec<u8>) {
+    pub fn write_all(&mut self, hash: ShardHash, data: &Vec<u8>, offset: u64) {
         let shard = self.get_or_insert_shard(data.len() as u64, hash.clone());
-        shard.write_all(data);
+        shard.write_all(data, offset);
     }
 
     pub fn save_chunk(&mut self, chunk: SaveChunk) {

@@ -105,7 +105,7 @@ impl LocalFS {
                     hash,
                     BlobEntry {
                         size: size as u64,
-                        shards: vec![shard_hashes],
+                        shards: shard_hashes,
                         paths: relative_paths,
                     },
                 )
@@ -125,7 +125,7 @@ impl LocalFS {
             file_tree_size: file_tree_json.len() as u64,
             uploading_peer: peer_num,
         };
-        self.shards.write_all(file_tree_hash, &file_tree_json.into());
+        self.shards.write_all(file_tree_hash, &file_tree_json.into(), 0);
         self.save_head(head.clone());
         head
     }
@@ -291,7 +291,7 @@ impl LocalFS {
                     },
                 ) in ft.file_tree.blobs.iter()
                 {
-                    if shard_hashes[0]
+                    if shard_hashes
                         .iter()
                         .filter(|x| self.shards.all_chunks_received(x))
                         .count()

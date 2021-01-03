@@ -12,9 +12,9 @@ pub struct FileTree {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct BlobEntry {
-    pub size: u64,                   // Size of decomressed file
-    pub shards: Vec<Vec<ShardHash>>, // All shards that makup this file
-    pub paths: Vec<PathBuf>,         // All paths in sync folder with this same file's contents
+    pub size: u64,              // Size of decomressed file
+    pub shards: Vec<ShardHash>, // All shards that makup this file
+    pub paths: Vec<PathBuf>,    // All paths in sync folder with this same file's contents
 }
 
 impl FileTree {
@@ -65,7 +65,7 @@ impl FileTreeShardIter {
             },
         )) = self.file_tree.blobs.iter().nth(self.blob_idx)
         {
-            if let Some(shard_hash) = shards[0].iter().nth(self.shard_idx) {
+            if let Some(shard_hash) = shards.iter().nth(self.shard_idx) {
                 return Some((self.shard_idx, shard_hash.clone()));
             }
             trace!("FileTreeShartIter end1");
@@ -105,7 +105,7 @@ impl Iterator for FileTreeShardIter {
                 },
             )) = self.file_tree.blobs.iter().nth(self.blob_idx)
             {
-                if let Some(shard_hash) = shards[0].iter().nth(self.shard_idx) {
+                if let Some(shard_hash) = shards.iter().nth(self.shard_idx) {
                     return Some((self.shard_idx, shard_hash.clone()));
                 } else {
                     self.blob_idx += 1;
@@ -134,7 +134,7 @@ mod test {
             String::from("123"),
             BlobEntry {
                 size: 99,
-                shards: vec![vec![String::from("456")]],
+                shards: vec![String::from("456")],
                 paths: vec![path],
             },
         );

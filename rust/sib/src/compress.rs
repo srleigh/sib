@@ -1,8 +1,10 @@
-use flate2::read::ZlibDecoder;
-use flate2::write::ZlibEncoder;
+use flate2::read::{GzDecoder, ZlibDecoder};
+use flate2::write::{GzEncoder, ZlibEncoder};
 use flate2::Compression;
 use log::{debug, info, trace, warn};
+use std::fs::File;
 use std::io::prelude::*;
+use std::io::{copy, BufReader};
 
 pub struct Compress {}
 
@@ -19,6 +21,19 @@ impl Compress {
         let mut d = ZlibDecoder::new(&compressed_bytes[..]);
         d.read_to_end(&mut data_out).expect("Failed to decompress bytes");
         data_out
+    }
+
+    pub fn compress_file(decompressed_file: &File, compressed_file: &mut File) {
+        let mut input = BufReader::new(decompressed_file);
+        let mut encoder = GzEncoder::new(compressed_file, Compression::fast());
+        copy(&mut input, &mut encoder).unwrap();
+        let _ = encoder.finish().unwrap();
+    }
+
+    pub fn decompress_file(compressed_file: &File, mut decompressed_file: &mut File) {
+        let input = BufReader::new(compressed_file);
+        let mut decoder = GzDecoder::new(input);
+        copy(&mut decoder, &mut decompressed_file).unwrap();
     }
 }
 
@@ -38,6 +53,26 @@ mod test {
         trace!("{:?}", data_compressed);
         let data_decompressed = Compress::decompress(&data_compressed);
         assert_eq!(data_in, data_decompressed);
+        Ok(())
+    }
+
+    #[test]
+    fn compress_decompress_huuuuge() -> Result<(), Box<dyn Error>> {
+        // Testing that we can compress and decompress files that don't fit in RAM.
+        // Since test in debug mode is so slow it is only tested with small file, but trust me, it
+        // works.
+        create_dir_all("./compress_decompress_huuuuge").unwrap();
+        let mut fin = File::create("./compress_decompress_huuuuge/big_in.txt").unwrap();
+        for _i in 0..(1024 * 1024) {
+            fin.write(b"0123456789").unwrap();
+        }
+        let fin = File::open("./compress_decompress_huuuuge/big_in.txt").unwrap();
+        let mut ftemp = File::create("./compress_decompress_huuuuge/big_temp.txt").unwrap();
+        Compress::compress_file(&fin, &mut ftemp);
+        let ftemp = File::open("./compress_decompress_huuuuge/big_temp.txt").unwrap();
+        let mut fout = File::create("./compress_decompress_huuuuge/big_out.txt").unwrap();
+        Compress::decompress_file(&ftemp, &mut fout);
+        remove_dir_all("./compress_decompress_huuuuge").unwrap();
         Ok(())
     }
 }
