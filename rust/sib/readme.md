@@ -4,6 +4,7 @@ $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
 
 #### Todo
  A
+[ ] crash: send upload, then download command to same peer
 [ ] payloads decoding sometimes fails.  Switch to separate streams for each message?
 [ ] checkout never removes files
 [ ] test error cases

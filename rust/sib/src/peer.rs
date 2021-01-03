@@ -146,6 +146,10 @@ impl Peer {
         }
     }
 
+    /// Run main event loop with Mio polling
+    ///
+    /// Much more responsive than without Mio because it will cycle any
+    /// time sockets have new events.
     pub fn loop_mio_poll(&mut self){
         let mut poll = Poll::new().unwrap();
         let mut events = Events::with_capacity(128);
@@ -163,13 +167,10 @@ impl Peer {
     ///
     /// None if no actions took place and thread should probably sleep
     pub fn cycle(&mut self) -> CycleEvent {
-        let mut cycle_event = CycleEvent::None;
         trace!("[{}] tick {}", self.peer_num, self.ticks);
         self.ticks += 1;
 
-        if self.net.cycle() {
-            cycle_event = CycleEvent::Some;
-        }
+        self.net.cycle();
 
         loop {
             match self.process_payloads_in() {
@@ -178,7 +179,7 @@ impl Peer {
                     return CycleEvent::Exit;
                 }
                 CycleEvent::None => break,
-                event => cycle_event = event,
+                _ => {},
             };
         }
 
@@ -189,7 +190,6 @@ impl Peer {
                 RequestBy::ShardIdx(shard_idx) => self.peer_ids.get_address_by_shard(shard_idx as i16),
             };
             self.send(Payload::RequestChunk(request_chunk.clone()), addr);
-            cycle_event = CycleEvent::Some;
         }
 
         self.cycle_discovery();
@@ -200,7 +200,7 @@ impl Peer {
             info!("Checkout finished");
             return CycleEvent::DownloadFinished;
         }
-        cycle_event
+        CycleEvent::None
     }
 
     /// Our peer id info is broadcast every 5 seconds in case LAN IPs change
