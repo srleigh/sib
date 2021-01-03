@@ -13,6 +13,14 @@ pub struct FileTree {
     pub blobs: HashMap<String, (usize, Vec<String>, Vec<PathBuf>)>,
 }
 
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub struct BlobEntry {
+    size: u64,
+    hashes: Vec<ShardHash>,
+    //hashes: Vec<Vec<ShardHash>>,  //todo,  switch to this
+    paths: Vec<PathBuf>,
+}
+
 impl FileTree {
     pub fn new() -> FileTree {
         FileTree {

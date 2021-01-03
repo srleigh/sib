@@ -4,13 +4,14 @@ $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
 
 #### Todo
  A
+[ ] large files suck.  Uploading 1GB file uses tonnes of RAM.
+    breakup large files into chunks.  chunk size is parameter (eg. start with 100MB).  Chunks
+    should be able to easily fit into RAM.
 [ ] crash: send upload, then download command to same peer
-[ ] payloads decoding sometimes fails.  Switch to separate streams for each message?
+[ ] crash: payloads decoding sometimes fails.  Switch to separate streams for each message?
 [ ] checkout never removes files
-[ ] test error cases
-[ ] integration tests
-[ ] show download status
-[ ] show upload status
+[ ] test more error cases
+[ ] more integration tests
 [ ] fix windows integration test
  B
 [ ] STUN server.  (Use irc channel as backup STUN server)
@@ -22,6 +23,8 @@ $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
 [ ] accounts
 [ ] relay
 [ ] rebalance shards on peer change
+[ ] show download status
+[ ] show upload status
  C
 [ ] automatic download
 [ ] sync command that downloads any missing shards
