@@ -2,9 +2,25 @@ use rand::distributions::Alphanumeric;
 use rand::Rng;
 use sha2::{Digest, Sha256};
 use std::convert::TryInto;
-use std::fs::{create_dir_all, read_dir, write};
+use std::fs::{create_dir_all, read_dir, write, File};
+use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
+
+pub fn sha256_file(file: &File) -> String {
+    let mut input = BufReader::new(file);
+    let mut hasher = Sha256::new();
+    let mut buf = [0_u8; 256];
+    loop {
+        let bytes_read = input.read(&mut buf).unwrap();
+        if bytes_read == 0 {
+            break;
+        }
+        hasher.update(&buf[0..bytes_read]);
+    }
+    let result_arr: [u8; 32] = hasher.finalize().try_into().expect("Could not compute file hash");
+    hex::encode(result_arr)
+}
 
 pub fn sha256_hash(data: &[u8]) -> String {
     let mut hasher = Sha256::new();

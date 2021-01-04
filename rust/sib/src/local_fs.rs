@@ -1,10 +1,10 @@
 use crate::file_tree::{BlobEntry, FileTree, FileTreeShardIter};
 use crate::payloads::{Head, RequestChunk, SaveChunk};
 use crate::shard::{Shard, Shards};
-use crate::util::{setup_logger, sha256_hash, string_to_vec_bool, ShardHash, CHUNK_SIZE, DATA_SHARDS};
+use crate::util::{setup_logger, sha256_hash, sha256_file, string_to_vec_bool, ShardHash, CHUNK_SIZE, DATA_SHARDS};
 use log::{debug, error, info, trace, warn};
 use std::collections::{HashMap, HashSet};
-use std::fs::{create_dir_all, read, read_dir, read_to_string, write};
+use std::fs::{create_dir_all, read, read_dir, read_to_string, write, File};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
@@ -71,8 +71,8 @@ impl LocalFS {
             .filter(|x| !x.path().is_dir())
             .filter(|x| !x.path().starts_with(&sib_path)) // ignore all files in .sib folder
             .map(|x| {
-                let file_contents: Vec<u8> = read(x.path()).expect("Failed to read path while staging shard");
-                (sha256_hash(&file_contents), PathBuf::from(x.path()))
+                let file = File::open(x.path()).expect("Failed to read path while staging shard");
+                (sha256_file(&file), PathBuf::from(x.path()))
             })
             .collect();
 
@@ -118,8 +118,6 @@ impl LocalFS {
         // Write file tree to own shard
         let file_tree_json = file_tree.encode();
         let file_tree_hash = sha256_hash(&file_tree_json.as_bytes());
-        let mut file_tree_path = PathBuf::from(store_path);
-        file_tree_path.push(&file_tree_hash);
         let head = Head {
             file_tree_hash: file_tree_hash.clone(),
             file_tree_size: file_tree_json.len() as u64,

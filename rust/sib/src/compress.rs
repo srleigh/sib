@@ -1,5 +1,5 @@
-use flate2::read::{GzDecoder, ZlibDecoder};
-use flate2::write::{GzEncoder, ZlibEncoder};
+use flate2::read::GzDecoder;
+use flate2::write::GzEncoder;
 use flate2::Compression;
 use log::{debug, info, trace, warn};
 use std::fs::File;
@@ -10,7 +10,7 @@ pub struct Compress {}
 
 impl Compress {
     pub fn compress(data_in: &Vec<u8>) -> Vec<u8> {
-        let mut e = ZlibEncoder::new(Vec::new(), Compression::best());
+        let mut e = GzEncoder::new(Vec::new(), Compression::best());
         e.write_all(&data_in).expect("Failed to compress bytes");
         let compressed_bytes = e.finish().expect("Failed to finalize compression");
         compressed_bytes
@@ -18,7 +18,7 @@ impl Compress {
 
     pub fn decompress(compressed_bytes: &Vec<u8>) -> Vec<u8> {
         let mut data_out: Vec<u8> = Vec::new();
-        let mut d = ZlibDecoder::new(&compressed_bytes[..]);
+        let mut d = GzDecoder::new(&compressed_bytes[..]);
         d.read_to_end(&mut data_out).expect("Failed to decompress bytes");
         data_out
     }
