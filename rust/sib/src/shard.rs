@@ -3,8 +3,8 @@ use crate::compress::Compress;
 use crate::payloads::SaveChunk;
 use crate::reed_solomon::RSEnoder;
 use crate::util::{
-    sha256_file, sha256_hash, ShardHash, CHUNK_SIZE, DATA_SHARDS, MAX_ENCODING_SECTION_SIZE, MAX_ENCODING_SHARD_SIZE,
-    PARITY_SHARDS, random_string
+    random_string, sha256_file, sha256_hash, ShardHash, CHUNK_SIZE, DATA_SHARDS, MAX_ENCODING_SECTION_SIZE,
+    MAX_ENCODING_SHARD_SIZE, PARITY_SHARDS,
 };
 use log::{debug, info, trace, warn};
 use std::collections::hash_map::Entry;
@@ -172,27 +172,22 @@ impl Shards {
         }
     }
 
-    /// Compress, encrypt, encode, and move to stage_path
+    /// Compress, (encrypt?), encode, and move to store folder
     pub fn stage(&mut self, in_path: &Path) -> (usize, Vec<String>) {
         let temp_folder = Path::new(&self.sync_path).join(".sib/temp");
         create_dir_all(&temp_folder).unwrap();
 
         let temp_file_name = random_string(0.02);
-        let temp_path_compressed = Path::new(&temp_folder).join(temp_file_name + "_compressed");
-        let mut temp_file_compressed = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .open(&temp_path_compressed)
-            .unwrap();
+        let (temp_path_compressed, mut temp_file_compressed) = self.temp_io_file(&(temp_file_name + "_compressed"));
         let f_in = File::open(in_path).expect("Failed to open path while staging shard");
         Compress::compress_file(&f_in, &mut temp_file_compressed);
         temp_file_compressed.seek(SeekFrom::Start(0)).expect("Seek error");
         let mut file_contents: Vec<u8> = vec![];
-        temp_file_compressed.read_to_end(&mut file_contents)
+        temp_file_compressed
+            .read_to_end(&mut file_contents)
             .expect("Failed to read path while staging shard");
 
-        //let mut file_contents = 
+        //let mut file_contents =
         let size = file_contents.len();
         let file_sections = (size + MAX_ENCODING_SECTION_SIZE - 1) / MAX_ENCODING_SECTION_SIZE;
         file_contents.extend(vec![0; DATA_SHARDS - size % DATA_SHARDS]); // pad with 0 so shards are all same size
@@ -215,23 +210,30 @@ impl Shards {
                 hash
             })
             .collect();
-        std::fs::remove_file(temp_path_compressed).unwrap();
+        let _ = remove_file(temp_path_compressed);
         (size, shard_hashes)
     }
 
+    pub fn temp_io_file(&self, name: &str) -> (PathBuf, File) {
+        let temp_path = PathBuf::from(&self.sync_path).join(String::from(".sib/temp/") + name);
+        let temp_file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .open(&temp_path)
+            .unwrap();
+        (PathBuf::from(temp_path), temp_file)
+    }
+
+    /// Checkout a single "blob"
+    ///
+    /// Decode shards, decompres, and copy output to sync folder.
+    /// All based on file streaming so should be able to checkout huge files.
     pub fn checkout(&mut self, hash: String, size: usize, shard_hashes: Vec<String>, out_paths: Vec<PathBuf>) {
         trace!("Checking out {}", hash);
         let temp_folder = Path::new(&self.sync_path).join(".sib/temp");
         create_dir_all(&temp_folder).unwrap();
         let rs_encoder = RSEnoder::new();
-
-        let temp_path_decoded = Path::new(&temp_folder).join(hash.clone() + "_decoded");
-        let mut temp_file_decoded = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .open(&temp_path_decoded)
-            .unwrap();
 
         let mut shard_files: Vec<Option<File>> = Vec::new();
         for shard_hash in shard_hashes {
@@ -245,17 +247,12 @@ impl Shards {
             let shard_path = Path::new(&self.sync_path).join(String::from(".sib/store/") + &shard_hash);
             shard_files.push(Some(File::open(shard_path).unwrap()));
         }
+        let (temp_path_decoded, mut temp_file_decoded) = self.temp_io_file(&(hash.clone() + "_decoded"));
         rs_encoder.decode_file(&mut shard_files, &mut temp_file_decoded);
-
         temp_file_decoded.set_len(size as u64).unwrap();
+
         temp_file_decoded.seek(SeekFrom::Start(0)).expect("Seek error");
-        let temp_path_decompressed = Path::new(&temp_folder).join(hash.clone() + "_decompressed");
-        let mut temp_file_decompressed = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .open(&temp_path_decompressed)
-            .unwrap();
+        let (temp_path_decompressed, mut temp_file_decompressed) = self.temp_io_file(&(hash.clone() + "_decompressed"));
         Compress::decompress_file(&temp_file_decoded, &mut temp_file_decompressed);
 
         temp_file_decompressed.seek(SeekFrom::Start(0)).expect("Seek error");
@@ -325,8 +322,8 @@ impl Shards {
         shard.get_size()
     }
 
-    pub fn flush(&mut self, hash: &ShardHash){
-        if let Some(shard) = self.shards.get_mut(hash){
+    pub fn flush(&mut self, hash: &ShardHash) {
+        if let Some(shard) = self.shards.get_mut(hash) {
             shard.close()
         }
     }

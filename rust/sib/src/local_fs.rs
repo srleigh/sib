@@ -1,7 +1,7 @@
 use crate::file_tree::{BlobEntry, FileTree, FileTreeShardIter};
 use crate::payloads::{Head, RequestChunk, SaveChunk};
 use crate::shard::{Shard, Shards};
-use crate::util::{setup_logger, sha256_hash, sha256_file, string_to_vec_bool, ShardHash, CHUNK_SIZE, DATA_SHARDS};
+use crate::util::{setup_logger, sha256_file, sha256_hash, string_to_vec_bool, ShardHash, CHUNK_SIZE, DATA_SHARDS};
 use log::{debug, error, info, trace, warn};
 use std::collections::{HashMap, HashSet};
 use std::fs::{create_dir_all, read, read_dir, read_to_string, write, File};

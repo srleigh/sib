@@ -1,4 +1,4 @@
-use crate::util::{DATA_SHARDS, PARITY_SHARDS, MAX_ENCODING_SECTION_SIZE, MAX_ENCODING_SHARD_SIZE};
+use crate::util::{DATA_SHARDS, MAX_ENCODING_SECTION_SIZE, MAX_ENCODING_SHARD_SIZE, PARITY_SHARDS};
 use reed_solomon_erasure::galois_8::ReedSolomon;
 use reed_solomon_erasure::shards;
 use std::fs::File;
@@ -41,51 +41,51 @@ impl RSEnoder {
         out
     }
 
-    pub fn decode_file(&self, files_in: &mut Vec<Option<File>>, file_out: &mut File) {
+    /// Decode a set of shard files into one output file
+    ///
+    /// Breaks the decoding into sections.  Should only need
+    /// about max 2*MAX_ENCODING_SECTION_SIZE bytes of RAM.
+    pub fn decode_file(&self, shard_files: &mut Vec<Option<File>>, file_out: &mut File) {
         let shard_size = {
             let mut len = 0_usize;
-            for maybe_f in files_in.iter_mut(){
-                if let Some(ref mut f) = maybe_f{
+            for maybe_f in shard_files.iter_mut() {
+                if let Some(ref mut f) = maybe_f {
                     len = f.seek(SeekFrom::End(0)).unwrap() as usize;
                     f.seek(SeekFrom::Start(0)).unwrap();
                     break;
                 }
             }
-            if len == 0{
-                panic!("Tried checkout but no shards to decode");
+            if len == 0 {
+                panic!("Tried decoding but no shards to decode");
             }
             len
         };
 
-        let mut shard_readers:Vec<Option<BufReader<File>>> = files_in.drain(..).map(|x|{
-            match x {
+        let mut shard_readers: Vec<Option<BufReader<File>>> = shard_files
+            .drain(..)
+            .map(|x| match x {
                 Some(f) => Some(BufReader::new(f)),
-                None => None
-            }
-        }).collect();
+                None => None,
+            })
+            .collect();
 
         let sections = (shard_size + MAX_ENCODING_SHARD_SIZE - 1) / MAX_ENCODING_SHARD_SIZE;
         let mut temp_shard_sections: Vec<Option<Vec<u8>>> = vec![None; DATA_SHARDS + PARITY_SHARDS];
         for _section in 0..sections {
-            //let end = std::cmp::min(shard_size, (section + 1) * MAX_ENCODING_SHARD_SIZE);
-            //let start = section * MAX_ENCODING_SHARD_SIZE;
             let mut buf = [0_u8; MAX_ENCODING_SHARD_SIZE];
             for (idx, maybe_shard_reader) in shard_readers.iter_mut().enumerate() {
-                if let Some(shard_reader) = maybe_shard_reader{
+                if let Some(shard_reader) = maybe_shard_reader {
                     let bytes_read = shard_reader.read(&mut buf).unwrap();
                     let mut temp_vec = buf.to_vec();
-                    temp_vec.resize(bytes_read,0);
+                    temp_vec.resize(bytes_read, 0);
                     temp_shard_sections[idx] = Some(temp_vec);
-                }
-                else
-                {
-                    temp_shard_sections[idx] =None;
+                } else {
+                    temp_shard_sections[idx] = None;
                 }
             }
             let decoded_section = self.decode(&temp_shard_sections);
             file_out.write(&decoded_section).unwrap();
         }
-
     }
 }
 

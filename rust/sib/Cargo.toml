@@ -16,12 +16,16 @@ path = "src/bin.rs"
 
 [profile.release]
 # todo: turn lto on for real releases
-lto = true
+#lto = true
 
 [profile.bench]
-debug = true
+#debug = true
 # todo: turn lto on for real benchmarks
 #lto = true
+
+[profile.dev]
+debug = true
+opt-level = 3
 
 [dependencies]
 async-log = "2.0.0"
@@ -35,6 +39,7 @@ mio = { version = "0.7.7", features = ["os-poll", "net"]}
 # latest crate is not working so use master
 # quiche = "0.6.0"
 quiche = {git = "https://github.com/cloudflare/quiche"}
+# Would like to use Quinn but documentation for core lib is null
 #quinn = "0.6.1"
 #quinn = { git = "https://github.com/quinn-rs/quinn", branch = "main"}
 #rustls = { version = "*", features = ["dangerous_configuration", "quic"] }
