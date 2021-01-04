@@ -4,9 +4,6 @@ $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
 
 #### Todo
  A
-[ ] large files suck.  Uploading 1GB file uses tonnes of RAM.
-    breakup large files into chunks.  chunk size is parameter (eg. start with 100MB).  Chunks
-    should be able to easily fit into RAM.
 [ ] crash: send upload, then download command to same peer
 [ ] crash: payloads decoding sometimes fails.  Switch to separate streams for each message?
 [ ] checkout never removes files
@@ -53,6 +50,9 @@ $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always transfered)
 
 #### Done
+[x] large files suck.  Uploading 1GB file uses tonnes of RAM.
+    breakup large files into chunks.  chunk size is parameter (eg. start with 100MB).  Chunks
+    should be able to easily fit into RAM.
 [x] move socket recv_form to separate thread.  System call is really really slow (better: use Mio)
 [x] show network status
 [x] test on windows?

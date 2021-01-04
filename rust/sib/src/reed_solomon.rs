@@ -128,6 +128,7 @@ mod test {
 
     #[test]
     fn example_test() {
+        // copied almost exactly from lib doc example
         let r = ReedSolomon::new(3, 2).unwrap(); // 3 data shards, 2 parity shards
 
         let mut master_copy = shards!(
