@@ -46,11 +46,12 @@ pub fn string_to_vec_bool(s: &str) -> Vec<bool> {
 pub fn random_string(kilo_bytes: f32) -> String {
     let mut large_string = String::new();
     let mut rng = rand::thread_rng();
-    for _i in 0..((kilo_bytes * 10_f32) as u32) {
-        for _j in 0..100 {
-            large_string.push_str(&String::from(char::from(rng.sample(Alphanumeric))));
+    let bytes = (kilo_bytes * 1024.0) as u64;
+    for i in 0..bytes {
+        large_string.push_str(&String::from(char::from(rng.sample(Alphanumeric))));
+        if i%100 == 0{
+            large_string.push('\n');
         }
-        large_string.push('\n');
     }
     large_string
 }

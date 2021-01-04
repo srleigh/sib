@@ -25,6 +25,29 @@ impl RSEnoder {
         self.encoder.encode(&mut shards).unwrap();
         shards
     }
+    
+    /// Encode a file into shards
+    ///
+    /// Will pad the input with 0 to have even size shards (depends on DATA_SHARDS)
+    pub fn encode_file(&self, f_in: &mut File, shard_files: &mut Vec<File>) {
+        let mut buf_f_in = BufReader::with_capacity(MAX_ENCODING_SECTION_SIZE * 2, f_in);
+        let mut buf = [0_u8; MAX_ENCODING_SECTION_SIZE];
+        loop{
+            let bytes_read = buf_f_in.read(&mut buf).unwrap();
+            if bytes_read == 0{
+                break;
+            }
+            let mut file_section = buf[0..bytes_read].to_vec();
+            if bytes_read < MAX_ENCODING_SECTION_SIZE && (bytes_read % DATA_SHARDS) != 0{
+                // pad with 0 so shards are all same size
+                file_section.extend(vec![0_u8; DATA_SHARDS - bytes_read % DATA_SHARDS]);
+            }
+            let encoded_shards = self.encode(&file_section);
+            for (idx, shard) in encoded_shards.iter().enumerate() {
+                shard_files[idx].write(shard).unwrap();
+            }
+        }
+    }
 
     pub fn decode(&self, shards_in: &Vec<Option<Vec<u8>>>) -> Vec<u8> {
         let mut shards = shards_in.clone();
@@ -45,7 +68,7 @@ impl RSEnoder {
     ///
     /// Breaks the decoding into sections.  Should only need
     /// about max 2*MAX_ENCODING_SECTION_SIZE bytes of RAM.
-    pub fn decode_file(&self, shard_files: &mut Vec<Option<File>>, file_out: &mut File) {
+    pub fn decode_file(&self, shard_files: &mut Vec<Option<File>>, f_out: &mut File) {
         let shard_size = {
             let mut len = 0_usize;
             for maybe_f in shard_files.iter_mut() {
@@ -84,7 +107,7 @@ impl RSEnoder {
                 }
             }
             let decoded_section = self.decode(&temp_shard_sections);
-            file_out.write(&decoded_section).unwrap();
+            f_out.write(&decoded_section).unwrap();
         }
     }
 }

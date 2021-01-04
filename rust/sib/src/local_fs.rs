@@ -92,6 +92,7 @@ impl LocalFS {
             .drain()
             .map(|(hash, paths)| {
                 let (size, shard_hashes) = self.shards.stage(&paths[0]);
+                trace!("{:?}, {:?}", size, shard_hashes);
                 let relative_paths = paths
                     .iter()
                     .map(|p| {
