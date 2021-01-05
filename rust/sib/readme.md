@@ -4,8 +4,8 @@ $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
 
 #### Todo
  A
+[ ] staging/checkout takes too long and breaks keep-alive/everything else.  Tokio?
 [ ] crash: send upload, then download command to same peer
-[ ] checkout never removes files
 [ ] test more error cases
 [ ] more integration tests
 [ ] fix windows integration test
@@ -22,6 +22,9 @@ $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
 [ ] show download status
 [ ] show upload status
  C
+[ ] Checkout should only remove files that file tree says to remove instead of all files
+[ ] Checkout should not overwrite local changes (make copy with slightly different name)
+[ ] sha256 calculations are expensive and it seems like we maybe do too many
 [ ] automatic download
 [ ] sync command that downloads any missing shards
 [ ] transfer files from all peers at once to maximize bandwidth
@@ -46,9 +49,10 @@ $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
 [ ] Code coverage
 [ ] Run unit tests and coverage on github
 [ ] Chunks and shards should be purged from memory once in a while
-[ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always transfered)
+[ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] checkout never removes files
 [x] crash: payloads decoding sometimes fails.  Switch to separate streams for each message?
 [x] large files suck.  Uploading 1GB file uses tonnes of RAM.
     breakup large files into chunks.  chunk size is parameter (eg. start with 100MB).  Chunks

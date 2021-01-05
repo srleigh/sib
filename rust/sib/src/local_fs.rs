@@ -144,11 +144,30 @@ impl LocalFS {
         false
     }
 
+    /// Remove all files and folders in sync folder (besides .sib folder)
+    fn clear_sync_folder(&self){
+        let sib_path = Path::new(&self.sync_path).join(".sib");
+        let _ = read_dir(&self.sync_path)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|x| !x.path().starts_with(&sib_path)) // ignore all files in .sib folder
+            .map(|x|{
+                if x.path().is_dir(){
+                    let _ = std::fs::remove_dir_all(x.path());
+                }
+                else if x.path().is_file(){
+                    let _ = std::fs::remove_file(x.path());
+                }
+            })
+            .count();
+    }
+
     pub fn checkout(&mut self, file_tree_hash: &str) {
         let mut file_tree_path = PathBuf::from(&self.sync_path);
         file_tree_path.push(".sib/store");
         file_tree_path.push(file_tree_hash);
         let mut file_tree = FileTree::decode(&read_to_string(file_tree_path).expect("Failed reading file tree"));
+        self.clear_sync_folder();
         for (
             hash,
             BlobEntry {

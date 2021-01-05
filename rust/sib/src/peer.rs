@@ -140,7 +140,7 @@ impl Peer {
         let now = Instant::now();
         if now.duration_since(self.last_status_time) > ten_sec {
             self.last_status_time = now;
-            info!("[{}] Tick {:20}", self.peer_num, self.ticks);
+            info!("[{}] Tick {:10}", self.peer_num, self.ticks);
             info!("[{}] {}", self.peer_num, &self.net.status());
             info!("[{}] {}", self.peer_num, &self.local_fs.status());
         }
