@@ -255,16 +255,28 @@ impl Shards {
         temp_file_decompressed.seek(SeekFrom::Start(0)).expect("Seek error");
         assert!(sha256_file(&temp_file_decompressed) == hash);
 
-        for p in out_paths {
+        let out_paths_len = out_paths.len();
+        for (idx, p) in out_paths.iter().enumerate() {
             let out_path_absolute = Path::new(&self.sync_path).join(p);
             let _ = create_dir_all(out_path_absolute.parent().unwrap());
-            std::fs::copy(&temp_path_decompressed, &out_path_absolute).expect(&format!(
-                "Failed to write decoded file {:?}, blob: {:?}",
-                out_path_absolute, hash
-            ));
+            if idx == out_paths_len - 1{
+                // Last file will not be copied, but moved.  This case is hit a lot when no
+                // duplicates exist
+                std::fs::rename(&temp_path_decompressed, &out_path_absolute).expect(&format!(
+                    "Failed to rename decoded file {:?}, blob: {:?}",
+                    out_path_absolute, hash
+                ));
+
+            }else
+            {
+                std::fs::copy(&temp_path_decompressed, &out_path_absolute).expect(&format!(
+                    "Failed to copy decoded file {:?}, blob: {:?}",
+                    out_path_absolute, hash
+                ));
+            }
         }
         let _ = remove_file(temp_path_decoded);
-        let _ = remove_file(temp_path_decompressed);
+        //let _ = remove_file(temp_path_decompressed);
     }
 
     /// Helper to create a temporary file
