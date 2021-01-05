@@ -5,7 +5,6 @@ $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
 #### Todo
  A
 [ ] crash: send upload, then download command to same peer
-[ ] crash: payloads decoding sometimes fails.  Switch to separate streams for each message?
 [ ] checkout never removes files
 [ ] test more error cases
 [ ] more integration tests
@@ -50,6 +49,7 @@ $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always transfered)
 
 #### Done
+[x] crash: payloads decoding sometimes fails.  Switch to separate streams for each message?
 [x] large files suck.  Uploading 1GB file uses tonnes of RAM.
     breakup large files into chunks.  chunk size is parameter (eg. start with 100MB).  Chunks
     should be able to easily fit into RAM.

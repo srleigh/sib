@@ -3,7 +3,7 @@ use crate::net_quiche::Net;
 use crate::payloads::{payload_to_str, Clean, Head, Payload, PeerId, RequestChunk, SaveChunk, Verify};
 use crate::peer_id::PeerIds;
 use crate::util::ShardHash;
-use log::{debug, info, trace, warn};
+use log::{error, debug, info, trace, warn};
 use mio::net::UdpSocket;
 use mio::{Events, Interest, Poll, Token};
 use std::collections::HashMap;
@@ -380,9 +380,21 @@ impl Peer {
 
     fn recv(&mut self) -> Option<(Payload, SocketAddr)> {
         if let Some((raw_payload, addr)) = self.net.recv_any_quic_packet() {
-            Some((Payload::decode(&raw_payload[..]), addr))
+            if let Ok(payload) = Payload::decode(&raw_payload[..]){
+                Some((payload, addr)) 
+            }
+            else{
+                error!("Quic packet decoding error.  Ignoring packet.");
+                None
+            }
         } else if let Some((raw_payload, addr)) = self.net.recv_insecure() {
-            Some((Payload::decode(&raw_payload[..]), addr))
+            if let Ok(payload) = Payload::decode(&raw_payload[..]){
+                Some((payload, addr)) 
+            }
+            else{
+                error!("Insecure packet decoding error.  Ignoring packet.");
+                None
+            }
         } else {
             None
         }

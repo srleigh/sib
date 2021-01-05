@@ -100,8 +100,8 @@ impl Payload {
         bincode::serialize(&self)
     }
 
-    pub fn decode(raw: &[u8]) -> Payload {
-        bincode::deserialize(&raw).expect("Packet decoding error")
+    pub fn decode(raw: &[u8]) -> std::result::Result<Payload, Box<bincode::ErrorKind>> {
+        bincode::deserialize(&raw)
     }
 }
 
@@ -116,7 +116,7 @@ mod test {
     fn encode_decode() -> Result<(), Box<dyn Error>> {
         let p_in = Payload::None {};
         let encoded: Vec<u8> = p_in.encode().unwrap();
-        let p_out = Payload::decode(&encoded);
+        let p_out = Payload::decode(&encoded).unwrap();
         assert_eq!(p_in, p_out);
         Ok(())
     }
