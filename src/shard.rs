@@ -2,17 +2,13 @@ use crate::chunker::Chunker;
 use crate::compress::Compress;
 use crate::payloads::SaveChunk;
 use crate::reed_solomon::RSEnoder;
-use crate::util::{
-    random_string, sha256_file, sha256_hash, ShardHash, CHUNK_SIZE, DATA_SHARDS, MAX_ENCODING_SECTION_SIZE,
-    MAX_ENCODING_SHARD_SIZE, PARITY_SHARDS,
-};
+use crate::util::{random_string, sha256_file, ShardHash, CHUNK_SIZE};
 use log::{debug, info, trace, warn};
-use std::collections::hash_map::Entry;
 use std::collections::HashMap;
-use std::fs::{create_dir_all, metadata, read, remove_dir_all, remove_file, write, File, OpenOptions};
+use std::fs::{create_dir_all, read, remove_dir_all, remove_file, write, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-extern crate hex;
+use std::sync::RwLock;
 
 pub struct Shard {
     path: PathBuf,
@@ -22,14 +18,13 @@ pub struct Shard {
 
 impl Shard {
     pub fn new(shard_size: u64, path: &Path) -> Shard {
+        use std::fs::metadata;
         let mut chunker;
         if shard_size == 0 {
             let metadata = metadata(&path).expect(&format!("{:?}", path));
             chunker = Chunker::new(metadata.len() as usize, path);
             chunker.set_all();
-        }
-        else
-        {
+        } else {
             chunker = Chunker::new(shard_size as usize, path);
         }
         Shard {
@@ -165,14 +160,14 @@ impl Shard {
 }
 
 pub struct Shards {
-    shards: HashMap<ShardHash, Shard>,
+    shards: RwLock<HashMap<ShardHash, Shard>>,
     sync_path: PathBuf,
 }
 
 impl Shards {
     pub fn new(sync_path: &Path) -> Shards {
         Shards {
-            shards: HashMap::new(),
+            shards: RwLock::new(HashMap::new()),
             sync_path: PathBuf::from(sync_path),
         }
     }
@@ -186,7 +181,8 @@ impl Shards {
         create_dir_all(&temp_folder).unwrap();
 
         let temp_file_name = random_string(0.02);
-        let (temp_path_compressed, mut temp_file_compressed) = self.temp_io_file(&(temp_file_name.clone() + "_compressed"));
+        let (temp_path_compressed, mut temp_file_compressed) =
+            self.temp_io_file(&(temp_file_name.clone() + "_compressed"));
         let f_in = File::open(in_path).expect("Failed to open path while staging shard");
         Compress::compress_file(&f_in, &mut temp_file_compressed);
         let size = temp_file_compressed.seek(SeekFrom::End(0)).expect("Seek error");
@@ -194,7 +190,7 @@ impl Shards {
 
         let mut temp_shard_paths: Vec<PathBuf> = Vec::new();
         let mut temp_shard_files: Vec<File> = Vec::new();
-        for i in 0..(DATA_SHARDS+PARITY_SHARDS){
+        for i in 0..(crate::util::DATA_SHARDS + crate::util::PARITY_SHARDS) {
             let temp_shard_f_name = temp_file_name.clone() + "_" + &i.to_string();
             let (temp_shard_path, temp_shard_file) = self.temp_io_file(&temp_shard_f_name);
             temp_shard_paths.push(temp_shard_path);
@@ -204,19 +200,23 @@ impl Shards {
         let rs_encoder = RSEnoder::new();
         rs_encoder.encode_file(&mut temp_file_compressed, &mut temp_shard_files);
 
-        let shard_hashes = temp_shard_files.drain(..).enumerate().map(|(idx, mut f)|{
-            f.seek(SeekFrom::Start(0)).expect("Seek error");
-            let hash = sha256_file(&f);
-            drop(f);
-            self.delete(&hash);
-            let store_path = Path::new(&self.sync_path).join(".sib/store/").join(hash.clone());
-            std::fs::rename(&temp_shard_paths[idx], &store_path).expect(&format!(
-                "Failed to move staging shard file.  From {:?} \nTo: {:?}\nSync file{:?}",
-                temp_shard_paths[idx], store_path, in_path
-            ));
-            self.init_shard(0, hash.clone());
-            hash
-        }).collect();
+        let shard_hashes = temp_shard_files
+            .drain(..)
+            .enumerate()
+            .map(|(idx, mut f)| {
+                f.seek(SeekFrom::Start(0)).expect("Seek error");
+                let hash = sha256_file(&f);
+                drop(f);
+                self.delete(&hash);
+                let store_path = Path::new(&self.sync_path).join(".sib/store/").join(hash.clone());
+                std::fs::rename(&temp_shard_paths[idx], &store_path).expect(&format!(
+                    "Failed to move staging shard file.  From {:?} \nTo: {:?}\nSync file{:?}",
+                    temp_shard_paths[idx], store_path, in_path
+                ));
+                self.init_shard(0, hash.clone());
+                hash
+            })
+            .collect();
 
         let _ = remove_file(temp_path_compressed);
         (size as usize, shard_hashes)
@@ -238,8 +238,8 @@ impl Shards {
                 shard_files.push(None);
                 continue;
             }
-            // This circumvents the shard management kinda.  Possible to get file reference from
-            // shard?
+            // This circumvents the shard management kinda.  Eg. someone could delete this shard in
+            // the mean time.  Possible to get file reference from shard?
             self.flush(&shard_hash);
             let shard_path = Path::new(&self.sync_path).join(String::from(".sib/store/") + &shard_hash);
             shard_files.push(Some(File::open(shard_path).unwrap()));
@@ -259,16 +259,14 @@ impl Shards {
         for (idx, p) in out_paths.iter().enumerate() {
             let out_path_absolute = Path::new(&self.sync_path).join(p);
             let _ = create_dir_all(out_path_absolute.parent().unwrap());
-            if idx == out_paths_len - 1{
+            if idx == out_paths_len - 1 {
                 // Last file will not be copied, but moved.  This case is hit a lot when no
                 // duplicates exist
                 std::fs::rename(&temp_path_decompressed, &out_path_absolute).expect(&format!(
                     "Failed to rename decoded file {:?}, blob: {:?}",
                     out_path_absolute, hash
                 ));
-
-            }else
-            {
+            } else {
                 std::fs::copy(&temp_path_decompressed, &out_path_absolute).expect(&format!(
                     "Failed to copy decoded file {:?}, blob: {:?}",
                     out_path_absolute, hash
@@ -276,7 +274,6 @@ impl Shards {
             }
         }
         let _ = remove_file(temp_path_decoded);
-        //let _ = remove_file(temp_path_decompressed);
     }
 
     /// Helper to create a temporary file
@@ -293,32 +290,45 @@ impl Shards {
         (PathBuf::from(temp_path), temp_file)
     }
 
-    fn get_or_insert_shard(&mut self, shard_size: u64, hash: ShardHash) -> &mut Shard {
-        let mut shard_path = PathBuf::from(&self.sync_path);
-        let shard = self.shards.entry(hash.clone()).or_insert_with(|| {
-            shard_path.push(".sib/store");
-            shard_path.push(hash.clone());
-            Shard::new(shard_size, &shard_path)
-        });
-        shard
+    fn init_shard_if_not_exist(&mut self, shard_size: u64, hash: ShardHash) {
+        if self.exists(&hash){
+            return;
+        }
+        self.init_shard(shard_size, hash);
     }
 
+    /// Initialize a new shard
+    ///
+    /// If file in store is found with same hash that will be used
     pub fn init_shard(&mut self, shard_size: u64, hash: ShardHash) {
-        self.get_or_insert_shard(shard_size, hash);
+        let mut shard_path = PathBuf::from(&self.sync_path);
+        shard_path.push(".sib/store");
+        shard_path.push(hash.clone());
+        let shard = Shard::new(shard_size, &shard_path);
+        self.shards.write().unwrap().insert(hash, shard);
     }
 
+    /// Write whole vector into shard file
     pub fn write_all(&mut self, hash: ShardHash, data: &Vec<u8>, offset: u64) {
-        let shard = self.get_or_insert_shard(data.len() as u64, hash.clone());
-        shard.write_all(data, offset);
+        self.init_shard_if_not_exist(data.len() as u64, hash.clone());
+        if let Some(shard) = self.shards.write().unwrap().get_mut(&hash) {
+            shard.write_all(data, offset);
+        }
     }
 
+    /// Save a chunk of data to shard file
     pub fn save_chunk(&mut self, chunk: SaveChunk) {
-        let shard = self.get_or_insert_shard(chunk.shard_size, chunk.hash.clone());
-        shard.save_chunk(chunk.shard_size, chunk.data, chunk.chunk_idx);
+        self.init_shard_if_not_exist(chunk.shard_size, chunk.hash.clone());
+        if let Some(shard) = self.shards.write().unwrap().get_mut(&chunk.hash) {
+            shard.save_chunk(chunk.shard_size, chunk.data, chunk.chunk_idx);
+        }
     }
 
-    pub fn exists(&mut self, hash: ShardHash) -> bool {
-        if self.shards.get(&hash).is_some() {
+    /// Does the shard exist
+    ///
+    /// Also checks the store
+    pub fn exists(&mut self, hash: &ShardHash) -> bool {
+        if self.shards.read().unwrap().get(hash).is_some() {
             return true;
         }
         let mut shard_path = PathBuf::from(&self.sync_path);
@@ -330,41 +340,56 @@ impl Shards {
         false
     }
 
-    pub fn read_to_string(&mut self, hash: ShardHash) -> String {
-        let shard = self.get_or_insert_shard(0, hash.clone());
-        shard.read_to_string()
+    /// Read shard contents into a string
+    pub fn read_to_string(&mut self, hash: &ShardHash) -> String {
+        if let Some(shard) = self.shards.write().unwrap().get_mut(hash) {
+            return shard.read_to_string();
+        }
+        return String::from("");  // todo return option instead
     }
 
-    pub fn read_to_end(&mut self, hash: ShardHash) -> Vec<u8> {
-        let shard = self.get_or_insert_shard(0, hash.clone());
-        shard.read_to_end()
+    /// Read all of shard contents into vec
+    pub fn read_to_end(&mut self, hash: &ShardHash) -> Vec<u8> {
+        if let Some(shard) = self.shards.write().unwrap().get_mut(hash) {
+            return shard.read_to_end();
+        }
+        return Vec::new();  // todo return option instead
     }
 
-    pub fn get_size(&mut self, hash: ShardHash) -> u64 {
-        let shard = self.get_or_insert_shard(0, hash.clone());
-        shard.get_size()
+    /// Get size of shard in bytes
+    pub fn get_size(&mut self, hash: &ShardHash) -> u64 {
+        if let Some(shard) = self.shards.write().unwrap().get_mut(hash) {
+            return shard.get_size();
+        }
+        return 0; // todo return option instead
     }
 
+    /// Flush buffered shard data into shard file
     pub fn flush(&mut self, hash: &ShardHash) {
-        if let Some(shard) = self.shards.get_mut(hash) {
+        if let Some(shard) = self.shards.write().unwrap().get_mut(hash) {
             shard.close()
         }
     }
 
-    pub fn get_num_chunks(&mut self, hash: ShardHash) -> u64 {
-        let shard = self.get_or_insert_shard(0, hash.clone());
-        shard.get_num_chunks()
+    /// Get total number of chunks that makeup this shard
+    pub fn get_num_chunks(&mut self, hash: &ShardHash) -> u64 {
+        if let Some(shard) = self.shards.write().unwrap().get_mut(hash) {
+            return shard.get_num_chunks();
+        }
+        return 0;  // todo return option instead
     }
 
+    /// Was this chunk received over the network yet?
     pub fn is_chunk_received(&mut self, hash: ShardHash, chunk_idx: u64) -> bool {
-        match self.shards.get_mut(&hash.clone()) {
+        match self.shards.write().unwrap().get_mut(&hash.clone()) {
             Some(s) => s.is_chunk_received(chunk_idx),
             None => false,
         }
     }
 
+    /// Delete a shard
     pub fn delete(&mut self, hash: &ShardHash) {
-        self.shards.remove(hash);
+        self.shards.write().unwrap().remove(hash);
         let mut shard_path = PathBuf::from(&self.sync_path);
         shard_path.push(".sib/store");
         shard_path.push(hash.clone());
@@ -375,23 +400,29 @@ impl Shards {
         remove_file(chunk_path).unwrap_or(());
     }
 
+    /// Were all chunks for this shard received yet?
     pub fn all_chunks_received(&self, hash: &ShardHash) -> bool {
-        match self.shards.get(hash) {
+        match self.shards.read().unwrap().get(hash) {
             Some(s) => s.all_chunks_received(),
             None => false,
         }
     }
 
+    /// Get once chunk of data from the shard
     pub fn get_chunk(&mut self, hash: ShardHash, chunk_idx: u64) -> SaveChunk {
-        let shard = self.get_or_insert_shard(0, hash.clone());
-        let data: Vec<u8> = shard.get_chunk(chunk_idx);
-        let shard_size = shard.get_size();
-        SaveChunk {
-            hash,
-            shard_size,
-            chunk_idx,
-            data,
+        if let Some(shard) = self.shards.write().unwrap().get_mut(&hash) {
+            let data: Vec<u8> = shard.get_chunk(chunk_idx);
+            let shard_size = shard.get_size();
+            let chunk = SaveChunk {
+                hash,
+                shard_size,
+                chunk_idx,
+                data,
+            };
+            return chunk;
         }
+        let empty_chunk = SaveChunk{hash, shard_size: 0, chunk_idx: 0, data:Vec::new()};
+        return empty_chunk;  // todo return option instead
     }
 }
 

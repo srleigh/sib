@@ -25,20 +25,20 @@ impl RSEnoder {
         self.encoder.encode(&mut shards).unwrap();
         shards
     }
-    
+
     /// Encode a file into shards
     ///
     /// Will pad the input with 0 to have even size shards (depends on DATA_SHARDS)
     pub fn encode_file(&self, f_in: &mut File, shard_files: &mut Vec<File>) {
         let mut buf_f_in = BufReader::with_capacity(MAX_ENCODING_SECTION_SIZE * 2, f_in);
         let mut buf = [0_u8; MAX_ENCODING_SECTION_SIZE];
-        loop{
+        loop {
             let bytes_read = buf_f_in.read(&mut buf).unwrap();
-            if bytes_read == 0{
+            if bytes_read == 0 {
                 break;
             }
             let mut file_section = buf[0..bytes_read].to_vec();
-            if bytes_read < MAX_ENCODING_SECTION_SIZE && (bytes_read % DATA_SHARDS) != 0{
+            if bytes_read < MAX_ENCODING_SECTION_SIZE && (bytes_read % DATA_SHARDS) != 0 {
                 // pad with 0 so shards are all same size
                 file_section.extend(vec![0_u8; DATA_SHARDS - bytes_read % DATA_SHARDS]);
             }

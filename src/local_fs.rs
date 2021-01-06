@@ -145,17 +145,16 @@ impl LocalFS {
     }
 
     /// Remove all files and folders in sync folder (besides .sib folder)
-    fn clear_sync_folder(&self){
+    fn clear_sync_folder(&self) {
         let sib_path = Path::new(&self.sync_path).join(".sib");
         let _ = read_dir(&self.sync_path)
             .unwrap()
             .filter_map(Result::ok)
             .filter(|x| !x.path().starts_with(&sib_path)) // ignore all files in .sib folder
-            .map(|x|{
-                if x.path().is_dir(){
+            .map(|x| {
+                if x.path().is_dir() {
                     let _ = std::fs::remove_dir_all(x.path());
-                }
-                else if x.path().is_file(){
+                } else if x.path().is_file() {
                     let _ = std::fs::remove_file(x.path());
                 }
             })
@@ -184,7 +183,7 @@ impl LocalFS {
     pub fn get_next_download(&mut self, my_shards: &Vec<bool>) -> Option<(RequestChunk, RequestBy)> {
         match self.download_state {
             DownloadState::FileTree(ref mut file_tree_state) => {
-                let total_chunks = self.shards.get_num_chunks(file_tree_state.hash.clone());
+                let total_chunks = self.shards.get_num_chunks(&file_tree_state.hash);
                 let chunk_idx_out = file_tree_state.chunk_idx;
                 if chunk_idx_out >= total_chunks {
                     return None; // wait for last file tree chunk
@@ -229,7 +228,7 @@ impl LocalFS {
                     if !self.shards.is_chunk_received(shard_hash.clone(), 0) {
                         return None; // Have not received first chunk of this shard
                     }
-                    let total_chunks = self.shards.get_num_chunks(shard_hash.clone());
+                    let total_chunks = self.shards.get_num_chunks(&shard_hash);
                     //debug!("num_chunks {}", total_chunks);
                     if *chunk_idx >= total_chunks {
                         // we have requested last chunk for this shard
@@ -270,7 +269,7 @@ impl LocalFS {
     }
 
     pub fn begin_download(&mut self) {
-        let tree_iter = self.make_file_tree_iter(self.load_head());
+        let tree_iter = self.make_file_tree_iter(&self.load_head());
         self.download_state = DownloadState::ShardsChunk0((tree_iter, None));
     }
 
@@ -279,7 +278,7 @@ impl LocalFS {
             debug!("Verification failed.  Full file tree not received.");
             return false;
         }
-        let tree_iter = self.make_file_tree_iter(hash.clone());
+        let tree_iter = self.make_file_tree_iter(&hash);
         self.verify_tree(tree_iter, shards)
     }
 
@@ -339,7 +338,7 @@ impl LocalFS {
         head.file_tree_hash
     }
 
-    fn make_file_tree_iter(&mut self, file_tree_hash: ShardHash) -> FileTreeShardIter {
+    fn make_file_tree_iter(&mut self, file_tree_hash: &ShardHash) -> FileTreeShardIter {
         let file_tree_str = self.shards.read_to_string(file_tree_hash);
         let file_tree = FileTree::decode(&file_tree_str);
         FileTreeShardIter::new(file_tree)
@@ -359,7 +358,7 @@ impl LocalFS {
                 let total_chunks = (chunk.shard_size + CHUNK_SIZE as u64 - 1) / CHUNK_SIZE as u64;
                 if chunk.chunk_idx == (total_chunks - 1) {
                     // last chunk of file tree received
-                    let file_tree_str = self.shards.read_to_string(file_tree_state.hash.clone());
+                    let file_tree_str = self.shards.read_to_string(&file_tree_state.hash);
                     let file_tree = FileTree::decode(&file_tree_str);
                     let file_tree_shard_iterator = FileTreeShardIter::new(file_tree);
                     let shard_chunk_0_state = (file_tree_shard_iterator, Some(peer_num));
@@ -373,7 +372,7 @@ impl LocalFS {
 
     pub fn clean(&mut self, shards: &Vec<bool>) {
         let file_tree_hash = self.load_head();
-        let tree_iter = self.make_file_tree_iter(file_tree_hash.clone());
+        let tree_iter = self.make_file_tree_iter(&file_tree_hash);
         let mut my_hashes: HashSet<ShardHash> = tree_iter
             .filter(|(shard_idx, _)| shards[*shard_idx as usize])
             .map(|(_, hash)| hash)
