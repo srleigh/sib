@@ -349,7 +349,8 @@ impl Peer {
 
     pub fn process_upload(&mut self) {
         info!("[{}] Beginning staging", self.peer_num);
-        let head = self.local_fs.stage(self.peer_num);
+        let head = self.local_fs.begin_stage_parallel(self.peer_num);
+        //let head = self.local_fs.stage(self.peer_num);
         let peer_ids = self.peer_ids.ids.clone();
         for peer_id in peer_ids {
             if peer_id.peer_num == self.peer_num {

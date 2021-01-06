@@ -160,6 +160,7 @@ impl Shard {
 }
 
 pub struct Shards {
+    // maybe use better concurrent hashmap impl here in future
     shards: RwLock<HashMap<ShardHash, Shard>>,
     sync_path: PathBuf,
 }

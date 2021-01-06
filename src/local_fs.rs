@@ -1,18 +1,24 @@
 use crate::file_tree::{BlobEntry, FileTree, FileTreeShardIter};
 use crate::payloads::{Head, RequestChunk, SaveChunk};
 use crate::shard::{Shard, Shards};
-use crate::util::{setup_logger, sha256_file, sha256_hash, string_to_vec_bool, ShardHash, CHUNK_SIZE, DATA_SHARDS};
+use crate::util::{setup_logger, string_to_vec_bool, ShardHash};
 use log::{debug, error, info, trace, warn};
 use std::collections::{HashMap, HashSet};
-use std::fs::{create_dir_all, read, read_dir, read_to_string, write, File};
-use std::net::SocketAddr;
+use std::fs::{read, read_dir, read_to_string, write, File};
 use std::path::{Path, PathBuf};
-use walkdir::WalkDir;
+use std::sync::Arc;
 
 pub struct LocalFS {
     shards: Shards,
     download_state: DownloadState,
     sync_path: PathBuf,
+    staging_status: StagingStatus,
+}
+
+enum StagingStatus {
+    None,
+    Pending,
+    Done(Head),
 }
 
 enum DownloadState {
@@ -51,7 +57,25 @@ impl LocalFS {
             shards: Shards::new(sync_path),
             download_state: DownloadState::None,
             sync_path: PathBuf::from(sync_path),
+            staging_status: StagingStatus::None,
         }
+    }
+
+    pub fn begin_stage_parallel(&mut self, peer_num: i16) -> Head {
+        use std::thread;
+        use std::sync::mpsc::channel;
+
+        let (sender, receiver) = channel::<i32>();
+
+        thread::spawn(move || {
+            for i in 1..2 {
+                println!("{}", i);
+            }
+            sender.send(1);
+        });
+
+        let _ = receiver.recv().unwrap();
+        return self.stage(peer_num)
     }
 
     /// Prepare all files in sib folder for uploading to peers
@@ -62,17 +86,17 @@ impl LocalFS {
         sib_path.push(".sib");
         let mut store_path = PathBuf::from(&sib_path);
         store_path.push("store");
-        create_dir_all(&store_path).expect("Failed to create store folder");
+        std::fs::create_dir_all(&store_path).expect("Failed to create store folder");
 
         // Hash all files in souce folder
-        let all_file_hashes: Vec<(String, PathBuf)> = WalkDir::new(&self.sync_path)
+        let all_file_hashes: Vec<(String, PathBuf)> = walkdir::WalkDir::new(&self.sync_path)
             .into_iter()
             .filter_map(Result::ok)
             .filter(|x| !x.path().is_dir())
             .filter(|x| !x.path().starts_with(&sib_path)) // ignore all files in .sib folder
             .map(|x| {
                 let file = File::open(x.path()).expect("Failed to read path while staging shard");
-                (sha256_file(&file), PathBuf::from(x.path()))
+                (crate::util::sha256_file(&file), PathBuf::from(x.path()))
             })
             .collect();
 
@@ -118,14 +142,14 @@ impl LocalFS {
 
         // Write file tree to own shard
         let file_tree_json = file_tree.encode();
-        let file_tree_hash = sha256_hash(&file_tree_json.as_bytes());
+        let file_tree_hash = crate::util::sha256_hash(&file_tree_json.as_bytes());
         let head = Head {
             file_tree_hash: file_tree_hash.clone(),
             file_tree_size: file_tree_json.len() as u64,
             uploading_peer: peer_num,
         };
         self.shards.write_all(file_tree_hash, &file_tree_json.into(), 0);
-        self.save_head(head.clone());
+        LocalFS::save_head(&self.sync_path, head.clone());
         head
     }
 
@@ -312,7 +336,7 @@ impl LocalFS {
                         .iter()
                         .filter(|x| self.shards.all_chunks_received(x))
                         .count()
-                        < DATA_SHARDS
+                        < crate::util::DATA_SHARDS
                     {
                         return false;
                     }
@@ -323,9 +347,8 @@ impl LocalFS {
         }
     }
 
-    pub fn save_head(&self, head: Head) {
-        let mut head_path = PathBuf::from(&self.sync_path);
-        head_path.push(".sib/head");
+    fn save_head(sync_path: &Path, head: Head) {
+        let head_path = Path::new(sync_path).join(".sib/head");
         let head_json = head.encode();
         write(head_path, head_json).expect("Failed to write head file");
     }
@@ -347,11 +370,12 @@ impl LocalFS {
     pub fn new_head(&mut self, head: Head) {
         let file_tree_state = FileTreeState::new(head.file_tree_hash.clone(), head.uploading_peer, 0);
         self.download_state = DownloadState::FileTree(file_tree_state);
-        self.save_head(head.clone());
+        LocalFS::save_head(&self.sync_path, head.clone());
         self.shards.init_shard(head.file_tree_size, head.file_tree_hash);
     }
 
     pub fn save_chunk(&mut self, chunk: SaveChunk, peer_num: i16) {
+        use crate::util::CHUNK_SIZE;
         self.shards.save_chunk(chunk.clone());
         match self.download_state {
             DownloadState::FileTree(ref mut file_tree_state) => {
@@ -370,6 +394,7 @@ impl LocalFS {
         }
     }
 
+    /// Remove all shards not referenced by current file tree
     pub fn clean(&mut self, shards: &Vec<bool>) {
         let file_tree_hash = self.load_head();
         let tree_iter = self.make_file_tree_iter(&file_tree_hash);
