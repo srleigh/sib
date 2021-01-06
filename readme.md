@@ -3,7 +3,7 @@
 #### Multithreading story
 - local shard store is concurrent hash map so many threads/connections can access at once
 - checkout and staging happends in own thread
-- each peer connection gets his own tokio task 
+- each peer connection gets his own tokio task?
 
 #### Profiling
 Generate flamegraph eg.
@@ -14,6 +14,7 @@ Also generates perf data to view with $ perf report
 #### Todo
  A
 [ ] Also use parallel processing for checkouts
+[ ] Some speed limit on new chunk requests.  In-flight request limit?
 [ ] crash: send upload, then download command to same peer
 [ ] test more error cases
 [ ] more integration tests
@@ -31,7 +32,7 @@ Also generates perf data to view with $ perf report
 [ ] show download status
 [ ] show upload status
  C
-[ ] RAM gets huge sometimes.  Think it might be quic congestion window buffer
+[ ] RAM gets huge sometimes (2GB).  Think it might be quic congestion window buffer
 [ ] Checkout should only remove files that file tree says to remove instead of all files
 [ ] Checkout should not overwrite local changes (make copy with slightly different name)
 [ ] sha256 calculations are expensive and it seems like we maybe do too many
