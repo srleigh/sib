@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::fs::{create_dir_all, read, remove_dir_all, remove_file, write, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::RwLock;
+use std::sync::{RwLock, Arc};
 
 pub struct Shard {
     path: PathBuf,
@@ -159,16 +159,17 @@ impl Shard {
     }
 }
 
+#[derive(Clone)]
 pub struct Shards {
     // maybe use better concurrent hashmap impl here in future
-    shards: RwLock<HashMap<ShardHash, Shard>>,
+    shards: Arc<RwLock<HashMap<ShardHash, Shard>>>,
     sync_path: PathBuf,
 }
 
 impl Shards {
     pub fn new(sync_path: &Path) -> Shards {
         Shards {
-            shards: RwLock::new(HashMap::new()),
+            shards: Arc::new(RwLock::new(HashMap::new())),
             sync_path: PathBuf::from(sync_path),
         }
     }

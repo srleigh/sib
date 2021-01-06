@@ -44,7 +44,15 @@ impl Swarm {
 
     pub fn cycle_until_verify(&mut self) {
         let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 1111);
-        self.cycle(100);
+        let mut waiting_for_staging = true;
+        while waiting_for_staging {
+            for p in self.peers.iter_mut() {
+                if p.cycle() == CycleEvent::StagingFinished {
+                    waiting_for_staging = false;
+                }
+            }
+        }
+
         loop {
             self.peers[0].process_verify(Verify::Init, addr);
             self.cycle(100);

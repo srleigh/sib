@@ -47,7 +47,7 @@ pub fn random_string(kilo_bytes: f32) -> String {
     let mut large_string = String::new();
     let mut rng = rand::thread_rng();
     let bytes = (kilo_bytes * 1024.0) as u64;
-    for i in 0..bytes {
+    for i in 1..bytes {
         large_string.push_str(&String::from(char::from(rng.sample(Alphanumeric))));
         if i % 100 == 0 {
             large_string.push('\n');

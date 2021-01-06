@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 pub enum CycleEvent {
     Exit,
     DownloadFinished,
+    StagingFinished,
     //    UploadFinished,
     None,
     Some,
@@ -166,10 +167,15 @@ impl Peer {
     /// Returns any actions that took place
     ///
     /// None if no actions took place and thread should probably sleep
+    // todo return list of events since multiple can occur at once?
     pub fn cycle(&mut self) -> CycleEvent {
+        let mut cycle_event = CycleEvent::None;
         trace!("[{}] tick {}", self.peer_num, self.ticks);
         self.ticks += 1;
 
+        if self.cycle_staging_finished(){
+            cycle_event = CycleEvent::StagingFinished;
+        }
         self.net.cycle();
 
         loop {
@@ -198,9 +204,9 @@ impl Peer {
         self.cycle_status();
         if self.local_fs.cycle(self.ticks) {
             info!("Checkout finished");
-            return CycleEvent::DownloadFinished;
+            cycle_event = CycleEvent::DownloadFinished;
         }
-        CycleEvent::None
+        cycle_event
     }
 
     /// Our peer id info is broadcast every 5 seconds in case LAN IPs change
@@ -318,18 +324,25 @@ impl Peer {
     }
 
     fn verify_init(&mut self) {
-        let head_hash = self.local_fs.load_head();
-        let peer_ids = self.peer_ids.ids.clone();
-        for peer_id in peer_ids {
-            if peer_id.peer_num == self.peer_num {
-                continue;
+        self.peer_ids.ids.clone().iter().map(|p|{
+            *self.verified_peers.entry(p.peer_num).or_insert(false) = false;
+        }).count();
+
+        if let Ok(head_hash) = self.local_fs.load_head(){
+            let peer_ids = self.peer_ids.ids.clone();
+            for peer_id in peer_ids {
+                if peer_id.peer_num == self.peer_num {
+                    continue;
+                }
+                self.send(Payload::Verify(Verify::Request(head_hash.clone())), peer_id.addr);
             }
-            self.send(Payload::Verify(Verify::Request(head_hash.clone())), peer_id.addr);
-            *self.verified_peers.entry(peer_id.peer_num).or_insert(false) = false;
+            let my_shards = self.peer_ids.get_shards(self.peer_num);
+            let self_verified = self.local_fs.verify(head_hash, my_shards);
+            *self.verified_peers.entry(self.peer_num).or_insert(false) = self_verified;
         }
-        let my_shards = self.peer_ids.get_shards(self.peer_num);
-        let self_verified = self.local_fs.verify(head_hash, my_shards);
-        *self.verified_peers.entry(self.peer_num).or_insert(false) = self_verified;
+        else{
+            error!("Tried to send verification, but head file was not found");
+        }
     }
 
     pub fn all_verified(&self) -> bool {
@@ -347,20 +360,39 @@ impl Peer {
         self.send(Payload::SaveChunk(chunk), addr);
     }
 
-    pub fn process_upload(&mut self) {
-        info!("[{}] Beginning staging", self.peer_num);
-        let head = self.local_fs.begin_stage_parallel(self.peer_num);
-        //let head = self.local_fs.stage(self.peer_num);
-        let peer_ids = self.peer_ids.ids.clone();
-        for peer_id in peer_ids {
-            if peer_id.peer_num == self.peer_num {
-                continue;
+
+    /// Polls localFs to see if staging has finished
+    ///
+    /// True when staging just finished.  Sends out verification
+    /// to all peers.
+    fn cycle_staging_finished(&mut self) -> bool {
+        if let Some(head) = self.local_fs.recv_staging_finished_head() {
+            let peer_ids = self.peer_ids.ids.clone();
+            for peer_id in peer_ids {
+                if peer_id.peer_num == self.peer_num {
+                    continue;
+                }
+                let payload = Payload::Head(head.clone());
+                self.send(payload, peer_id.addr);
             }
-            let payload = Payload::Head(head.clone());
-            self.send(payload, peer_id.addr);
+            info!("[{}] Staging finished.  Notification sent to peers.", self.peer_num);
+            self.last_verify_time = Instant::now() + Duration::new(5, 0);
+            return true
         }
-        info!("[{}] Staging finished.  Notification sent to peers.", self.peer_num);
-        self.last_verify_time = Instant::now() + Duration::new(5, 0);
+        false
+    }
+
+    /// Begins the upload process
+    ///
+    /// Staging is done in parallel thread.  When that is finished notifications will be sent to
+    /// all peers.
+    pub fn process_upload(&mut self) {
+        if self.local_fs.is_staging(){
+            warn!("[{}] Already staging.  Ignoring new staging request", self.peer_num);
+            return;
+        }
+        info!("[{}] Beginning staging", self.peer_num);
+        self.local_fs.begin_stage_parallel(self.peer_num);
     }
 
     pub fn process_download(&mut self) {
@@ -506,7 +538,7 @@ mod test {
 
     #[test]
     fn transfer_small_file() -> Result<(), Box<dyn Error>> {
-        //setup_logger(log::LevelFilter::Trace);
+        //setup_logger(log::LevelFilter::Info);
         let mut swarm = Swarm::new("test_peer_transfer_small_file", 2, 9220);
         let small_string = random_string(0.1); // 0.1KB
         write("./test_peer_transfer_small_file/sync0/test.txt", &small_string)?;
@@ -523,7 +555,7 @@ mod test {
 
     #[test]
     fn two_upload_downloads() -> Result<(), Box<dyn Error>> {
-        //setup_logger(log::LevelFilter::Trace);
+        //setup_logger(log::LevelFilter::Info);
         let mut swarm = Swarm::new("test_peer_two_upload_downloads", 2, 9290);
         for i in 0..2 {
             let small_string = random_string(0.1); // 0.1KB

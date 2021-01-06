@@ -7,18 +7,13 @@ use std::collections::{HashMap, HashSet};
 use std::fs::{read, read_dir, read_to_string, write, File};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::mpsc::Receiver;
 
 pub struct LocalFS {
     shards: Shards,
     download_state: DownloadState,
     sync_path: PathBuf,
-    staging_status: StagingStatus,
-}
-
-enum StagingStatus {
-    None,
-    Pending,
-    Done(Head),
+    staging_receiver: Option<Receiver<Head>>
 }
 
 enum DownloadState {
@@ -57,39 +52,73 @@ impl LocalFS {
             shards: Shards::new(sync_path),
             download_state: DownloadState::None,
             sync_path: PathBuf::from(sync_path),
-            staging_status: StagingStatus::None,
+            staging_receiver: None,
         }
     }
 
-    pub fn begin_stage_parallel(&mut self, peer_num: i16) -> Head {
+    pub fn begin_stage_parallel(&mut self, peer_num: i16){
         use std::thread;
         use std::sync::mpsc::channel;
 
-        let (sender, receiver) = channel::<i32>();
+        let (sender, receiver) = channel::<Head>();
+        let sync_path = self.sync_path.clone();
+        let shards = self.shards.clone();
 
         thread::spawn(move || {
-            for i in 1..2 {
-                println!("{}", i);
-            }
-            sender.send(1);
+            let head = LocalFS::stage(shards, &sync_path, peer_num);
+            sender.send(head).unwrap();
         });
 
-        let _ = receiver.recv().unwrap();
-        return self.stage(peer_num)
+        self.staging_receiver = Some(receiver);
+    }
+
+    pub fn stage_blocking(&mut self, peer_num: i16) -> Head {
+        use std::{thread, time};
+        self.begin_stage_parallel(peer_num);
+        loop{
+            if let Some(head) = self.recv_staging_finished_head(){
+                return head;
+            }
+            thread::sleep(time::Duration::from_millis(1));
+        }
+    }
+
+
+    pub fn is_staging(&self) -> bool {
+        self.staging_receiver.is_some()
+    }
+
+    /// Get head if staging has finished
+    ///
+    /// Will only return head one time per staging
+    pub fn recv_staging_finished_head(&mut self) -> Option<Head> {
+        let head = match &self.staging_receiver{
+            Some(r) => {
+                match r.try_recv(){
+                    Ok(h) => Some(h),
+                    _ => None,
+                }
+            }
+            None => None
+        };
+        if head.is_some(){
+            self.staging_receiver = None;
+        }
+        return head
     }
 
     /// Prepare all files in sib folder for uploading to peers
     ///
     /// Returns resulting head file
-    pub fn stage(&mut self, peer_num: i16) -> Head {
-        let mut sib_path = PathBuf::from(&self.sync_path);
+    fn stage(mut shards: Shards, sync_path: &Path, peer_num: i16) -> Head {
+        let mut sib_path = PathBuf::from(sync_path);
         sib_path.push(".sib");
         let mut store_path = PathBuf::from(&sib_path);
         store_path.push("store");
         std::fs::create_dir_all(&store_path).expect("Failed to create store folder");
 
         // Hash all files in souce folder
-        let all_file_hashes: Vec<(String, PathBuf)> = walkdir::WalkDir::new(&self.sync_path)
+        let all_file_hashes: Vec<(String, PathBuf)> = walkdir::WalkDir::new(sync_path)
             .into_iter()
             .filter_map(Result::ok)
             .filter(|x| !x.path().is_dir())
@@ -115,13 +144,13 @@ impl LocalFS {
         file_tree.blobs = all_hashes_no_dupe
             .drain()
             .map(|(hash, paths)| {
-                let (size, shard_hashes) = self.shards.stage(&paths[0]);
+                let (size, shard_hashes) = shards.stage(&paths[0]);
                 trace!("{:?}, {:?}", size, shard_hashes);
                 let relative_paths = paths
                     .iter()
                     .map(|p| {
                         PathBuf::from(
-                            p.strip_prefix(&self.sync_path)
+                            p.strip_prefix(sync_path)
                                 .expect("Failed to find root source path"),
                         )
                     })
@@ -148,8 +177,8 @@ impl LocalFS {
             file_tree_size: file_tree_json.len() as u64,
             uploading_peer: peer_num,
         };
-        self.shards.write_all(file_tree_hash, &file_tree_json.into(), 0);
-        LocalFS::save_head(&self.sync_path, head.clone());
+        shards.write_all(file_tree_hash, &file_tree_json.into(), 0);
+        LocalFS::save_head(sync_path, head.clone());
         head
     }
 
@@ -159,7 +188,7 @@ impl LocalFS {
             return false;
         }
         if self.can_do_checkout() {
-            let head_hash = self.load_head();
+            let head_hash = self.load_head().unwrap();
             info!("Downloads finished, doing checkout of file tree\n{}", head_hash);
             self.checkout(&head_hash);
             self.download_state = DownloadState::Done;
@@ -293,7 +322,7 @@ impl LocalFS {
     }
 
     pub fn begin_download(&mut self) {
-        let tree_iter = self.make_file_tree_iter(&self.load_head());
+        let tree_iter = self.make_file_tree_iter(&self.load_head().unwrap());
         self.download_state = DownloadState::ShardsChunk0((tree_iter, None));
     }
 
@@ -353,12 +382,12 @@ impl LocalFS {
         write(head_path, head_json).expect("Failed to write head file");
     }
 
-    pub fn load_head(&self) -> ShardHash {
+    pub fn load_head(&self) -> std::io::Result<ShardHash> {
         let mut head_path = PathBuf::from(&self.sync_path);
         head_path.push(".sib/head");
-        let head_json = read_to_string(head_path).expect("Failed to read head file");
+        let head_json = read_to_string(head_path)?;
         let head = Head::decode(&head_json);
-        head.file_tree_hash
+        Ok(head.file_tree_hash)
     }
 
     fn make_file_tree_iter(&mut self, file_tree_hash: &ShardHash) -> FileTreeShardIter {
@@ -396,7 +425,7 @@ impl LocalFS {
 
     /// Remove all shards not referenced by current file tree
     pub fn clean(&mut self, shards: &Vec<bool>) {
-        let file_tree_hash = self.load_head();
+        let file_tree_hash = self.load_head().unwrap();
         let tree_iter = self.make_file_tree_iter(&file_tree_hash);
         let mut my_hashes: HashSet<ShardHash> = tree_iter
             .filter(|(shard_idx, _)| shards[*shard_idx as usize])
@@ -459,10 +488,10 @@ mod test {
         write(&p_test_file, "testing123")?;
 
         let mut local_fs = LocalFS::new(&p_sync);
-        let head_1 = local_fs.stage(7);
+        let head_1 = local_fs.stage_blocking(7);
         remove_file(&p_test_file)?;
         local_fs.checkout(&head_1.file_tree_hash);
-        let head_2 = local_fs.stage(7);
+        let head_2 = local_fs.stage_blocking(7);
         assert_eq!(head_1.file_tree_hash, head_2.file_tree_hash);
 
         drop(local_fs);
@@ -501,7 +530,7 @@ mod test {
         .unwrap();
 
         let mut local_fs = LocalFS::new(&p_sync);
-        let head_1 = local_fs.stage(7);
+        let head_1 = local_fs.stage_blocking(7);
         remove_file("./temp_local_fs_stage_checkout_folder/sync/b.txt")?;
         remove_file("./temp_local_fs_stage_checkout_folder/sync/folder/c.txt")?;
         local_fs.checkout(&head_1.file_tree_hash);
@@ -546,7 +575,7 @@ mod test {
         .unwrap();
 
         let mut local_fs = LocalFS::new(&p_sync);
-        let head_1 = local_fs.stage(7);
+        let head_1 = local_fs.stage_blocking(7);
         remove_file("./temp_local_fs_duplicate/sync/b.txt")?;
         remove_file("./temp_local_fs_duplicate/sync/c.txt")?;
         local_fs.checkout(&head_1.file_tree_hash);
