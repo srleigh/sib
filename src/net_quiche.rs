@@ -444,7 +444,7 @@ impl Net {
         status.push_str(&format!(
             "  {:^20} | {:^7} | {:^7} | {:^6} | {:^7} | {:^10} | {:^10} |\n",
             "addr", "recv", "sent", "lost", "rtt[ms]", "cwnd", "rate[Mbps]"
-        ;
+        ));
         let mut total = quiche::Stats {
             recv: 0,
             sent: 0,
