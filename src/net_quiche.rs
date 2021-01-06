@@ -57,7 +57,6 @@ impl Net {
 
     fn bind_quic(&mut self, addr: SocketAddr) -> std::io::Result<()> {
         let s = UdpSocket::bind(addr)?;
-        //s.set_nonblocking(true)?;
         self.socket_quic = Some(s);
         Ok(())
     }
@@ -290,7 +289,7 @@ impl Net {
         config.set_initial_max_stream_data_uni(1_000_000);
         config.set_initial_max_streams_bidi(4);
         config.set_initial_max_streams_uni(4);
-        config.set_disable_active_migration(true);
+        config.set_disable_active_migration(false);
         config.enable_early_data();
         config
     }
@@ -443,8 +442,8 @@ impl Net {
     pub fn status(&mut self) -> String {
         let mut status = String::from("Net status\n");
         status.push_str(&format!(
-            "  {:^20} | {:^7} | {:^7} | {:^6} | {:^7} | {:^9} | {:^9} |\n",
-            "addr", "recv", "sent", "lost", "rtt[ms]", "cwnd", "rate[Bps]"
+            "  {:^20} | {:^7} | {:^7} | {:^6} | {:^7} | {:^10} | {:^9} |\n",
+            "addr", "recv", "sent", "lost", "rtt[ms]", "cwnd", "rate[MBps]"
         ));
         let mut total = quiche::Stats {
             recv: 0,
@@ -457,14 +456,14 @@ impl Net {
         for (addr, ref mut conn_state) in self.quic_connections.iter_mut() {
             let stats = conn_state.conn.stats();
             status.push_str(&format!(
-                "  {:20?} | {:>7?} | {:>7?} | {:>6?} | {:>7?} | {:>9?} | {:>9?} |\n",
+                "  {:20?} | {:>7?} | {:>7?} | {:>6?} | {:>7?} | {:>10?} | {:>9.3?} |\n",
                 addr,
                 stats.recv,
                 stats.sent,
                 stats.lost,
                 stats.rtt.as_millis(),
                 stats.cwnd,
-                stats.delivery_rate
+                (stats.delivery_rate as f32) / 1024.0 / 1024.0
             ));
             total.recv += stats.recv;
             total.sent += stats.sent;
@@ -472,8 +471,8 @@ impl Net {
             total.delivery_rate += stats.delivery_rate;
         }
         status.push_str(&format!(
-            "  {:^20} | {:>7?} | {:>7?} | {:>6?} | {:>7} | {:>9} | {:>9?} |\n",
-            "total", total.recv, total.sent, total.lost, "-", "-", total.delivery_rate
+            "  {:^20} | {:>7?} | {:>7?} | {:>6?} | {:>7} | {:>10} | {:>9.3?} |\n",
+            "total", total.recv, total.sent, total.lost, "-", "-", (total.delivery_rate as f32) / 1024.0 / 1024/0
         ));
         status
     }

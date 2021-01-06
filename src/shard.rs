@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::fs::{create_dir_all, read, remove_dir_all, remove_file, write, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{RwLock, Arc};
+use std::sync::{Arc, RwLock};
 
 pub struct Shard {
     path: PathBuf,
@@ -293,7 +293,7 @@ impl Shards {
     }
 
     fn init_shard_if_not_exist(&mut self, shard_size: u64, hash: ShardHash) {
-        if self.exists(&hash){
+        if self.exists(&hash) {
             return;
         }
         self.init_shard(shard_size, hash);
@@ -347,7 +347,7 @@ impl Shards {
         if let Some(shard) = self.shards.write().unwrap().get_mut(hash) {
             return shard.read_to_string();
         }
-        return String::from("");  // todo return option instead
+        return String::from(""); // todo return option instead
     }
 
     /// Read all of shard contents into vec
@@ -355,7 +355,7 @@ impl Shards {
         if let Some(shard) = self.shards.write().unwrap().get_mut(hash) {
             return shard.read_to_end();
         }
-        return Vec::new();  // todo return option instead
+        return Vec::new(); // todo return option instead
     }
 
     /// Get size of shard in bytes
@@ -378,7 +378,7 @@ impl Shards {
         if let Some(shard) = self.shards.write().unwrap().get_mut(hash) {
             return shard.get_num_chunks();
         }
-        return 0;  // todo return option instead
+        return 0; // todo return option instead
     }
 
     /// Was this chunk received over the network yet?
@@ -423,8 +423,13 @@ impl Shards {
             };
             return chunk;
         }
-        let empty_chunk = SaveChunk{hash, shard_size: 0, chunk_idx: 0, data:Vec::new()};
-        return empty_chunk;  // todo return option instead
+        let empty_chunk = SaveChunk {
+            hash,
+            shard_size: 0,
+            chunk_idx: 0,
+            data: Vec::new(),
+        };
+        return empty_chunk; // todo return option instead
     }
 }
 

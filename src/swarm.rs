@@ -42,17 +42,19 @@ impl Swarm {
         }
     }
 
-    pub fn cycle_until_verify(&mut self) {
-        let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 1111);
-        let mut waiting_for_staging = true;
-        while waiting_for_staging {
+    pub fn cycle_until_staging_done(&mut self) {
+        loop{
             for p in self.peers.iter_mut() {
                 if p.cycle() == CycleEvent::StagingFinished {
-                    waiting_for_staging = false;
+                    return;
                 }
             }
         }
+    }
 
+    pub fn cycle_until_verify(&mut self) {
+        let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 1111);
+        self.cycle_until_staging_done();
         loop {
             self.peers[0].process_verify(Verify::Init, addr);
             self.cycle(100);

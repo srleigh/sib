@@ -37,6 +37,7 @@ fn stage(c: &mut Criterion) {
     group.bench_function("bench", |b| {
         b.iter(|| {
             swarm.peers[0].process_upload();
+            swarm.cycle_until_staging_done();
         })
     });
     group.finish();

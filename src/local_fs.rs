@@ -6,21 +6,26 @@ use log::{debug, error, info, trace, warn};
 use std::collections::{HashMap, HashSet};
 use std::fs::{read, read_dir, read_to_string, write, File};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
 pub struct LocalFS {
     shards: Shards,
     download_state: DownloadState,
     sync_path: PathBuf,
-    staging_receiver: Option<Receiver<Head>>
+    // Receives notification from a possible staging thread if staging has finished
+    staging_receiver: Option<Receiver<Head>>,
 }
 
+/// Iterates though all pieces of data needed to checkout a specific hash
+///
+/// Downloads file tree, first chunks of all shards, then all chunks of all shards
 enum DownloadState {
     None,
     FileTree(FileTreeState),
-    ShardsChunk0((FileTreeShardIter, Option<i16>)), // file tree shard iterator, possible peer_num to get it from
-    ShardsChunksAll((FileTreeShardIter, Option<i16>, u64)), // hash of file tree, possible peer_num to get it from, chunk num to get
+    // file tree shard iterator, possible peer_num to download from
+    ShardsChunk0((FileTreeShardIter, Option<i16>)),
+    // hash of file tree, possible peer_num to download from, current chunk num to get
+    ShardsChunksAll((FileTreeShardIter, Option<i16>, u64)),
     Checkout(FileTreeShardIter),
     Done,
 }
@@ -31,6 +36,7 @@ pub struct FileTreeState {
     pub chunk_idx: u64,
 }
 
+/// Request a chunk by either a specific peer, or by whichever peer should be storing that shard
 pub enum RequestBy {
     Peer(i16),
     ShardIdx(usize),
@@ -56,9 +62,17 @@ impl LocalFS {
         }
     }
 
-    pub fn begin_stage_parallel(&mut self, peer_num: i16){
-        use std::thread;
+    /// Beging staging in parallel thread
+    ///
+    /// Fails if staging already in progress
+    pub fn begin_stage_parallel(&mut self, peer_num: i16) {
         use std::sync::mpsc::channel;
+        use std::thread;
+
+        if self.is_staging(){
+            error!("Tried to stage while a staging was already in progress");
+            return;
+        }
 
         let (sender, receiver) = channel::<Head>();
         let sync_path = self.sync_path.clone();
@@ -72,18 +86,23 @@ impl LocalFS {
         self.staging_receiver = Some(receiver);
     }
 
-    pub fn stage_blocking(&mut self, peer_num: i16) -> Head {
+    /// Stage and block until finished
+    ///
+    /// Probably only useful for testing
+    fn stage_blocking(&mut self, peer_num: i16) -> Head {
         use std::{thread, time};
         self.begin_stage_parallel(peer_num);
-        loop{
-            if let Some(head) = self.recv_staging_finished_head(){
+        loop {
+            if let Some(head) = self.recv_staging_finished_head() {
                 return head;
             }
             thread::sleep(time::Duration::from_millis(1));
         }
     }
 
-
+    /// Is the sync folder currently being staged
+    ///
+    /// Can't run two in parallel
     pub fn is_staging(&self) -> bool {
         self.staging_receiver.is_some()
     }
@@ -92,19 +111,17 @@ impl LocalFS {
     ///
     /// Will only return head one time per staging
     pub fn recv_staging_finished_head(&mut self) -> Option<Head> {
-        let head = match &self.staging_receiver{
-            Some(r) => {
-                match r.try_recv(){
-                    Ok(h) => Some(h),
-                    _ => None,
-                }
-            }
-            None => None
+        let head = match &self.staging_receiver {
+            Some(r) => match r.try_recv() {
+                Ok(h) => Some(h),
+                _ => None,
+            },
+            None => None,
         };
-        if head.is_some(){
+        if head.is_some() {
             self.staging_receiver = None;
         }
-        return head
+        return head;
     }
 
     /// Prepare all files in sib folder for uploading to peers
@@ -148,12 +165,7 @@ impl LocalFS {
                 trace!("{:?}, {:?}", size, shard_hashes);
                 let relative_paths = paths
                     .iter()
-                    .map(|p| {
-                        PathBuf::from(
-                            p.strip_prefix(sync_path)
-                                .expect("Failed to find root source path"),
-                        )
-                    })
+                    .map(|p| PathBuf::from(p.strip_prefix(sync_path).expect("Failed to find root source path")))
                     .collect();
                 (
                     hash,

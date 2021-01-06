@@ -173,7 +173,7 @@ impl Peer {
         trace!("[{}] tick {}", self.peer_num, self.ticks);
         self.ticks += 1;
 
-        if self.cycle_staging_finished(){
+        if self.cycle_staging_finished() {
             cycle_event = CycleEvent::StagingFinished;
         }
         self.net.cycle();
@@ -324,11 +324,16 @@ impl Peer {
     }
 
     fn verify_init(&mut self) {
-        self.peer_ids.ids.clone().iter().map(|p|{
-            *self.verified_peers.entry(p.peer_num).or_insert(false) = false;
-        }).count();
+        self.peer_ids
+            .ids
+            .clone()
+            .iter()
+            .map(|p| {
+                *self.verified_peers.entry(p.peer_num).or_insert(false) = false;
+            })
+            .count();
 
-        if let Ok(head_hash) = self.local_fs.load_head(){
+        if let Ok(head_hash) = self.local_fs.load_head() {
             let peer_ids = self.peer_ids.ids.clone();
             for peer_id in peer_ids {
                 if peer_id.peer_num == self.peer_num {
@@ -339,8 +344,7 @@ impl Peer {
             let my_shards = self.peer_ids.get_shards(self.peer_num);
             let self_verified = self.local_fs.verify(head_hash, my_shards);
             *self.verified_peers.entry(self.peer_num).or_insert(false) = self_verified;
-        }
-        else{
+        } else {
             error!("Tried to send verification, but head file was not found");
         }
     }
@@ -360,7 +364,6 @@ impl Peer {
         self.send(Payload::SaveChunk(chunk), addr);
     }
 
-
     /// Polls localFs to see if staging has finished
     ///
     /// True when staging just finished.  Sends out verification
@@ -377,7 +380,7 @@ impl Peer {
             }
             info!("[{}] Staging finished.  Notification sent to peers.", self.peer_num);
             self.last_verify_time = Instant::now() + Duration::new(5, 0);
-            return true
+            return true;
         }
         false
     }
@@ -387,7 +390,7 @@ impl Peer {
     /// Staging is done in parallel thread.  When that is finished notifications will be sent to
     /// all peers.
     pub fn process_upload(&mut self) {
-        if self.local_fs.is_staging(){
+        if self.local_fs.is_staging() {
             warn!("[{}] Already staging.  Ignoring new staging request", self.peer_num);
             return;
         }
