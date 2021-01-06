@@ -1,10 +1,8 @@
 #### Scratch
-Multithreading story?
-- want parallel processing for staging/checkout
-- will likely be one thread stages/checkout one file
-- have to lock store folder in case one command says checkout and another command says clean
-- possible parallel operations
-    - saving one shard and sending another shard
+
+#### Multithreading story
+- local shard store is concurrent hash map so many threads/connections can access at once
+- checkout and staging happends in own thread
 - each peer connection gets his own tokio task 
 
 #### Profiling
@@ -15,7 +13,7 @@ Also generates perf data to view with $ perf report
 
 #### Todo
  A
-[ ] staging/checkout takes too long and breaks keep-alive/everything else.  Tokio?
+[ ] Also use parallel processing for checkouts
 [ ] crash: send upload, then download command to same peer
 [ ] test more error cases
 [ ] more integration tests
@@ -33,6 +31,7 @@ Also generates perf data to view with $ perf report
 [ ] show download status
 [ ] show upload status
  C
+[ ] RAM gets huge sometimes.  Think it might be quic congestion window buffer
 [ ] Checkout should only remove files that file tree says to remove instead of all files
 [ ] Checkout should not overwrite local changes (make copy with slightly different name)
 [ ] sha256 calculations are expensive and it seems like we maybe do too many
@@ -63,6 +62,7 @@ Also generates perf data to view with $ perf report
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] staging/checkout takes too long and breaks keep-alive/everything else.  Tokio?
 [x] checkout never removes files
 [x] crash: payloads decoding sometimes fails.  Switch to separate streams for each message?
 [x] large files suck.  Uploading 1GB file uses tonnes of RAM.
