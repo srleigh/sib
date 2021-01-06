@@ -201,6 +201,9 @@ impl Shards {
         temp_file_compressed.seek(SeekFrom::Start(0)).expect("Seek error");
         let rs_encoder = RSEnoder::new();
         rs_encoder.encode_file(&mut temp_file_compressed, &mut temp_shard_files);
+        temp_file_compressed.seek(SeekFrom::Start(0)).expect("Seek error");
+        temp_file_compressed.set_len(0).unwrap();  // try to not actually write anything to disk
+        let _ = remove_file(temp_path_compressed);
 
         let shard_hashes = temp_shard_files
             .drain(..)
@@ -220,7 +223,6 @@ impl Shards {
             })
             .collect();
 
-        let _ = remove_file(temp_path_compressed);
         (size as usize, shard_hashes)
     }
 
