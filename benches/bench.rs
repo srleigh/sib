@@ -4,9 +4,11 @@ use sib::swarm::*;
 use sib::util::*;
 use std::fs::*;
 use std::time::*;
+use log::*;
 
 /// Measure how long it takes to simply start and stop some peers
 fn create_destroy(c: &mut Criterion) {
+    //setup_logger(LevelFilter::Info);
     let mut group = c.benchmark_group("create_destroy");
     let twenty_sec = Duration::new(20, 0);
     group.measurement_time(twenty_sec);

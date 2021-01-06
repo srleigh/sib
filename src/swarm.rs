@@ -67,6 +67,6 @@ impl Swarm {
 
 impl Drop for Swarm {
     fn drop(&mut self) {
-        let _ = remove_dir_all(&self.test_path).unwrap();
+        //let _ = remove_dir_all(&self.test_path).unwrap();
     }
 }

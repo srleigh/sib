@@ -21,7 +21,7 @@ impl Shard {
         use std::fs::metadata;
         let mut chunker;
         if shard_size == 0 {
-            let metadata = metadata(&path).expect(&format!("{:?}", path));
+            let metadata = metadata(&path).expect(&format!("Tried to init new shard from file, but: {:?}", path));
             chunker = Chunker::new(metadata.len() as usize, path);
             chunker.set_all();
         } else {
@@ -411,7 +411,7 @@ impl Shards {
     }
 
     /// Get once chunk of data from the shard
-    pub fn get_chunk(&mut self, hash: ShardHash, chunk_idx: u64) -> SaveChunk {
+    pub fn get_chunk(&mut self, hash: ShardHash, chunk_idx: u64) -> Option<SaveChunk> {
         if let Some(shard) = self.shards.write().unwrap().get_mut(&hash) {
             let data: Vec<u8> = shard.get_chunk(chunk_idx);
             let shard_size = shard.get_size();
@@ -421,15 +421,9 @@ impl Shards {
                 chunk_idx,
                 data,
             };
-            return chunk;
+            return Some(chunk);
         }
-        let empty_chunk = SaveChunk {
-            hash,
-            shard_size: 0,
-            chunk_idx: 0,
-            data: Vec::new(),
-        };
-        return empty_chunk; // todo return option instead
+        return None;
     }
 }
 

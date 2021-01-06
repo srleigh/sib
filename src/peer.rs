@@ -360,8 +360,13 @@ impl Peer {
     }
 
     fn process_request_chunk(&mut self, request: RequestChunk, addr: SocketAddr) {
-        let chunk = self.local_fs.get_chunk(request.hash, request.chunk_idx);
-        self.send(Payload::SaveChunk(chunk), addr);
+        if let Some(chunk) = self.local_fs.get_chunk(request.hash.clone(), request.chunk_idx){
+            self.send(Payload::SaveChunk(chunk), addr);
+        }
+        else
+        {
+            error!("[{}] Got request for chunk I don't have.\nRequest: {:?}\nFrom: {:?}", self.peer_num, request, addr);
+        }
     }
 
     /// Polls localFs to see if staging has finished

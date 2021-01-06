@@ -468,7 +468,7 @@ impl LocalFS {
             .count();
     }
 
-    pub fn get_chunk(&mut self, hash: ShardHash, chunk_idx: u64) -> SaveChunk {
+    pub fn get_chunk(&mut self, hash: ShardHash, chunk_idx: u64) -> Option<SaveChunk> {
         self.shards.get_chunk(hash, chunk_idx)
     }
 
