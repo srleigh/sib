@@ -43,7 +43,7 @@ impl Swarm {
     }
 
     pub fn cycle_until_staging_done(&mut self) {
-        loop{
+        loop {
             for p in self.peers.iter_mut() {
                 if p.cycle() == CycleEvent::StagingFinished {
                     return;

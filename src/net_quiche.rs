@@ -472,7 +472,13 @@ impl Net {
         }
         status.push_str(&format!(
             "  {:^20} | {:>7?} | {:>7?} | {:>6?} | {:>7} | {:>10} | {:>10.3?} |\n",
-            "total", total.recv, total.sent, total.lost, "-", "-", (total.delivery_rate as f32) / 1024.0 / 1024.0 * 8.0
+            "total",
+            total.recv,
+            total.sent,
+            total.lost,
+            "-",
+            "-",
+            (total.delivery_rate as f32) / 1024.0 / 1024.0 * 8.0
         ));
         status
     }

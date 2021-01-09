@@ -14,6 +14,8 @@ pub struct LocalFS {
     sync_path: PathBuf,
     // Receives notification from a possible staging thread if staging has finished
     staging_receiver: Option<Receiver<Head>>,
+    // Returns true when finished checkout
+    checkout_receiver: Option<Receiver<bool>>,
 }
 
 /// Iterates though all pieces of data needed to checkout a specific hash
@@ -59,6 +61,7 @@ impl LocalFS {
             download_state: DownloadState::None,
             sync_path: PathBuf::from(sync_path),
             staging_receiver: None,
+            checkout_receiver: None,
         }
     }
 
@@ -69,7 +72,7 @@ impl LocalFS {
         use std::sync::mpsc::channel;
         use std::thread;
 
-        if self.is_staging(){
+        if self.is_staging() {
             error!("Tried to stage while a staging was already in progress");
             return;
         }
@@ -194,17 +197,22 @@ impl LocalFS {
         head
     }
 
-    /// True when downloading is finished
+    /// True when downloading and checkout is finished
     pub fn cycle(&mut self, tick: u64) -> bool {
         if tick % 20 != 0 {
             return false;
         }
-        if self.can_do_checkout() {
+        if let Some(success) = self.checkout_just_succeeded() {
+            self.download_state = DownloadState::Done;
+            return success;
+        }
+        if let DownloadState::Checkout(_ft) = &self.download_state {
+            if self.is_checkout_in_progress() || !self.enough_shards_for_checkout() {
+                return false;
+            }
             let head_hash = self.load_head().unwrap();
             info!("Downloads finished, doing checkout of file tree\n{}", head_hash);
-            self.checkout(&head_hash);
-            self.download_state = DownloadState::Done;
-            return true;
+            self.begin_checkout_parallel(&head_hash);
         }
         false
     }
@@ -226,12 +234,68 @@ impl LocalFS {
             .count();
     }
 
-    pub fn checkout(&mut self, file_tree_hash: &str) {
-        let mut file_tree_path = PathBuf::from(&self.sync_path);
+    fn checkout_blocking(&mut self, file_tree_hash: &str) {
+        use std::{thread, time};
+        self.begin_checkout_parallel(file_tree_hash);
+        loop {
+            if let Some(_success) = self.checkout_just_succeeded() {
+                return;
+            }
+            thread::sleep(time::Duration::from_millis(1));
+        }
+    }
+
+    /// True when checkout just succeeded
+    /// False when checkout just failed
+    /// None when no checkout in progress
+    /// Returns True/False only once per checkout
+    pub fn checkout_just_succeeded(&mut self) -> Option<bool> {
+        let success = match &self.checkout_receiver {
+            Some(r) => match r.try_recv() {
+                Ok(success) => Some(success),
+                _ => None,
+            },
+            None => None,
+        };
+        if success.is_some() {
+            self.checkout_receiver = None;
+        }
+        return success;
+    }
+
+    pub fn is_checkout_in_progress(&self) -> bool {
+        return self.checkout_receiver.is_some();
+    }
+
+    pub fn begin_checkout_parallel(&mut self, file_tree_hash: &str) -> bool {
+        use std::sync::mpsc::channel;
+        use std::thread;
+
+        if self.is_checkout_in_progress() {
+            error!("Tried to chekcout while a checkout was already in progress");
+            return false;
+        }
+
+        self.clear_sync_folder();
+        let (sender, receiver) = channel::<bool>();
+        let file_tree_hash_clone = String::from(file_tree_hash);
+        let sync_path = self.sync_path.clone();
+        let shards = self.shards.clone();
+
+        thread::spawn(move || {
+            LocalFS::checkout(shards, &sync_path, &file_tree_hash_clone);
+            sender.send(true).unwrap();
+        });
+
+        self.checkout_receiver = Some(receiver);
+        true
+    }
+
+    pub fn checkout(mut shards: Shards, sync_path: &Path, file_tree_hash: &str) {
+        let mut file_tree_path = PathBuf::from(sync_path);
         file_tree_path.push(".sib/store");
         file_tree_path.push(file_tree_hash);
         let mut file_tree = FileTree::decode(&read_to_string(file_tree_path).expect("Failed reading file tree"));
-        self.clear_sync_folder();
         for (
             hash,
             BlobEntry {
@@ -241,7 +305,7 @@ impl LocalFS {
             },
         ) in file_tree.blobs.drain()
         {
-            self.shards.checkout(hash, size as usize, shard_hashes, paths);
+            shards.checkout(hash, size as usize, shard_hashes, paths);
         }
     }
 
@@ -361,31 +425,21 @@ impl LocalFS {
     }
 
     /// See if we have enough shards of every blob to do a checkout
-    pub fn can_do_checkout(&mut self) -> bool {
-        match self.download_state {
-            DownloadState::Checkout(ref ft) => {
-                for (
-                    _hash,
-                    BlobEntry {
-                        size: _,
-                        shards: shard_hashes,
-                        paths: _,
-                    },
-                ) in ft.file_tree.blobs.iter()
-                {
-                    if shard_hashes
-                        .iter()
-                        .filter(|x| self.shards.all_chunks_received(x))
-                        .count()
-                        < crate::util::DATA_SHARDS
-                    {
-                        return false;
-                    }
+    pub fn enough_shards_for_checkout(&mut self) -> bool {
+        if let DownloadState::Checkout(ref ft) = self.download_state {
+            for (_hash, entry) in ft.file_tree.blobs.iter() {
+                let received_shards = entry
+                    .shards
+                    .iter()
+                    .filter(|x| self.shards.all_chunks_received(x))
+                    .count();
+                if received_shards < crate::util::DATA_SHARDS {
+                    return false;
                 }
-                true
             }
-            _ => false,
+            return true;
         }
+        return false;
     }
 
     fn save_head(sync_path: &Path, head: Head) {
@@ -502,7 +556,7 @@ mod test {
         let mut local_fs = LocalFS::new(&p_sync);
         let head_1 = local_fs.stage_blocking(7);
         remove_file(&p_test_file)?;
-        local_fs.checkout(&head_1.file_tree_hash);
+        local_fs.checkout_blocking(&head_1.file_tree_hash);
         let head_2 = local_fs.stage_blocking(7);
         assert_eq!(head_1.file_tree_hash, head_2.file_tree_hash);
 
@@ -545,7 +599,7 @@ mod test {
         let head_1 = local_fs.stage_blocking(7);
         remove_file("./temp_local_fs_stage_checkout_folder/sync/b.txt")?;
         remove_file("./temp_local_fs_stage_checkout_folder/sync/folder/c.txt")?;
-        local_fs.checkout(&head_1.file_tree_hash);
+        local_fs.checkout_blocking(&head_1.file_tree_hash);
 
         tree_compare(&p_compare, &p_sync);
 
@@ -590,7 +644,7 @@ mod test {
         let head_1 = local_fs.stage_blocking(7);
         remove_file("./temp_local_fs_duplicate/sync/b.txt")?;
         remove_file("./temp_local_fs_duplicate/sync/c.txt")?;
-        local_fs.checkout(&head_1.file_tree_hash);
+        local_fs.checkout_blocking(&head_1.file_tree_hash);
 
         tree_compare(&p_compare, &p_sync);
 

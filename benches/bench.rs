@@ -27,14 +27,14 @@ fn create_destroy(c: &mut Criterion) {
 
 fn stage(c: &mut Criterion) {
     let mut group = c.benchmark_group("stage");
-    group.throughput(Throughput::Bytes(1024*1024*10));
+    group.throughput(Throughput::Bytes(1024 * 10));
     let twenty_sec = Duration::new(20, 0);
     group.measurement_time(twenty_sec);
     group.sampling_mode(SamplingMode::Flat);
     group.sample_size(10);
 
     let mut swarm = Swarm::new("bench_stage", 8, 7210);
-    let large_string = random_string(1024.0*10.0);
+    let large_string = random_string(1024.0 * 10.0);
     write("./bench_stage/sync0/test.txt", large_string).unwrap();
     group.bench_function("bench", |b| {
         b.iter(|| {

@@ -13,7 +13,6 @@ Also generates perf data to view with $ perf report
 
 #### Todo
  A
-[ ] Also use parallel processing for checkouts
 [ ] Some speed limit on new chunk requests.  In-flight request limit?
 [ ] crash: send upload, then download command to same peer
 [ ] test more error cases
@@ -63,6 +62,7 @@ Also generates perf data to view with $ perf report
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] Also use parallel processing for checkouts
 [x] staging/checkout takes too long and breaks keep-alive/everything else.  Tokio?
 [x] checkout never removes files
 [x] crash: payloads decoding sometimes fails.  Switch to separate streams for each message?
