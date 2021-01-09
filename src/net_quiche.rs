@@ -1,22 +1,16 @@
 use log::{debug, error, info, trace};
 use mio::net::UdpSocket;
-use quiche::Config;
-use quiche::ConnectionId;
-use quiche::{accept, connect};
-use rcgen::generate_simple_self_signed;
+use quiche::{accept, connect, Config, ConnectionId};
 use std::collections::{HashMap, VecDeque};
-use std::convert::TryInto;
-use std::fs::{create_dir_all, write};
 use std::io::{Error, ErrorKind};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
-use std::pin::Pin;
 use std::time::{Duration, Instant};
 
 const MAX_DATAGRAM_SIZE: usize = 1350;
 
 struct ConnectionState {
-    conn: Pin<Box<quiche::Connection>>,
+    conn: std::pin::Pin<Box<quiche::Connection>>,
     is_server: bool,
     to_send: VecDeque<u8>,
     received: VecDeque<u8>,
@@ -24,7 +18,11 @@ struct ConnectionState {
 }
 
 impl ConnectionState {
-    pub fn new(conn: Pin<Box<quiche::Connection>>, is_server: bool, next_timeout: Option<Instant>) -> ConnectionState {
+    pub fn new(
+        conn: std::pin::Pin<Box<quiche::Connection>>,
+        is_server: bool,
+        next_timeout: Option<Instant>,
+    ) -> ConnectionState {
         ConnectionState {
             conn,
             is_server,
@@ -66,7 +64,6 @@ impl Net {
     /// This is for eg. peer discovery broadcasts
     fn bind_insecure(&mut self, addr: SocketAddr) -> std::io::Result<()> {
         let s = UdpSocket::bind(addr)?;
-        //s.set_nonblocking(true)?;
         s.set_broadcast(true)?;
         self.socket_insecure = Some(s);
         Ok(())
@@ -339,6 +336,8 @@ impl Net {
     ///
     /// Makes some self signed certs
     fn accept(&mut self, addr: SocketAddr) {
+        use rcgen::generate_simple_self_signed;
+        use std::fs::{create_dir_all, write};
         let mut config = Net::default_config();
 
         let mut cert_path = PathBuf::from(std::env::current_dir().unwrap());
@@ -366,13 +365,6 @@ impl Net {
         self.quic_connections.insert(addr, conn_state);
     }
 
-    pub fn is_quic_connect(&self, addr: SocketAddr) -> bool {
-        if let Some(ref conn_state) = self.quic_connections.get(&addr) {
-            return conn_state.conn.is_established();
-        }
-        false
-    }
-
     /// Sends data through Quic connection
     ///
     /// Never fails (as long as the connection actually exists), but the data may wait in a queue
@@ -397,6 +389,13 @@ impl Net {
         } else {
             self.connect(addr);
         }
+    }
+
+    pub fn is_established(&self, addr: SocketAddr) -> bool {
+        if let Some(ref conn_state) = self.quic_connections.get(&addr) {
+            return conn_state.conn.is_established();
+        }
+        return false;
     }
 
     /// Check to see if we can send data to this peer
@@ -517,8 +516,8 @@ mod test {
             quiche1.cycle();
             quiche2.cycle();
         }
-        assert!(quiche1.is_quic_connect(addr2));
-        assert!(quiche2.is_quic_connect(addr1));
+        assert!(quiche1.is_established(addr2));
+        assert!(quiche2.is_established(addr1));
 
         let data_in1 = vec![1, 2, 3];
         let data_in2 = vec![4, 5];

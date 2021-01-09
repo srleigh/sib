@@ -17,6 +17,8 @@ pub enum Payload {
     SaveChunk(SaveChunk),
     RequestChunk(RequestChunk),
     Head(Head),
+    Relay(Relay),
+    Connections(Connections),
 }
 
 pub fn payload_to_str(payload: &Payload) -> String {
@@ -33,7 +35,22 @@ pub fn payload_to_str(payload: &Payload) -> String {
         Payload::SaveChunk(_) => String::from("SaveChunk"),
         Payload::RequestChunk(_) => String::from("RequestChunk"),
         Payload::Head(_) => String::from("Head"),
+        Payload::Relay(_) => String::from("Relay"),
+        Payload::Connections(_) => String::from("Connections"),
     }
+}
+
+/// List of peers we are connected with
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub struct Connections {
+    pub peer_nums: Vec<i16>,
+}
+
+/// Relay message to another peer
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub struct Relay {
+    pub peer_num: i16,
+    pub payload: Vec<u8>,
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
@@ -71,8 +88,8 @@ pub struct PeerId {
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum Verify {
     Init,
-    Request(ShardHash),
-    Success(bool),
+    Request(i16, ShardHash),  // (requester peer_num, file tree hash)
+    Success(i16, bool),  // (sender peer_num, verify success)
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
@@ -85,13 +102,14 @@ pub struct SaveChunk {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct RequestChunk {
+    pub requester_peer_num: i16,
     pub hash: ShardHash,
     pub chunk_idx: u64,
 }
 
 impl RequestChunk {
-    pub fn new(hash: ShardHash, chunk_idx: u64) -> RequestChunk {
-        RequestChunk { hash, chunk_idx }
+    pub fn new(requester_peer_num: i16, hash: ShardHash, chunk_idx: u64) -> RequestChunk {
+        RequestChunk { requester_peer_num, hash, chunk_idx }
     }
 }
 

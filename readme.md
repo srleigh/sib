@@ -1,4 +1,11 @@
 #### Scratch
+- every new or lost connection send Connection payload to all peers
+- every peer stores connections of connected peers
+- when peer wants to send packet to another peer he asks net if there is a connection
+    - if no connection he looks for a relay connection
+    - if relay is found then peer encodes payload into Relay payload and sends to relay peer
+    - relay peer will forward inner payload
+
 
 #### Multithreading story
 - local shard store is concurrent hash map so many threads/connections can access at once
@@ -13,6 +20,7 @@ Also generates perf data to view with $ perf report
 
 #### Todo
  A
+[ ] test relay
 [ ] Some speed limit on new chunk requests.  In-flight request limit?
 [ ] crash: send upload, then download command to same peer
 [ ] test more error cases
@@ -26,7 +34,6 @@ Also generates perf data to view with $ perf report
     [ ] split file tree in to list of shards and encrypt the rest
     [ ] broadcast channel safer
 [ ] accounts
-[ ] relay
 [ ] rebalance shards on peer change
 [ ] show download status
 [ ] show upload status
@@ -62,6 +69,7 @@ Also generates perf data to view with $ perf report
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] relay
 [x] Also use parallel processing for checkouts
 [x] staging/checkout takes too long and breaks keep-alive/everything else.  Tokio?
 [x] checkout never removes files

@@ -1,6 +1,8 @@
 use crate::local_fs::{LocalFS, RequestBy};
 use crate::net_quiche::Net;
-use crate::payloads::{payload_to_str, Clean, Head, Payload, PeerId, RequestChunk, SaveChunk, Verify};
+use crate::payloads::{
+    payload_to_str, Clean, Connections, Head, Payload, PeerId, Relay, RequestChunk, SaveChunk, Verify,
+};
 use crate::peer_id::PeerIds;
 use crate::util::ShardHash;
 use log::{debug, error, info, trace, warn};
@@ -35,47 +37,19 @@ pub struct Peer {
     last_keep_alive_time: Instant,
     last_verify_time: Instant,
     last_status_time: Instant,
+    last_forward_connection_time: Instant,
+    // All peers and all of their active connections (to other peers).  Used for relaying.
+    // TODO maybe this needs a timestamp
+    peer_connections: HashMap<i16, Vec<i16>>,
 }
 
 impl Peer {
-    pub fn new_default_test(test_path: &Path, peer_num: i16, num_peers: u8, port_offset: u16) -> Peer {
-        let peer_ids = PeerIds::new_default_test(num_peers, port_offset);
-        let my_addr = peer_ids.get_address(peer_num);
-        let mut sync_path = PathBuf::from(test_path);
-        sync_path.push(String::from("sync") + &peer_num.to_string());
-        let mut store_path = PathBuf::from(&sync_path);
-        store_path.push(".sib/store");
-        create_dir_all(&store_path).unwrap();
-
+    fn new_base(sync_path: &Path, my_addr: SocketAddr, peer_ids: PeerIds, peer_num: i16) -> Peer {
         let mut p = Peer {
             local_fs: LocalFS::new(&sync_path),
             net: Net::new(my_addr),
             peer_ids: peer_ids,
             peer_num,
-            sync_path,
-            ticks: 0,
-            verified_peers: HashMap::new(),
-            last_discovery_time: Instant::now(),
-            last_keep_alive_time: Instant::now(),
-            last_verify_time: Instant::now() + Duration::new(60 * 60 * 24 * 365 * 10, 0),
-            last_status_time: Instant::now() - Duration::new(60, 0),
-        };
-        p.quic_connect();
-        debug!("{:?}", p.peer_num);
-        debug!("{:?}", p.peer_ids);
-        p
-    }
-
-    pub fn new(sync_path: &Path, peer_num: i16) -> Peer {
-        let mut peer_id_path = PathBuf::from(sync_path);
-        peer_id_path.push(".sib/peerIds.json");
-        let peer_ids = PeerIds::new(&peer_id_path);
-        let my_addr = peer_ids.get_address(peer_num);
-        let mut p = Peer {
-            local_fs: LocalFS::new(&sync_path),
-            net: Net::new(my_addr),
-            peer_ids: peer_ids,
-            peer_num: peer_num,
             sync_path: PathBuf::from(sync_path),
             ticks: 0,
             verified_peers: HashMap::new(),
@@ -83,11 +57,29 @@ impl Peer {
             last_keep_alive_time: Instant::now(),
             last_verify_time: Instant::now() + Duration::new(60 * 60 * 24 * 365 * 10, 0),
             last_status_time: Instant::now() - Duration::new(60, 0),
+            last_forward_connection_time: Instant::now(),
+            peer_connections: HashMap::new(),
         };
         p.quic_connect();
         debug!("{:?}", p.peer_num);
         debug!("{:?}", p.peer_ids);
         p
+    }
+
+    pub fn new_default_test(test_path: &Path, peer_num: i16, num_peers: u8, port_offset: u16) -> Peer {
+        let peer_ids = PeerIds::new_default_test(num_peers, port_offset);
+        let my_addr = peer_ids.get_address(peer_num);
+        let sync_path = Path::new(test_path).join(String::from("sync") + &peer_num.to_string());
+        let store_path = Path::new(&sync_path).join(".sib/store");
+        create_dir_all(&store_path).unwrap();
+        Peer::new_base(&sync_path, my_addr, peer_ids, peer_num)
+    }
+
+    pub fn new(sync_path: &Path, peer_num: i16) -> Peer {
+        let peer_id_path = Path::new(sync_path).join(".sib/peerIds.json");
+        let peer_ids = PeerIds::new(&peer_id_path);
+        let my_addr = peer_ids.get_address(peer_num);
+        Peer::new_base(sync_path, my_addr, peer_ids, peer_num)
     }
 
     pub fn quic_connect(&mut self) {
@@ -99,6 +91,34 @@ impl Peer {
         }
     }
 
+    fn cycle_forward_connections(&mut self) {
+        let ten_sec = Duration::new(10, 0);
+        let now = Instant::now();
+        if now.duration_since(self.last_forward_connection_time) < ten_sec {
+            return;
+        }
+        self.last_forward_connection_time = now;
+        let connected_peers: Vec<i16> = self
+            .peer_ids
+            .ids
+            .clone()
+            .iter()
+            .filter(|peer| self.net.is_established(peer.addr))
+            .map(|peer| peer.peer_num)
+            .collect();
+        let payload = Payload::Connections(Connections {
+            peer_nums: connected_peers,
+        });
+        for peer in self.peer_ids.ids.clone().iter() {
+            if peer.peer_num == self.peer_num {
+                continue;
+            }
+            if self.net.is_established(peer.addr) {
+                self.send(payload.clone(), peer.addr);
+            }
+        }
+    }
+
     /// Keep connections alive
     ///
     /// Quic has the capability to restart connections with almost no overhead, but
@@ -107,12 +127,15 @@ impl Peer {
     fn cycle_keep_alive(&mut self) {
         let ten_sec = Duration::new(10, 0);
         let now = Instant::now();
-        if now.duration_since(self.last_keep_alive_time) > ten_sec {
-            self.last_keep_alive_time = now;
-            for peer in self.peer_ids.ids.clone().iter() {
-                if peer.peer_num == self.peer_num {
-                    continue;
-                }
+        if now.duration_since(self.last_keep_alive_time) < ten_sec {
+            return;
+        }
+        self.last_keep_alive_time = now;
+        for peer in self.peer_ids.ids.clone().iter() {
+            if peer.peer_num == self.peer_num {
+                continue;
+            }
+            if self.net.is_established(peer.addr) {
                 self.send(Payload::Ping, peer.addr);
             }
         }
@@ -124,18 +147,20 @@ impl Peer {
     fn cycle_verify(&mut self) {
         let five_sec = Duration::new(5, 0);
         let now = Instant::now();
-        if self.last_verify_time < now && now.duration_since(self.last_verify_time) > five_sec {
-            self.last_verify_time = now;
-            if self.all_verified() {
-                info!("[{}] All peers verified", self.peer_num);
-                let ten_years = Duration::new(60 * 60 * 24 * 365 * 10, 0);
-                self.last_verify_time = Instant::now() + ten_years;
-            } else {
-                self.verify_init();
-            }
+        if self.last_verify_time < now && now.duration_since(self.last_verify_time) < five_sec {
+            return;
+        }
+        self.last_verify_time = now;
+        if self.all_verified() {
+            info!("[{}] All peers verified", self.peer_num);
+            let ten_years = Duration::new(60 * 60 * 24 * 365 * 10, 0);
+            self.last_verify_time = Instant::now() + ten_years;
+        } else {
+            self.verify_init();
         }
     }
 
+    /// Periodically log status info to terminal
     fn cycle_status(&mut self) {
         let ten_sec = Duration::new(10, 0);
         let now = Instant::now();
@@ -195,9 +220,12 @@ impl Peer {
                 RequestBy::Peer(p) => self.peer_ids.get_address(p),
                 RequestBy::ShardIdx(shard_idx) => self.peer_ids.get_address_by_shard(shard_idx as i16),
             };
-            self.send(Payload::RequestChunk(request_chunk.clone()), addr);
+            let mut request = request_chunk.clone();
+            request.requester_peer_num = self.peer_num;
+            self.send(Payload::RequestChunk(request), addr);
         }
 
+        self.cycle_forward_connections();
         self.cycle_discovery();
         self.cycle_keep_alive();
         self.cycle_verify();
@@ -238,14 +266,15 @@ impl Peer {
             trace!("[{}] Contents {:?}", self.peer_num, payload);
             match payload {
                 Payload::Ping => {
-                    let return_payload = Payload::Pong;
-                    self.send(return_payload, addr);
+                    self.send(Payload::Pong, addr);
                 }
                 Payload::Pong => {}
                 Payload::Verify(hash) => {
-                    self.process_verify(hash, addr);
+                    self.process_verify(hash);
                 }
-                Payload::None => {}
+                Payload::None => {
+                    warn!("[{}] Got None payload??", self.peer_num);
+                }
                 Payload::Clean(clean) => {
                     self.process_clean(clean);
                 }
@@ -267,16 +296,31 @@ impl Peer {
                 }
                 Payload::SaveChunk(chunk) => {
                     trace!("SaveChunk: hash {}, chunkIdx {}", &chunk.hash, chunk.chunk_idx);
-                    let peer_num = self.peer_ids.get_peer_num_by_addr(&addr);
-                    self.local_fs.save_chunk(chunk, peer_num);
+                    self.local_fs.save_chunk(chunk);
                 }
                 Payload::RequestChunk(s) => {
-                    self.process_request_chunk(s, addr);
+                    self.process_request_chunk(s);
+                }
+                Payload::Relay(r) => {
+                    self.process_relay(r);
+                }
+                Payload::Connections(c) => {
+                    self.process_connections(c, addr);
                 }
             }
             return CycleEvent::Some;
         }
         return CycleEvent::None;
+    }
+
+    /// Try to forward packet
+    fn process_relay(&mut self, relay_payload: Relay){
+        if let Ok(payload) = Payload::decode(&relay_payload.payload[..]) {
+                let addr = self.peer_ids.get_address(relay_payload.peer_num);
+                self.send(payload, addr);
+        } else {
+            error!("Relay packet decoding error.  Ignoring packet.");
+        }
     }
 
     fn process_clean(&mut self, clean: Clean) {
@@ -302,17 +346,22 @@ impl Peer {
         }
     }
 
-    pub fn process_verify(&mut self, verify_type: Verify, addr: SocketAddr) {
+    pub fn process_connections(&mut self, connections: Connections, addr: SocketAddr) {
+        let peer_num = self.peer_ids.get_peer_num_by_addr(&addr);
+        self.peer_connections.insert(peer_num, connections.peer_nums);
+    }
+
+    pub fn process_verify(&mut self, verify_type: Verify) {
         match verify_type {
-            Verify::Request(hash) => {
+            Verify::Request(requester_peer_num, hash) => {
                 let my_shards = self.peer_ids.get_shards(self.peer_num);
-                let verify_response = Verify::Success(self.local_fs.verify(hash, my_shards));
+                let verify_response = Verify::Success(self.peer_num, self.local_fs.verify(hash, my_shards));
+                let addr = self.peer_ids.get_address(requester_peer_num);
                 self.send(Payload::Verify(verify_response), addr);
             }
-            Verify::Success(success) => {
-                let peer_num = self.peer_ids.get_peer_num_by_addr(&addr);
-                *self.verified_peers.entry(peer_num).or_insert(false) = success;
-                debug!("[{}] Verification from peer {}: {}", self.peer_num, peer_num, success);
+            Verify::Success(sender_peer_num, success) => {
+                *self.verified_peers.entry(sender_peer_num).or_insert(false) = success;
+                debug!("[{}] Verification from peer {}: {}", self.peer_num, sender_peer_num, success);
                 if self.all_verified() {
                     info!("[{}] All peers verified", self.peer_num);
                 }
@@ -339,7 +388,7 @@ impl Peer {
                 if peer_id.peer_num == self.peer_num {
                     continue;
                 }
-                self.send(Payload::Verify(Verify::Request(head_hash.clone())), peer_id.addr);
+                self.send(Payload::Verify(Verify::Request(self.peer_num, head_hash.clone())), peer_id.addr);
             }
             let my_shards = self.peer_ids.get_shards(self.peer_num);
             let self_verified = self.local_fs.verify(head_hash, my_shards);
@@ -359,7 +408,8 @@ impl Peer {
             == 0
     }
 
-    fn process_request_chunk(&mut self, request: RequestChunk, addr: SocketAddr) {
+    fn process_request_chunk(&mut self, request: RequestChunk) {
+        let addr = self.peer_ids.get_address(request.requester_peer_num);
         if let Some(chunk) = self.local_fs.get_chunk(request.hash.clone(), request.chunk_idx) {
             self.send(Payload::SaveChunk(chunk), addr);
         } else {
@@ -409,6 +459,9 @@ impl Peer {
         self.local_fs.begin_download();
     }
 
+    /// Try to send quic packet to a peer
+    ///
+    /// If there is no direct connection we will try to use a relay
     fn send(&mut self, pay: Payload, addr: SocketAddr) {
         debug!(
             "[{}] Send payload {} to peer {}",
@@ -417,27 +470,54 @@ impl Peer {
             addr
         );
         let encoded = pay.encode().unwrap();
-        self.net.send_quic_packet(&encoded, addr);
+        if self.net.is_established(addr) {
+            self.net.send_quic_packet(&encoded, addr);
+        } else {
+            let peer_num = self.peer_ids.get_peer_num_by_addr(&addr);
+            if let Some(addr) = self.find_relay(peer_num) {
+                let relay_payload = Payload::Relay(Relay {
+                    peer_num,
+                    payload: encoded,
+                });
+                let encoded = relay_payload.encode().unwrap();
+                self.net.send_quic_packet(&encoded, addr);
+            }
+        }
+    }
+
+    fn find_relay(&self, peer_num: i16) -> Option<SocketAddr> {
+        for (relay_peer_num, peers) in self.peer_connections.iter() {
+            for p in peers.iter() {
+                if *p != peer_num {
+                    continue;
+                }
+                let addr = self.peer_ids.get_address(*relay_peer_num);
+                if !self.net.is_established(addr) {
+                    continue;
+                }
+                return Some(addr);
+            }
+        }
+        None
     }
 
     fn recv(&mut self) -> Option<(Payload, SocketAddr)> {
         if let Some((raw_payload, addr)) = self.net.recv_any_quic_packet() {
             if let Ok(payload) = Payload::decode(&raw_payload[..]) {
-                Some((payload, addr))
+                return Some((payload, addr));
             } else {
                 error!("Quic packet decoding error.  Ignoring packet.");
-                None
+                return None;
             }
         } else if let Some((raw_payload, addr)) = self.net.recv_insecure() {
             if let Ok(payload) = Payload::decode(&raw_payload[..]) {
-                Some((payload, addr))
+                return Some((payload, addr));
             } else {
                 error!("Insecure packet decoding error.  Ignoring packet.");
-                None
+                return None;
             }
-        } else {
-            None
         }
+        return None;
     }
 }
 

@@ -61,7 +61,7 @@ impl Cli {
         // try for 1 sec
         for _i in 0..1000 {
             self.net.cycle();
-            if self.net.is_quic_connect(self.peer_addr) {
+            if self.net.is_established(self.peer_addr) {
                 break;
             }
             thread::sleep(time::Duration::from_millis(1));
