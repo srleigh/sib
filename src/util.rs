@@ -108,3 +108,5 @@ pub const MAX_ENCODING_SHARD_SIZE: usize = 1024 * 10;
 pub const MAX_ENCODING_SECTION_SIZE: usize = MAX_ENCODING_SHARD_SIZE * DATA_SHARDS;
 
 pub type ShardHash = String;
+
+pub static TEST_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(20000);

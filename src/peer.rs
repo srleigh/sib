@@ -531,9 +531,16 @@ mod test {
     use std::result::Result;
 
     #[test]
+    fn relay() -> Result<(), Box<dyn Error>> {
+        //setup_logger(log::LevelFilter::Error);
+        Ok(())
+    }
+
+    #[test]
     fn clean() -> Result<(), Box<dyn Error>> {
         //setup_logger();
-        let mut swarm = Swarm::new("test_peer_clean", 8, 9280);
+        let port = TEST_PORT.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
+        let mut swarm = Swarm::new("test_peer_clean", 8, port);
         write("./test_peer_clean/sync0/test.txt", random_string(0.1))?;
         swarm.peers[0].process_upload();
         swarm.cycle_until_verify();
@@ -547,7 +554,8 @@ mod test {
     #[test]
     fn verify() -> Result<(), Box<dyn Error>> {
         //setup_logger(log::LevelFilter::Debug);
-        let mut swarm = Swarm::new("test_peer_verify", 8, 9270);
+        let port = TEST_PORT.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
+        let mut swarm = Swarm::new("test_peer_verify", 8, port);
         write("./test_peer_verify/sync0/test.txt", random_string(0.1))?;
         swarm.peers[0].process_upload();
         swarm.cycle_until_verify();
@@ -558,7 +566,8 @@ mod test {
     #[test]
     fn transfer_many_peers() -> Result<(), Box<dyn Error>> {
         //setup_logger(log::LevelFilter::Trace);
-        let mut swarm = Swarm::new("test_peer_transfer_many_peers", 8, 9260);
+        let port = TEST_PORT.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
+        let mut swarm = Swarm::new("test_peer_transfer_many_peers", 8, port);
         write("./test_peer_transfer_many_peers/sync0/test.txt", random_string(1.0))?;
         swarm.peers[0].process_upload();
         swarm.cycle_until_verify();
@@ -574,7 +583,8 @@ mod test {
     #[test]
     fn transfer_three_peers() -> Result<(), Box<dyn Error>> {
         //setup_logger(log::LevelFilter::Trace);
-        let mut swarm = Swarm::new("test_peer_transfer_three_peers", 3, 9240);
+        let port = TEST_PORT.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
+        let mut swarm = Swarm::new("test_peer_transfer_three_peers", 3, port);
         let large_string = random_string(1.0);
         write("./test_peer_transfer_three_peers/sync0/test.txt", large_string)?;
         swarm.peers[0].process_upload();
@@ -591,7 +601,8 @@ mod test {
     #[test]
     fn transfer_several_files() -> Result<(), Box<dyn Error>> {
         //setup_logger(log::LevelFilter::Trace);
-        let mut swarm = Swarm::new("test_peer_transfer_several_files", 2, 9250);
+        let port = TEST_PORT.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
+        let mut swarm = Swarm::new("test_peer_transfer_several_files", 2, port);
         let large_string = random_string(1.0);
         write("./test_peer_transfer_several_files/sync0/test0.txt", &large_string)?;
         write("./test_peer_transfer_several_files/sync0/test1.txt", &large_string)?;
@@ -610,7 +621,8 @@ mod test {
     #[test]
     fn transfer_a_lot_of_files() -> Result<(), Box<dyn Error>> {
         //setup_logger(log::LevelFilter::Error);
-        let mut swarm = Swarm::new("transfer_a_lot_of_files", 2, 9255);
+        let port = TEST_PORT.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
+        let mut swarm = Swarm::new("transfer_a_lot_of_files", 2, port);
         for i in 0..5 {
             write_random_file(
                 String::from("./transfer_a_lot_of_files/sync0/test") + &i.to_string() + ".txt",
@@ -628,7 +640,8 @@ mod test {
     #[test]
     fn transfer_small_file() -> Result<(), Box<dyn Error>> {
         //setup_logger(log::LevelFilter::Info);
-        let mut swarm = Swarm::new("test_peer_transfer_small_file", 2, 9220);
+        let port = TEST_PORT.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
+        let mut swarm = Swarm::new("test_peer_transfer_small_file", 2, port);
         let small_string = random_string(0.1); // 0.1KB
         write("./test_peer_transfer_small_file/sync0/test.txt", &small_string)?;
         swarm.peers[0].process_upload();
@@ -645,7 +658,8 @@ mod test {
     #[test]
     fn two_upload_downloads() -> Result<(), Box<dyn Error>> {
         //setup_logger(log::LevelFilter::Info);
-        let mut swarm = Swarm::new("test_peer_two_upload_downloads", 2, 9290);
+        let port = TEST_PORT.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
+        let mut swarm = Swarm::new("test_peer_two_upload_downloads", 2, port);
         for i in 0..2 {
             let small_string = random_string(0.1); // 0.1KB
             write(
@@ -667,7 +681,8 @@ mod test {
     #[test]
     fn transfer_large_file() -> Result<(), Box<dyn Error>> {
         //setup_logger(log::LevelFilter::Trace);
-        let mut swarm = Swarm::new("test_peer_transfer_large_file", 2, 9230);
+        let port = TEST_PORT.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
+        let mut swarm = Swarm::new("test_peer_transfer_large_file", 2, port);
         let large_string = random_string(1000.0); // 1MB
         write("./test_peer_transfer_large_file/sync0/test.txt", large_string)?;
         swarm.peers[0].process_upload();
@@ -684,7 +699,8 @@ mod test {
     #[test]
     fn send_receive_payload() -> Result<(), Box<dyn Error>> {
         //setup_logger(log::LevelFilter::Trace);
-        let mut swarm = Swarm::new("test_peer_send_receive_payload", 2, 9200);
+        let port = TEST_PORT.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
+        let mut swarm = Swarm::new("test_peer_send_receive_payload", 2, port);
         let addr = swarm.peers[0].peer_ids.get_address(swarm.peers[1].peer_num);
         let pay_out = Payload::Ping;
         swarm.peers[0].send(pay_out.clone(), addr);
@@ -694,7 +710,8 @@ mod test {
 
     #[test]
     fn ping_pong() -> Result<(), Box<dyn Error>> {
-        let mut swarm = Swarm::new("test_peer_ping_pong", 2, 9210);
+        let port = TEST_PORT.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
+        let mut swarm = Swarm::new("test_peer_ping_pong", 2, port);
         let pay = Payload::Ping;
         let addr = swarm.peers[1].peer_ids.get_address(swarm.peers[1].peer_num);
         swarm.peers[0].send(pay, addr);

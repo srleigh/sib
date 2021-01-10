@@ -26,6 +26,7 @@ Also generates perf data to view with $ perf report
 [ ] test more error cases
 [ ] more integration tests
 [ ] fix windows integration test
+[ ] sporadic integration test failure
  B
 [ ] STUN server.  (Use irc channel as backup STUN server)
 [ ] encryption

@@ -4,6 +4,7 @@ use std::fs::*;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::*;
 use std::{thread, time};
+use log::error;
 
 pub struct Swarm {
     pub peers: Vec<Peer>,
