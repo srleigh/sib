@@ -109,4 +109,8 @@ pub const MAX_ENCODING_SECTION_SIZE: usize = MAX_ENCODING_SHARD_SIZE * DATA_SHAR
 
 pub type ShardHash = String;
 
+/// Global mutable port
+///
+/// Ensures ports aren't reused between tests.  Should fetch_add at more than 100 because peer
+/// discovery uses current_port+100
 pub static TEST_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(20000);

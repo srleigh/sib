@@ -317,6 +317,7 @@ impl Peer {
     fn process_relay(&mut self, relay_payload: Relay){
         if let Ok(payload) = Payload::decode(&relay_payload.payload[..]) {
                 let addr = self.peer_ids.get_address(relay_payload.peer_num);
+                trace!("[{}] Forwarding packet to {}", self.peer_num, relay_payload.peer_num);
                 self.send(payload, addr);
         } else {
             error!("Relay packet decoding error.  Ignoring packet.");
@@ -532,13 +533,35 @@ mod test {
 
     #[test]
     fn relay() -> Result<(), Box<dyn Error>> {
-        //setup_logger(log::LevelFilter::Error);
+        setup_logger(log::LevelFilter::Error);
+        let port = TEST_PORT.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
+        let mut swarm = Swarm::new("test_peer_relay", 3, port);
+        let large_string = random_string(1.0);
+        write("./test_peer_relay/sync0/test.txt", large_string)?;
+        let ten_sec = Duration::new(10, 0);
+
+        // give peers 0,2 wrong address to eachother.  They will try to communicate through peer 1
+        let wrong_addr: SocketAddr = "127.0.0.1:1000".parse().unwrap();
+        swarm.peers[0].peer_ids.ids[2].addr = wrong_addr;
+        swarm.peers[2].peer_ids.ids[0].addr = wrong_addr;
+
+        // force peer 1 to already forward current quic connections (to make fast test)
+        swarm.peers[1].last_forward_connection_time = Instant::now() - ten_sec;
+        swarm.cycle(10);
+        swarm.peers[0].process_upload();
+        swarm.cycle_until_verify();
+        swarm.peers[2].process_download();
+        swarm.cycle_until_download();
+        tree_compare(
+            "./test_peer_relay/sync0",
+            "./test_peer_relay/sync2",
+        );
         Ok(())
     }
 
     #[test]
     fn clean() -> Result<(), Box<dyn Error>> {
-        //setup_logger();
+        //setup_logger(log::LevelFilter::Debug);
         let port = TEST_PORT.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
         let mut swarm = Swarm::new("test_peer_clean", 8, port);
         write("./test_peer_clean/sync0/test.txt", random_string(0.1))?;
