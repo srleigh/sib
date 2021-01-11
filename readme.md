@@ -6,6 +6,25 @@
     - if relay is found then peer encodes payload into Relay payload and sends to relay peer
     - relay peer will forward inner payload
 
+#### Accounts
+- Each account has private key to sign commands to peers
+- Each peer maintains one big list of all peers
+- Each account.json will have public master key, and list of peers and shards
+- How does peer accept new account?
+  - Each peer maintains a whitelist of allowable accounts
+- Folder structure:
+- sync
+  - .sib
+    - peerIds.json
+    - account1
+      - head
+      - account.json
+      - store
+        - shard1
+        - shard1_c
+    - account2
+    - accountn
+  - synced files
 
 #### Multithreading story
 - local shard store is concurrent hash map so many threads/connections can access at once
