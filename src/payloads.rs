@@ -61,6 +61,7 @@ pub enum Clean {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct Head {
+    pub account: i16,
     pub file_tree_hash: ShardHash,
     pub file_tree_size: u64,
     pub uploading_peer: i16,
@@ -88,12 +89,13 @@ pub struct PeerId {
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum Verify {
     Init,
-    Request(i16, ShardHash),  // (requester peer_num, file tree hash)
-    Success(i16, bool),  // (sender peer_num, verify success)
+    Request(i16, i16, ShardHash),  // (requester peer_num, account, file tree hash)
+    Success(i16, i16, bool),  // (sender peer_num, account, verify success)
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct SaveChunk {
+    pub account: i16,
     pub hash: ShardHash,
     pub shard_size: u64,
     pub chunk_idx: u64,
@@ -102,6 +104,7 @@ pub struct SaveChunk {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct RequestChunk {
+    pub account: i16,
     pub requester_peer_num: i16,
     pub hash: ShardHash,
     pub chunk_idx: u64,
@@ -109,7 +112,7 @@ pub struct RequestChunk {
 
 impl RequestChunk {
     pub fn new(requester_peer_num: i16, hash: ShardHash, chunk_idx: u64) -> RequestChunk {
-        RequestChunk { requester_peer_num, hash, chunk_idx }
+        RequestChunk { account: 0, requester_peer_num, hash, chunk_idx }
     }
 }
 

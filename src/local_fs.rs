@@ -188,6 +188,7 @@ impl LocalFS {
         let file_tree_json = file_tree.encode();
         let file_tree_hash = crate::util::sha256_hash(&file_tree_json.as_bytes());
         let head = Head {
+            account: 0,
             file_tree_hash: file_tree_hash.clone(),
             file_tree_size: file_tree_json.len() as u64,
             uploading_peer: peer_num,

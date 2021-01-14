@@ -6,11 +6,8 @@ use crate::payloads::{
 use crate::peer_id::PeerIds;
 use crate::util::ShardHash;
 use log::{debug, error, info, trace, warn};
-use mio::net::UdpSocket;
 use mio::{Events, Interest, Poll, Token};
 use std::collections::HashMap;
-use std::error::Error;
-use std::fs::create_dir_all;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -26,7 +23,7 @@ pub enum CycleEvent {
 }
 
 pub struct Peer {
-    local_fs: LocalFS,
+    local_fs: HashMap<i16, LocalFS>,  // key: account
     net: Net,
     peer_ids: PeerIds,
     peer_num: i16,
@@ -45,8 +42,11 @@ pub struct Peer {
 
 impl Peer {
     fn new_base(sync_path: &Path, my_addr: SocketAddr, peer_ids: PeerIds, peer_num: i16) -> Peer {
+        let account_local_fs = LocalFS::new(&sync_path);
+        let mut local_fs = HashMap::new();
+        local_fs.insert(0, account_local_fs);
         let mut p = Peer {
-            local_fs: LocalFS::new(&sync_path),
+            local_fs: local_fs,
             net: Net::new(my_addr),
             peer_ids: peer_ids,
             peer_num,
@@ -71,7 +71,7 @@ impl Peer {
         let my_addr = peer_ids.get_address(peer_num);
         let sync_path = Path::new(test_path).join(String::from("sync") + &peer_num.to_string());
         let store_path = Path::new(&sync_path).join(".sib/store");
-        create_dir_all(&store_path).unwrap();
+        std::fs::create_dir_all(&store_path).unwrap();
         Peer::new_base(&sync_path, my_addr, peer_ids, peer_num)
     }
 
@@ -168,7 +168,7 @@ impl Peer {
             self.last_status_time = now;
             info!("[{}] Tick {:10}", self.peer_num, self.ticks);
             info!("[{}] {}", self.peer_num, &self.net.status());
-            info!("[{}] {}", self.peer_num, &self.local_fs.status());
+            info!("[{}] {}", self.peer_num, &self.local_fs.get_mut(&0).unwrap().status());
         }
     }
 
@@ -215,7 +215,7 @@ impl Peer {
         }
 
         let my_shards = self.peer_ids.get_shards(self.peer_num);
-        if let Some((request_chunk, request_by)) = self.local_fs.get_next_download(my_shards) {
+        if let Some((request_chunk, request_by)) = self.local_fs.get_mut(&0).unwrap().get_next_download(my_shards) {
             let addr = match request_by {
                 RequestBy::Peer(p) => self.peer_ids.get_address(p),
                 RequestBy::ShardIdx(shard_idx) => self.peer_ids.get_address_by_shard(shard_idx as i16),
@@ -230,7 +230,7 @@ impl Peer {
         self.cycle_keep_alive();
         self.cycle_verify();
         self.cycle_status();
-        if self.local_fs.cycle(self.ticks) {
+        if self.local_fs.get_mut(&0).unwrap().cycle(self.ticks) {
             info!("Checkout finished");
             cycle_event = CycleEvent::DownloadFinished;
         }
@@ -269,8 +269,8 @@ impl Peer {
                     self.send(Payload::Pong, addr);
                 }
                 Payload::Pong => {}
-                Payload::Verify(hash) => {
-                    self.process_verify(hash);
+                Payload::Verify(v) => {
+                    self.process_verify(v);
                 }
                 Payload::None => {
                     warn!("[{}] Got None payload??", self.peer_num);
@@ -283,7 +283,7 @@ impl Peer {
                 }
                 Payload::Head(head) => {
                     info!("[{}] New head received.  Downloading new shards.", self.peer_num);
-                    self.local_fs.new_head(head);
+                    self.local_fs.get_mut(&head.account).unwrap().new_head(head);
                 }
                 Payload::Upload => {
                     self.process_upload();
@@ -296,7 +296,7 @@ impl Peer {
                 }
                 Payload::SaveChunk(chunk) => {
                     trace!("SaveChunk: hash {}, chunkIdx {}", &chunk.hash, chunk.chunk_idx);
-                    self.local_fs.save_chunk(chunk);
+                    self.local_fs.get_mut(&chunk.account).unwrap().save_chunk(chunk);
                 }
                 Payload::RequestChunk(s) => {
                     self.process_request_chunk(s);
@@ -330,11 +330,11 @@ impl Peer {
             Clean::Init => {
                 self.clean_all();
                 let my_shards = self.peer_ids.get_shards(self.peer_num);
-                self.local_fs.clean(my_shards);
+                self.local_fs.get_mut(&0).unwrap().clean(my_shards);
             }
             Clean::Do => {
                 let my_shards = self.peer_ids.get_shards(self.peer_num);
-                self.local_fs.clean(my_shards);
+                self.local_fs.get_mut(&0).unwrap().clean(my_shards);
             }
         }
     }
@@ -354,13 +354,13 @@ impl Peer {
 
     pub fn process_verify(&mut self, verify_type: Verify) {
         match verify_type {
-            Verify::Request(requester_peer_num, hash) => {
+            Verify::Request(requester_peer_num, account, hash) => {
                 let my_shards = self.peer_ids.get_shards(self.peer_num);
-                let verify_response = Verify::Success(self.peer_num, self.local_fs.verify(hash, my_shards));
+                let verify_response = Verify::Success(self.peer_num, account, self.local_fs.get_mut(&0).unwrap().verify(hash, my_shards));
                 let addr = self.peer_ids.get_address(requester_peer_num);
                 self.send(Payload::Verify(verify_response), addr);
             }
-            Verify::Success(sender_peer_num, success) => {
+            Verify::Success(sender_peer_num, _account, success) => {
                 *self.verified_peers.entry(sender_peer_num).or_insert(false) = success;
                 debug!("[{}] Verification from peer {}: {}", self.peer_num, sender_peer_num, success);
                 if self.all_verified() {
@@ -383,16 +383,16 @@ impl Peer {
             })
             .count();
 
-        if let Ok(head_hash) = self.local_fs.load_head() {
+        if let Ok(head_hash) = self.local_fs.get(&0).unwrap().load_head() {
             let peer_ids = self.peer_ids.ids.clone();
             for peer_id in peer_ids {
                 if peer_id.peer_num == self.peer_num {
                     continue;
                 }
-                self.send(Payload::Verify(Verify::Request(self.peer_num, head_hash.clone())), peer_id.addr);
+                self.send(Payload::Verify(Verify::Request(self.peer_num, 0, head_hash.clone())), peer_id.addr);
             }
             let my_shards = self.peer_ids.get_shards(self.peer_num);
-            let self_verified = self.local_fs.verify(head_hash, my_shards);
+            let self_verified = self.local_fs.get_mut(&0).unwrap().verify(head_hash, my_shards);
             *self.verified_peers.entry(self.peer_num).or_insert(false) = self_verified;
         } else {
             error!("Tried to send verification, but head file was not found");
@@ -411,7 +411,7 @@ impl Peer {
 
     fn process_request_chunk(&mut self, request: RequestChunk) {
         let addr = self.peer_ids.get_address(request.requester_peer_num);
-        if let Some(chunk) = self.local_fs.get_chunk(request.hash.clone(), request.chunk_idx) {
+        if let Some(chunk) = self.local_fs.get_mut(&request.account).unwrap().get_chunk(request.hash.clone(), request.chunk_idx) {
             self.send(Payload::SaveChunk(chunk), addr);
         } else {
             error!(
@@ -426,7 +426,7 @@ impl Peer {
     /// True when staging just finished.  Sends out verification
     /// to all peers.
     fn cycle_staging_finished(&mut self) -> bool {
-        if let Some(head) = self.local_fs.recv_staging_finished_head() {
+        if let Some(head) = self.local_fs.get_mut(&0).unwrap().recv_staging_finished_head() {
             let peer_ids = self.peer_ids.ids.clone();
             for peer_id in peer_ids {
                 if peer_id.peer_num == self.peer_num {
@@ -447,17 +447,17 @@ impl Peer {
     /// Staging is done in parallel thread.  When that is finished notifications will be sent to
     /// all peers.
     pub fn process_upload(&mut self) {
-        if self.local_fs.is_staging() {
+        if self.local_fs.get(&0).unwrap().is_staging() {
             warn!("[{}] Already staging.  Ignoring new staging request", self.peer_num);
             return;
         }
         info!("[{}] Beginning staging", self.peer_num);
-        self.local_fs.begin_stage_parallel(self.peer_num);
+        self.local_fs.get_mut(&0).unwrap().begin_stage_parallel(self.peer_num);
     }
 
     pub fn process_download(&mut self) {
         info!("[{}] Beginning download", self.peer_num);
-        self.local_fs.begin_download();
+        self.local_fs.get_mut(&0).unwrap().begin_download();
     }
 
     /// Try to send quic packet to a peer
