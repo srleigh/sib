@@ -131,14 +131,13 @@ impl LocalFS {
     ///
     /// Returns resulting head file
     fn stage(mut shards: Shards, sync_path: &Path, peer_num: i16) -> Head {
-        let mut sib_path = PathBuf::from(sync_path);
-        sib_path.push(".sib");
-        let mut store_path = PathBuf::from(&sib_path);
-        store_path.push("store");
+        let real_sync_path = sync_path.parent().unwrap().parent().unwrap();
+        let sib_path = Path::new(sync_path.parent().unwrap());
+        let store_path = Path::new(&sync_path).join("store");
         std::fs::create_dir_all(&store_path).expect("Failed to create store folder");
 
         // Hash all files in souce folder
-        let all_file_hashes: Vec<(String, PathBuf)> = walkdir::WalkDir::new(sync_path)
+        let all_file_hashes: Vec<(String, PathBuf)> = walkdir::WalkDir::new(real_sync_path)
             .into_iter()
             .filter_map(Result::ok)
             .filter(|x| !x.path().is_dir())
@@ -168,7 +167,7 @@ impl LocalFS {
                 trace!("{:?}, {:?}", size, shard_hashes);
                 let relative_paths = paths
                     .iter()
-                    .map(|p| PathBuf::from(p.strip_prefix(sync_path).expect("Failed to find root source path")))
+                    .map(|p| PathBuf::from(p.strip_prefix(real_sync_path).expect("Failed to find root source path")))
                     .collect();
                 (
                     hash,
@@ -220,7 +219,7 @@ impl LocalFS {
 
     /// Remove all files and folders in sync folder (besides .sib folder)
     fn clear_sync_folder(&self) {
-        let sib_path = Path::new(&self.sync_path).join(".sib");
+        let sib_path = Path::new(self.sync_path.parent().unwrap());
         let _ = read_dir(&self.sync_path)
             .unwrap()
             .filter_map(Result::ok)
@@ -293,9 +292,7 @@ impl LocalFS {
     }
 
     pub fn checkout(mut shards: Shards, sync_path: &Path, file_tree_hash: &str) {
-        let mut file_tree_path = PathBuf::from(sync_path);
-        file_tree_path.push(".sib/store");
-        file_tree_path.push(file_tree_hash);
+        let file_tree_path = Path::new(sync_path).join("store").join(file_tree_hash);
         let mut file_tree = FileTree::decode(&read_to_string(file_tree_path).expect("Failed reading file tree"));
         for (
             hash,
@@ -444,14 +441,13 @@ impl LocalFS {
     }
 
     fn save_head(sync_path: &Path, head: Head) {
-        let head_path = Path::new(sync_path).join(".sib/head");
+        let head_path = Path::new(sync_path).join("head");
         let head_json = head.encode();
         write(head_path, head_json).expect("Failed to write head file");
     }
 
     pub fn load_head(&self) -> std::io::Result<ShardHash> {
-        let mut head_path = PathBuf::from(&self.sync_path);
-        head_path.push(".sib/head");
+        let head_path = Path::new(&self.sync_path).join("head");
         let head_json = read_to_string(head_path)?;
         let head = Head::decode(&head_json);
         Ok(head.file_tree_hash)
@@ -508,8 +504,7 @@ impl LocalFS {
         );
         my_hashes.insert(file_tree_hash.clone());
         my_hashes.insert(String::from(file_tree_hash) + "_c");
-        let mut store_path = PathBuf::from(&self.sync_path);
-        store_path.push(".sib/store");
+        let store_path = Path::new(&self.sync_path).join("store");
         read_dir(store_path)
             .unwrap()
             .filter_map(Result::ok)
@@ -550,11 +545,11 @@ mod test {
         p_sync.push("temp_local_fs_stage_checkout_one_file/sync");
         create_dir_all(&p_sync)?;
 
-        let mut p_test_file = PathBuf::from(&p_sync);
-        p_test_file.push("test.txt");
+        let p_test_file = Path::new(&p_sync).join("test.txt");
         write(&p_test_file, "testing123")?;
 
-        let mut local_fs = LocalFS::new(&p_sync);
+        let p_account = Path::new(&p_sync).join(".sib/0");
+        let mut local_fs = LocalFS::new(&p_account);
         let head_1 = local_fs.stage_blocking(7);
         remove_file(&p_test_file)?;
         local_fs.checkout_blocking(&head_1.file_tree_hash);
@@ -580,8 +575,7 @@ mod test {
         write_random_file("temp_local_fs_stage_checkout_folder/compare/folder/c.txt", 0.1);
 
         // sync folder
-        let mut p_sync = PathBuf::from(&curr_dir);
-        p_sync.push("temp_local_fs_stage_checkout_folder/sync");
+        let p_sync = Path::new(&curr_dir).join("temp_local_fs_stage_checkout_folder/sync");
         let mut p_sync_sub_folder = p_sync.clone();
         p_sync_sub_folder.push("folder");
         create_dir_all(p_sync_sub_folder).unwrap();
@@ -596,10 +590,11 @@ mod test {
         )
         .unwrap();
 
-        let mut local_fs = LocalFS::new(&p_sync);
+        let accout_path = Path::new(&p_sync).join(".sib/0");
+        let mut local_fs = LocalFS::new(&accout_path);
         let head_1 = local_fs.stage_blocking(7);
         remove_file("./temp_local_fs_stage_checkout_folder/sync/b.txt")?;
-        remove_file("./temp_local_fs_stage_checkout_folder/sync/folder/c.txt")?;
+        remove_dir_all("./temp_local_fs_stage_checkout_folder/sync/folder/")?;
         local_fs.checkout_blocking(&head_1.file_tree_hash);
 
         tree_compare(&p_compare, &p_sync);
@@ -627,8 +622,7 @@ mod test {
         .unwrap();
 
         // sync folder
-        let mut p_sync = PathBuf::from(&curr_dir);
-        p_sync.push("temp_local_fs_duplicate/sync");
+        let p_sync = Path::new(&curr_dir).join("temp_local_fs_duplicate/sync");
         create_dir_all(&p_sync).unwrap();
         copy(
             "./temp_local_fs_duplicate/compare/b.txt",
@@ -641,7 +635,8 @@ mod test {
         )
         .unwrap();
 
-        let mut local_fs = LocalFS::new(&p_sync);
+        let p_account = Path::new(&p_sync).join(".sib/0");
+        let mut local_fs = LocalFS::new(&p_account);
         let head_1 = local_fs.stage_blocking(7);
         remove_file("./temp_local_fs_duplicate/sync/b.txt")?;
         remove_file("./temp_local_fs_duplicate/sync/c.txt")?;

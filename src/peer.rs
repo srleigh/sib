@@ -42,7 +42,9 @@ pub struct Peer {
 
 impl Peer {
     fn new_base(sync_path: &Path, my_addr: SocketAddr, peer_ids: PeerIds, peer_num: i16) -> Peer {
-        let account_local_fs = LocalFS::new(&sync_path);
+        let account_path = Path::new(&sync_path).join(".sib/0");
+        std::fs::create_dir_all(&account_path).unwrap();
+        let account_local_fs = LocalFS::new(&account_path);
         let mut local_fs = HashMap::new();
         local_fs.insert(0, account_local_fs);
         let mut p = Peer {
@@ -70,7 +72,7 @@ impl Peer {
         let peer_ids = PeerIds::new_default_test(num_peers, port_offset);
         let my_addr = peer_ids.get_address(peer_num);
         let sync_path = Path::new(test_path).join(String::from("sync") + &peer_num.to_string());
-        let store_path = Path::new(&sync_path).join(".sib/store");
+        let store_path = Path::new(&sync_path).join(".sib/0/store");
         std::fs::create_dir_all(&store_path).unwrap();
         Peer::new_base(&sync_path, my_addr, peer_ids, peer_num)
     }
@@ -561,7 +563,7 @@ mod test {
 
     #[test]
     fn clean() -> Result<(), Box<dyn Error>> {
-        //setup_logger(log::LevelFilter::Debug);
+        //setup_logger(log::LevelFilter::Info);
         let port = TEST_PORT.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
         let mut swarm = Swarm::new("test_peer_clean", 8, port);
         write("./test_peer_clean/sync0/test.txt", random_string(0.1))?;

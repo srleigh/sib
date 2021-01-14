@@ -179,7 +179,7 @@ impl Shards {
     /// Return size of file before encoding.  This is necessary because file may be padded for
     /// encoding.
     pub fn stage(&mut self, in_path: &Path) -> (usize, Vec<String>) {
-        let temp_folder = Path::new(&self.sync_path).join(".sib/temp");
+        let temp_folder = Path::new(&self.sync_path).join("temp");
         create_dir_all(&temp_folder).unwrap();
 
         let temp_file_name = random_string(0.02);
@@ -213,7 +213,7 @@ impl Shards {
                 let hash = sha256_file(&f);
                 drop(f);
                 self.delete(&hash);
-                let store_path = Path::new(&self.sync_path).join(".sib/store/").join(hash.clone());
+                let store_path = Path::new(&self.sync_path).join("store/").join(hash.clone());
                 std::fs::rename(&temp_shard_paths[idx], &store_path).expect(&format!(
                     "Failed to move staging shard file.  From {:?} \nTo: {:?}\nSync file{:?}",
                     temp_shard_paths[idx], store_path, in_path
@@ -232,7 +232,7 @@ impl Shards {
     /// All based on file streaming so should be able to checkout huge files.
     pub fn checkout(&mut self, hash: String, size: usize, shard_hashes: Vec<String>, out_paths: Vec<PathBuf>) {
         trace!("Checking out {}", hash);
-        let temp_folder = Path::new(&self.sync_path).join(".sib/temp");
+        let temp_folder = Path::new(&self.sync_path).join("temp");
         create_dir_all(&temp_folder).unwrap();
         let rs_encoder = RSEnoder::new();
 
@@ -245,7 +245,7 @@ impl Shards {
             // This circumvents the shard management kinda.  Eg. someone could delete this shard in
             // the mean time.  Possible to get file reference from shard?
             self.flush(&shard_hash);
-            let shard_path = Path::new(&self.sync_path).join(String::from(".sib/store/") + &shard_hash);
+            let shard_path = Path::new(&self.sync_path).join(String::from("store/") + &shard_hash);
             shard_files.push(Some(File::open(shard_path).unwrap()));
         }
         let (temp_path_decoded, mut temp_file_decoded) = self.temp_io_file(&(hash.clone() + "_decoded"));
@@ -261,7 +261,8 @@ impl Shards {
 
         let out_paths_len = out_paths.len();
         for (idx, p) in out_paths.iter().enumerate() {
-            let out_path_absolute = Path::new(&self.sync_path).join(p);
+            let real_sync_path = self.sync_path.parent().unwrap().parent().unwrap();
+            let out_path_absolute = Path::new(real_sync_path).join(p);
             let _ = create_dir_all(out_path_absolute.parent().unwrap());
             if idx == out_paths_len - 1 {
                 // Last file will not be copied, but moved.  This case is hit a lot when no
@@ -284,13 +285,13 @@ impl Shards {
     ///
     /// Caller is responsible to cleanup
     fn temp_io_file(&self, name: &str) -> (PathBuf, File) {
-        let temp_path = PathBuf::from(&self.sync_path).join(String::from(".sib/temp/") + name);
+        let temp_path = PathBuf::from(&self.sync_path).join(String::from("temp/") + name);
         let temp_file = OpenOptions::new()
             .read(true)
             .write(true)
             .create(true)
             .open(&temp_path)
-            .unwrap();
+            .expect(&format!("Failed to create temp file at {:?}", temp_path));
         (PathBuf::from(temp_path), temp_file)
     }
 
@@ -305,9 +306,7 @@ impl Shards {
     ///
     /// If file in store is found with same hash that will be used
     pub fn init_shard(&mut self, shard_size: u64, hash: ShardHash) {
-        let mut shard_path = PathBuf::from(&self.sync_path);
-        shard_path.push(".sib/store");
-        shard_path.push(hash.clone());
+        let shard_path = Path::new(&self.sync_path).join("store").join(hash.clone());
         let shard = Shard::new(shard_size, &shard_path);
         self.shards.write().unwrap().insert(hash, shard);
     }
@@ -335,9 +334,7 @@ impl Shards {
         if self.shards.read().unwrap().get(hash).is_some() {
             return true;
         }
-        let mut shard_path = PathBuf::from(&self.sync_path);
-        shard_path.push(".sib/store");
-        shard_path.push(hash);
+        let shard_path = Path::new(&self.sync_path).join("store").join(hash.clone());
         if shard_path.exists() {
             return true;
         }
@@ -394,13 +391,9 @@ impl Shards {
     /// Delete a shard
     pub fn delete(&mut self, hash: &ShardHash) {
         self.shards.write().unwrap().remove(hash);
-        let mut shard_path = PathBuf::from(&self.sync_path);
-        shard_path.push(".sib/store");
-        shard_path.push(hash.clone());
+        let shard_path = Path::new(&self.sync_path).join("store").join(hash.clone());
         remove_file(shard_path).unwrap_or(());
-        let mut chunk_path = PathBuf::from(&self.sync_path);
-        chunk_path.push(".sib/store");
-        chunk_path.push(hash.clone() + "_c");
+        let chunk_path = Path::new(&self.sync_path).join("store").join(hash.clone() + "_c");
         remove_file(chunk_path).unwrap_or(());
     }
 
@@ -453,9 +446,9 @@ mod test {
     #[test]
     fn stage() -> Result<(), Box<dyn Error>> {
         let p_in = Path::new("./temp_shards_stage/test.txt");
-        let p_sync = Path::new("./temp_shards_stage");
-        let p_store = Path::new("./temp_shards_stage/.sib/store");
-        let mut b = Shards::new(&p_sync);
+        let p_account = Path::new("./temp_shards_stage/.sib/0");
+        let p_store = Path::new("./temp_shards_stage/.sib/0/store");
+        let mut b = Shards::new(&p_account);
         create_dir_all(p_in.parent().ok_or("")?)?;
         create_dir_all(p_store)?;
         write(p_in, "testing123")?;
