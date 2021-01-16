@@ -90,11 +90,27 @@ pub fn write_random_file<P: AsRef<Path>>(path: P, kilo_bytes: f32) {
     write(p, random_string(kilo_bytes)).unwrap();
 }
 
+/// Setup logger with given log level
+///
+/// Log level is configured by env var RUST_LOG
+/// Eg. $ RUST_LOG=info ./sib -s
+/// Eg. $ RUST_LOG=debug cargo test
 pub fn setup_logger(level: log::LevelFilter) {
-    let logger = env_logger::Builder::new().filter(None, level).build();
-    async_log::Logger::wrap(logger, || 0) // should capture thread id instead of 0
-        .start(log::LevelFilter::Trace)
-        .unwrap();
+    let logger = env_logger::Builder::new().filter(None, level).parse_env("RUST_LOG").build();
+    // Fails if async_log is already running
+    let _ = async_log::Logger::wrap(logger, || 0) // should capture thread id instead of 0
+        .start(log::LevelFilter::Trace);
+}
+
+/// Setup logger
+///
+/// Log level is configured by env var RUST_LOG
+/// Eg. $ RUST_LOG=info ./sib -s
+/// Eg. $ RUST_LOG=debug cargo test
+pub fn init_logger() {
+    let logger = env_logger::Builder::new().parse_env("RUST_LOG").build();
+    let _ = async_log::Logger::wrap(logger, || 0) // should capture thread id instead of 0
+        .start(log::LevelFilter::Trace);
 }
 
 pub const CHUNK_SIZE: usize = 512;

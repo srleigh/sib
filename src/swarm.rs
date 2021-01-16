@@ -1,5 +1,6 @@
 use crate::payloads::*;
 use crate::peer::*;
+use crate::util::*;
 use log::error;
 use std::fs::*;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -12,7 +13,8 @@ pub struct Swarm {
 }
 
 impl Swarm {
-    pub fn new(test_folder_name: &str, num_peers: u8, port_offset: u16) -> Swarm {
+    pub fn new(test_folder_name: &str, num_peers: u8) -> Swarm {
+        let port_offset = TEST_PORT.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
         let mut test_path = std::env::current_dir().unwrap();
         test_path.push(test_folder_name);
         let _ = remove_dir_all(&test_path);
