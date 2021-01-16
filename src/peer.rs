@@ -1,5 +1,6 @@
 use crate::local_fs::{LocalFS, RequestBy};
 use crate::net_quiche::Net;
+use crate::accounts::Accounts;
 use crate::payloads::{
     payload_to_str, Clean, Connections, Head, Payload, PeerId, Relay, RequestChunk, SaveChunk, Verify,
 };
@@ -26,6 +27,7 @@ pub struct Peer {
     local_fs: HashMap<i16, LocalFS>, // key: account
     net: Net,
     peer_ids: PeerIds,
+    accounts: Accounts,
     peer_num: i16,
     sync_path: PathBuf,
     ticks: u64,
@@ -46,6 +48,7 @@ impl Peer {
             local_fs: HashMap::new(),
             net: Net::new(my_addr),
             peer_ids: peer_ids,
+            accounts: Accounts::new(),
             peer_num,
             sync_path: PathBuf::from(sync_path),
             ticks: 0,

@@ -14,3 +14,4 @@ pub mod reed_solomon;
 pub mod shard;
 pub mod swarm;
 pub mod util;
+pub mod accounts;
