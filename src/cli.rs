@@ -51,7 +51,7 @@ impl Cli {
     }
 
     pub fn verify(&mut self) -> Result<(), Box<dyn Error>> {
-        self.send(Payload::Verify(Verify::Init))?;
+        self.send(Payload::Verify(Verify::Init(0)))?;
         Ok(())
     }
 

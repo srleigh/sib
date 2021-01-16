@@ -23,7 +23,7 @@ pub enum CycleEvent {
 }
 
 pub struct Peer {
-    local_fs: HashMap<i16, LocalFS>,  // key: account
+    local_fs: HashMap<i16, LocalFS>, // key: account
     net: Net,
     peer_ids: PeerIds,
     peer_num: i16,
@@ -32,7 +32,7 @@ pub struct Peer {
     verified_peers: HashMap<i16, bool>,
     last_discovery_time: Instant,
     last_keep_alive_time: Instant,
-    last_verify_time: Instant,
+    last_verify_time: HashMap<i16, Instant>,  // key: account
     last_status_time: Instant,
     last_forward_connection_time: Instant,
     // All peers and all of their active connections (to other peers).  Used for relaying.
@@ -42,13 +42,8 @@ pub struct Peer {
 
 impl Peer {
     fn new_base(sync_path: &Path, my_addr: SocketAddr, peer_ids: PeerIds, peer_num: i16) -> Peer {
-        let account_path = Path::new(&sync_path).join(".sib/0");
-        std::fs::create_dir_all(&account_path).unwrap();
-        let account_local_fs = LocalFS::new(&account_path);
-        let mut local_fs = HashMap::new();
-        local_fs.insert(0, account_local_fs);
         let mut p = Peer {
-            local_fs: local_fs,
+            local_fs: HashMap::new(),
             net: Net::new(my_addr),
             peer_ids: peer_ids,
             peer_num,
@@ -57,11 +52,12 @@ impl Peer {
             verified_peers: HashMap::new(),
             last_discovery_time: Instant::now(),
             last_keep_alive_time: Instant::now(),
-            last_verify_time: Instant::now() + Duration::new(60 * 60 * 24 * 365 * 10, 0),
+            last_verify_time: HashMap::new(),
             last_status_time: Instant::now() - Duration::new(60, 0),
             last_forward_connection_time: Instant::now(),
             peer_connections: HashMap::new(),
         };
+        p.add_account(0);
         p.quic_connect();
         debug!("{:?}", p.peer_num);
         debug!("{:?}", p.peer_ids);
@@ -149,16 +145,20 @@ impl Peer {
     fn cycle_verify(&mut self) {
         let five_sec = Duration::new(5, 0);
         let now = Instant::now();
-        if self.last_verify_time < now && now.duration_since(self.last_verify_time) < five_sec {
-            return;
-        }
-        self.last_verify_time = now;
-        if self.all_verified() {
-            info!("[{}] All peers verified", self.peer_num);
-            let ten_years = Duration::new(60 * 60 * 24 * 365 * 10, 0);
-            self.last_verify_time = Instant::now() + ten_years;
-        } else {
-            self.verify_init();
+        let accounts: Vec<i16> = self.last_verify_time.keys().map(|x| *x).collect();
+        for account in accounts{
+            if let Some(last_verify_time) = self.last_verify_time.get_mut(&account){
+                if *last_verify_time < now && now.duration_since(*last_verify_time) < five_sec {
+                    continue;
+                }
+                *last_verify_time = now;
+                if self.all_verified() {
+                    info!("[{}] All peers verified for account {}", self.peer_num, account);
+                    self.last_verify_time.remove(&account);
+                } else {
+                    self.verify_init(account);
+                }
+            }
         }
     }
 
@@ -316,11 +316,11 @@ impl Peer {
     }
 
     /// Try to forward packet
-    fn process_relay(&mut self, relay_payload: Relay){
+    fn process_relay(&mut self, relay_payload: Relay) {
         if let Ok(payload) = Payload::decode(&relay_payload.payload[..]) {
-                let addr = self.peer_ids.get_address(relay_payload.peer_num);
-                trace!("[{}] Forwarding packet to {}", self.peer_num, relay_payload.peer_num);
-                self.send(payload, addr);
+            let addr = self.peer_ids.get_address(relay_payload.peer_num);
+            trace!("[{}] Forwarding packet to {}", self.peer_num, relay_payload.peer_num);
+            self.send(payload, addr);
         } else {
             error!("Relay packet decoding error.  Ignoring packet.");
         }
@@ -358,62 +358,74 @@ impl Peer {
         match verify_type {
             Verify::Request(requester_peer_num, account, hash) => {
                 let my_shards = self.peer_ids.get_shards(self.peer_num);
-                let verify_response = Verify::Success(self.peer_num, account, self.local_fs.get_mut(&0).unwrap().verify(hash, my_shards));
+                let verify_response = Verify::Success(
+                    self.peer_num,
+                    account,
+                    self.local_fs.get_mut(&0).unwrap().verify(hash, my_shards),
+                );
                 let addr = self.peer_ids.get_address(requester_peer_num);
                 self.send(Payload::Verify(verify_response), addr);
             }
             Verify::Success(sender_peer_num, _account, success) => {
                 *self.verified_peers.entry(sender_peer_num).or_insert(false) = success;
-                debug!("[{}] Verification from peer {}: {}", self.peer_num, sender_peer_num, success);
+                debug!(
+                    "[{}] Verification from peer {}: {}",
+                    self.peer_num, sender_peer_num, success
+                );
                 if self.all_verified() {
                     info!("[{}] All peers verified", self.peer_num);
                 }
             }
-            Verify::Init => {
-                self.verify_init();
+            Verify::Init(account) => {
+                self.verify_init(account);
             }
         }
     }
 
-    fn verify_init(&mut self) {
-        self.peer_ids
-            .ids
-            .clone()
-            .iter()
-            .map(|p| {
-                *self.verified_peers.entry(p.peer_num).or_insert(false) = false;
-            })
-            .count();
-
-        if let Ok(head_hash) = self.local_fs.get(&0).unwrap().load_head() {
+    fn verify_init(&mut self, account: i16) {
+        self.verified_peers.clear();
+        if let Ok(head_hash) = self.local_fs.get(&account).unwrap().load_head() {
             let peer_ids = self.peer_ids.ids.clone();
             for peer_id in peer_ids {
                 if peer_id.peer_num == self.peer_num {
                     continue;
                 }
-                self.send(Payload::Verify(Verify::Request(self.peer_num, 0, head_hash.clone())), peer_id.addr);
+                self.send(
+                    Payload::Verify(Verify::Request(self.peer_num, 0, head_hash.clone())),
+                    peer_id.addr,
+                );
             }
             let my_shards = self.peer_ids.get_shards(self.peer_num);
             let self_verified = self.local_fs.get_mut(&0).unwrap().verify(head_hash, my_shards);
-            *self.verified_peers.entry(self.peer_num).or_insert(false) = self_verified;
+            let _ = self.verified_peers.insert(self.peer_num, self_verified);
         } else {
-            error!("Tried to send verification, but head file was not found");
+            warn!("Tried to send verification, but head file was not found");
         }
     }
 
     pub fn all_verified(&self) -> bool {
         let all_peer_nums: Vec<i16> = self.peer_ids.ids.iter().map(|x| x.peer_num).collect();
-        all_peer_nums
-            .iter()
-            .filter_map(|x| self.verified_peers.get(x))
-            .filter(|x| !**x)
-            .count()
-            == 0
+        for peer_num in all_peer_nums.clone() {
+            if let Some(verified) = self.verified_peers.get(&peer_num){
+                if !verified {
+                    return false;
+                }
+            }
+            else {
+                return false;
+            }
+        }
+        return true;
     }
 
     fn process_request_chunk(&mut self, request: RequestChunk) {
         let addr = self.peer_ids.get_address(request.requester_peer_num);
-        if let Some(chunk) = self.local_fs.get_mut(&request.account).unwrap().get_chunk(request.hash.clone(), request.chunk_idx) {
+        if let Some(chunk) = self
+            .local_fs
+            .get_mut(&request.account)
+            .unwrap()
+            .get_chunk(request.hash.clone(), request.chunk_idx)
+        {
             self.send(Payload::SaveChunk(chunk), addr);
         } else {
             error!(
@@ -428,18 +440,21 @@ impl Peer {
     /// True when staging just finished.  Sends out verification
     /// to all peers.
     fn cycle_staging_finished(&mut self) -> bool {
-        if let Some(head) = self.local_fs.get_mut(&0).unwrap().recv_staging_finished_head() {
-            let peer_ids = self.peer_ids.ids.clone();
-            for peer_id in peer_ids {
-                if peer_id.peer_num == self.peer_num {
-                    continue;
+        let accounts: Vec<i16> = self.local_fs.keys().map(|x| *x).collect();
+        for account in accounts {
+            if let Some(head) = self.local_fs.get_mut(&account).unwrap().recv_staging_finished_head() {
+                let peer_ids = self.peer_ids.ids.clone();
+                for peer_id in peer_ids {
+                    if peer_id.peer_num == self.peer_num {
+                        continue;
+                    }
+                    let payload = Payload::Head(head.clone());
+                    self.send(payload, peer_id.addr);
                 }
-                let payload = Payload::Head(head.clone());
-                self.send(payload, peer_id.addr);
+                info!("[{}] Staging finished.  Notification sent to peers.", self.peer_num);
+                let _ = self.last_verify_time.insert(account, Instant::now() + Duration::new(5, 0));
+                return true;
             }
-            info!("[{}] Staging finished.  Notification sent to peers.", self.peer_num);
-            self.last_verify_time = Instant::now() + Duration::new(5, 0);
-            return true;
         }
         false
     }
@@ -522,6 +537,13 @@ impl Peer {
         }
         return None;
     }
+
+    fn add_account(&mut self, account_num: i16) {
+        let account_path = Path::new(&self.sync_path).join(".sib").join(account_num.to_string());
+        std::fs::create_dir_all(&account_path).unwrap();
+        let account_local_fs = LocalFS::new(&account_path);
+        self.local_fs.insert(account_num, account_local_fs);
+    }
 }
 
 #[cfg(test)]
@@ -554,10 +576,7 @@ mod test {
         swarm.cycle_until_verify();
         swarm.peers[2].process_download();
         swarm.cycle_until_download();
-        tree_compare(
-            "./test_peer_relay/sync0",
-            "./test_peer_relay/sync2",
-        );
+        tree_compare("./test_peer_relay/sync0", "./test_peer_relay/sync2");
         Ok(())
     }
 

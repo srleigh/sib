@@ -1,10 +1,10 @@
 use crate::payloads::*;
 use crate::peer::*;
+use log::error;
 use std::fs::*;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::*;
 use std::{thread, time};
-use log::error;
 
 pub struct Swarm {
     pub peers: Vec<Peer>,
@@ -55,8 +55,9 @@ impl Swarm {
 
     pub fn cycle_until_verify(&mut self) {
         self.cycle_until_staging_done();
+        self.cycle(10);
         loop {
-            self.peers[0].process_verify(Verify::Init);
+            self.peers[0].process_verify(Verify::Init(0));
             self.cycle(100);
             if self.peers[0].all_verified() {
                 break;

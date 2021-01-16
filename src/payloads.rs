@@ -88,9 +88,9 @@ pub struct PeerId {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum Verify {
-    Init,
-    Request(i16, i16, ShardHash),  // (requester peer_num, account, file tree hash)
-    Success(i16, i16, bool),  // (sender peer_num, account, verify success)
+    Init(i16),                    // account
+    Request(i16, i16, ShardHash), // (requester peer_num, account, file tree hash)
+    Success(i16, i16, bool),      // (sender peer_num, account, verify success)
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
@@ -112,7 +112,12 @@ pub struct RequestChunk {
 
 impl RequestChunk {
     pub fn new(requester_peer_num: i16, hash: ShardHash, chunk_idx: u64) -> RequestChunk {
-        RequestChunk { account: 0, requester_peer_num, hash, chunk_idx }
+        RequestChunk {
+            account: 0,
+            requester_peer_num,
+            hash,
+            chunk_idx,
+        }
     }
 }
 

@@ -11,7 +11,7 @@ use std::sync::mpsc::Receiver;
 pub struct LocalFS {
     shards: Shards,
     download_state: DownloadState,
-    sync_path: PathBuf,
+    account_path: PathBuf,
     // Receives notification from a possible staging thread if staging has finished
     staging_receiver: Option<Receiver<Head>>,
     // Returns true when finished checkout
@@ -55,11 +55,11 @@ impl FileTreeState {
 }
 
 impl LocalFS {
-    pub fn new(sync_path: &Path) -> LocalFS {
+    pub fn new(account_path: &Path) -> LocalFS {
         LocalFS {
-            shards: Shards::new(sync_path),
+            shards: Shards::new(account_path),
             download_state: DownloadState::None,
-            sync_path: PathBuf::from(sync_path),
+            account_path: PathBuf::from(account_path),
             staging_receiver: None,
             checkout_receiver: None,
         }
@@ -78,11 +78,11 @@ impl LocalFS {
         }
 
         let (sender, receiver) = channel::<Head>();
-        let sync_path = self.sync_path.clone();
+        let account_path = self.account_path.clone();
         let shards = self.shards.clone();
 
         thread::spawn(move || {
-            let head = LocalFS::stage(shards, &sync_path, peer_num);
+            let head = LocalFS::stage(shards, &account_path, peer_num);
             sender.send(head).unwrap();
         });
 
@@ -130,14 +130,14 @@ impl LocalFS {
     /// Prepare all files in sib folder for uploading to peers
     ///
     /// Returns resulting head file
-    fn stage(mut shards: Shards, sync_path: &Path, peer_num: i16) -> Head {
-        let real_sync_path = sync_path.parent().unwrap().parent().unwrap();
-        let sib_path = Path::new(sync_path.parent().unwrap());
-        let store_path = Path::new(&sync_path).join("store");
+    fn stage(mut shards: Shards, account_path: &Path, peer_num: i16) -> Head {
+        let sync_path = account_path.parent().unwrap().parent().unwrap();
+        let sib_path = Path::new(account_path.parent().unwrap());
+        let store_path = Path::new(&account_path).join("store");
         std::fs::create_dir_all(&store_path).expect("Failed to create store folder");
 
         // Hash all files in souce folder
-        let all_file_hashes: Vec<(String, PathBuf)> = walkdir::WalkDir::new(real_sync_path)
+        let all_file_hashes: Vec<(String, PathBuf)> = walkdir::WalkDir::new(sync_path)
             .into_iter()
             .filter_map(Result::ok)
             .filter(|x| !x.path().is_dir())
@@ -167,7 +167,7 @@ impl LocalFS {
                 trace!("{:?}, {:?}", size, shard_hashes);
                 let relative_paths = paths
                     .iter()
-                    .map(|p| PathBuf::from(p.strip_prefix(real_sync_path).expect("Failed to find root source path")))
+                    .map(|p| PathBuf::from(p.strip_prefix(sync_path).expect("Failed to find root source path")))
                     .collect();
                 (
                     hash,
@@ -193,7 +193,7 @@ impl LocalFS {
             uploading_peer: peer_num,
         };
         shards.write_all(file_tree_hash, &file_tree_json.into(), 0);
-        LocalFS::save_head(sync_path, head.clone());
+        LocalFS::save_head(account_path, head.clone());
         head
     }
 
@@ -219,8 +219,8 @@ impl LocalFS {
 
     /// Remove all files and folders in sync folder (besides .sib folder)
     fn clear_sync_folder(&self) {
-        let sib_path = Path::new(self.sync_path.parent().unwrap());
-        let _ = read_dir(&self.sync_path)
+        let sib_path = Path::new(self.account_path.parent().unwrap());
+        let _ = read_dir(&self.account_path)
             .unwrap()
             .filter_map(Result::ok)
             .filter(|x| !x.path().starts_with(&sib_path)) // ignore all files in .sib folder
@@ -279,11 +279,11 @@ impl LocalFS {
         self.clear_sync_folder();
         let (sender, receiver) = channel::<bool>();
         let file_tree_hash_clone = String::from(file_tree_hash);
-        let sync_path = self.sync_path.clone();
+        let account_path = self.account_path.clone();
         let shards = self.shards.clone();
 
         thread::spawn(move || {
-            LocalFS::checkout(shards, &sync_path, &file_tree_hash_clone);
+            LocalFS::checkout(shards, &account_path, &file_tree_hash_clone);
             sender.send(true).unwrap();
         });
 
@@ -291,8 +291,8 @@ impl LocalFS {
         true
     }
 
-    pub fn checkout(mut shards: Shards, sync_path: &Path, file_tree_hash: &str) {
-        let file_tree_path = Path::new(sync_path).join("store").join(file_tree_hash);
+    pub fn checkout(mut shards: Shards, account_path: &Path, file_tree_hash: &str) {
+        let file_tree_path = Path::new(account_path).join("store").join(file_tree_hash);
         let mut file_tree = FileTree::decode(&read_to_string(file_tree_path).expect("Failed reading file tree"));
         for (
             hash,
@@ -440,14 +440,14 @@ impl LocalFS {
         return false;
     }
 
-    fn save_head(sync_path: &Path, head: Head) {
-        let head_path = Path::new(sync_path).join("head");
+    fn save_head(account_path: &Path, head: Head) {
+        let head_path = Path::new(account_path).join("head");
         let head_json = head.encode();
         write(head_path, head_json).expect("Failed to write head file");
     }
 
     pub fn load_head(&self) -> std::io::Result<ShardHash> {
-        let head_path = Path::new(&self.sync_path).join("head");
+        let head_path = Path::new(&self.account_path).join("head");
         let head_json = read_to_string(head_path)?;
         let head = Head::decode(&head_json);
         Ok(head.file_tree_hash)
@@ -462,7 +462,7 @@ impl LocalFS {
     pub fn new_head(&mut self, head: Head) {
         let file_tree_state = FileTreeState::new(head.file_tree_hash.clone(), head.uploading_peer, 0);
         self.download_state = DownloadState::FileTree(file_tree_state);
-        LocalFS::save_head(&self.sync_path, head.clone());
+        LocalFS::save_head(&self.account_path, head.clone());
         self.shards.init_shard(head.file_tree_size, head.file_tree_hash);
     }
 
@@ -504,7 +504,7 @@ impl LocalFS {
         );
         my_hashes.insert(file_tree_hash.clone());
         my_hashes.insert(String::from(file_tree_hash) + "_c");
-        let store_path = Path::new(&self.sync_path).join("store");
+        let store_path = Path::new(&self.account_path).join("store");
         read_dir(store_path)
             .unwrap()
             .filter_map(Result::ok)
