@@ -170,7 +170,9 @@ impl Peer {
             self.last_status_time = now;
             info!("[{}] Tick {:10}", self.peer_num, self.ticks);
             info!("[{}] {}", self.peer_num, &self.net.status());
-            info!("[{}] {}", self.peer_num, &self.local_fs.get_mut(&0).unwrap().status());
+            for (_k,v) in self.local_fs.iter(){
+                info!("[{}] {}", self.peer_num, v.status());
+            }
         }
     }
 
