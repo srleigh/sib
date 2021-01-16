@@ -9,8 +9,8 @@ pub enum Payload {
     Ping,
     Pong,
     Exit,
-    Upload,
-    Download,
+    Upload(i16),   // account
+    Download(i16), // account
     Verify(Verify),
     Clean(Clean),
     PeerId(PeerId),
@@ -27,8 +27,8 @@ pub fn payload_to_str(payload: &Payload) -> String {
         Payload::Ping => String::from("Ping"),
         Payload::Pong => String::from("Pong"),
         Payload::Exit => String::from("Exit"),
-        Payload::Upload => String::from("Upload"),
-        Payload::Download => String::from("Download"),
+        Payload::Upload(_) => String::from("Upload"),
+        Payload::Download(_) => String::from("Download"),
         Payload::Verify(_) => String::from("Verify"),
         Payload::Clean(_) => String::from("Clean"),
         Payload::PeerId(_) => String::from("PeerId"),
@@ -55,8 +55,8 @@ pub struct Relay {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum Clean {
-    Init, // Shall send clean command to all peers
-    Do,   // Shall clean
+    Init(i16), // Shall send clean command to all peers (account)
+    Do(i16),   // Shall clean (account)
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]

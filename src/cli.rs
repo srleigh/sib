@@ -31,7 +31,7 @@ impl Cli {
     }
 
     pub fn upload(&mut self) -> Result<(), Box<dyn Error>> {
-        self.send(Payload::Upload)?;
+        self.send(Payload::Upload(0))?;
         Ok(())
     }
 
@@ -41,12 +41,12 @@ impl Cli {
     }
 
     pub fn download(&mut self) -> Result<(), Box<dyn Error>> {
-        self.send(Payload::Download)?;
+        self.send(Payload::Download(0))?;
         Ok(())
     }
 
     pub fn clean(&mut self) -> Result<(), Box<dyn Error>> {
-        self.send(Payload::Clean(Clean::Init))?;
+        self.send(Payload::Clean(Clean::Init(0)))?;
         Ok(())
     }
 
