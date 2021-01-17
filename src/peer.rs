@@ -82,7 +82,9 @@ impl Peer {
         let peer_ids = PeerIds::new(&peer_id_path);
         let my_addr = peer_ids.get_address(peer_num);
         let accounts = Accounts::new();
-        Peer::new_base(sync_path, my_addr, peer_ids, peer_num, accounts)
+        let mut p = Peer::new_base(sync_path, my_addr, peer_ids, peer_num, accounts);
+        p.load_accounts();
+        p
     }
 
     pub fn quic_connect(&mut self) {
@@ -580,6 +582,36 @@ impl Peer {
         let _ = self.local_fs.remove(&account);
         let _ = std::fs::remove_dir_all(account_path);
     }
+
+    fn load_accounts(&mut self) {
+        let account_dirs:Vec<PathBuf> = std::fs::read_dir(&self.sync_path)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|x| x.path().is_dir())
+            .map(|x| x.path())
+            .collect();
+        for account_path in account_dirs {
+            let account_num :i16 = account_path.file_name().unwrap().to_str().unwrap().parse().unwrap();
+            let account_local_fs = LocalFS::new(&account_path);
+            self.local_fs.insert(account_num, account_local_fs);
+            self.accounts.read(&account_path);
+        }
+    }
+
+    fn flush_accounts(&self) {
+        let accounts: Vec<i16> = self.accounts.peer_storage.keys().map(|x| *x).collect();
+        for account in accounts {
+            let account_path = Path::new(&self.sync_path).join(".sib").join(account.to_string());
+            self.accounts.write(&account_path);
+            //self.local_fs.get_mut(account).unwrap().flush();  // TODO
+        }
+    }
+}
+
+impl Drop for Peer {
+    fn drop(&mut self) {
+        self.flush_accounts();
+    }
 }
 
 #[cfg(test)]
@@ -592,9 +624,32 @@ mod test {
     use std::result::Result;
 
     #[test]
+    fn transfer_two_accounts() -> Result<(), Box<dyn Error>> {
+        init_logger();
+        let mut swarm = Swarm::new("test_peer_transfer_two_accounts", 3);
+        swarm.cycle(3);
+        swarm.peers[0].add_account(1);
+        swarm.peers[1].add_account(1);
+        swarm.peers[2].add_account(1);
+        for p in 0..2 {
+            swarm.peers[p].accounts.add_peer(1, 0, "11000000");
+            swarm.peers[p].accounts.add_peer(1, 1, "00111100");
+            swarm.peers[p].accounts.add_peer(1, 2, "00001111");
+        }
+        swarm.cycle(3);
+
+        write("./test_peer_transfer_two_accounts/sync0/test.txt", random_string(0.1))?;
+        swarm.peers[0].process_upload(1);
+        swarm.cycle_until_verify(1);
+        assert!(swarm.peers[0].all_verified());
+
+        Ok(())
+    }
+
+    #[test]
     fn add_remove_account() -> Result<(), Box<dyn Error>> {
         init_logger();
-        let mut swarm = Swarm::new("add_remove_account", 2);
+        let mut swarm = Swarm::new("test_peer_add_remove_account", 2);
         swarm.cycle(3);
         swarm.peers[0].remove_account(0);
         swarm.cycle(3);
@@ -621,7 +676,7 @@ mod test {
         swarm.peers[1].last_forward_connection_time = Instant::now() - ten_sec;
         swarm.cycle(10);
         swarm.peers[0].process_upload(0);
-        swarm.cycle_until_verify();
+        swarm.cycle_until_verify(0);
         swarm.peers[2].process_download(0);
         swarm.cycle_until_download();
         tree_compare("./test_peer_relay/sync0", "./test_peer_relay/sync2");
@@ -634,7 +689,7 @@ mod test {
         let mut swarm = Swarm::new("test_peer_clean", 8);
         write("./test_peer_clean/sync0/test.txt", random_string(0.1))?;
         swarm.peers[0].process_upload(0);
-        swarm.cycle_until_verify();
+        swarm.cycle_until_verify(0);
         swarm.peers[2].process_download(0);
         swarm.cycle_until_download();
         swarm.peers[0].clean_all(0);
@@ -648,7 +703,7 @@ mod test {
         let mut swarm = Swarm::new("test_peer_verify", 8);
         write("./test_peer_verify/sync0/test.txt", random_string(0.1))?;
         swarm.peers[0].process_upload(0);
-        swarm.cycle_until_verify();
+        swarm.cycle_until_verify(0);
         assert!(swarm.peers[0].all_verified());
         Ok(())
     }
@@ -659,7 +714,7 @@ mod test {
         let mut swarm = Swarm::new("test_peer_transfer_many_peers", 8);
         write("./test_peer_transfer_many_peers/sync0/test.txt", random_string(1.0))?;
         swarm.peers[0].process_upload(0);
-        swarm.cycle_until_verify();
+        swarm.cycle_until_verify(0);
         swarm.peers[2].process_download(0);
         swarm.cycle_until_download();
         tree_compare(
@@ -676,7 +731,7 @@ mod test {
         let large_string = random_string(1.0);
         write("./test_peer_transfer_three_peers/sync0/test.txt", large_string)?;
         swarm.peers[0].process_upload(0);
-        swarm.cycle_until_verify();
+        swarm.cycle_until_verify(0);
         swarm.peers[2].process_download(0);
         swarm.cycle_until_download();
         tree_compare(
@@ -695,7 +750,7 @@ mod test {
         write("./test_peer_transfer_several_files/sync0/test1.txt", &large_string)?;
         write("./test_peer_transfer_several_files/sync0/test2.txt", large_string)?;
         swarm.peers[0].process_upload(0);
-        swarm.cycle_until_verify();
+        swarm.cycle_until_verify(0);
         swarm.peers[1].process_download(0);
         swarm.cycle_until_download();
         tree_compare(
@@ -716,7 +771,7 @@ mod test {
             );
         }
         swarm.peers[0].process_upload(0);
-        swarm.cycle_until_verify();
+        swarm.cycle_until_verify(0);
         swarm.peers[1].process_download(0);
         swarm.cycle_until_download();
         tree_compare("./transfer_a_lot_of_files/sync0", "./transfer_a_lot_of_files/sync1");
@@ -730,7 +785,7 @@ mod test {
         let small_string = random_string(0.1); // 0.1KB
         write("./test_peer_transfer_small_file/sync0/test.txt", &small_string)?;
         swarm.peers[0].process_upload(0);
-        swarm.cycle_until_verify();
+        swarm.cycle_until_verify(0);
         swarm.peers[1].process_download(0);
         swarm.cycle_until_download();
         tree_compare(
@@ -751,7 +806,7 @@ mod test {
                 &small_string,
             )?;
             swarm.peers[0].process_upload(0);
-            swarm.cycle_until_verify();
+            swarm.cycle_until_verify(0);
             swarm.peers[1].process_download(0);
             swarm.cycle_until_download();
         }
@@ -769,7 +824,7 @@ mod test {
         let large_string = random_string(1000.0); // 1MB
         write("./test_peer_transfer_large_file/sync0/test.txt", large_string)?;
         swarm.peers[0].process_upload(0);
-        swarm.cycle_until_verify();
+        swarm.cycle_until_verify(0);
         swarm.peers[1].process_download(0);
         swarm.cycle_until_download();
         tree_compare(

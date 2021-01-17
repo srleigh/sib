@@ -186,8 +186,9 @@ impl LocalFS {
         // Write file tree to own shard
         let file_tree_json = file_tree.encode();
         let file_tree_hash = crate::util::sha256_hash(&file_tree_json.as_bytes());
+        let account :i16 = account_path.file_name().unwrap().to_str().unwrap().parse().unwrap();
         let head = Head {
-            account: 0,
+            account,
             file_tree_hash: file_tree_hash.clone(),
             file_tree_size: file_tree_json.len() as u64,
             uploading_peer: peer_num,
@@ -308,6 +309,7 @@ impl LocalFS {
     }
 
     pub fn get_next_download(&mut self, my_shards: &Vec<bool>) -> Option<(RequestChunk, RequestBy)> {
+        let account :i16 = self.account_path.file_name().unwrap().to_str().unwrap().parse().unwrap();
         match self.download_state {
             DownloadState::FileTree(ref mut file_tree_state) => {
                 let total_chunks = self.shards.get_num_chunks(&file_tree_state.hash);
@@ -317,7 +319,7 @@ impl LocalFS {
                 }
                 file_tree_state.chunk_idx += 1;
                 let request_by = RequestBy::Peer(file_tree_state.peer_num.clone());
-                let request_chunk = RequestChunk::new(-1, file_tree_state.hash.clone(), chunk_idx_out);
+                let request_chunk = RequestChunk::new(account, -1, file_tree_state.hash.clone(), chunk_idx_out);
                 Some((request_chunk, request_by))
             }
             DownloadState::ShardsChunk0((ref mut file_tree_shard_iterator, ref peer_num)) => {
@@ -328,7 +330,7 @@ impl LocalFS {
                     if my_shards[shard_idx] && !peer_num.is_some() {
                         continue;
                     }
-                    let request_chunk = RequestChunk::new(-1, shard_hash, 0);
+                    let request_chunk = RequestChunk::new(account, -1, shard_hash, 0);
                     let request_by = match peer_num {
                         Some(p) => RequestBy::Peer(p.clone()),
                         None => RequestBy::ShardIdx(shard_idx.clone()),
@@ -368,7 +370,7 @@ impl LocalFS {
                         *chunk_idx += 1;
                         continue;
                     }
-                    let request_chunk = RequestChunk::new(-1, shard_hash, chunk_idx.clone());
+                    let request_chunk = RequestChunk::new(account, -1, shard_hash, chunk_idx.clone());
                     *chunk_idx += 1;
                     match peer_num {
                         Some(p) => {
@@ -525,8 +527,8 @@ impl LocalFS {
     pub fn status(&self) -> String {
         let mut status = String::new();
         status.push_str(&format!(
-            "\nFS status account: {:?}",
-            self.account_path.file_name().unwrap()
+            "FS status account: {}",
+            self.account_path.file_name().unwrap().to_str().unwrap()
         ));
         return status;
     }

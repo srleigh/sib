@@ -55,11 +55,11 @@ impl Swarm {
         }
     }
 
-    pub fn cycle_until_verify(&mut self) {
+    pub fn cycle_until_verify(&mut self, account: i16) {
         self.cycle_until_staging_done();
         self.cycle(10);
         loop {
-            self.peers[0].process_verify(Verify::Init(0));
+            self.peers[0].process_verify(Verify::Init(account));
             self.cycle(100);
             if self.peers[0].all_verified() {
                 break;
@@ -70,6 +70,6 @@ impl Swarm {
 
 impl Drop for Swarm {
     fn drop(&mut self) {
-        let _ = remove_dir_all(&self.test_path).unwrap();
+        //let _ = remove_dir_all(&self.test_path).unwrap();
     }
 }

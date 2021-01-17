@@ -110,9 +110,9 @@ pub struct RequestChunk {
 }
 
 impl RequestChunk {
-    pub fn new(requester_peer_num: i16, hash: ShardHash, chunk_idx: u64) -> RequestChunk {
+    pub fn new(account: i16, requester_peer_num: i16, hash: ShardHash, chunk_idx: u64) -> RequestChunk {
         RequestChunk {
-            account: 0,
+            account,
             requester_peer_num,
             hash,
             chunk_idx,

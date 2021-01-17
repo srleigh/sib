@@ -81,14 +81,23 @@ impl Accounts{
         peers.push(ps);
     }
 
-    pub fn read(path: &Path) -> Accounts {
-        let json_str = read_to_string(path).expect(&format!("Could not open peer ID file: {:?}", path));
-        serde_json::from_str(&json_str).expect("Could not parse peer ID json file")
+    pub fn read(&mut self, path: &Path) {
+        let account_json_path = Path::new(path).join("account.json");
+        let json_str = read_to_string(&account_json_path).expect(&format!("Could not open peer ID file: {:?}", account_json_path));
+        let ps : Vec<PeerStorage> = serde_json::from_str(&json_str).expect("Could not parse peer ID json file");
+        let account_num :i16 = path.file_name().unwrap().to_str().unwrap().parse().unwrap();
+        for p in ps {
+            let peers = self.peer_storage.entry(account_num).or_insert(Vec::new());
+            peers.push(p);
+        }
     }
 
     pub fn write(&self, path: &Path) {
-        let json_str = serde_json::to_string_pretty(&self).expect("Could not encode peer IDs to json format");
-        write(&path, json_str).expect("Could not write peer IDs to json file");
+        let _ = std::fs::create_dir_all(&path);
+        let account_num :i16 = path.file_name().unwrap().to_str().unwrap().parse().unwrap();
+        let account_json_path = Path::new(path).join("account.json");
+        let json_str = serde_json::to_string_pretty(&self.peer_storage.get(&account_num).unwrap()).expect("Could not encode peer IDs to json format");
+        write(&account_json_path, json_str).expect("Could not write peer IDs to json file");
     }
 }
 
