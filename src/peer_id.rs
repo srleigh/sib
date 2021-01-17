@@ -29,78 +29,64 @@ impl PeerIds {
                 pids.ids.push(PeerId {
                     peer_num: 0,
                     addr: home_addr(port_offset),
-                    shards: string_to_vec_bool("11111111"),
                 });
             }
             2 => {
                 pids.ids.push(PeerId {
                     peer_num: 0,
                     addr: home_addr(port_offset),
-                    shards: string_to_vec_bool("00001111"),
                 });
                 pids.ids.push(PeerId {
                     peer_num: 1,
                     addr: home_addr(port_offset + 1),
-                    shards: string_to_vec_bool("11110000"),
                 });
             }
             3 => {
                 pids.ids.push(PeerId {
                     peer_num: 0,
                     addr: home_addr(port_offset),
-                    shards: string_to_vec_bool("11000000"),
                 });
                 pids.ids.push(PeerId {
                     peer_num: 1,
                     addr: home_addr(port_offset + 1),
-                    shards: string_to_vec_bool("00110000"),
                 });
                 pids.ids.push(PeerId {
                     peer_num: 2,
                     addr: home_addr(port_offset + 2),
-                    shards: string_to_vec_bool("00001111"),
                 });
             }
             8 => {
                 pids.ids.push(PeerId {
                     peer_num: 0,
                     addr: home_addr(port_offset),
-                    shards: string_to_vec_bool("10000000"),
                 });
                 pids.ids.push(PeerId {
                     peer_num: 1,
                     addr: home_addr(port_offset + 1),
-                    shards: string_to_vec_bool("01000000"),
                 });
                 pids.ids.push(PeerId {
                     peer_num: 2,
                     addr: home_addr(port_offset + 2),
-                    shards: string_to_vec_bool("00100000"),
                 });
                 pids.ids.push(PeerId {
                     peer_num: 3,
                     addr: home_addr(port_offset + 3),
-                    shards: string_to_vec_bool("00010000"),
                 });
                 pids.ids.push(PeerId {
                     peer_num: 4,
                     addr: home_addr(port_offset + 4),
-                    shards: string_to_vec_bool("00001000"),
                 });
                 pids.ids.push(PeerId {
                     peer_num: 5,
                     addr: home_addr(port_offset + 5),
-                    shards: string_to_vec_bool("00000100"),
                 });
                 pids.ids.push(PeerId {
                     peer_num: 6,
                     addr: home_addr(port_offset + 6),
-                    shards: string_to_vec_bool("00000110"), // Some peers store same shards
                 });
                 pids.ids.push(PeerId {
                     peer_num: 7,
                     addr: home_addr(port_offset + 7),
-                    shards: string_to_vec_bool("00000011"),
                 });
             }
             _ => panic!("Unknown number of default peers"),
@@ -139,15 +125,6 @@ impl PeerIds {
         peer.clone()
     }
 
-    pub fn get_address_by_shard(&self, shard: i16) -> SocketAddr {
-        let peer = self
-            .ids
-            .iter()
-            .find(|x| x.shards[shard as usize])
-            .expect("Tried to get peer address by shard, but peer num not found");
-        peer.addr
-    }
-
     pub fn get_peer_num_by_addr(&self, addr: &SocketAddr) -> i16 {
         let peer = self
             .ids
@@ -155,15 +132,6 @@ impl PeerIds {
             .find(|x| x.addr == *addr)
             .expect("Tried to get peer num by address, but peer with address not found");
         peer.peer_num
-    }
-
-    pub fn get_shards(&self, peer_num: i16) -> &Vec<bool> {
-        let peer = self
-            .ids
-            .iter()
-            .find(|x| x.peer_num == peer_num)
-            .expect("Tried to get peer shards by peer num, but peer num not found");
-        &peer.shards
     }
 }
 

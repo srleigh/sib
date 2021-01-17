@@ -83,7 +83,6 @@ impl Head {
 pub struct PeerId {
     pub peer_num: i16,
     pub addr: SocketAddr,
-    pub shards: Vec<bool>,
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]

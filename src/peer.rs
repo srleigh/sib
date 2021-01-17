@@ -43,12 +43,12 @@ pub struct Peer {
 }
 
 impl Peer {
-    fn new_base(sync_path: &Path, my_addr: SocketAddr, peer_ids: PeerIds, peer_num: i16) -> Peer {
+    fn new_base(sync_path: &Path, my_addr: SocketAddr, peer_ids: PeerIds, peer_num: i16, accounts: Accounts) -> Peer {
         let mut p = Peer {
             local_fs: HashMap::new(),
             net: Net::new(my_addr),
             peer_ids: peer_ids,
-            accounts: Accounts::new(),
+            accounts,
             peer_num,
             sync_path: PathBuf::from(sync_path),
             ticks: 0,
@@ -72,15 +72,17 @@ impl Peer {
         let my_addr = peer_ids.get_address(peer_num);
         let sync_path = Path::new(test_path).join(String::from("sync") + &peer_num.to_string());
         let store_path = Path::new(&sync_path).join(".sib/0/store");
+        let accounts = Accounts::new_default_test(num_peers);
         std::fs::create_dir_all(&store_path).unwrap();
-        Peer::new_base(&sync_path, my_addr, peer_ids, peer_num)
+        Peer::new_base(&sync_path, my_addr, peer_ids, peer_num, accounts)
     }
 
     pub fn new(sync_path: &Path, peer_num: i16) -> Peer {
         let peer_id_path = Path::new(sync_path).join(".sib/peerIds.json");
         let peer_ids = PeerIds::new(&peer_id_path);
         let my_addr = peer_ids.get_address(peer_num);
-        Peer::new_base(sync_path, my_addr, peer_ids, peer_num)
+        let accounts = Accounts::new();
+        Peer::new_base(sync_path, my_addr, peer_ids, peer_num, accounts)
     }
 
     pub fn quic_connect(&mut self) {
@@ -224,17 +226,21 @@ impl Peer {
 
         let accounts: Vec<i16> = self.local_fs.keys().map(|x| *x).collect();
         for account in accounts {
-            let my_shards = self.peer_ids.get_shards(self.peer_num);
-            if let Some((request_chunk, request_by)) =
-                self.local_fs.get_mut(&account).unwrap().get_next_download(my_shards)
-            {
-                let addr = match request_by {
-                    RequestBy::Peer(p) => self.peer_ids.get_address(p),
-                    RequestBy::ShardIdx(shard_idx) => self.peer_ids.get_address_by_shard(shard_idx as i16),
-                };
-                let mut request = request_chunk.clone();
-                request.requester_peer_num = self.peer_num;
-                self.send(Payload::RequestChunk(request), addr);
+            if let Some(my_shards) = self.accounts.get_shards(account, self.peer_num){
+                if let Some((request_chunk, request_by)) =
+                    self.local_fs.get_mut(&account).unwrap().get_next_download(&my_shards)
+                {
+                    let addr = match request_by {
+                        RequestBy::Peer(p) => self.peer_ids.get_address(p),
+                        RequestBy::ShardIdx(shard_idx) => {
+                            let peer_num = self.accounts.get_peer_num(account, shard_idx);
+                            self.peer_ids.get_address(peer_num)
+                        }
+                    };
+                    let mut request = request_chunk.clone();
+                    request.requester_peer_num = self.peer_num;
+                    self.send(Payload::RequestChunk(request), addr);
+                }
             }
         }
 
@@ -344,12 +350,14 @@ impl Peer {
         match clean {
             Clean::Init(account) => {
                 self.clean_all(account);
-                let my_shards = self.peer_ids.get_shards(self.peer_num);
-                self.local_fs.get_mut(&account).unwrap().clean(my_shards);
+                if let Some(my_shards) = self.accounts.get_shards(account, self.peer_num){
+                    self.local_fs.get_mut(&account).unwrap().clean(&my_shards);
+                }
             }
             Clean::Do(account) => {
-                let my_shards = self.peer_ids.get_shards(self.peer_num);
-                self.local_fs.get_mut(&account).unwrap().clean(my_shards);
+                if let Some(my_shards) = self.accounts.get_shards(account, self.peer_num){
+                    self.local_fs.get_mut(&account).unwrap().clean(&my_shards);
+                }
             }
         }
     }
@@ -370,13 +378,13 @@ impl Peer {
     pub fn process_verify(&mut self, verify_type: Verify) {
         match verify_type {
             Verify::Request(requester_peer_num, account, hash) => {
-                let my_shards = self.peer_ids.get_shards(self.peer_num);
                 let success = {
                     if let Some(fs) = self.local_fs.get_mut(&account) {
-                        fs.verify(hash, my_shards)
-                    } else {
-                        false
-                    }
+                        if let Some(my_shards) = self.accounts.get_shards(account, self.peer_num){
+                            fs.verify(hash, &my_shards)
+                        }
+                        else{false}
+                    }else{ false}
                 };
                 let verify_response = Verify::Success(self.peer_num, account, success);
                 let addr = self.peer_ids.get_address(requester_peer_num);
@@ -411,14 +419,16 @@ impl Peer {
                     peer_id.addr,
                 );
             }
-            let my_shards = self.peer_ids.get_shards(self.peer_num);
-            let self_verified = self.local_fs.get_mut(&account).unwrap().verify(head_hash, my_shards);
-            let _ = self.verified_peers.insert(self.peer_num, self_verified);
+            if let Some(my_shards) = self.accounts.get_shards(account, self.peer_num){
+                let self_verified = self.local_fs.get_mut(&account).unwrap().verify(head_hash, &my_shards);
+                let _ = self.verified_peers.insert(self.peer_num, self_verified);
+            }
         } else {
             warn!("Tried to send verification, but head file was not found");
         }
     }
 
+    /// Have all peers returned successfull verification
     pub fn all_verified(&self) -> bool {
         let all_peer_nums: Vec<i16> = self.peer_ids.ids.iter().map(|x| x.peer_num).collect();
         for peer_num in all_peer_nums.clone() {
