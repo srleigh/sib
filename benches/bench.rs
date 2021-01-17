@@ -84,7 +84,6 @@ fn download_two_peers_many_files(c: &mut Criterion) {
 /// Download 100MB
 fn download_huge(c: &mut Criterion) {
     let name = String::from("download_huge");
-    let base_port = 7240;
     let num_peers = 2;
     let measure_upload = false;
     let measure_download = true;
@@ -93,7 +92,6 @@ fn download_huge(c: &mut Criterion) {
     transfer_parameterized(
         c,
         &name,
-        base_port,
         num_peers,
         measure_upload,
         measure_download,

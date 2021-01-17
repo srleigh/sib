@@ -1,5 +1,4 @@
 use ring::pbkdf2::derive;
-//u&se ring::hmac::HMAC_SHA256;
 use ring::pbkdf2::PBKDF2_HMAC_SHA256;
 use ring::aead::{SealingKey, OpeningKey, CHACHA20_POLY1305};
 use ring::rand::SystemRandom;
@@ -13,8 +12,20 @@ use ring::aead::Aad;
 pub struct Encrypt {}
 
 impl Encrypt {
-    pub fn encrypt_file(_f_in: &File, _f_out: &mut File) {
+    pub fn encrypt_file(f_in: &File, _f_out: &mut File) {
+         let mut data = Vec::new();
+         f_in.read_to_end(&mut data).unwrap();
 
+    }
+
+    fn get_key(password: &str) -> LessSafeKey {
+        let salt = [0, 1, 2, 3, 4, 5, 6, 7];
+        let mut key = [0; 32];
+        let n = std::num::NonZeroU32::new(100).unwrap();
+        derive(PBKDF2_HMAC_SHA256, n, &salt, &password.as_bytes()[..], &mut key);
+        let unbounaded_key = UnboundKey::new(&CHACHA20_POLY1305, &key).unwrap();
+        let less_safe = LessSafeKey::new(unbounaded_key);
+        less_safe
     }
 }
 
@@ -60,20 +71,20 @@ mod test {
         let mut in_out = content.clone();
 
         // The input/output variable need some space for a suffix
-//        println!("Tag len {}", CHACHA20_POLY1305.tag_len());
-//        for _ in 0..CHACHA20_POLY1305.tag_len() {
-//            in_out.push(0);
-//        }
+        //println!("Tag len {}", CHACHA20_POLY1305.tag_len());
+        //for _ in 0..CHACHA20_POLY1305.tag_len() {
+        //    in_out.push(0);
+        //}
         
         // Random data must be used only once per encryption
-        let mut nonce = [0; 12];
+         //= [0; 12];
 
         // Fill nonce with random data
-        let rand = SystemRandom::new();
+        //let rand = SystemRandom::new();
         //rand.fill(&mut nonce).unwrap();
 
         // not super random
-        nonce = [1,2,3,4,5,6,7,8,9,10,11,12];
+        let nonce = [1,2,3,4,5,6,7,8,9,10,11,12];
         let best_nonce = Nonce::assume_unique_for_key(nonce);
         let best_nonce2 = Nonce::assume_unique_for_key(nonce);
 
@@ -89,7 +100,7 @@ mod test {
 
 
         // Encrypt data into in_out variable
-         let output_size = less_safe.seal_in_place(best_nonce, additional_data, &mut in_out).unwrap();
+         let _output_size = less_safe.seal_in_place_append_tag(best_nonce, additional_data, &mut in_out).unwrap();
 
          assert_ne!(content, in_out);
 
@@ -102,6 +113,7 @@ mod test {
 
     #[test]
     fn encrypt_decrypt() -> Result<(), Box<dyn Error>> {
+        let key = Encrypt::get_key("test_pass");
 
         Ok(())
     }
