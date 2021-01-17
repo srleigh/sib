@@ -1,21 +1,29 @@
+use ring::aead::Aad;
+use ring::aead::BoundKey;
+use ring::aead::LessSafeKey;
+use ring::aead::Nonce;
+use ring::aead::UnboundKey;
+use ring::aead::{OpeningKey, SealingKey, CHACHA20_POLY1305};
 use ring::pbkdf2::derive;
 use ring::pbkdf2::PBKDF2_HMAC_SHA256;
-use ring::aead::{SealingKey, OpeningKey, CHACHA20_POLY1305};
 use ring::rand::SystemRandom;
 use std::fs::File;
-use ring::aead::LessSafeKey;
-use ring::aead::UnboundKey;
-use ring::aead::BoundKey;
-use ring::aead::Nonce;
-use ring::aead::Aad;
+use std::io::{Read, Write};
 
 pub struct Encrypt {}
 
 impl Encrypt {
-    pub fn encrypt_file(f_in: &File, _f_out: &mut File) {
-         let mut data = Vec::new();
-         f_in.read_to_end(&mut data).unwrap();
-
+    pub fn encrypt_file(f_in: &mut File, f_out: &mut File) {
+        let mut data = Vec::new();
+        f_in.read_to_end(&mut data).unwrap();
+        let key = Encrypt::get_key("hunter2");
+        let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        let best_nonce = Nonce::assume_unique_for_key(nonce);
+        let additional_data = Aad::empty();
+        let _output_size = key
+            .seal_in_place_append_tag(best_nonce, additional_data, &mut data)
+            .unwrap();
+        f_out.write_all(&data).unwrap();
     }
 
     fn get_key(password: &str) -> LessSafeKey {
@@ -29,7 +37,6 @@ impl Encrypt {
     }
 }
 
-
 #[cfg(test)]
 mod test {
     use super::*;
@@ -37,7 +44,6 @@ mod test {
     use std::error::Error;
     use std::fs::*;
     use std::result::Result;
-
 
     #[test]
     fn example() -> Result<(), Box<dyn Error>> {
@@ -75,16 +81,16 @@ mod test {
         //for _ in 0..CHACHA20_POLY1305.tag_len() {
         //    in_out.push(0);
         //}
-        
+
         // Random data must be used only once per encryption
-         //= [0; 12];
+        //= [0; 12];
 
         // Fill nonce with random data
         //let rand = SystemRandom::new();
         //rand.fill(&mut nonce).unwrap();
 
         // not super random
-        let nonce = [1,2,3,4,5,6,7,8,9,10,11,12];
+        let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
         let best_nonce = Nonce::assume_unique_for_key(nonce);
         let best_nonce2 = Nonce::assume_unique_for_key(nonce);
 
@@ -98,24 +104,23 @@ mod test {
         // Sealing key used to encrypt data
         //let sealing_key = SealingKey::new(&CHACHA20_POLY1305, &key).unwrap();
 
-
         // Encrypt data into in_out variable
-         let _output_size = less_safe.seal_in_place_append_tag(best_nonce, additional_data, &mut in_out).unwrap();
+        let _output_size = less_safe
+            .seal_in_place_append_tag(best_nonce, additional_data, &mut in_out)
+            .unwrap();
 
-         assert_ne!(content, in_out);
+        assert_ne!(content, in_out);
 
-         let decrypted = less_safe.open_in_place(best_nonce2, additional_data2, &mut in_out).unwrap();
+        let decrypted = less_safe
+            .open_in_place(best_nonce2, additional_data2, &mut in_out)
+            .unwrap();
 
-         assert_eq!(content, decrypted);
+        assert_eq!(content, decrypted);
         Ok(())
     }
-
 
     #[test]
     fn encrypt_decrypt() -> Result<(), Box<dyn Error>> {
-        let key = Encrypt::get_key("test_pass");
-
         Ok(())
     }
-
 }

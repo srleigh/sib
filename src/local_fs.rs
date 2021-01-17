@@ -186,7 +186,7 @@ impl LocalFS {
         // Write file tree to own shard
         let file_tree_json = file_tree.encode();
         let file_tree_hash = crate::util::sha256_hash(&file_tree_json.as_bytes());
-        let account :i16 = account_path.file_name().unwrap().to_str().unwrap().parse().unwrap();
+        let account: i16 = account_path.file_name().unwrap().to_str().unwrap().parse().unwrap();
         let head = Head {
             account,
             file_tree_hash: file_tree_hash.clone(),
@@ -309,7 +309,14 @@ impl LocalFS {
     }
 
     pub fn get_next_download(&mut self, my_shards: &Vec<bool>) -> Option<(RequestChunk, RequestBy)> {
-        let account :i16 = self.account_path.file_name().unwrap().to_str().unwrap().parse().unwrap();
+        let account: i16 = self
+            .account_path
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .parse()
+            .unwrap();
         match self.download_state {
             DownloadState::FileTree(ref mut file_tree_state) => {
                 let total_chunks = self.shards.get_num_chunks(&file_tree_state.hash);

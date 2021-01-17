@@ -1,6 +1,6 @@
+use crate::accounts::Accounts;
 use crate::local_fs::{LocalFS, RequestBy};
 use crate::net_quiche::Net;
-use crate::accounts::Accounts;
 use crate::payloads::{
     payload_to_str, Clean, Connections, Head, Payload, PeerId, Relay, RequestChunk, SaveChunk, Verify,
 };
@@ -228,7 +228,7 @@ impl Peer {
 
         let accounts: Vec<i16> = self.local_fs.keys().map(|x| *x).collect();
         for account in accounts {
-            if let Some(my_shards) = self.accounts.get_shards(account, self.peer_num){
+            if let Some(my_shards) = self.accounts.get_shards(account, self.peer_num) {
                 if let Some((request_chunk, request_by)) =
                     self.local_fs.get_mut(&account).unwrap().get_next_download(&my_shards)
                 {
@@ -351,12 +351,12 @@ impl Peer {
         match clean {
             Clean::Init(account) => {
                 self.clean_all(account);
-                if let Some(my_shards) = self.accounts.get_shards(account, self.peer_num){
+                if let Some(my_shards) = self.accounts.get_shards(account, self.peer_num) {
                     self.local_fs.get_mut(&account).unwrap().clean(&my_shards);
                 }
             }
             Clean::Do(account) => {
-                if let Some(my_shards) = self.accounts.get_shards(account, self.peer_num){
+                if let Some(my_shards) = self.accounts.get_shards(account, self.peer_num) {
                     self.local_fs.get_mut(&account).unwrap().clean(&my_shards);
                 }
             }
@@ -381,11 +381,14 @@ impl Peer {
             Verify::Request(requester_peer_num, account, hash) => {
                 let success = {
                     if let Some(fs) = self.local_fs.get_mut(&account) {
-                        if let Some(my_shards) = self.accounts.get_shards(account, self.peer_num){
+                        if let Some(my_shards) = self.accounts.get_shards(account, self.peer_num) {
                             fs.verify(hash, &my_shards)
+                        } else {
+                            false
                         }
-                        else{false}
-                    }else{ false}
+                    } else {
+                        false
+                    }
                 };
                 let verify_response = Verify::Success(self.peer_num, account, success);
                 let addr = self.peer_ids.get_address(requester_peer_num);
@@ -420,7 +423,7 @@ impl Peer {
                     peer_id.addr,
                 );
             }
-            if let Some(my_shards) = self.accounts.get_shards(account, self.peer_num){
+            if let Some(my_shards) = self.accounts.get_shards(account, self.peer_num) {
                 let self_verified = self.local_fs.get_mut(&account).unwrap().verify(head_hash, &my_shards);
                 let _ = self.verified_peers.insert(self.peer_num, self_verified);
             }
@@ -446,12 +449,11 @@ impl Peer {
 
     fn process_request_chunk(&mut self, request: RequestChunk) {
         let addr = self.peer_ids.get_address(request.requester_peer_num);
-        if let Some(chunk) = self
-            .local_fs
-            .get_mut(&request.account)
-            .unwrap()
-            .get_chunk(request.hash.clone(), request.chunk_idx, request.account)
-        {
+        if let Some(chunk) = self.local_fs.get_mut(&request.account).unwrap().get_chunk(
+            request.hash.clone(),
+            request.chunk_idx,
+            request.account,
+        ) {
             self.send(Payload::SaveChunk(chunk), addr);
         } else {
             error!(
@@ -583,14 +585,14 @@ impl Peer {
     }
 
     fn load_accounts(&mut self) {
-        let account_dirs:Vec<PathBuf> = std::fs::read_dir(&self.sync_path)
+        let account_dirs: Vec<PathBuf> = std::fs::read_dir(&self.sync_path)
             .unwrap()
             .filter_map(Result::ok)
             .filter(|x| x.path().is_dir())
             .map(|x| x.path())
             .collect();
         for account_path in account_dirs {
-            let account_num :i16 = account_path.file_name().unwrap().to_str().unwrap().parse().unwrap();
+            let account_num: i16 = account_path.file_name().unwrap().to_str().unwrap().parse().unwrap();
             let account_local_fs = LocalFS::new(&account_path);
             self.local_fs.insert(account_num, account_local_fs);
             self.accounts.read(&account_path);
