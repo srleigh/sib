@@ -318,7 +318,6 @@ impl Peer {
                     self.peer_ids.set(&peer_id);
                 }
                 Payload::SaveChunk(chunk) => {
-                    trace!("SaveChunk: hash {}, chunkIdx {}", &chunk.hash, chunk.chunk_idx);
                     self.local_fs.get_mut(&chunk.account).unwrap().save_chunk(chunk);
                 }
                 Payload::RequestChunk(s) => {
@@ -417,7 +416,7 @@ impl Peer {
                     continue;
                 }
                 self.send(
-                    Payload::Verify(Verify::Request(self.peer_num, 0, head_hash.clone())),
+                    Payload::Verify(Verify::Request(self.peer_num, account, head_hash.clone())),
                     peer_id.addr,
                 );
             }
@@ -451,7 +450,7 @@ impl Peer {
             .local_fs
             .get_mut(&request.account)
             .unwrap()
-            .get_chunk(request.hash.clone(), request.chunk_idx)
+            .get_chunk(request.hash.clone(), request.chunk_idx, request.account)
         {
             self.send(Payload::SaveChunk(chunk), addr);
         } else {
@@ -631,7 +630,7 @@ mod test {
         swarm.peers[0].add_account(1);
         swarm.peers[1].add_account(1);
         swarm.peers[2].add_account(1);
-        for p in 0..2 {
+        for p in 0..3 {
             swarm.peers[p].accounts.add_peer(1, 0, "11000000");
             swarm.peers[p].accounts.add_peer(1, 1, "00111100");
             swarm.peers[p].accounts.add_peer(1, 2, "00001111");

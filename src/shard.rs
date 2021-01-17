@@ -406,12 +406,12 @@ impl Shards {
     }
 
     /// Get one chunk of data from the shard
-    pub fn get_chunk(&mut self, hash: ShardHash, chunk_idx: u64) -> Option<SaveChunk> {
+    pub fn get_chunk(&mut self, hash: ShardHash, chunk_idx: u64, account: i16) -> Option<SaveChunk> {
         if let Some(shard) = self.shards.write().unwrap().get_mut(&hash) {
             let data: Vec<u8> = shard.get_chunk(chunk_idx);
             let shard_size = shard.get_size();
             let chunk = SaveChunk {
-                account: 0,
+                account,
                 hash,
                 shard_size,
                 chunk_idx,
