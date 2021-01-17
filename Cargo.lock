@@ -985,6 +985,7 @@ dependencies = [
  "rand",
  "rcgen",
  "reed-solomon-erasure",
+ "ring",
  "serde",
  "serde_json",
  "sha2",

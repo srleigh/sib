@@ -45,8 +45,6 @@ Also generates perf data to view with $ perf report
 [ ] more integration tests
 [ ] fix windows integration test
 [ ] sporadic integration test failure
-[ ] read/write account info to file
-[ ] test multiple accounts
  B
 [ ] STUN server.  (Use irc channel as backup STUN server)
 [ ] encryption
@@ -54,7 +52,6 @@ Also generates perf data to view with $ perf report
     [ ] Quic protocol encryption
     [ ] split file tree in to list of shards and encrypt the rest
     [ ] broadcast channel safer
-[ ] rebalance shards on peer change
 [ ] show download status
 [ ] show upload status
  C
@@ -89,6 +86,9 @@ Also generates perf data to view with $ perf report
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] rebalance shards on peer change
+[x] read/write account info to file
+[x] test multiple accounts
 [x] accounts
 [x] test relay
 [x] relay
