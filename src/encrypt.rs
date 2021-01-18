@@ -50,10 +50,10 @@ impl Encrypt {
 
 #[cfg(test)]
 mod test {
+    use super::*;
     use ring::aead::{Aad, BoundKey, LessSafeKey, Nonce, UnboundKey, OpeningKey, SealingKey, CHACHA20_POLY1305};
     use ring::pbkdf2::{PBKDF2_HMAC_SHA256, derive};
     use ring::rand::SystemRandom;
-    use super::*;
     use crate::util::*;
     use std::error::Error;
     use std::fs::*;
