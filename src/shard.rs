@@ -9,6 +9,7 @@ use std::fs::{create_dir_all, read, remove_dir_all, remove_file, write, File, Op
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
+use crate::encrypt::Encrypt;
 
 pub struct Shard {
     path: PathBuf,
@@ -161,9 +162,11 @@ impl Shard {
 
 #[derive(Clone)]
 pub struct Shards {
-    // maybe use better concurrent hashmap impl here in future
+    // Maybe use better concurrent hashmap impl here in future
     shards: Arc<RwLock<HashMap<ShardHash, Shard>>>,
     sync_path: PathBuf,
+    // Can't clone key
+    key: Arc<Encrypt>,
 }
 
 impl Shards {
@@ -171,10 +174,11 @@ impl Shards {
         Shards {
             shards: Arc::new(RwLock::new(HashMap::new())),
             sync_path: PathBuf::from(sync_path),
+            key: Arc::new(Encrypt::new("hunter2")),
         }
     }
 
-    /// Compress, (encrypt?), encode, and move to store folder
+    /// Compress, encrypt, encode, and move to store folder
     ///
     /// Return size of file before encoding.  This is necessary because file may be padded for
     /// encoding.
@@ -182,14 +186,25 @@ impl Shards {
         let temp_folder = Path::new(&self.sync_path).join("temp");
         create_dir_all(&temp_folder).unwrap();
 
+        // Compress
         let temp_file_name = random_string(0.02);
         let (temp_path_compressed, mut temp_file_compressed) =
             self.temp_io_file(&(temp_file_name.clone() + "_compressed"));
         let f_in = File::open(in_path).expect("Failed to open path while staging shard");
         Compress::compress_file(&f_in, &mut temp_file_compressed);
-        let size = temp_file_compressed.seek(SeekFrom::End(0)).expect("Seek error");
         temp_file_compressed.seek(SeekFrom::Start(0)).expect("Seek error");
 
+        // Encrypt
+        let (temp_path_encrypt, mut temp_file_encrypt) =
+            self.temp_io_file(&(temp_file_name.clone() + "_encrypt"));
+        self.key.encrypt_file(&mut temp_file_compressed, &mut temp_file_encrypt);
+        let size = temp_file_encrypt.seek(SeekFrom::End(0)).expect("Seek error");
+        temp_file_encrypt.seek(SeekFrom::Start(0)).expect("Seek error");
+        temp_file_compressed.seek(SeekFrom::Start(0)).expect("Seek error");
+        temp_file_compressed.set_len(0).unwrap(); // try to not actually write anything to disk
+        let _ = remove_file(temp_path_compressed);
+
+        // RS-encode
         let mut temp_shard_paths: Vec<PathBuf> = Vec::new();
         let mut temp_shard_files: Vec<File> = Vec::new();
         for i in 0..(crate::util::DATA_SHARDS + crate::util::PARITY_SHARDS) {
@@ -198,13 +213,13 @@ impl Shards {
             temp_shard_paths.push(temp_shard_path);
             temp_shard_files.push(temp_shard_file);
         }
-        temp_file_compressed.seek(SeekFrom::Start(0)).expect("Seek error");
         let rs_encoder = RSEnoder::new();
-        rs_encoder.encode_file(&mut temp_file_compressed, &mut temp_shard_files);
-        temp_file_compressed.seek(SeekFrom::Start(0)).expect("Seek error");
-        temp_file_compressed.set_len(0).unwrap(); // try to not actually write anything to disk
-        let _ = remove_file(temp_path_compressed);
+        rs_encoder.encode_file(&mut temp_file_encrypt, &mut temp_shard_files);
+        temp_file_encrypt.seek(SeekFrom::Start(0)).expect("Seek error");
+        temp_file_encrypt.set_len(0).unwrap(); // try to not actually write anything to disk
+        let _ = remove_file(temp_path_encrypt);
 
+        // Move to store folder
         let shard_hashes = temp_shard_files
             .drain(..)
             .enumerate()
@@ -228,14 +243,15 @@ impl Shards {
 
     /// Checkout a single "blob"
     ///
-    /// Decode shards, (decrypt?), decompres, and copy output to sync folder.
+    /// Decode shards, decrypt, decompres, and copy output to sync folder.
     /// All based on file streaming so should be able to checkout huge files.
     pub fn checkout(&mut self, hash: String, size: usize, shard_hashes: Vec<String>, out_paths: Vec<PathBuf>) {
         trace!("Checking out {}", hash);
         let temp_folder = Path::new(&self.sync_path).join("temp");
         create_dir_all(&temp_folder).unwrap();
-        let rs_encoder = RSEnoder::new();
 
+        // RS-decode
+        let rs_encoder = RSEnoder::new();
         let mut shard_files: Vec<Option<File>> = Vec::new();
         for shard_hash in shard_hashes {
             if !self.all_chunks_received(&shard_hash) {
@@ -251,14 +267,28 @@ impl Shards {
         let (temp_path_decoded, mut temp_file_decoded) = self.temp_io_file(&(hash.clone() + "_decoded"));
         rs_encoder.decode_file(&mut shard_files, &mut temp_file_decoded);
         temp_file_decoded.set_len(size as u64).unwrap();
-
         temp_file_decoded.seek(SeekFrom::Start(0)).expect("Seek error");
-        let (temp_path_decompressed, mut temp_file_decompressed) = self.temp_io_file(&(hash.clone() + "_decompressed"));
-        Compress::decompress_file(&temp_file_decoded, &mut temp_file_decompressed);
 
+        // Decrypt
+        let (temp_path_decrypt, mut temp_file_decrypt) =
+            self.temp_io_file(&(hash.clone() + "_decrypt"));
+        self.key.decrypt_file(&mut temp_file_decoded, &mut temp_file_decrypt);
+        temp_file_decrypt.seek(SeekFrom::Start(0)).expect("Seek error");
+        temp_file_decoded.seek(SeekFrom::Start(0)).expect("Seek error");
+        temp_file_decoded.set_len(0).unwrap(); // try to not actually write anything to disk
+        let _ = remove_file(temp_path_decoded);
+        
+        // Decompress
+        let (temp_path_decompressed, mut temp_file_decompressed) = self.temp_io_file(&(hash.clone() + "_decompressed"));
+        Compress::decompress_file(&temp_file_decrypt, &mut temp_file_decompressed);
         temp_file_decompressed.seek(SeekFrom::Start(0)).expect("Seek error");
+        temp_file_decrypt.seek(SeekFrom::Start(0)).expect("Seek error");
+        temp_file_decrypt.set_len(0).unwrap(); // try to not actually write anything to disk
+        let _ = remove_file(temp_path_decrypt);
+
         assert!(sha256_file(&temp_file_decompressed) == hash);
 
+        // Copy to output path(s)
         let out_paths_len = out_paths.len();
         for (idx, p) in out_paths.iter().enumerate() {
             let real_sync_path = self.sync_path.parent().unwrap().parent().unwrap();
@@ -278,7 +308,6 @@ impl Shards {
                 ));
             }
         }
-        let _ = remove_file(temp_path_decoded);
     }
 
     /// Helper to create a temporary file
