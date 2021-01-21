@@ -43,18 +43,24 @@ Also generates perf data to view with $ perf report
 [ ] crash: send upload, then download command to same peer
 [ ] test more error cases
 [ ] more integration tests
+  [ ] verify test
+  [ ] download test
+  [ ] restart test
 [ ] fix windows integration test
 [ ] sporadic integration test failure
 [ ] authenticate important payload commands
+[ ] setup real relay peer on holtzner? vps
+[ ] save certificates to .sib folder
  B
 [ ] STUN server.  (Use irc channel as backup STUN server)
-[ ] encryption
-    [ ] Quic protocol encryption
-    [ ] split file tree in to list of shards and encrypt the rest
-    [ ] broadcast channel safer
+[ ] split file tree in to list of shards and encrypt the rest
 [ ] show download status
 [ ] show upload status
+[ ] save all other peer's certificates
  C
+[ ] auto update
+[ ] broadcast channel safer
+[ ] Quic protocol encryption
 [ ] RAM gets huge sometimes (2GB).  Think it might be quic congestion window buffer
 [ ] Checkout should only remove files that file tree says to remove instead of all files
 [ ] Checkout should not overwrite local changes (make copy with slightly different name)
