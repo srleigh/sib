@@ -342,8 +342,8 @@ impl Net {
 
         let mut cert_path = PathBuf::from(std::env::current_dir().unwrap());
         let mut key_path = cert_path.clone();
-        cert_path.push(".sib/cert.crt");
-        key_path.push(".sib/cert.key");
+        cert_path.push("cert.crt");
+        key_path.push("cert.key");
         if !cert_path.exists() || !key_path.exists() {
             let _ = create_dir_all(cert_path.parent().unwrap());
             let subject_alt_names = vec!["sib.test".to_string(), "localhost".to_string()];
