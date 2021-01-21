@@ -1,6 +1,6 @@
 use crate::net_quiche::Net;
-use crate::payloads::{Clean, Payload, Verify};
-use log::{debug, info, trace, warn};
+use crate::payloads::{Clean, Payload, Verify, payload_to_str};
+use log::{error, debug, info, trace, warn};
 use std::error::Error;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::{thread, time};
@@ -27,31 +27,56 @@ impl Cli {
 
     pub fn exit(&mut self) -> Result<(), Box<dyn Error>> {
         self.send(Payload::Exit)?;
+        self.close_quic()?;
         Ok(())
     }
 
     pub fn upload(&mut self) -> Result<(), Box<dyn Error>> {
         self.send(Payload::Upload(0))?;
+        self.close_quic()?;
         Ok(())
     }
 
+    /// Detect if we can connect with peer
+    ///
+    /// Latency calculation here is huge because it includes
+    /// connection setup.
     pub fn ping(&mut self) -> Result<(), Box<dyn Error>> {
+        let start = time::Instant::now();
         self.send(Payload::Ping)?;
-        Ok(())
+        if let Some(payload) = self.wait_for_payload(){
+            info!("Got payload {}", payload_to_str(&payload));
+            match payload {
+                Payload::Pong => {
+                    info!("Latency {}ms", start.elapsed().as_millis());
+                },
+                _ => {},
+            }
+            self.close_quic()?;
+            Ok(())
+        }
+        else{
+            self.close_quic()?;
+            error!("Never got response from peer");
+            Err("")?
+        }
     }
 
     pub fn download(&mut self) -> Result<(), Box<dyn Error>> {
         self.send(Payload::Download(0))?;
+        self.close_quic()?;
         Ok(())
     }
 
     pub fn clean(&mut self) -> Result<(), Box<dyn Error>> {
         self.send(Payload::Clean(Clean::Init(0)))?;
+        self.close_quic()?;
         Ok(())
     }
 
     pub fn verify(&mut self) -> Result<(), Box<dyn Error>> {
         self.send(Payload::Verify(Verify::Init(0)))?;
+        self.close_quic()?;
         Ok(())
     }
 
@@ -100,7 +125,23 @@ impl Cli {
             self.net.cycle();
             thread::sleep(time::Duration::from_millis(1));
         }
-        self.close_quic()?;
         Ok(())
+    }
+
+    fn wait_for_payload(&mut self) -> Option<Payload> {
+        // try for 5 sec
+        for _i in 0..5000 {
+            self.net.cycle();
+            if let Some((raw_payload, _addr)) = self.net.recv_any_quic_packet() {
+                if let Ok(payload) = Payload::decode(&raw_payload[..]) {
+                    return Some(payload);
+                } else {
+                    error!("Quic packet decoding error.");
+                    return None;
+                }
+            }
+            thread::sleep(time::Duration::from_millis(1));
+        }
+        return None;
     }
 }
