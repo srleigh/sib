@@ -16,7 +16,7 @@ impl Encrypt {
     pub fn encrypt_file(&self, f_in: &mut File, f_out: &mut File) {
         let mut data = Vec::new();
         f_in.read_to_end(&mut data).unwrap();
-        let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];  // TODO this is bad
         let best_nonce = Nonce::assume_unique_for_key(nonce);
         let additional_data = Aad::empty();
         let _output_size = self.key
@@ -38,7 +38,7 @@ impl Encrypt {
     }
 
     fn derive_key(password: &str) -> LessSafeKey {
-        let salt = [0, 1, 2, 3, 4, 5, 6, 7];
+        let salt = [0, 1, 2, 3, 4, 5, 6, 7];  // TODO this is bad
         let mut key = [0; 32];
         let n = std::num::NonZeroU32::new(100_000).unwrap();
         derive(PBKDF2_HMAC_SHA256, n, &salt, &password.as_bytes()[..], &mut key);

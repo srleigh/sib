@@ -72,7 +72,7 @@ impl Drop for TestBaseTwoPeer {
     fn drop(&mut self) {
         self.get_cli(self.port).exit().unwrap();
         self.get_cli(self.port+1).exit().unwrap();
-        wait_for_count(&self.rx, 2, time::Duration::from_secs(5));
+        wait_for_count(&self.rx, 2, time::Duration::from_secs(5));  // TODO this is waaay slow
 
         let p1 = self.p1_thread.take();
         p1.unwrap().join().unwrap();

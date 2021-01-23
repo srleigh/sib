@@ -50,7 +50,6 @@ Also generates perf data to view with $ perf report
 [ ] sporadic integration test failure
 [ ] authenticate important payload commands
 [ ] setup real relay peer on holtzner? vps
-[ ] save certificates to .sib folder
  B
 [ ] STUN server.  (Use irc channel as backup STUN server)
 [ ] split file tree in to list of shards and encrypt the rest
@@ -76,7 +75,7 @@ Also generates perf data to view with $ perf report
 [ ] ipv6
 [ ] show progress info (eg. upload/download)
 [ ] test on mac/pi?
-[ ] Create documentation in HTML with diagrams in Mermaid!
+[ ] Create documentation in HTML with diagrams (in Mermaid?)
 [ ] Partial folder sync
 [ ] Handle multiple uploads and downloads (non-concurrent)
 [ ] Upload new PeerId json to all peers
@@ -92,6 +91,7 @@ Also generates perf data to view with $ perf report
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] save certificates to .sib folder
 [x] encrypt shards (rust crate: snow or ring)
 [x] rebalance shards on peer change
 [x] read/write account info to file

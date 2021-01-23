@@ -340,7 +340,11 @@ impl Net {
         use std::fs::{create_dir_all, write};
         let mut config = Net::default_config();
 
+        let sib_path = Path::new(&std::env::current_dir().unwrap()).join(".sib");
         let mut cert_path = PathBuf::from(std::env::current_dir().unwrap());
+        if sib_path.exists() {
+            cert_path = PathBuf::from(sib_path);
+        }
         let mut key_path = cert_path.clone();
         cert_path.push("cert.crt");
         key_path.push("cert.key");
