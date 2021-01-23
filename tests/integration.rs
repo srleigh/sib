@@ -27,7 +27,6 @@ struct TestBaseTwoPeer {
     pub port: u16,
     pub p1_thread: Option<thread::JoinHandle<()>>,
     pub p2_thread: Option<thread::JoinHandle<()>>,
-
 }
 
 impl TestBaseTwoPeer {
@@ -73,7 +72,7 @@ impl Drop for TestBaseTwoPeer {
     fn drop(&mut self) {
         self.get_cli(self.port).exit().unwrap();
         self.get_cli(self.port+1).exit().unwrap();
-        wait_for_count(&self.rx, 2, time::Duration::from_millis(1000));
+        wait_for_count(&self.rx, 2, time::Duration::from_secs(5));
 
         let p1 = self.p1_thread.take();
         p1.unwrap().join().unwrap();
