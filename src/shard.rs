@@ -9,7 +9,7 @@ use std::fs::{create_dir_all, read, remove_dir_all, remove_file, write, File, Op
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
-use crate::encrypt::Encrypt;
+use crate::crypto::Crypto;
 
 pub struct Shard {
     path: PathBuf,
@@ -166,7 +166,7 @@ pub struct Shards {
     shards: Arc<RwLock<HashMap<ShardHash, Shard>>>,
     sync_path: PathBuf,
     // Can't clone key
-    key: Arc<Encrypt>,
+    key: Arc<Crypto>,
 }
 
 impl Shards {
@@ -174,7 +174,7 @@ impl Shards {
         Shards {
             shards: Arc::new(RwLock::new(HashMap::new())),
             sync_path: PathBuf::from(sync_path),
-            key: Arc::new(Encrypt::new("hunter2")),
+            key: Arc::new(Crypto::new("hunter2")),
         }
     }
 

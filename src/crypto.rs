@@ -2,18 +2,23 @@ use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, CHACHA20_POLY1305};
 use ring::pbkdf2::{PBKDF2_HMAC_SHA256, derive};
 use std::fs::File;
 use std::io::{Read, Write};
-use ring::signature::Signature;
-use ring::signature::*;  // TODO what is specific include?
+use ring::signature::{Signature, KeyPair};
 
-pub struct Encrypt {
+/// Maintains two keys
+///
+/// One for encrypting and decrypting shards quickly.
+/// One for signing account commands to other peers.
+///
+/// A single password is used as seed for both keys.
+pub struct Crypto {
     key_encrypt: LessSafeKey,
     signing_key_pair: ring::signature::Ed25519KeyPair,
 }
 
-impl Encrypt {
-    pub fn new(password: &str) ->Encrypt {
-        let (key_encrypt, signing_key_pair) = Encrypt::derive_key(password);
-        Encrypt{key_encrypt, signing_key_pair}
+impl Crypto {
+    pub fn new(password: &str) ->Crypto {
+        let (key_encrypt, signing_key_pair) = Crypto::derive_key(password);
+        Crypto{key_encrypt, signing_key_pair}
     }
 
     pub fn encrypt_file(&self, f_in: &mut File, f_out: &mut File) {
@@ -61,12 +66,13 @@ impl Encrypt {
         self.signing_key_pair.sign(message)
     }
     
-    pub fn verify(public_key: ring::signature::UnparsedPublicKey, message: &[u8], sig: ring::signature::Signature) -> bool {
-//        let peer_public_key_bytes = self.key_pair.public_key().as_ref();
-//        let peer_public_key =
-//        ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, peer_public_key_bytes);
-        //peer_public_key.verify(message, sig.as_ref()).is_ok()
+    pub fn verify(raw_public_key: &[u8], message: &[u8], sig: ring::signature::Signature) -> bool {
+        let public_key = ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, raw_public_key);
         public_key.verify(message, sig.as_ref()).is_ok()
+    }
+
+    pub fn raw_public_key(&self) -> Vec<u8> {
+        self.signing_key_pair.public_key().as_ref().to_vec()
     }
 }
 
@@ -97,7 +103,7 @@ mod test {
 
         let mut test_file_in = OpenOptions::new().read(true).write(true).create(true).open(test_path_in)?;
         let mut test_file_temp = OpenOptions::new().read(true).write(true).create(true).open(test_path_temp)?;
-        let encrypt = Encrypt::new("hunter2");
+        let encrypt = Crypto::new("hunter2");
         encrypt.encrypt_file(&mut test_file_in, &mut test_file_temp);
         test_file_temp.flush()?;
         test_file_temp.seek(SeekFrom::Start(0))?;
@@ -117,7 +123,19 @@ mod test {
     }
 
     #[test]
-    fn example() -> Result<(), Box<dyn Error>> {
+    fn sign_verify() -> Result<(), Box<dyn Error>> {
+        init_logger();
+        let crypto = Crypto::new("hunter2");
+        const MESSAGE: &[u8] = b"hello, world";
+        let sig = crypto.sign(MESSAGE);
+        let raw_public_key = crypto.raw_public_key();
+        let verified = Crypto::verify(&raw_public_key[..], MESSAGE, sig);
+        assert!(verified);
+        Ok(())
+    }
+
+    #[test]
+    fn ring_encryption_example() -> Result<(), Box<dyn Error>> {
         // Basic working example party copied from:
         // https://gist.github.com/jaysonsantos/117c1f7623a2fb2c39e47f6cf87860a3
 
@@ -175,7 +193,7 @@ mod test {
         // Sealing key used to encrypt data
         //let sealing_key = SealingKey::new(&CHACHA20_POLY1305, &key).unwrap();
 
-        // Encrypt data into in_out variable
+        // Crypto data into in_out variable
         let _output_size = less_safe
             .seal_in_place_append_tag(best_nonce, additional_data, &mut in_out)
             .unwrap();
@@ -221,14 +239,4 @@ mod test {
         assert!(verified);
         Ok(())
     }
-
-//    #[test]
-//    fn sign_verify() -> Result<(), Box<dyn Error>> {
-//        let s = Sign::new();
-//        const MESSAGE: &[u8] = b"hello, world";
-//        let sig = s.sign(MESSAGE);
-//        let verified = s.verify(MESSAGE, sig);
-//        assert!(verified);
-//        Ok(())
-//    }
 }
