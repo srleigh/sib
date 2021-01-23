@@ -39,6 +39,7 @@ Also generates perf data to view with $ perf report
 
 #### Todo
  A
+[ ] Unit tests way too slow
 [ ] Some speed limit on new chunk requests.  In-flight request limit?
 [ ] crash: send upload, then download command to same peer
 [ ] test more error cases
@@ -57,7 +58,7 @@ Also generates perf data to view with $ perf report
 [ ] show upload status
 [ ] save all other peer's certificates
  C
-[ ] auto update
+[ ] auto update sib executable
 [ ] broadcast channel safer
 [ ] Quic protocol encryption
 [ ] RAM gets huge sometimes (2GB).  Think it might be quic congestion window buffer
