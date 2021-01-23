@@ -2,6 +2,8 @@ use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, CHACHA20_POLY1305};
 use ring::pbkdf2::{PBKDF2_HMAC_SHA256, derive};
 use std::fs::File;
 use std::io::{Read, Write};
+use ring::signature::Signature;
+use ring::signature::*;  // TODO what is specific include?
 
 pub struct Encrypt {
     key: LessSafeKey,
@@ -45,7 +47,23 @@ impl Encrypt {
         let unbounaded_key = UnboundKey::new(&CHACHA20_POLY1305, &key).unwrap();
         let less_safe = LessSafeKey::new(unbounaded_key);
         less_safe
+
+        //let seed: [u8;32] = [1;32];
+        //let key_pair = ring::signature::Ed25519KeyPair::from_seed_unchecked(&seed).unwrap();
+        //Sign{key_pair}
+        //pub key_pair : ring::signature::Ed25519KeyPair,
     }
+
+//    pub fn sign(&self, message: &[u8]) -> ring::signature::Signature{
+//        self.key_pair.sign(message)
+//    }
+//    
+//    pub fn verify(&self, message: &[u8], sig: ring::signature::Signature) -> bool {
+//        let peer_public_key_bytes = self.key_pair.public_key().as_ref();
+//        let peer_public_key =
+//        ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, peer_public_key_bytes);
+//        peer_public_key.verify(message, sig.as_ref()).is_ok()
+//    }
 }
 
 #[cfg(test)]
@@ -53,6 +71,8 @@ mod test {
     use super::*;
     use ring::aead::{Aad, BoundKey, LessSafeKey, Nonce, UnboundKey, OpeningKey, SealingKey, CHACHA20_POLY1305};
     use ring::pbkdf2::{PBKDF2_HMAC_SHA256, derive};
+    use ring::*;
+    use ring::signature::*;
     use ring::rand::SystemRandom;
     use crate::util::*;
     use std::error::Error;
@@ -165,4 +185,46 @@ mod test {
         assert_eq!(content, decrypted);
         Ok(())
     }
+
+    #[test]
+    fn ring_signature_example() -> Result<(), Box<dyn Error>> {
+        // Example taken mostly from 
+        // https://briansmith.org/rustdoc/ring/signature/index.html#signing-and-verifying-with-ed25519
+
+        // Generate a key pair in PKCS#8 (v2) format.
+        let rng = SystemRandom::new();
+        let pkcs8_bytes = signature::Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
+        
+        // Normally the application would store the PKCS#8 file persistently. Later
+        // it would read the PKCS#8 file from persistent storage to use it.
+        
+        let key_pair = signature::Ed25519KeyPair::from_pkcs8(pkcs8_bytes.as_ref()).unwrap();
+
+        const MESSAGE: &[u8] = b"hello, world";
+        let sig = key_pair.sign(MESSAGE);
+
+        // Normally an application would extract the bytes of the signature and
+        // send them in a protocol message to the peer(s). Here we just get the
+        // public key key directly from the key pair.
+        let peer_public_key_bytes = key_pair.public_key().as_ref();
+
+        // Verify the signature of the message using the public key. Normally the
+        // verifier of the message would parse the inputs to this code out of the
+        // protocol message(s) sent by the signer.
+        let peer_public_key =
+        signature::UnparsedPublicKey::new(&signature::ED25519, peer_public_key_bytes);
+        let verified = peer_public_key.verify(MESSAGE, sig.as_ref()).is_ok();
+        assert!(verified);
+        Ok(())
+    }
+
+//    #[test]
+//    fn sign_verify() -> Result<(), Box<dyn Error>> {
+//        let s = Sign::new();
+//        const MESSAGE: &[u8] = b"hello, world";
+//        let sig = s.sign(MESSAGE);
+//        let verified = s.verify(MESSAGE, sig);
+//        assert!(verified);
+//        Ok(())
+//    }
 }
