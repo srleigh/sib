@@ -6,13 +6,14 @@ use ring::signature::Signature;
 use ring::signature::*;  // TODO what is specific include?
 
 pub struct Encrypt {
-    key: LessSafeKey,
+    key_encrypt: LessSafeKey,
+    signing_key_pair: ring::signature::Ed25519KeyPair,
 }
 
 impl Encrypt {
     pub fn new(password: &str) ->Encrypt {
-        let key = Encrypt::derive_key(password);
-        Encrypt{key}
+        let (key_encrypt, signing_key_pair) = Encrypt::derive_key(password);
+        Encrypt{key_encrypt, signing_key_pair}
     }
 
     pub fn encrypt_file(&self, f_in: &mut File, f_out: &mut File) {
@@ -21,7 +22,7 @@ impl Encrypt {
         let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];  // TODO this is bad
         let best_nonce = Nonce::assume_unique_for_key(nonce);
         let additional_data = Aad::empty();
-        let _output_size = self.key
+        let _output_size = self.key_encrypt
             .seal_in_place_append_tag(best_nonce, additional_data, &mut data)
             .unwrap();
         f_out.write_all(&data).unwrap();
@@ -33,37 +34,40 @@ impl Encrypt {
         let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
         let best_nonce = Nonce::assume_unique_for_key(nonce);
         let additional_data = Aad::empty();
-        let decrypted = self.key
+        let decrypted = self.key_encrypt
             .open_in_place(best_nonce, additional_data, &mut data)
             .unwrap();
         f_out.write_all(&decrypted).unwrap();
     }
 
-    fn derive_key(password: &str) -> LessSafeKey {
+    fn derive_key(password: &str) -> (LessSafeKey, ring::signature::Ed25519KeyPair) {
         let salt = [0, 1, 2, 3, 4, 5, 6, 7];  // TODO this is bad
         let mut key = [0; 32];
         let n = std::num::NonZeroU32::new(100_000).unwrap();
         derive(PBKDF2_HMAC_SHA256, n, &salt, &password.as_bytes()[..], &mut key);
         let unbounaded_key = UnboundKey::new(&CHACHA20_POLY1305, &key).unwrap();
         let less_safe = LessSafeKey::new(unbounaded_key);
-        less_safe
 
-        //let seed: [u8;32] = [1;32];
-        //let key_pair = ring::signature::Ed25519KeyPair::from_seed_unchecked(&seed).unwrap();
-        //Sign{key_pair}
-        //pub key_pair : ring::signature::Ed25519KeyPair,
+        let salt = [7, 6, 5, 4, 3, 2, 1, 0];  // TODO this is bad
+        let mut key = [0; 32];
+        let n = std::num::NonZeroU32::new(100_000).unwrap();
+        derive(PBKDF2_HMAC_SHA256, n, &salt, &password.as_bytes()[..], &mut key);
+        let key_pair = ring::signature::Ed25519KeyPair::from_seed_unchecked(&key).unwrap();
+
+        (less_safe, key_pair)
     }
 
-//    pub fn sign(&self, message: &[u8]) -> ring::signature::Signature{
-//        self.key_pair.sign(message)
-//    }
-//    
-//    pub fn verify(&self, message: &[u8], sig: ring::signature::Signature) -> bool {
+    pub fn sign(&self, message: &[u8]) -> ring::signature::Signature{
+        self.signing_key_pair.sign(message)
+    }
+    
+    pub fn verify(public_key: ring::signature::UnparsedPublicKey, message: &[u8], sig: ring::signature::Signature) -> bool {
 //        let peer_public_key_bytes = self.key_pair.public_key().as_ref();
 //        let peer_public_key =
 //        ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, peer_public_key_bytes);
-//        peer_public_key.verify(message, sig.as_ref()).is_ok()
-//    }
+        //peer_public_key.verify(message, sig.as_ref()).is_ok()
+        public_key.verify(message, sig.as_ref()).is_ok()
+    }
 }
 
 #[cfg(test)]
