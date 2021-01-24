@@ -4,11 +4,10 @@ use sib::swarm::*;
 use sib::util::*;
 use std::fs::*;
 use std::time::*;
-//use log::*;
 
 /// Measure how long it takes to simply start and stop some peers
 fn create_destroy(c: &mut Criterion) {
-    //setup_logger(LevelFilter::Info);
+    init_logger();
     let mut group = c.benchmark_group("create_destroy");
     let twenty_sec = Duration::new(20, 0);
     group.measurement_time(twenty_sec);
@@ -26,8 +25,9 @@ fn create_destroy(c: &mut Criterion) {
 }
 
 fn stage(c: &mut Criterion) {
+    init_logger();
     let mut group = c.benchmark_group("stage");
-    group.throughput(Throughput::Bytes(1024 * 10));
+    group.throughput(Throughput::Bytes(1024 * 10 * 1024));
     let twenty_sec = Duration::new(20, 0);
     group.measurement_time(twenty_sec);
     group.sampling_mode(SamplingMode::Flat);
@@ -46,6 +46,7 @@ fn stage(c: &mut Criterion) {
 }
 
 fn upload_two_peers_many_files(c: &mut Criterion) {
+    init_logger();
     let name = String::from("upload_two_peers_many_files");
     let num_peers = 2;
     let measure_upload = true;
@@ -64,6 +65,7 @@ fn upload_two_peers_many_files(c: &mut Criterion) {
 }
 
 fn download_two_peers_many_files(c: &mut Criterion) {
+    init_logger();
     let name = String::from("download_two_peers_many_files");
     let num_peers = 2;
     let measure_upload = false;
@@ -83,6 +85,7 @@ fn download_two_peers_many_files(c: &mut Criterion) {
 
 /// Download 100MB
 fn download_huge(c: &mut Criterion) {
+    init_logger();
     let name = String::from("download_huge");
     let num_peers = 2;
     let measure_upload = false;
@@ -101,6 +104,7 @@ fn download_huge(c: &mut Criterion) {
 }
 
 fn download_basic(c: &mut Criterion) {
+    init_logger();
     let name = String::from("download_basic");
     let num_peers = 8;
     let measure_upload = false;

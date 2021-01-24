@@ -581,7 +581,7 @@ impl Peer {
             .map(|x| x.path())
             .collect();
         for account_path in account_dirs {
-            self.accounts.read(&account_path);
+            self.accounts.read_config(&account_path);
         }
     }
 
@@ -589,7 +589,7 @@ impl Peer {
         let accounts: Vec<i16> = self.accounts.accounts.keys().map(|x| *x).collect();
         for account in accounts {
             let account_path = Path::new(&self.sync_path).join(".sib").join(account.to_string());
-            self.accounts.write(&account_path);
+            self.accounts.write_config(&account_path);
             //self.local_fs.get_mut(account).unwrap().flush();  // TODO
         }
     }

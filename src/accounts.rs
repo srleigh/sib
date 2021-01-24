@@ -6,21 +6,18 @@ use std::path::Path;
 use crate::local_fs::{LocalFS, RequestBy};
 use log::warn;
 
-type StorageConfig = Vec<PeerShardAssignment>;
-
 pub struct Accounts {
     pub accounts: HashMap<i16, Account>, // key: account num
 }
 
 pub struct Account {
-    storage_config: StorageConfig,
+    config: AccountConfig,
     pub local_fs: LocalFS,
 }
 
-impl Account {
-    pub fn new(account_path: &Path) -> Account {
-        Account {storage_config: StorageConfig::new(), local_fs: LocalFS::new(account_path)}
-    }
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub struct AccountConfig {
+    pub storage : Vec<PeerShardAssignment>,
 }
 
 /// Which peer shall store which shards
@@ -85,7 +82,7 @@ impl Accounts {
                 return account.local_fs.verify(hash, &my_shards);
             }
             warn!("Tried to verify account without this peer: {:?}, account: {:?}", peer_num, account_num);
-            warn!("{:?}", account.storage_config);
+            warn!("{:?}", account.config.storage);
             return false;
         }
         else
@@ -98,7 +95,7 @@ impl Accounts {
 
     pub fn get_shards(&self, account_num: i16, peer_num: i16) -> Option<Vec<bool>> {
         if let Some(account) = self.accounts.get(&account_num) {
-            for entry in &account.storage_config {
+            for entry in &account.config.storage {
                 if entry.peer_num == peer_num {
                     return Some(entry.shards.clone());
                 }
@@ -111,7 +108,7 @@ impl Accounts {
     /// Get the peer that stores a given shard
     pub fn get_peer_num(&self, account_num: i16, shard_idx: usize) -> i16 {
         if let Some(account) = self.accounts.get(&account_num) {
-            for entry in &account.storage_config {
+            for entry in &account.config.storage {
                 if entry.shards[shard_idx] {
                     return entry.peer_num;
                 }
@@ -125,27 +122,39 @@ impl Accounts {
             peer_num,
             shards: string_to_vec_bool(shards),
         };
-        self.accounts.entry(account_num).or_insert(Account::new(account_path)).storage_config.push(ps);
+        self.accounts.entry(account_num).or_insert(Account::new(account_path)).config.storage.push(ps);
     }
 
-    pub fn read(&mut self, path: &Path) {
+    /// Read account config json file
+    pub fn read_config(&mut self, path: &Path) {
         let account_json_path = Path::new(path).join("account.json");
         let json_str =
             read_to_string(&account_json_path).expect(&format!("Could not open peer ID file: {:?}", account_json_path));
-        let ps: Vec<PeerShardAssignment> = serde_json::from_str(&json_str).expect("Could not parse peer ID json file");
+        let account_config: AccountConfig = serde_json::from_str(&json_str).expect("Could not parse account config json file");
         let account_num: i16 = path.file_name().unwrap().to_str().unwrap().parse().unwrap();
-        for p in ps {
-            self.accounts.entry(account_num).or_insert(Account::new(path)).storage_config.push(p);
-        }
+        self.accounts.entry(account_num).or_insert(Account::new(path)).config = account_config;
     }
 
-    pub fn write(&self, path: &Path) {
+    /// Write account config json file
+    pub fn write_config(&self, path: &Path) {
         let _ = std::fs::create_dir_all(&path);
         let account_num: i16 = path.file_name().unwrap().to_str().unwrap().parse().unwrap();
         let account_json_path = Path::new(path).join("account.json");
-        let json_str = serde_json::to_string_pretty(&self.accounts.get(&account_num).unwrap().storage_config)
-            .expect("Could not encode peer IDs to json format");
+        let json_str = serde_json::to_string_pretty(&self.accounts.get(&account_num).unwrap().config)
+            .expect("Could not encode account config to json format");
         write(&account_json_path, json_str).expect("Could not write peer IDs to json file");
+    }
+}
+
+impl Account {
+    pub fn new(account_path: &Path) -> Account {
+        Account {config: AccountConfig::new(), local_fs: LocalFS::new(account_path)}
+    }
+}
+
+impl AccountConfig {
+    pub fn new() -> AccountConfig {
+        AccountConfig{ storage: Vec::new() }
     }
 }
 
@@ -156,9 +165,24 @@ mod test {
     use std::fs::*;
     use std::net::*;
     use std::result::Result;
+    use crate::util::*;
 
     #[test]
     fn read_write() -> Result<(), Box<dyn Error>> {
+        init_logger();
+        let mut test_path = std::env::current_dir()?;
+        test_path.push("test_accounts_read_write/.sib/0");
+        let _ = create_dir_all(&test_path);
+
+        let accounts_before = Accounts::new_default_test(&test_path, 2);
+        accounts_before.write_config(&test_path);
+
+        let mut accounts_after = Accounts::new_default_test(&test_path, 3);
+        accounts_after.read_config(&test_path);
+
+        let config_before = accounts_before.accounts.get(&0).unwrap().config.clone();
+        let config_after = accounts_after.accounts.get(&0).unwrap().config.clone();
+        assert_eq!(config_before, config_after);
         Ok(())
     }
 }
