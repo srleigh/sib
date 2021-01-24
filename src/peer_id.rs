@@ -125,13 +125,15 @@ impl PeerIds {
         peer.clone()
     }
 
-    pub fn get_peer_num_by_addr(&self, addr: &SocketAddr) -> i16 {
-        let peer = self
+    pub fn get_peer_num_by_addr(&self, addr: &SocketAddr) -> Option<i16> {
+        let maybe_peer = self
             .ids
             .iter()
-            .find(|x| x.addr == *addr)
-            .expect("Tried to get peer num by address, but peer with address not found");
-        peer.peer_num
+            .find(|x| x.addr == *addr);
+        if let Some(peer) = maybe_peer {
+            return Some(peer.peer_num);
+        }
+        return None;
     }
 }
 

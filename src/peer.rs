@@ -369,8 +369,13 @@ impl Peer {
     }
 
     pub fn process_connections(&mut self, connections: Connections, addr: SocketAddr) {
-        let peer_num = self.peer_ids.get_peer_num_by_addr(&addr);
-        self.peer_connections.insert(peer_num, connections.peer_nums);
+        let maybe_peer_num = self.peer_ids.get_peer_num_by_addr(&addr);
+        if let Some(peer_num) = maybe_peer_num{
+            self.peer_connections.insert(peer_num, connections.peer_nums);
+        }
+        else{
+            warn!("[{}] Tried to add relay connection but could not find relay peer by address {:?}", self.peer_num, addr);
+        }
     }
 
     pub fn process_verify(&mut self, verify_type: Verify) {
@@ -511,14 +516,15 @@ impl Peer {
         if self.net.is_established(addr) {
             self.net.send_quic_packet(&encoded, addr);
         } else {
-            let peer_num = self.peer_ids.get_peer_num_by_addr(&addr);
-            if let Some(addr) = self.find_relay(peer_num) {
-                let relay_payload = Payload::Relay(Relay {
-                    peer_num,
-                    payload: encoded,
-                });
-                let encoded = relay_payload.encode().unwrap();
-                self.net.send_quic_packet(&encoded, addr);
+            if let Some(peer_num) = self.peer_ids.get_peer_num_by_addr(&addr){
+                if let Some(addr) = self.find_relay(peer_num) {
+                    let relay_payload = Payload::Relay(Relay {
+                        peer_num,
+                        payload: encoded,
+                    });
+                    let encoded = relay_payload.encode().unwrap();
+                    self.net.send_quic_packet(&encoded, addr);
+                }
             }
         }
     }
@@ -651,10 +657,16 @@ mod test {
 
         // give peers 0,2 wrong address to eachother.  They will try to communicate through peer 1
         let wrong_addr: SocketAddr = "127.0.0.1:1000".parse().unwrap();
-        swarm.peers[0].peer_ids.ids[2].addr = wrong_addr;
-        swarm.peers[2].peer_ids.ids[0].addr = wrong_addr;
+        for pnum in 0..=2{
+            if swarm.peers[0].peer_ids.ids[pnum].peer_num == 2{
+                swarm.peers[0].peer_ids.ids[pnum].addr = wrong_addr;
+            }
+            if swarm.peers[2].peer_ids.ids[pnum].peer_num == 0{
+                swarm.peers[2].peer_ids.ids[pnum].addr = wrong_addr;
+            }
+        }
 
-        // force peer 1 to already forward current quic connections (to make fast test)
+        // force peer 1 to already share current quic connections (to make fast test)
         swarm.peers[1].last_forward_connection_time = Instant::now() - ten_sec;
         swarm.cycle(10);
         swarm.peers[0].process_upload(0);
