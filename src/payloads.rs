@@ -1,4 +1,4 @@
-use crate::util::{ShardHash, CHUNK_SIZE};
+use crate::util::ShardHash;
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 

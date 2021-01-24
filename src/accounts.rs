@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::fs::{read_to_string, write};
 use std::path::Path;
 use crate::local_fs::{LocalFS, RequestBy};
+use crate::crypto::Crypto;
 use log::warn;
 
 pub struct Accounts {
@@ -13,11 +14,15 @@ pub struct Accounts {
 pub struct Account {
     config: AccountConfig,
     pub local_fs: LocalFS,
+    /// Private key of owner of account.  Used for signing and encrypt/decrypting.
+    master_key: Option<Crypto>
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct AccountConfig {
     pub storage : Vec<PeerShardAssignment>,
+    /// Public key of owner of account
+    pub public_key: Vec<u8>,
 }
 
 /// Which peer shall store which shards
@@ -148,13 +153,23 @@ impl Accounts {
 
 impl Account {
     pub fn new(account_path: &Path) -> Account {
-        Account {config: AccountConfig::new(), local_fs: LocalFS::new(account_path)}
+        Account {config: AccountConfig::new(), local_fs: LocalFS::new(account_path), master_key: None}
+    }
+
+    pub fn set_master_key(&mut self, password: &str) {
+        let master_key = Crypto::new(password);
+        self.config.public_key = master_key.raw_public_key();
+        self.master_key = Some(master_key);
+    }
+
+    pub fn verify(&self, message: &[u8], sig: ring::signature::Signature) -> bool {
+        Crypto::verify(&self.config.public_key, message, sig)
     }
 }
 
 impl AccountConfig {
     pub fn new() -> AccountConfig {
-        AccountConfig{ storage: Vec::new() }
+        AccountConfig{ storage: Vec::new(), public_key: Vec::new() }
     }
 }
 
