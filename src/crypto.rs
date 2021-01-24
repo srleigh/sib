@@ -48,14 +48,20 @@ impl Crypto {
     fn derive_key(password: &str) -> (LessSafeKey, ring::signature::Ed25519KeyPair) {
         let salt = [0, 1, 2, 3, 4, 5, 6, 7];  // TODO this is bad
         let mut key = [0; 32];
-        let n = std::num::NonZeroU32::new(100_000).unwrap();
+        #[cfg(not(test))]
+        let n = std::num::NonZeroU32::new(100_000).unwrap();  // really slow for testing
+        #[cfg(test)]
+        let n = std::num::NonZeroU32::new(100).unwrap();
         derive(PBKDF2_HMAC_SHA256, n, &salt, &password.as_bytes()[..], &mut key);
         let unbounaded_key = UnboundKey::new(&CHACHA20_POLY1305, &key).unwrap();
         let less_safe = LessSafeKey::new(unbounaded_key);
 
         let salt = [7, 6, 5, 4, 3, 2, 1, 0];  // TODO this is bad
         let mut key = [0; 32];
-        let n = std::num::NonZeroU32::new(100_000).unwrap();
+        #[cfg(not(test))]
+        let n = std::num::NonZeroU32::new(100_000).unwrap();  // really slow for testing
+        #[cfg(test)]
+        let n = std::num::NonZeroU32::new(100).unwrap();
         derive(PBKDF2_HMAC_SHA256, n, &salt, &password.as_bytes()[..], &mut key);
         let key_pair = ring::signature::Ed25519KeyPair::from_seed_unchecked(&key).unwrap();
 

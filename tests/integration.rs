@@ -56,7 +56,7 @@ impl TestBaseTwoPeer {
         });
 
         // wait for peers to start up
-        wait_for_count(&rx, 2, time::Duration::from_millis(1000));
+        wait_for_count(&rx, 2, time::Duration::from_secs(5));  // long startup time to generate crypto keys
 
         TestBaseTwoPeer{test_path: PathBuf::from(test_path), rx, tx, port, p1_thread: Some(p1_thread), p2_thread: Some(p2_thread)}
     }
@@ -72,7 +72,7 @@ impl Drop for TestBaseTwoPeer {
     fn drop(&mut self) {
         self.get_cli(self.port).exit().unwrap();
         self.get_cli(self.port+1).exit().unwrap();
-        wait_for_count(&self.rx, 2, time::Duration::from_secs(5));  // TODO this is waaay slow
+        wait_for_count(&self.rx, 2, time::Duration::from_secs(5));
 
         let p1 = self.p1_thread.take();
         p1.unwrap().join().unwrap();
@@ -84,6 +84,7 @@ impl Drop for TestBaseTwoPeer {
 
 #[test]
 fn integration_smoke() -> Result<(), Box<dyn Error>> {
+    init_logger();
     let _base = TestBaseTwoPeer::new("integration_smoke");
     Ok(())
 }
