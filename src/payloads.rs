@@ -9,8 +9,8 @@ pub enum Payload {
     Ping,
     Pong,
     Exit,
-    Upload(i16),   // account
-    Download(i16), // account
+    Upload(String),   // account
+    Download(String), // account
     Verify(Verify),
     Clean(Clean),
     PeerId(PeerId),
@@ -55,13 +55,13 @@ pub struct Relay {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum Clean {
-    Init(i16), // Shall send clean command to all peers (account)
-    Do(i16),   // Shall clean (account)
+    Init(String), // Shall send clean command to all peers (account)
+    Do(String),   // Shall clean (account)
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct Head {
-    pub account: i16,
+    pub account: String,
     pub file_tree_hash: ShardHash,
     pub file_tree_size: u64,
     pub uploading_peer: i16,
@@ -87,14 +87,14 @@ pub struct PeerId {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum Verify {
-    Init(i16),                    // account
-    Request(i16, i16, ShardHash), // (requester peer_num, account, file tree hash)
-    Success(i16, i16, bool),      // (sender peer_num, account, verify success)
+    Init(String),                    // account
+    Request(i16, String, ShardHash), // (requester peer_num, account, file tree hash)
+    Success(i16, String, bool),      // (sender peer_num, account, verify success)
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct SaveChunk {
-    pub account: i16,
+    pub account: String,
     pub hash: ShardHash,
     pub shard_size: u64,
     pub chunk_idx: u64,
@@ -103,14 +103,14 @@ pub struct SaveChunk {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct RequestChunk {
-    pub account: i16,
+    pub account: String,
     pub requester_peer_num: i16,
     pub hash: ShardHash,
     pub chunk_idx: u64,
 }
 
 impl RequestChunk {
-    pub fn new(account: i16, requester_peer_num: i16, hash: ShardHash, chunk_idx: u64) -> RequestChunk {
+    pub fn new(account: String, requester_peer_num: i16, hash: ShardHash, chunk_idx: u64) -> RequestChunk {
         RequestChunk {
             account,
             requester_peer_num,

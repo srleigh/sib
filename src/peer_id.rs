@@ -126,10 +126,7 @@ impl PeerIds {
     }
 
     pub fn get_peer_num_by_addr(&self, addr: &SocketAddr) -> Option<i16> {
-        let maybe_peer = self
-            .ids
-            .iter()
-            .find(|x| x.addr == *addr);
+        let maybe_peer = self.ids.iter().find(|x| x.addr == *addr);
         if let Some(peer) = maybe_peer {
             return Some(peer.peer_num);
         }

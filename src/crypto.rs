@@ -1,8 +1,8 @@
 use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, CHACHA20_POLY1305};
-use ring::pbkdf2::{PBKDF2_HMAC_SHA256, derive};
+use ring::pbkdf2::{derive, PBKDF2_HMAC_SHA256};
+use ring::signature::{KeyPair, Signature};
 use std::fs::File;
 use std::io::{Read, Write};
-use ring::signature::{Signature, KeyPair};
 
 /// Maintains two keys
 ///
@@ -16,18 +16,22 @@ pub struct Crypto {
 }
 
 impl Crypto {
-    pub fn new(password: &str) ->Crypto {
+    pub fn new(password: &str) -> Crypto {
         let (key_encrypt, signing_key_pair) = Crypto::derive_key(password);
-        Crypto{key_encrypt, signing_key_pair}
+        Crypto {
+            key_encrypt,
+            signing_key_pair,
+        }
     }
 
     pub fn encrypt_file(&self, f_in: &mut File, f_out: &mut File) {
         let mut data = Vec::new();
         f_in.read_to_end(&mut data).unwrap();
-        let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];  // TODO this is bad
+        let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; // TODO this is bad
         let best_nonce = Nonce::assume_unique_for_key(nonce);
         let additional_data = Aad::empty();
-        let _output_size = self.key_encrypt
+        let _output_size = self
+            .key_encrypt
             .seal_in_place_append_tag(best_nonce, additional_data, &mut data)
             .unwrap();
         f_out.write_all(&data).unwrap();
@@ -39,27 +43,28 @@ impl Crypto {
         let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
         let best_nonce = Nonce::assume_unique_for_key(nonce);
         let additional_data = Aad::empty();
-        let decrypted = self.key_encrypt
+        let decrypted = self
+            .key_encrypt
             .open_in_place(best_nonce, additional_data, &mut data)
             .unwrap();
         f_out.write_all(&decrypted).unwrap();
     }
 
     fn derive_key(password: &str) -> (LessSafeKey, ring::signature::Ed25519KeyPair) {
-        let salt = [0, 1, 2, 3, 4, 5, 6, 7];  // TODO this is bad
+        let salt = [0, 1, 2, 3, 4, 5, 6, 7]; // TODO this is bad
         let mut key = [0; 32];
         #[cfg(not(test))]
-        let n = std::num::NonZeroU32::new(100_000).unwrap();  // really slow for testing
+        let n = std::num::NonZeroU32::new(100_000).unwrap(); // really slow for testing
         #[cfg(test)]
         let n = std::num::NonZeroU32::new(100).unwrap();
         derive(PBKDF2_HMAC_SHA256, n, &salt, &password.as_bytes()[..], &mut key);
         let unbounaded_key = UnboundKey::new(&CHACHA20_POLY1305, &key).unwrap();
         let less_safe = LessSafeKey::new(unbounaded_key);
 
-        let salt = [7, 6, 5, 4, 3, 2, 1, 0];  // TODO this is bad
+        let salt = [7, 6, 5, 4, 3, 2, 1, 0]; // TODO this is bad
         let mut key = [0; 32];
         #[cfg(not(test))]
-        let n = std::num::NonZeroU32::new(100_000).unwrap();  // really slow for testing
+        let n = std::num::NonZeroU32::new(100_000).unwrap(); // really slow for testing
         #[cfg(test)]
         let n = std::num::NonZeroU32::new(100).unwrap();
         derive(PBKDF2_HMAC_SHA256, n, &salt, &password.as_bytes()[..], &mut key);
@@ -68,10 +73,10 @@ impl Crypto {
         (less_safe, key_pair)
     }
 
-    pub fn sign(&self, message: &[u8]) -> ring::signature::Signature{
+    pub fn sign(&self, message: &[u8]) -> ring::signature::Signature {
         self.signing_key_pair.sign(message)
     }
-    
+
     pub fn verify(raw_public_key: &[u8], message: &[u8], sig: ring::signature::Signature) -> bool {
         let public_key = ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, raw_public_key);
         public_key.verify(message, sig.as_ref()).is_ok()
@@ -85,17 +90,17 @@ impl Crypto {
 #[cfg(test)]
 mod test {
     use super::*;
-    use ring::aead::{Aad, BoundKey, LessSafeKey, Nonce, UnboundKey, OpeningKey, SealingKey, CHACHA20_POLY1305};
-    use ring::pbkdf2::{PBKDF2_HMAC_SHA256, derive};
-    use ring::*;
-    use ring::signature::*;
-    use ring::rand::SystemRandom;
     use crate::util::*;
+    use ring::aead::{Aad, BoundKey, LessSafeKey, Nonce, OpeningKey, SealingKey, UnboundKey, CHACHA20_POLY1305};
+    use ring::pbkdf2::{derive, PBKDF2_HMAC_SHA256};
+    use ring::rand::SystemRandom;
+    use ring::signature::*;
+    use ring::*;
     use std::error::Error;
     use std::fs::*;
+    use std::io::*;
     use std::path::*;
     use std::result::Result;
-    use std::io::*;
 
     #[test]
     fn encrypt_decrypt() -> Result<(), Box<dyn Error>> {
@@ -107,13 +112,25 @@ mod test {
         let test_path_out = Path::new(&test_path).join("out.txt");
         write_random_file(&test_path_in, 0.1);
 
-        let mut test_file_in = OpenOptions::new().read(true).write(true).create(true).open(test_path_in)?;
-        let mut test_file_temp = OpenOptions::new().read(true).write(true).create(true).open(test_path_temp)?;
+        let mut test_file_in = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .open(test_path_in)?;
+        let mut test_file_temp = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .open(test_path_temp)?;
         let encrypt = Crypto::new("hunter2");
         encrypt.encrypt_file(&mut test_file_in, &mut test_file_temp);
         test_file_temp.flush()?;
         test_file_temp.seek(SeekFrom::Start(0))?;
-        let mut test_file_out = OpenOptions::new().read(true).write(true).create(true).open(test_path_out)?;
+        let mut test_file_out = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .open(test_path_out)?;
         encrypt.decrypt_file(&mut test_file_temp, &mut test_file_out);
 
         let mut data_out = Vec::new();
@@ -216,16 +233,16 @@ mod test {
 
     #[test]
     fn ring_signature_example() -> Result<(), Box<dyn Error>> {
-        // Example taken mostly from 
+        // Example taken mostly from
         // https://briansmith.org/rustdoc/ring/signature/index.html#signing-and-verifying-with-ed25519
 
         // Generate a key pair in PKCS#8 (v2) format.
         let rng = SystemRandom::new();
         let pkcs8_bytes = signature::Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
-        
+
         // Normally the application would store the PKCS#8 file persistently. Later
         // it would read the PKCS#8 file from persistent storage to use it.
-        
+
         let key_pair = signature::Ed25519KeyPair::from_pkcs8(pkcs8_bytes.as_ref()).unwrap();
 
         const MESSAGE: &[u8] = b"hello, world";
@@ -239,8 +256,7 @@ mod test {
         // Verify the signature of the message using the public key. Normally the
         // verifier of the message would parse the inputs to this code out of the
         // protocol message(s) sent by the signer.
-        let peer_public_key =
-        signature::UnparsedPublicKey::new(&signature::ED25519, peer_public_key_bytes);
+        let peer_public_key = signature::UnparsedPublicKey::new(&signature::ED25519, peer_public_key_bytes);
         let verified = peer_public_key.verify(MESSAGE, sig.as_ref()).is_ok();
         assert!(verified);
         Ok(())

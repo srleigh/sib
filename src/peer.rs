@@ -32,7 +32,7 @@ pub struct Peer {
     verified_peers: HashMap<i16, bool>,
     last_discovery_time: Instant,
     last_keep_alive_time: Instant,
-    last_verify_time: HashMap<i16, Instant>, // key: account
+    last_verify_time: HashMap<String, Instant>, // key: account
     last_status_time: Instant,
     last_forward_connection_time: Instant,
     // All peers and all of their active connections (to other peers).  Used for relaying.
@@ -149,7 +149,7 @@ impl Peer {
     fn cycle_verify(&mut self) {
         let five_sec = Duration::new(5, 0);
         let now = Instant::now();
-        let accounts: Vec<i16> = self.last_verify_time.keys().map(|x| *x).collect();
+        let accounts: Vec<String> = self.last_verify_time.keys().map(|x| x.clone()).collect();
         for account in accounts {
             if let Some(last_verify_time) = self.last_verify_time.get_mut(&account) {
                 if *last_verify_time < now && now.duration_since(*last_verify_time) < five_sec {
@@ -223,16 +223,21 @@ impl Peer {
             };
         }
 
-        let accounts: Vec<i16> = self.accounts.accounts.keys().map(|x| *x).collect();
+        let accounts: Vec<String> = self.accounts.accounts.keys().map(|x| x.clone()).collect();
         for account in accounts {
-            if let Some(my_shards) = self.accounts.get_shards(account, self.peer_num) {
-                if let Some((request_chunk, request_by)) =
-                    self.accounts.accounts.get_mut(&account).unwrap().local_fs.get_next_download(&my_shards)
+            if let Some(my_shards) = self.accounts.get_shards(&account, self.peer_num) {
+                if let Some((request_chunk, request_by)) = self
+                    .accounts
+                    .accounts
+                    .get_mut(&account)
+                    .unwrap()
+                    .local_fs
+                    .get_next_download(&my_shards)
                 {
                     let addr = match request_by {
                         crate::local_fs::RequestBy::Peer(p) => self.peer_ids.get_address(p),
                         crate::local_fs::RequestBy::ShardIdx(shard_idx) => {
-                            let peer_num = self.accounts.get_peer_num(account, shard_idx);
+                            let peer_num = self.accounts.get_peer_num(&account, shard_idx);
                             self.peer_ids.get_address(peer_num)
                         }
                     };
@@ -303,7 +308,12 @@ impl Peer {
                 }
                 Payload::Head(head) => {
                     info!("[{}] New head received.  Downloading new shards.", self.peer_num);
-                    self.accounts.accounts.get_mut(&head.account).unwrap().local_fs.new_head(head);
+                    self.accounts
+                        .accounts
+                        .get_mut(&head.account)
+                        .unwrap()
+                        .local_fs
+                        .new_head(head);
                 }
                 Payload::Upload(account) => {
                     self.process_upload(account);
@@ -315,7 +325,12 @@ impl Peer {
                     self.peer_ids.set(&peer_id);
                 }
                 Payload::SaveChunk(chunk) => {
-                    self.accounts.accounts.get_mut(&chunk.account).unwrap().local_fs.save_chunk(chunk);
+                    self.accounts
+                        .accounts
+                        .get_mut(&chunk.account)
+                        .unwrap()
+                        .local_fs
+                        .save_chunk(chunk);
                 }
                 Payload::RequestChunk(s) => {
                     self.process_request_chunk(s);
@@ -347,41 +362,53 @@ impl Peer {
         info!("[{}] Cleaning unecessary shards", self.peer_num);
         match clean {
             Clean::Init(account) => {
-                self.clean_all(account);
-                if let Some(my_shards) = self.accounts.get_shards(account, self.peer_num) {
-                    self.accounts.accounts.get_mut(&account).unwrap().local_fs.clean(&my_shards);
+                self.clean_all(account.clone());
+                if let Some(my_shards) = self.accounts.get_shards(&account, self.peer_num) {
+                    self.accounts
+                        .accounts
+                        .get_mut(&account)
+                        .unwrap()
+                        .local_fs
+                        .clean(&my_shards);
                 }
             }
             Clean::Do(account) => {
-                if let Some(my_shards) = self.accounts.get_shards(account, self.peer_num) {
-                    self.accounts.accounts.get_mut(&account).unwrap().local_fs.clean(&my_shards);
+                if let Some(my_shards) = self.accounts.get_shards(&account, self.peer_num) {
+                    self.accounts
+                        .accounts
+                        .get_mut(&account)
+                        .unwrap()
+                        .local_fs
+                        .clean(&my_shards);
                 }
             }
         }
     }
 
     /// Send clean command to all peers
-    pub fn clean_all(&mut self, account: i16) {
+    pub fn clean_all(&mut self, account: String) {
         let peer_ids = self.peer_ids.ids.clone();
         for peer_id in peer_ids {
-            self.send(Payload::Clean(Clean::Do(account)), peer_id.addr);
+            self.send(Payload::Clean(Clean::Do(account.clone())), peer_id.addr);
         }
     }
 
     pub fn process_connections(&mut self, connections: Connections, addr: SocketAddr) {
         let maybe_peer_num = self.peer_ids.get_peer_num_by_addr(&addr);
-        if let Some(peer_num) = maybe_peer_num{
+        if let Some(peer_num) = maybe_peer_num {
             self.peer_connections.insert(peer_num, connections.peer_nums);
-        }
-        else{
-            warn!("[{}] Tried to add relay connection but could not find relay peer by address {:?}", self.peer_num, addr);
+        } else {
+            warn!(
+                "[{}] Tried to add relay connection but could not find relay peer by address {:?}",
+                self.peer_num, addr
+            );
         }
     }
 
     pub fn process_verify(&mut self, verify_type: Verify) {
         match verify_type {
             Verify::Request(requester_peer_num, account_num, hash) => {
-                let success = self.accounts.verify(account_num, self.peer_num, hash);
+                let success = self.accounts.verify(&account_num, self.peer_num, hash);
                 let verify_response = Verify::Success(self.peer_num, account_num, success);
                 let addr = self.peer_ids.get_address(requester_peer_num);
                 self.send(Payload::Verify(verify_response), addr);
@@ -402,7 +429,7 @@ impl Peer {
         }
     }
 
-    fn verify_init(&mut self, account: i16) {
+    fn verify_init(&mut self, account: String) {
         self.verified_peers.clear();
         if let Ok(head_hash) = self.accounts.accounts.get(&account).unwrap().local_fs.load_head() {
             let peer_ids = self.peer_ids.ids.clone();
@@ -411,12 +438,18 @@ impl Peer {
                     continue;
                 }
                 self.send(
-                    Payload::Verify(Verify::Request(self.peer_num, account, head_hash.clone())),
+                    Payload::Verify(Verify::Request(self.peer_num, account.clone(), head_hash.clone())),
                     peer_id.addr,
                 );
             }
-            if let Some(my_shards) = self.accounts.get_shards(account, self.peer_num) {
-                let self_verified = self.accounts.accounts.get_mut(&account).unwrap().local_fs.verify(head_hash, &my_shards);
+            if let Some(my_shards) = self.accounts.get_shards(&account, self.peer_num) {
+                let self_verified = self
+                    .accounts
+                    .accounts
+                    .get_mut(&account)
+                    .unwrap()
+                    .local_fs
+                    .verify(head_hash, &my_shards);
                 let _ = self.verified_peers.insert(self.peer_num, self_verified);
             }
         } else {
@@ -441,11 +474,14 @@ impl Peer {
 
     fn process_request_chunk(&mut self, request: RequestChunk) {
         let addr = self.peer_ids.get_address(request.requester_peer_num);
-        if let Some(chunk) = self.accounts.accounts.get_mut(&request.account).unwrap().local_fs.get_chunk(
-            request.hash.clone(),
-            request.chunk_idx,
-            request.account,
-        ) {
+        if let Some(chunk) = self
+            .accounts
+            .accounts
+            .get_mut(&request.account)
+            .unwrap()
+            .local_fs
+            .get_chunk(request.hash.clone(), request.chunk_idx, request.account.clone())
+        {
             self.send(Payload::SaveChunk(chunk), addr);
         } else {
             error!(
@@ -460,9 +496,16 @@ impl Peer {
     /// True when staging just finished.  Sends out verification
     /// to all peers.
     fn cycle_staging_finished(&mut self) -> bool {
-        let accounts: Vec<i16> = self.accounts.accounts.keys().map(|x| *x).collect();
+        let accounts: Vec<String> = self.accounts.accounts.keys().map(|x| x.clone()).collect();
         for account in accounts {
-            if let Some(head) = self.accounts.accounts.get_mut(&account).unwrap().local_fs.recv_staging_finished_head() {
+            if let Some(head) = self
+                .accounts
+                .accounts
+                .get_mut(&account)
+                .unwrap()
+                .local_fs
+                .recv_staging_finished_head()
+            {
                 let peer_ids = self.peer_ids.ids.clone();
                 for peer_id in peer_ids {
                     if peer_id.peer_num == self.peer_num {
@@ -485,21 +528,28 @@ impl Peer {
     ///
     /// Staging is done in parallel thread.  When that is finished notifications will be sent to
     /// all peers.
-    pub fn process_upload(&mut self, account: i16) {
+    pub fn process_upload(&mut self, account: String) {
         if self.accounts.accounts.get(&account).unwrap().local_fs.is_staging() {
             warn!("[{}] Already staging.  Ignoring new staging request", self.peer_num);
             return;
         }
         info!("[{}] Beginning staging", self.peer_num);
-        self.accounts.accounts
+        self.accounts
+            .accounts
             .get_mut(&account)
-            .unwrap().local_fs
+            .unwrap()
+            .local_fs
             .begin_stage_parallel(self.peer_num);
     }
 
-    pub fn process_download(&mut self, account: i16) {
+    pub fn process_download(&mut self, account: String) {
         info!("[{}] Beginning download", self.peer_num);
-        self.accounts.accounts.get_mut(&account).unwrap().local_fs.begin_download();
+        self.accounts
+            .accounts
+            .get_mut(&account)
+            .unwrap()
+            .local_fs
+            .begin_download();
     }
 
     /// Try to send quic packet to a peer
@@ -516,7 +566,7 @@ impl Peer {
         if self.net.is_established(addr) {
             self.net.send_quic_packet(&encoded, addr);
         } else {
-            if let Some(peer_num) = self.peer_ids.get_peer_num_by_addr(&addr){
+            if let Some(peer_num) = self.peer_ids.get_peer_num_by_addr(&addr) {
                 if let Some(addr) = self.find_relay(peer_num) {
                     let relay_payload = Payload::Relay(Relay {
                         peer_num,
@@ -564,12 +614,12 @@ impl Peer {
         return None;
     }
 
-    fn add_account(&mut self, account: i16) {
+    fn add_account(&mut self, account: String) {
         let account_path = Path::new(&self.sync_path).join(".sib").join(account.to_string());
         self.accounts.add_account(&account_path);
     }
 
-    fn remove_account(&mut self, account: i16) {
+    fn remove_account(&mut self, account: String) {
         self.accounts.remove_account(account);
     }
 
@@ -586,7 +636,7 @@ impl Peer {
     }
 
     fn flush_accounts(&self) {
-        let accounts: Vec<i16> = self.accounts.accounts.keys().map(|x| *x).collect();
+        let accounts: Vec<String> = self.accounts.accounts.keys().map(|x| x.clone()).collect();
         for account in accounts {
             let account_path = Path::new(&self.sync_path).join(".sib").join(account.to_string());
             self.accounts.write_config(&account_path);
@@ -615,20 +665,28 @@ mod test {
         init_logger();
         let mut swarm = Swarm::new("test_peer_transfer_two_accounts", 3);
         swarm.cycle(3);
-        swarm.peers[0].add_account(1);
-        swarm.peers[1].add_account(1);
-        swarm.peers[2].add_account(1);
+        swarm.peers[0].add_account(String::from("1"));
+        swarm.peers[1].add_account(String::from("1"));
+        swarm.peers[2].add_account(String::from("1"));
         for p in 0..3 {
-            let account_path = Path::new(&std::env::current_dir().unwrap()).join(String::from("sync") + &p.to_string()).join(".sib/1");
-            swarm.peers[p].accounts.add_peer(&account_path, 1, 0, "11000000");
-            swarm.peers[p].accounts.add_peer(&account_path, 1, 1, "00111100");
-            swarm.peers[p].accounts.add_peer(&account_path, 1, 2, "00001111");
+            let account_path = Path::new(&std::env::current_dir().unwrap())
+                .join(String::from("sync") + &p.to_string())
+                .join(".sib/1");
+            swarm.peers[p]
+                .accounts
+                .add_peer(&account_path, String::from("1"), 0, "11000000");
+            swarm.peers[p]
+                .accounts
+                .add_peer(&account_path, String::from("1"), 1, "00111100");
+            swarm.peers[p]
+                .accounts
+                .add_peer(&account_path, String::from("1"), 2, "00001111");
         }
         swarm.cycle(3);
 
         write("./test_peer_transfer_two_accounts/sync0/test.txt", random_string(0.1))?;
-        swarm.peers[0].process_upload(1);
-        swarm.cycle_until_verify(1);
+        swarm.peers[0].process_upload(String::from("1"));
+        swarm.cycle_until_verify(String::from("1"));
         assert!(swarm.peers[0].all_verified());
 
         Ok(())
@@ -639,9 +697,9 @@ mod test {
         init_logger();
         let mut swarm = Swarm::new("test_peer_add_remove_account", 2);
         swarm.cycle(3);
-        swarm.peers[0].remove_account(0);
+        swarm.peers[0].remove_account(String::from("0"));
         swarm.cycle(3);
-        swarm.peers[0].add_account(1);
+        swarm.peers[0].add_account(String::from("1"));
         swarm.cycle(3);
 
         Ok(())
@@ -657,11 +715,11 @@ mod test {
 
         // give peers 0,2 wrong address to eachother.  They will try to communicate through peer 1
         let wrong_addr: SocketAddr = "127.0.0.1:1000".parse().unwrap();
-        for pnum in 0..=2{
-            if swarm.peers[0].peer_ids.ids[pnum].peer_num == 2{
+        for pnum in 0..=2 {
+            if swarm.peers[0].peer_ids.ids[pnum].peer_num == 2 {
                 swarm.peers[0].peer_ids.ids[pnum].addr = wrong_addr;
             }
-            if swarm.peers[2].peer_ids.ids[pnum].peer_num == 0{
+            if swarm.peers[2].peer_ids.ids[pnum].peer_num == 0 {
                 swarm.peers[2].peer_ids.ids[pnum].addr = wrong_addr;
             }
         }
@@ -669,9 +727,9 @@ mod test {
         // force peer 1 to already share current quic connections (to make fast test)
         swarm.peers[1].last_forward_connection_time = Instant::now() - ten_sec;
         swarm.cycle(10);
-        swarm.peers[0].process_upload(0);
-        swarm.cycle_until_verify(0);
-        swarm.peers[2].process_download(0);
+        swarm.peers[0].process_upload(String::from("0"));
+        swarm.cycle_until_verify(String::from("0"));
+        swarm.peers[2].process_download(String::from("0"));
         swarm.cycle_until_download();
         tree_compare("./test_peer_relay/sync0", "./test_peer_relay/sync2");
         Ok(())
@@ -682,11 +740,11 @@ mod test {
         init_logger();
         let mut swarm = Swarm::new("test_peer_clean", 8);
         write("./test_peer_clean/sync0/test.txt", random_string(0.1))?;
-        swarm.peers[0].process_upload(0);
-        swarm.cycle_until_verify(0);
-        swarm.peers[2].process_download(0);
+        swarm.peers[0].process_upload(String::from("0"));
+        swarm.cycle_until_verify(String::from("0"));
+        swarm.peers[2].process_download(String::from("0"));
         swarm.cycle_until_download();
-        swarm.peers[0].clean_all(0);
+        swarm.peers[0].clean_all(String::from("0"));
         swarm.cycle(10);
         Ok(())
     }
@@ -696,8 +754,8 @@ mod test {
         init_logger();
         let mut swarm = Swarm::new("test_peer_verify", 8);
         write("./test_peer_verify/sync0/test.txt", random_string(0.1))?;
-        swarm.peers[0].process_upload(0);
-        swarm.cycle_until_verify(0);
+        swarm.peers[0].process_upload(String::from("0"));
+        swarm.cycle_until_verify(String::from("0"));
         assert!(swarm.peers[0].all_verified());
         Ok(())
     }
@@ -707,9 +765,9 @@ mod test {
         init_logger();
         let mut swarm = Swarm::new("test_peer_transfer_many_peers", 8);
         write("./test_peer_transfer_many_peers/sync0/test.txt", random_string(1.0))?;
-        swarm.peers[0].process_upload(0);
-        swarm.cycle_until_verify(0);
-        swarm.peers[2].process_download(0);
+        swarm.peers[0].process_upload(String::from("0"));
+        swarm.cycle_until_verify(String::from("0"));
+        swarm.peers[2].process_download(String::from("0"));
         swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_many_peers/sync0",
@@ -724,9 +782,9 @@ mod test {
         let mut swarm = Swarm::new("test_peer_transfer_three_peers", 3);
         let large_string = random_string(1.0);
         write("./test_peer_transfer_three_peers/sync0/test.txt", large_string)?;
-        swarm.peers[0].process_upload(0);
-        swarm.cycle_until_verify(0);
-        swarm.peers[2].process_download(0);
+        swarm.peers[0].process_upload(String::from("0"));
+        swarm.cycle_until_verify(String::from("0"));
+        swarm.peers[2].process_download(String::from("0"));
         swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_three_peers/sync0",
@@ -743,9 +801,9 @@ mod test {
         write("./test_peer_transfer_several_files/sync0/test0.txt", &large_string)?;
         write("./test_peer_transfer_several_files/sync0/test1.txt", &large_string)?;
         write("./test_peer_transfer_several_files/sync0/test2.txt", large_string)?;
-        swarm.peers[0].process_upload(0);
-        swarm.cycle_until_verify(0);
-        swarm.peers[1].process_download(0);
+        swarm.peers[0].process_upload(String::from("0"));
+        swarm.cycle_until_verify(String::from("0"));
+        swarm.peers[1].process_download(String::from("0"));
         swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_several_files/sync0",
@@ -764,9 +822,9 @@ mod test {
                 10.0,
             );
         }
-        swarm.peers[0].process_upload(0);
-        swarm.cycle_until_verify(0);
-        swarm.peers[1].process_download(0);
+        swarm.peers[0].process_upload(String::from("0"));
+        swarm.cycle_until_verify(String::from("0"));
+        swarm.peers[1].process_download(String::from("0"));
         swarm.cycle_until_download();
         tree_compare("./transfer_a_lot_of_files/sync0", "./transfer_a_lot_of_files/sync1");
         Ok(())
@@ -778,9 +836,9 @@ mod test {
         let mut swarm = Swarm::new("test_peer_transfer_small_file", 2);
         let small_string = random_string(0.1); // 0.1KB
         write("./test_peer_transfer_small_file/sync0/test.txt", &small_string)?;
-        swarm.peers[0].process_upload(0);
-        swarm.cycle_until_verify(0);
-        swarm.peers[1].process_download(0);
+        swarm.peers[0].process_upload(String::from("0"));
+        swarm.cycle_until_verify(String::from("0"));
+        swarm.peers[1].process_download(String::from("0"));
         swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_small_file/sync0",
@@ -799,9 +857,9 @@ mod test {
                 String::from("./test_peer_two_upload_downloads/sync0/test") + &i.to_string() + ".txt",
                 &small_string,
             )?;
-            swarm.peers[0].process_upload(0);
-            swarm.cycle_until_verify(0);
-            swarm.peers[1].process_download(0);
+            swarm.peers[0].process_upload(String::from("0"));
+            swarm.cycle_until_verify(String::from("0"));
+            swarm.peers[1].process_download(String::from("0"));
             swarm.cycle_until_download();
         }
         tree_compare(
@@ -817,9 +875,9 @@ mod test {
         let mut swarm = Swarm::new("test_peer_transfer_large_file", 2);
         let large_string = random_string(1000.0); // 1MB
         write("./test_peer_transfer_large_file/sync0/test.txt", large_string)?;
-        swarm.peers[0].process_upload(0);
-        swarm.cycle_until_verify(0);
-        swarm.peers[1].process_download(0);
+        swarm.peers[0].process_upload(String::from("0"));
+        swarm.cycle_until_verify(String::from("0"));
+        swarm.peers[1].process_download(String::from("0"));
         swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_large_file/sync0",

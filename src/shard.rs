@@ -1,5 +1,6 @@
 use crate::chunker::Chunker;
 use crate::compress::Compress;
+use crate::crypto::Crypto;
 use crate::payloads::SaveChunk;
 use crate::reed_solomon::RSEnoder;
 use crate::util::{random_string, sha256_file, ShardHash, CHUNK_SIZE};
@@ -9,7 +10,6 @@ use std::fs::{create_dir_all, read, remove_dir_all, remove_file, write, File, Op
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
-use crate::crypto::Crypto;
 
 pub struct Shard {
     path: PathBuf,
@@ -195,8 +195,7 @@ impl Shards {
         temp_file_compressed.seek(SeekFrom::Start(0)).expect("Seek error");
 
         // Encrypt
-        let (temp_path_encrypt, mut temp_file_encrypt) =
-            self.temp_io_file(&(temp_file_name.clone() + "_encrypt"));
+        let (temp_path_encrypt, mut temp_file_encrypt) = self.temp_io_file(&(temp_file_name.clone() + "_encrypt"));
         self.key.encrypt_file(&mut temp_file_compressed, &mut temp_file_encrypt);
         let size = temp_file_encrypt.seek(SeekFrom::End(0)).expect("Seek error");
         temp_file_encrypt.seek(SeekFrom::Start(0)).expect("Seek error");
@@ -270,14 +269,13 @@ impl Shards {
         temp_file_decoded.seek(SeekFrom::Start(0)).expect("Seek error");
 
         // Decrypt
-        let (temp_path_decrypt, mut temp_file_decrypt) =
-            self.temp_io_file(&(hash.clone() + "_decrypt"));
+        let (temp_path_decrypt, mut temp_file_decrypt) = self.temp_io_file(&(hash.clone() + "_decrypt"));
         self.key.decrypt_file(&mut temp_file_decoded, &mut temp_file_decrypt);
         temp_file_decrypt.seek(SeekFrom::Start(0)).expect("Seek error");
         temp_file_decoded.seek(SeekFrom::Start(0)).expect("Seek error");
         temp_file_decoded.set_len(0).unwrap(); // try to not actually write anything to disk
         let _ = remove_file(temp_path_decoded);
-        
+
         // Decompress
         let (temp_path_decompressed, mut temp_file_decompressed) = self.temp_io_file(&(hash.clone() + "_decompressed"));
         Compress::decompress_file(&temp_file_decrypt, &mut temp_file_decompressed);
@@ -435,7 +433,7 @@ impl Shards {
     }
 
     /// Get one chunk of data from the shard
-    pub fn get_chunk(&mut self, hash: ShardHash, chunk_idx: u64, account: i16) -> Option<SaveChunk> {
+    pub fn get_chunk(&mut self, hash: ShardHash, chunk_idx: u64, account: String) -> Option<SaveChunk> {
         if let Some(shard) = self.shards.write().unwrap().get_mut(&hash) {
             let data: Vec<u8> = shard.get_chunk(chunk_idx);
             let shard_size = shard.get_size();

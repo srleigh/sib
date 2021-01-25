@@ -1,26 +1,26 @@
+use crate::crypto::Crypto;
+use crate::local_fs::{LocalFS, RequestBy};
 use crate::util::{string_to_vec_bool, ShardHash};
+use log::warn;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::{read_to_string, write};
 use std::path::Path;
-use crate::local_fs::{LocalFS, RequestBy};
-use crate::crypto::Crypto;
-use log::warn;
 
 pub struct Accounts {
-    pub accounts: HashMap<i16, Account>, // key: account num
+    pub accounts: HashMap<String, Account>, // key: account num
 }
 
 pub struct Account {
     config: AccountConfig,
     pub local_fs: LocalFS,
     /// Private key of owner of account.  Used for signing and encrypt/decrypting.
-    master_key: Option<Crypto>
+    master_key: Option<Crypto>,
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct AccountConfig {
-    pub storage : Vec<PeerShardAssignment>,
+    pub storage: Vec<PeerShardAssignment>,
     /// Public key of owner of account
     pub public_key: Vec<u8>,
 }
@@ -36,23 +36,23 @@ impl Accounts {
     pub fn new_default_test(account_path: &Path, num_peers: u8) -> Accounts {
         let mut accounts = Accounts::new();
         if num_peers == 1 {
-            accounts.add_peer(account_path, 0, 0, "11111111");
+            accounts.add_peer(account_path, String::from("0"), 0, "11111111");
         } else if num_peers == 2 {
-            accounts.add_peer(account_path, 0, 0, "00001111");
-            accounts.add_peer(account_path, 0, 1, "11110000");
+            accounts.add_peer(account_path, String::from("0"), 0, "00001111");
+            accounts.add_peer(account_path, String::from("0"), 1, "11110000");
         } else if num_peers == 3 {
-            accounts.add_peer(account_path, 0, 0, "11000000");
-            accounts.add_peer(account_path, 0, 1, "00110000");
-            accounts.add_peer(account_path, 0, 2, "00001111");
+            accounts.add_peer(account_path, String::from("0"), 0, "11000000");
+            accounts.add_peer(account_path, String::from("0"), 1, "00110000");
+            accounts.add_peer(account_path, String::from("0"), 2, "00001111");
         } else if num_peers == 8 {
-            accounts.add_peer(account_path, 0, 0, "10000000");
-            accounts.add_peer(account_path, 0, 1, "01000000");
-            accounts.add_peer(account_path, 0, 2, "00100000");
-            accounts.add_peer(account_path, 0, 3, "00010000");
-            accounts.add_peer(account_path, 0, 4, "00001000");
-            accounts.add_peer(account_path, 0, 5, "00000100");
-            accounts.add_peer(account_path, 0, 6, "00000110");
-            accounts.add_peer(account_path, 0, 7, "00000011");
+            accounts.add_peer(account_path, String::from("0"), 0, "10000000");
+            accounts.add_peer(account_path, String::from("0"), 1, "01000000");
+            accounts.add_peer(account_path, String::from("0"), 2, "00100000");
+            accounts.add_peer(account_path, String::from("0"), 3, "00010000");
+            accounts.add_peer(account_path, String::from("0"), 4, "00001000");
+            accounts.add_peer(account_path, String::from("0"), 5, "00000100");
+            accounts.add_peer(account_path, String::from("0"), 6, "00000110");
+            accounts.add_peer(account_path, String::from("0"), 7, "00000011");
         } else {
             panic!("Unknown number of default peers");
         }
@@ -65,41 +65,41 @@ impl Accounts {
         }
     }
 
-
     pub fn add_account(&mut self, account_path: &Path) {
         let _ = std::fs::create_dir_all(&account_path);
-        let account_num: i16 = account_path.file_name().unwrap().to_str().unwrap().parse().unwrap();
+        let account_num: String = account_path.file_name().unwrap().to_str().unwrap().parse().unwrap();
         self.accounts.insert(account_num, Account::new(account_path));
     }
 
-
-    pub fn remove_account(&mut self, account: i16) {
+    pub fn remove_account(&mut self, account: String) {
         let account_path = self.accounts.get(&account).unwrap().local_fs.account_path.clone();
         let _ = self.accounts.remove(&account);
         let _ = std::fs::remove_dir_all(account_path);
     }
 
-
-    pub fn verify(&mut self, account_num: i16, peer_num: i16, hash: ShardHash) -> bool {
+    pub fn verify(&mut self, account_num: &str, peer_num: i16, hash: ShardHash) -> bool {
         let maybe_my_shards = self.get_shards(account_num, peer_num);
-        if let Some(account) = self.accounts.get_mut(&account_num) {
-            if let Some(my_shards) = maybe_my_shards{
+        if let Some(account) = self.accounts.get_mut(account_num) {
+            if let Some(my_shards) = maybe_my_shards {
                 return account.local_fs.verify(hash, &my_shards);
             }
-            warn!("Tried to verify account without this peer: {:?}, account: {:?}", peer_num, account_num);
+            warn!(
+                "Tried to verify account without this peer: {:?}, account: {:?}",
+                peer_num, account_num
+            );
             warn!("{:?}", account.config.storage);
             return false;
-        }
-        else
-        {
-            warn!("Tried to verify non-existent account: {:?}, hash: {:?}", account_num, hash);
+        } else {
+            warn!(
+                "Tried to verify non-existent account: {:?}, hash: {:?}",
+                account_num, hash
+            );
             return false;
         }
     }
 
-
-    pub fn get_shards(&self, account_num: i16, peer_num: i16) -> Option<Vec<bool>> {
-        if let Some(account) = self.accounts.get(&account_num) {
+    pub fn get_shards(&self, account_num: &str, peer_num: i16) -> Option<Vec<bool>> {
+        if let Some(account) = self.accounts.get(account_num) {
             for entry in &account.config.storage {
                 if entry.peer_num == peer_num {
                     return Some(entry.shards.clone());
@@ -109,10 +109,9 @@ impl Accounts {
         None
     }
 
-
     /// Get the peer that stores a given shard
-    pub fn get_peer_num(&self, account_num: i16, shard_idx: usize) -> i16 {
-        if let Some(account) = self.accounts.get(&account_num) {
+    pub fn get_peer_num(&self, account_num: &str, shard_idx: usize) -> i16 {
+        if let Some(account) = self.accounts.get(account_num) {
             for entry in &account.config.storage {
                 if entry.shards[shard_idx] {
                     return entry.peer_num;
@@ -122,12 +121,17 @@ impl Accounts {
         panic!("Failed to find peer num by shard idx");
     }
 
-    pub fn add_peer(&mut self, account_path: &Path, account_num: i16, peer_num: i16, shards: &str) {
+    pub fn add_peer(&mut self, account_path: &Path, account_num: String, peer_num: i16, shards: &str) {
         let ps = PeerShardAssignment {
             peer_num,
             shards: string_to_vec_bool(shards),
         };
-        self.accounts.entry(account_num).or_insert(Account::new(account_path)).config.storage.push(ps);
+        self.accounts
+            .entry(account_num)
+            .or_insert(Account::new(account_path))
+            .config
+            .storage
+            .push(ps);
     }
 
     /// Read account config json file
@@ -135,15 +139,16 @@ impl Accounts {
         let account_json_path = Path::new(path).join("account.json");
         let json_str =
             read_to_string(&account_json_path).expect(&format!("Could not open peer ID file: {:?}", account_json_path));
-        let account_config: AccountConfig = serde_json::from_str(&json_str).expect("Could not parse account config json file");
-        let account_num: i16 = path.file_name().unwrap().to_str().unwrap().parse().unwrap();
+        let account_config: AccountConfig =
+            serde_json::from_str(&json_str).expect("Could not parse account config json file");
+        let account_num: String = path.file_name().unwrap().to_str().unwrap().parse().unwrap();
         self.accounts.entry(account_num).or_insert(Account::new(path)).config = account_config;
     }
 
     /// Write account config json file
     pub fn write_config(&self, path: &Path) {
         let _ = std::fs::create_dir_all(&path);
-        let account_num: i16 = path.file_name().unwrap().to_str().unwrap().parse().unwrap();
+        let account_num: String = path.file_name().unwrap().to_str().unwrap().parse().unwrap();
         let account_json_path = Path::new(path).join("account.json");
         let json_str = serde_json::to_string_pretty(&self.accounts.get(&account_num).unwrap().config)
             .expect("Could not encode account config to json format");
@@ -153,7 +158,11 @@ impl Accounts {
 
 impl Account {
     pub fn new(account_path: &Path) -> Account {
-        Account {config: AccountConfig::new(), local_fs: LocalFS::new(account_path), master_key: None}
+        Account {
+            config: AccountConfig::new(),
+            local_fs: LocalFS::new(account_path),
+            master_key: None,
+        }
     }
 
     pub fn set_master_key(&mut self, password: &str) {
@@ -169,18 +178,21 @@ impl Account {
 
 impl AccountConfig {
     pub fn new() -> AccountConfig {
-        AccountConfig{ storage: Vec::new(), public_key: Vec::new() }
+        AccountConfig {
+            storage: Vec::new(),
+            public_key: Vec::new(),
+        }
     }
 }
 
 #[cfg(test)]
 mod test {
     use super::*;
+    use crate::util::*;
     use std::error::Error;
     use std::fs::*;
     use std::net::*;
     use std::result::Result;
-    use crate::util::*;
 
     #[test]
     fn read_write() -> Result<(), Box<dyn Error>> {
@@ -195,8 +207,8 @@ mod test {
         let mut accounts_after = Accounts::new_default_test(&test_path, 3);
         accounts_after.read_config(&test_path);
 
-        let config_before = accounts_before.accounts.get(&0).unwrap().config.clone();
-        let config_after = accounts_after.accounts.get(&0).unwrap().config.clone();
+        let config_before = accounts_before.accounts.get(&String::from("0")).unwrap().config.clone();
+        let config_after = accounts_after.accounts.get(&String::from("0")).unwrap().config.clone();
         assert_eq!(config_before, config_after);
         Ok(())
     }

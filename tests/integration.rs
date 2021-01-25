@@ -30,7 +30,7 @@ struct TestBaseTwoPeer {
 }
 
 impl TestBaseTwoPeer {
-    pub fn new(test_name: &str) -> TestBaseTwoPeer{
+    pub fn new(test_name: &str) -> TestBaseTwoPeer {
         let mut test_path = std::env::current_dir().unwrap();
         test_path.push(test_name);
         let _ = remove_dir_all(&test_path);
@@ -56,22 +56,28 @@ impl TestBaseTwoPeer {
         });
 
         // wait for peers to start up
-        wait_for_count(&rx, 2, time::Duration::from_secs(5));  // long startup time to generate crypto keys
+        wait_for_count(&rx, 2, time::Duration::from_secs(5)); // long startup time to generate crypto keys
 
-        TestBaseTwoPeer{test_path: PathBuf::from(test_path), rx, tx, port, p1_thread: Some(p1_thread), p2_thread: Some(p2_thread)}
+        TestBaseTwoPeer {
+            test_path: PathBuf::from(test_path),
+            rx,
+            tx,
+            port,
+            p1_thread: Some(p1_thread),
+            p2_thread: Some(p2_thread),
+        }
     }
 
     pub fn get_cli(&self, peer_port: u16) -> Cli {
         let port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
         Cli::new_with_port(port, peer_port)
     }
-
 }
 
 impl Drop for TestBaseTwoPeer {
     fn drop(&mut self) {
         self.get_cli(self.port).exit().unwrap();
-        self.get_cli(self.port+1).exit().unwrap();
+        self.get_cli(self.port + 1).exit().unwrap();
         wait_for_count(&self.rx, 2, time::Duration::from_secs(5));
 
         let p1 = self.p1_thread.take();
@@ -96,5 +102,3 @@ fn integration_ping() -> Result<(), Box<dyn Error>> {
     base.get_cli(base.port).ping()?;
     Ok(())
 }
-
-

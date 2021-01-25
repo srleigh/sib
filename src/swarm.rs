@@ -55,11 +55,11 @@ impl Swarm {
         }
     }
 
-    pub fn cycle_until_verify(&mut self, account: i16) {
+    pub fn cycle_until_verify(&mut self, account: String) {
         self.cycle_until_staging_done();
         self.cycle(10);
         loop {
-            self.peers[0].process_verify(Verify::Init(account));
+            self.peers[0].process_verify(Verify::Init(account.clone()));
             self.cycle(100);
             if self.peers[0].all_verified() {
                 break;

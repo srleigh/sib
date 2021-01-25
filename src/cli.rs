@@ -1,6 +1,6 @@
 use crate::net_quiche::Net;
-use crate::payloads::{Clean, Payload, Verify, payload_to_str};
-use log::{error, debug, info, trace, warn};
+use crate::payloads::{payload_to_str, Clean, Payload, Verify};
+use log::{debug, error, info, trace, warn};
 use std::error::Error;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::{thread, time};
@@ -32,7 +32,7 @@ impl Cli {
     }
 
     pub fn upload(&mut self) -> Result<(), Box<dyn Error>> {
-        self.send(Payload::Upload(0))?;
+        self.send(Payload::Upload(String::from("0")))?;
         self.close_quic()?;
         Ok(())
     }
@@ -44,18 +44,17 @@ impl Cli {
     pub fn ping(&mut self) -> Result<(), Box<dyn Error>> {
         let start = time::Instant::now();
         self.send(Payload::Ping)?;
-        if let Some(payload) = self.wait_for_payload(){
+        if let Some(payload) = self.wait_for_payload() {
             info!("Got payload {}", payload_to_str(&payload));
             match payload {
                 Payload::Pong => {
                     info!("Latency {}ms", start.elapsed().as_millis());
-                },
-                _ => {},
+                }
+                _ => {}
             }
             self.close_quic()?;
             Ok(())
-        }
-        else{
+        } else {
             self.close_quic()?;
             error!("Never got response from peer");
             Err("")?
@@ -63,19 +62,19 @@ impl Cli {
     }
 
     pub fn download(&mut self) -> Result<(), Box<dyn Error>> {
-        self.send(Payload::Download(0))?;
+        self.send(Payload::Download(String::from("0")))?;
         self.close_quic()?;
         Ok(())
     }
 
     pub fn clean(&mut self) -> Result<(), Box<dyn Error>> {
-        self.send(Payload::Clean(Clean::Init(0)))?;
+        self.send(Payload::Clean(Clean::Init(String::from("0"))))?;
         self.close_quic()?;
         Ok(())
     }
 
     pub fn verify(&mut self) -> Result<(), Box<dyn Error>> {
-        self.send(Payload::Verify(Verify::Init(0)))?;
+        self.send(Payload::Verify(Verify::Init(String::from("0"))))?;
         self.close_quic()?;
         Ok(())
     }
