@@ -13,6 +13,7 @@ fn main() {
         .arg("-s, --server 'Start server'")
         .arg("-n, --number=[NUMBER] 'Peer number'")
         .arg("-p, --port=[PORT] 'Server port'")
+        .arg("--pwd=[PWD] 'Account password'")
         .arg("-e, --exit 'Exit command'")
         .arg("-u, --upload 'Upload command'")
         .arg("-d, --download 'Download command'")
@@ -62,7 +63,8 @@ fn main() {
         return;
     } else {
         let port: u16 = matches.value_of_t("port").unwrap();
-        let mut cli = Cli::new(port);
+        let pwd: String = matches.value_of_t("pwd").unwrap();
+        let mut cli = Cli::new(port, pwd);
         if matches.is_present("exit") {
             cli.exit().unwrap();
         } else if matches.is_present("verify") {

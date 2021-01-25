@@ -70,7 +70,8 @@ impl TestBaseTwoPeer {
 
     pub fn get_cli(&self, peer_port: u16) -> Cli {
         let port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
-        Cli::new_with_port(port, peer_port)
+        let pwd = String::from("hunter2");
+        Cli::new_with_port(port, peer_port, pwd)
     }
 }
 

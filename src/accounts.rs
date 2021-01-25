@@ -33,26 +33,30 @@ pub struct PeerShardAssignment {
 }
 
 impl Accounts {
-    pub fn new_default_test(account_path: &Path, num_peers: u8) -> Accounts {
+    pub fn new_default_test(sync_path: &Path, num_peers: u8) -> Accounts {
         let mut accounts = Accounts::new();
+        let master_key = Crypto::new(&String::from("hunter2"));
+        let account_num = hex::encode(master_key.raw_public_key());
+        let account_path = Path::new(sync_path).join(".sib").join(account_num.clone());
+        let _ = std::fs::create_dir_all(&account_path);
         if num_peers == 1 {
-            accounts.add_peer(account_path, String::from("0"), 0, "11111111");
+            accounts.add_peer(&account_path, account_num.clone(), 0, "11111111");
         } else if num_peers == 2 {
-            accounts.add_peer(account_path, String::from("0"), 0, "00001111");
-            accounts.add_peer(account_path, String::from("0"), 1, "11110000");
+            accounts.add_peer(&account_path, account_num.clone(), 0, "00001111");
+            accounts.add_peer(&account_path, account_num.clone(), 1, "11110000");
         } else if num_peers == 3 {
-            accounts.add_peer(account_path, String::from("0"), 0, "11000000");
-            accounts.add_peer(account_path, String::from("0"), 1, "00110000");
-            accounts.add_peer(account_path, String::from("0"), 2, "00001111");
+            accounts.add_peer(&account_path, account_num.clone(), 0, "11000000");
+            accounts.add_peer(&account_path, account_num.clone(), 1, "00110000");
+            accounts.add_peer(&account_path, account_num.clone(), 2, "00001111");
         } else if num_peers == 8 {
-            accounts.add_peer(account_path, String::from("0"), 0, "10000000");
-            accounts.add_peer(account_path, String::from("0"), 1, "01000000");
-            accounts.add_peer(account_path, String::from("0"), 2, "00100000");
-            accounts.add_peer(account_path, String::from("0"), 3, "00010000");
-            accounts.add_peer(account_path, String::from("0"), 4, "00001000");
-            accounts.add_peer(account_path, String::from("0"), 5, "00000100");
-            accounts.add_peer(account_path, String::from("0"), 6, "00000110");
-            accounts.add_peer(account_path, String::from("0"), 7, "00000011");
+            accounts.add_peer(&account_path, account_num.clone(), 0, "10000000");
+            accounts.add_peer(&account_path, account_num.clone(), 1, "01000000");
+            accounts.add_peer(&account_path, account_num.clone(), 2, "00100000");
+            accounts.add_peer(&account_path, account_num.clone(), 3, "00010000");
+            accounts.add_peer(&account_path, account_num.clone(), 4, "00001000");
+            accounts.add_peer(&account_path, account_num.clone(), 5, "00000100");
+            accounts.add_peer(&account_path, account_num.clone(), 6, "00000110");
+            accounts.add_peer(&account_path, account_num.clone(), 7, "00000011");
         } else {
             panic!("Unknown number of default peers");
         }
@@ -198,17 +202,19 @@ mod test {
     fn read_write() -> Result<(), Box<dyn Error>> {
         init_logger();
         let mut test_path = std::env::current_dir()?;
-        test_path.push("test_accounts_read_write/.sib/0");
+        test_path.push("test_accounts_read_write");
+        let account_num = hex::encode(Crypto::new("hunter2").raw_public_key());
+        let account_path = Path::new(&test_path).join(".sib").join(account_num.clone());
         let _ = create_dir_all(&test_path);
 
         let accounts_before = Accounts::new_default_test(&test_path, 2);
-        accounts_before.write_config(&test_path);
+        accounts_before.write_config(&account_path);
 
         let mut accounts_after = Accounts::new_default_test(&test_path, 3);
-        accounts_after.read_config(&test_path);
+        accounts_after.read_config(&account_path);
 
-        let config_before = accounts_before.accounts.get(&String::from("0")).unwrap().config.clone();
-        let config_after = accounts_after.accounts.get(&String::from("0")).unwrap().config.clone();
+        let config_before = accounts_before.accounts.get(&account_num).unwrap().config.clone();
+        let config_after = accounts_after.accounts.get(&account_num).unwrap().config.clone();
         assert_eq!(config_before, config_after);
         Ok(())
     }

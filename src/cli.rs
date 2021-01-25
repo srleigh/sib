@@ -1,4 +1,5 @@
 use crate::net_quiche::Net;
+use crate::crypto::Crypto;
 use crate::payloads::{payload_to_str, Clean, Payload, Verify};
 use log::{debug, error, info, trace, warn};
 use std::error::Error;
@@ -8,20 +9,23 @@ use std::{thread, time};
 pub struct Cli {
     net: Net,
     peer_addr: SocketAddr,
+    master_key: Crypto,
 }
 
 impl Cli {
     /// Cli port: 9999
-    pub fn new(port: u16) -> Cli {
-        Cli::new_with_port(9999, port)
+    pub fn new(port: u16, pwd: String) -> Cli {
+        Cli::new_with_port(9999, port, pwd)
     }
 
-    pub fn new_with_port(my_port: u16, peer_port: u16) -> Cli {
+    pub fn new_with_port(my_port: u16, peer_port: u16, pwd: String) -> Cli {
         let my_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), my_port);
         let peer_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), peer_port);
+        let master_key = Crypto::new(&pwd);
         Cli {
             net: Net::new(my_addr),
             peer_addr,
+            master_key
         }
     }
 
@@ -32,7 +36,7 @@ impl Cli {
     }
 
     pub fn upload(&mut self) -> Result<(), Box<dyn Error>> {
-        self.send(Payload::Upload(String::from("0")))?;
+        self.send(Payload::Upload(hex::encode(self.master_key.raw_public_key())))?;
         self.close_quic()?;
         Ok(())
     }
@@ -62,19 +66,19 @@ impl Cli {
     }
 
     pub fn download(&mut self) -> Result<(), Box<dyn Error>> {
-        self.send(Payload::Download(String::from("0")))?;
+        self.send(Payload::Download(hex::encode(self.master_key.raw_public_key())))?;
         self.close_quic()?;
         Ok(())
     }
 
     pub fn clean(&mut self) -> Result<(), Box<dyn Error>> {
-        self.send(Payload::Clean(Clean::Init(String::from("0"))))?;
+        self.send(Payload::Clean(Clean::Init(hex::encode(self.master_key.raw_public_key()))))?;
         self.close_quic()?;
         Ok(())
     }
 
     pub fn verify(&mut self) -> Result<(), Box<dyn Error>> {
-        self.send(Payload::Verify(Verify::Init(String::from("0"))))?;
+        self.send(Payload::Verify(Verify::Init(hex::encode(self.master_key.raw_public_key()))))?;
         self.close_quic()?;
         Ok(())
     }

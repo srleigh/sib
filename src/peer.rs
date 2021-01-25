@@ -69,8 +69,7 @@ impl Peer {
         let sync_path = Path::new(test_path).join(String::from("sync") + &peer_num.to_string());
         let store_path = Path::new(&sync_path).join(".sib/0/store");
         std::fs::create_dir_all(&store_path).unwrap();
-        let account_path = Path::new(&sync_path).join(".sib/0");
-        let accounts = Accounts::new_default_test(&account_path, num_peers);
+        let accounts = Accounts::new_default_test(&sync_path, num_peers);
         Peer::new_base(&sync_path, my_addr, peer_ids, peer_num, accounts)
     }
 
@@ -659,34 +658,41 @@ mod test {
     use std::error::Error;
     use std::fs::*;
     use std::result::Result;
+    use crate::crypto::*;
+
+    /// Default testing accounts
+    fn accnt(pwd: &str) -> String {
+        hex::encode(Crypto::new(&pwd).raw_public_key())
+    }
 
     #[test]
     fn transfer_two_accounts() -> Result<(), Box<dyn Error>> {
         init_logger();
         let mut swarm = Swarm::new("test_peer_transfer_two_accounts", 3);
         swarm.cycle(3);
-        swarm.peers[0].add_account(String::from("1"));
-        swarm.peers[1].add_account(String::from("1"));
-        swarm.peers[2].add_account(String::from("1"));
+        swarm.peers[0].add_account(accnt("1"));
+        swarm.peers[1].add_account(accnt("1"));
+        swarm.peers[2].add_account(accnt("1"));
         for p in 0..3 {
             let account_path = Path::new(&std::env::current_dir().unwrap())
                 .join(String::from("sync") + &p.to_string())
-                .join(".sib/1");
+                .join(".sib")
+                .join(accnt("1"));
             swarm.peers[p]
                 .accounts
-                .add_peer(&account_path, String::from("1"), 0, "11000000");
+                .add_peer(&account_path, accnt("1"), 0, "11000000");
             swarm.peers[p]
                 .accounts
-                .add_peer(&account_path, String::from("1"), 1, "00111100");
+                .add_peer(&account_path, accnt("1"), 1, "00111100");
             swarm.peers[p]
                 .accounts
-                .add_peer(&account_path, String::from("1"), 2, "00001111");
+                .add_peer(&account_path, accnt("1"), 2, "00001111");
         }
         swarm.cycle(3);
 
         write("./test_peer_transfer_two_accounts/sync0/test.txt", random_string(0.1))?;
-        swarm.peers[0].process_upload(String::from("1"));
-        swarm.cycle_until_verify(String::from("1"));
+        swarm.peers[0].process_upload(accnt("1"));
+        swarm.cycle_until_verify(accnt("1"));
         assert!(swarm.peers[0].all_verified());
 
         Ok(())
@@ -697,9 +703,9 @@ mod test {
         init_logger();
         let mut swarm = Swarm::new("test_peer_add_remove_account", 2);
         swarm.cycle(3);
-        swarm.peers[0].remove_account(String::from("0"));
+        swarm.peers[0].remove_account(accnt("hunter2"));
         swarm.cycle(3);
-        swarm.peers[0].add_account(String::from("1"));
+        swarm.peers[0].add_account(accnt("1"));
         swarm.cycle(3);
 
         Ok(())
@@ -727,9 +733,9 @@ mod test {
         // force peer 1 to already share current quic connections (to make fast test)
         swarm.peers[1].last_forward_connection_time = Instant::now() - ten_sec;
         swarm.cycle(10);
-        swarm.peers[0].process_upload(String::from("0"));
-        swarm.cycle_until_verify(String::from("0"));
-        swarm.peers[2].process_download(String::from("0"));
+        swarm.peers[0].process_upload(accnt("hunter2"));
+        swarm.cycle_until_verify(accnt("hunter2"));
+        swarm.peers[2].process_download(accnt("hunter2"));
         swarm.cycle_until_download();
         tree_compare("./test_peer_relay/sync0", "./test_peer_relay/sync2");
         Ok(())
@@ -740,11 +746,11 @@ mod test {
         init_logger();
         let mut swarm = Swarm::new("test_peer_clean", 8);
         write("./test_peer_clean/sync0/test.txt", random_string(0.1))?;
-        swarm.peers[0].process_upload(String::from("0"));
-        swarm.cycle_until_verify(String::from("0"));
-        swarm.peers[2].process_download(String::from("0"));
+        swarm.peers[0].process_upload(accnt("hunter2"));
+        swarm.cycle_until_verify(accnt("hunter2"));
+        swarm.peers[2].process_download(accnt("hunter2"));
         swarm.cycle_until_download();
-        swarm.peers[0].clean_all(String::from("0"));
+        swarm.peers[0].clean_all(accnt("hunter2"));
         swarm.cycle(10);
         Ok(())
     }
@@ -754,8 +760,8 @@ mod test {
         init_logger();
         let mut swarm = Swarm::new("test_peer_verify", 8);
         write("./test_peer_verify/sync0/test.txt", random_string(0.1))?;
-        swarm.peers[0].process_upload(String::from("0"));
-        swarm.cycle_until_verify(String::from("0"));
+        swarm.peers[0].process_upload(accnt("hunter2"));
+        swarm.cycle_until_verify(accnt("hunter2"));
         assert!(swarm.peers[0].all_verified());
         Ok(())
     }
@@ -765,9 +771,9 @@ mod test {
         init_logger();
         let mut swarm = Swarm::new("test_peer_transfer_many_peers", 8);
         write("./test_peer_transfer_many_peers/sync0/test.txt", random_string(1.0))?;
-        swarm.peers[0].process_upload(String::from("0"));
-        swarm.cycle_until_verify(String::from("0"));
-        swarm.peers[2].process_download(String::from("0"));
+        swarm.peers[0].process_upload(accnt("hunter2"));
+        swarm.cycle_until_verify(accnt("hunter2"));
+        swarm.peers[2].process_download(accnt("hunter2"));
         swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_many_peers/sync0",
@@ -782,9 +788,9 @@ mod test {
         let mut swarm = Swarm::new("test_peer_transfer_three_peers", 3);
         let large_string = random_string(1.0);
         write("./test_peer_transfer_three_peers/sync0/test.txt", large_string)?;
-        swarm.peers[0].process_upload(String::from("0"));
-        swarm.cycle_until_verify(String::from("0"));
-        swarm.peers[2].process_download(String::from("0"));
+        swarm.peers[0].process_upload(accnt("hunter2"));
+        swarm.cycle_until_verify(accnt("hunter2"));
+        swarm.peers[2].process_download(accnt("hunter2"));
         swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_three_peers/sync0",
@@ -801,9 +807,9 @@ mod test {
         write("./test_peer_transfer_several_files/sync0/test0.txt", &large_string)?;
         write("./test_peer_transfer_several_files/sync0/test1.txt", &large_string)?;
         write("./test_peer_transfer_several_files/sync0/test2.txt", large_string)?;
-        swarm.peers[0].process_upload(String::from("0"));
-        swarm.cycle_until_verify(String::from("0"));
-        swarm.peers[1].process_download(String::from("0"));
+        swarm.peers[0].process_upload(accnt("hunter2"));
+        swarm.cycle_until_verify(accnt("hunter2"));
+        swarm.peers[1].process_download(accnt("hunter2"));
         swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_several_files/sync0",
@@ -822,9 +828,9 @@ mod test {
                 10.0,
             );
         }
-        swarm.peers[0].process_upload(String::from("0"));
-        swarm.cycle_until_verify(String::from("0"));
-        swarm.peers[1].process_download(String::from("0"));
+        swarm.peers[0].process_upload(accnt("hunter2"));
+        swarm.cycle_until_verify(accnt("hunter2"));
+        swarm.peers[1].process_download(accnt("hunter2"));
         swarm.cycle_until_download();
         tree_compare("./transfer_a_lot_of_files/sync0", "./transfer_a_lot_of_files/sync1");
         Ok(())
@@ -836,9 +842,9 @@ mod test {
         let mut swarm = Swarm::new("test_peer_transfer_small_file", 2);
         let small_string = random_string(0.1); // 0.1KB
         write("./test_peer_transfer_small_file/sync0/test.txt", &small_string)?;
-        swarm.peers[0].process_upload(String::from("0"));
-        swarm.cycle_until_verify(String::from("0"));
-        swarm.peers[1].process_download(String::from("0"));
+        swarm.peers[0].process_upload(accnt("hunter2"));
+        swarm.cycle_until_verify(accnt("hunter2"));
+        swarm.peers[1].process_download(accnt("hunter2"));
         swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_small_file/sync0",
@@ -857,9 +863,9 @@ mod test {
                 String::from("./test_peer_two_upload_downloads/sync0/test") + &i.to_string() + ".txt",
                 &small_string,
             )?;
-            swarm.peers[0].process_upload(String::from("0"));
-            swarm.cycle_until_verify(String::from("0"));
-            swarm.peers[1].process_download(String::from("0"));
+            swarm.peers[0].process_upload(accnt("hunter2"));
+            swarm.cycle_until_verify(accnt("hunter2"));
+            swarm.peers[1].process_download(accnt("hunter2"));
             swarm.cycle_until_download();
         }
         tree_compare(
@@ -875,9 +881,9 @@ mod test {
         let mut swarm = Swarm::new("test_peer_transfer_large_file", 2);
         let large_string = random_string(1000.0); // 1MB
         write("./test_peer_transfer_large_file/sync0/test.txt", large_string)?;
-        swarm.peers[0].process_upload(String::from("0"));
-        swarm.cycle_until_verify(String::from("0"));
-        swarm.peers[1].process_download(String::from("0"));
+        swarm.peers[0].process_upload(accnt("hunter2"));
+        swarm.cycle_until_verify(accnt("hunter2"));
+        swarm.peers[1].process_download(accnt("hunter2"));
         swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_large_file/sync0",
