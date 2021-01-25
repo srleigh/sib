@@ -59,6 +59,10 @@ pub enum Clean {
     Do(String),   // Shall clean (account)
 }
 
+/// Upload new head file to peer
+///
+/// Peers will start requesting file tree and any containing
+/// shards they shall store
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct Head {
     pub account: String,

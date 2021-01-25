@@ -39,9 +39,7 @@ Also generates perf data to view with $ perf report
 
 #### Todo
  A
-[ ] Authentication
-    [ ] switch account num to public key
-    [ ] authenticate important payload commands
+[ ] authenticate important payload commands
 [ ] Some speed limit on new chunk requests.  In-flight request limit?
 [ ] crash: send upload, then download command to same peer
 [ ] test more error cases
@@ -92,6 +90,7 @@ Also generates perf data to view with $ perf report
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] switch account num to public key
 [x] sporadic integration test failure
 [x] Unit tests way too slow
 [x] save certificates to .sib folder
