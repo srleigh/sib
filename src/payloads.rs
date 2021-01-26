@@ -1,6 +1,41 @@
 use crate::util::ShardHash;
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use crate::crypto::Crypto;
+
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub struct SignedPayload {
+    pub payload: Payload,
+    pub signature: Vec<u8>
+}
+
+
+impl SignedPayload {
+    pub fn encode(&self) -> std::result::Result<Vec<u8>, Box<bincode::ErrorKind>> {
+        bincode::serialize(&self)
+    }
+
+    pub fn decode(raw: &[u8]) -> std::result::Result<Payload, Box<bincode::ErrorKind>> {
+        bincode::deserialize(&raw)
+    }
+
+    /// Populates signature member given master key
+    pub fn sign(&mut  self, crypto: &Crypto){
+        self.signature = Vec::new();
+        let msg = self.payload.encode().unwrap();
+        self.signature = crypto.sign(&msg[..]);
+    }
+
+    pub fn verify(&self) -> bool {
+//        let pub_key = hex::decode(self.account).expect("Failed to extract public key from account number");
+//        let mut head_clone = self.clone();
+//        head_clone.signature = Vec::new();
+//        let msg = head_clone.encode().as_bytes();
+//        let sig_bytes = self.signature;
+//        Crypto::verify(&pub_key, &msg, &self.signature[..])
+//        todo!();
+    }
+}
 
 /// These are all the messages peers can send to eachother
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]

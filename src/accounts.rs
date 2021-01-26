@@ -175,7 +175,7 @@ impl Account {
         self.master_key = Some(master_key);
     }
 
-    pub fn verify(&self, message: &[u8], sig: ring::signature::Signature) -> bool {
+    pub fn verify(&self, message: &[u8], sig: &[u8]) -> bool {
         Crypto::verify(&self.config.public_key, message, sig)
     }
 }

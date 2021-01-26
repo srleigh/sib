@@ -73,13 +73,13 @@ impl Crypto {
         (less_safe, key_pair)
     }
 
-    pub fn sign(&self, message: &[u8]) -> ring::signature::Signature {
-        self.signing_key_pair.sign(message)
+    pub fn sign(&self, message: &[u8]) -> Vec<u8> {
+        self.signing_key_pair.sign(message).as_ref().to_vec()
     }
 
-    pub fn verify(raw_public_key: &[u8], message: &[u8], sig: ring::signature::Signature) -> bool {
+    pub fn verify(raw_public_key: &[u8], message: &[u8], signature: &[u8]) -> bool {
         let public_key = ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, raw_public_key);
-        public_key.verify(message, sig.as_ref()).is_ok()
+        public_key.verify(message, signature).is_ok()
     }
 
     pub fn raw_public_key(&self) -> Vec<u8> {
@@ -152,7 +152,7 @@ mod test {
         const MESSAGE: &[u8] = b"hello, world";
         let sig = crypto.sign(MESSAGE);
         let raw_public_key = crypto.raw_public_key();
-        let verified = Crypto::verify(&raw_public_key[..], MESSAGE, sig);
+        let verified = Crypto::verify(&raw_public_key[..], MESSAGE, &sig[..]);
         assert!(verified);
         Ok(())
     }
