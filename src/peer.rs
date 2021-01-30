@@ -497,14 +497,7 @@ impl Peer {
     fn cycle_staging_finished(&mut self) -> bool {
         let accounts: Vec<String> = self.accounts.accounts.keys().map(|x| x.clone()).collect();
         for account in accounts {
-            if let Some(head) = self
-                .accounts
-                .accounts
-                .get_mut(&account)
-                .unwrap()
-                .local_fs
-                .recv_staging_finished_head()
-            {
+            if let Some(head) = self.accounts.recv_staging_finished_head(&account){
                 let peer_ids = self.peer_ids.ids.clone();
                 for peer_id in peer_ids {
                     if peer_id.peer_num == self.peer_num {
@@ -618,6 +611,11 @@ impl Peer {
         self.accounts.add_account(&account_path);
     }
 
+    fn add_master_account(&mut self, account: String, pwd: &str) {
+        self.add_account(account.clone());
+        self.accounts.set_master_key(&account, pwd);
+    }
+
     fn remove_account(&mut self, account: String) {
         self.accounts.remove_account(account);
     }
@@ -670,29 +668,31 @@ mod test {
         init_logger();
         let mut swarm = Swarm::new("test_peer_transfer_two_accounts", 3);
         swarm.cycle(3);
-        swarm.peers[0].add_account(accnt("1"));
-        swarm.peers[1].add_account(accnt("1"));
-        swarm.peers[2].add_account(accnt("1"));
+        let account_key = Crypto::new("password12345");
+        let account_id = account_key.account();
+        swarm.peers[0].add_master_account(account_id.clone(), &String::from("password12345"));
+        swarm.peers[1].add_master_account(account_id.clone(), &String::from("password12345"));
+        swarm.peers[2].add_master_account(account_id.clone(), &String::from("password12345"));
         for p in 0..3 {
             let account_path = Path::new(&std::env::current_dir().unwrap())
                 .join(String::from("sync") + &p.to_string())
                 .join(".sib")
-                .join(accnt("1"));
+                .join(account_id.clone());
             swarm.peers[p]
                 .accounts
-                .add_peer(&account_path, accnt("1"), 0, "11000000");
+                .add_peer(&account_path, account_id.clone(), 0, "11000000");
             swarm.peers[p]
                 .accounts
-                .add_peer(&account_path, accnt("1"), 1, "00111100");
+                .add_peer(&account_path, account_id.clone(), 1, "00111100");
             swarm.peers[p]
                 .accounts
-                .add_peer(&account_path, accnt("1"), 2, "00001111");
+                .add_peer(&account_path, account_id.clone(), 2, "00001111");
         }
         swarm.cycle(3);
 
         write("./test_peer_transfer_two_accounts/sync0/test.txt", random_string(0.1))?;
-        swarm.peers[0].process_upload(accnt("1"));
-        swarm.cycle_until_verify(accnt("1"));
+        swarm.peers[0].process_upload(account_id.clone());
+        swarm.cycle_until_verify(account_id.clone());
         assert!(swarm.peers[0].all_verified());
 
         Ok(())

@@ -85,6 +85,10 @@ impl Crypto {
     pub fn raw_public_key(&self) -> Vec<u8> {
         self.signing_key_pair.public_key().as_ref().to_vec()
     }
+    
+    pub fn account(&self) -> String {
+        hex::encode(self.raw_public_key())
+    }
 }
 
 #[cfg(test)]

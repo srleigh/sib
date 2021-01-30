@@ -192,6 +192,7 @@ impl LocalFS {
             file_tree_hash: file_tree_hash.clone(),
             file_tree_size: file_tree_json.len() as u64,
             uploading_peer: peer_num,
+            signature: Vec::new(),
         };
         shards.write_all(file_tree_hash, &file_tree_json.into(), 0);
         LocalFS::save_head(account_path, head.clone());
@@ -451,14 +452,14 @@ impl LocalFS {
 
     fn save_head(account_path: &Path, head: Head) {
         let head_path = Path::new(account_path).join("head");
-        let head_json = head.encode();
+        let head_json = head.encode_json();
         write(head_path, head_json).expect("Failed to write head file");
     }
 
     pub fn load_head(&self) -> std::io::Result<ShardHash> {
         let head_path = Path::new(&self.account_path).join("head");
         let head_json = read_to_string(head_path)?;
-        let head = Head::decode(&head_json);
+        let head = Head::decode_json(&head_json);
         Ok(head.file_tree_hash)
     }
 

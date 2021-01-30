@@ -1,14 +1,15 @@
 use crate::crypto::Crypto;
 use crate::local_fs::{LocalFS, RequestBy};
 use crate::util::{string_to_vec_bool, ShardHash};
-use log::warn;
+use crate::payloads::{Head, Signed};
+use log::{warn, error};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::{read_to_string, write};
 use std::path::Path;
 
 pub struct Accounts {
-    pub accounts: HashMap<String, Account>, // key: account num
+    pub accounts: HashMap<String, Account>, // key: account id
 }
 
 pub struct Account {
@@ -60,6 +61,7 @@ impl Accounts {
         } else {
             panic!("Unknown number of default peers");
         }
+        accounts.accounts.get_mut(&account_num).unwrap().set_master_key("hunter2");
         accounts
     }
 
@@ -157,6 +159,30 @@ impl Accounts {
         let json_str = serde_json::to_string_pretty(&self.accounts.get(&account_num).unwrap().config)
             .expect("Could not encode account config to json format");
         write(&account_json_path, json_str).expect("Could not write peer IDs to json file");
+    }
+
+    /// If staging has just finished return the signed head
+    pub fn recv_staging_finished_head(&mut self, account_id: &str) -> Option<Head>{
+        if let Some(ref mut account) = self.accounts.get_mut(account_id){
+            if let Some(mut head) = account.local_fs.recv_staging_finished_head(){
+                if let Some(ref master_key) = account.master_key{
+                    head.sign(master_key);
+                    return Some(head);
+                }
+                error!("Tried to sign head, but no master key for account {:?}", account_id);
+            }
+            return None;
+        }
+        error!("Tried to access account {:?}, but does not exist", account_id);
+        return None;
+    }
+
+    pub fn set_master_key(&mut self, account_id: &str, password: &str) {
+        if let Some(ref mut account) = self.accounts.get_mut(account_id){
+            account.set_master_key(password);
+            return;
+        }
+        error!("Tried to set account master key, but could not find account");
     }
 }
 

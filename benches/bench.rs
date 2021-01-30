@@ -2,8 +2,14 @@ use criterion::*;
 use sib;
 use sib::swarm::*;
 use sib::util::*;
+use sib::crypto::*;
 use std::fs::*;
 use std::time::*;
+
+
+fn default_account() -> String {
+    Crypto::new("hunter2").account()
+}
 
 /// Measure how long it takes to simply start and stop some peers
 fn create_destroy(c: &mut Criterion) {
@@ -36,9 +42,10 @@ fn stage(c: &mut Criterion) {
     let mut swarm = Swarm::new("bench_stage", 8);
     let large_string = random_string(1024.0 * 10.0);
     write("./bench_stage/sync0/test.txt", large_string).unwrap();
+    let account = default_account();
     group.bench_function("bench", |b| {
         b.iter(|| {
-            swarm.peers[0].process_upload(0);
+            swarm.peers[0].process_upload(account.clone());
             swarm.cycle_until_staging_done();
         })
     });
@@ -138,6 +145,7 @@ fn transfer_parameterized(
     group.measurement_time(twenty_sec);
     group.sampling_mode(SamplingMode::Flat);
     group.sample_size(10);
+    let account = default_account();
 
     let mut swarm = Swarm::new(&(String::from("bench_") + &name), num_peers);
     for i in 0..num_files {
@@ -147,17 +155,17 @@ fn transfer_parameterized(
         );
     }
     if !measure_upload {
-        swarm.peers[0].process_upload(0);
-        swarm.cycle_until_verify(0);
+        swarm.peers[0].process_upload(account.clone());
+        swarm.cycle_until_verify(account.clone());
     }
     group.bench_function(name, |b| {
         b.iter(|| {
             if measure_upload {
-                swarm.peers[0].process_upload(0);
-                swarm.cycle_until_verify(0);
+                swarm.peers[0].process_upload(account.clone());
+                swarm.cycle_until_verify(account.clone());
             }
             if measure_download {
-                swarm.peers[1].process_download(0);
+                swarm.peers[1].process_download(account.clone());
                 swarm.cycle_until_download();
             }
             //tree_compare("./bench_upload_download/sync0", "./bench_upload_download/sync2");

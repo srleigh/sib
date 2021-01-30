@@ -3,39 +3,37 @@ use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use crate::crypto::Crypto;
 
-#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
-pub struct SignedPayload {
-    pub payload: Payload,
-    pub signature: Vec<u8>
-}
 
+pub trait Signed{
+    /// Message to sign as bytes
+    ///
+    /// If signature is part of the message then should probably set
+    /// signature to empty so we don't sign a different signature.
+    fn msg(&mut self) -> Vec<u8>;
 
-impl SignedPayload {
-    pub fn encode(&self) -> std::result::Result<Vec<u8>, Box<bincode::ErrorKind>> {
-        bincode::serialize(&self)
+    fn set_sig(&mut self, sig:Vec<u8>);
+
+    /// Signature
+    fn sig(&self) -> Vec<u8>;
+
+    /// Account must be public key
+    fn account(&self) -> String;
+
+    fn sign(&mut self, crypto: &Crypto) {
+        let msg = self.msg();
+        assert_eq!(self.account(), crypto.account());
+        let sig = crypto.sign(&msg[..]);
+        self.set_sig(sig);
     }
 
-    pub fn decode(raw: &[u8]) -> std::result::Result<Payload, Box<bincode::ErrorKind>> {
-        bincode::deserialize(&raw)
-    }
-
-    /// Populates signature member given master key
-    pub fn sign(&mut  self, crypto: &Crypto){
-        self.signature = Vec::new();
-        let msg = self.payload.encode().unwrap();
-        self.signature = crypto.sign(&msg[..]);
-    }
-
-    pub fn verify(&self) -> bool {
-//        let pub_key = hex::decode(self.account).expect("Failed to extract public key from account number");
-//        let mut head_clone = self.clone();
-//        head_clone.signature = Vec::new();
-//        let msg = head_clone.encode().as_bytes();
-//        let sig_bytes = self.signature;
-//        Crypto::verify(&pub_key, &msg, &self.signature[..])
-//        todo!();
+    fn verify(&mut self) -> bool {
+        let pub_key = hex::decode(self.account()).expect("Failed to extract public key from account number");
+        let msg = self.msg();
+        let sig_bytes = self.sig();
+        Crypto::verify(&pub_key, &msg, &sig_bytes[..])
     }
 }
+
 
 /// These are all the messages peers can send to eachother
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
@@ -104,17 +102,40 @@ pub struct Head {
     pub file_tree_hash: ShardHash,
     pub file_tree_size: u64,
     pub uploading_peer: i16,
+    pub signature: Vec<u8>,
 }
 
 impl Head {
-    pub fn encode(&self) -> String {
+    pub fn encode_json(&self) -> String {
         let json_str = serde_json::to_string_pretty(&self).expect("Could not encode head to json format");
         json_str
     }
 
-    pub fn decode(json_str: &str) -> Head {
+    pub fn decode_json(json_str: &str) -> Head {
         let head: Head = serde_json::from_str(&json_str).expect("Could not parse head json file");
         head
+    }
+}
+
+impl Signed for Head {
+    fn msg(&mut self) -> Vec<u8>{
+        let sig = self.signature.clone();
+        self.signature.clear();
+        let msg = bincode::serialize(&self).unwrap();
+        self.signature = sig;
+        msg
+    }
+
+    fn set_sig(&mut self, sig:Vec<u8>){
+        self.signature = sig;
+    }
+
+    fn sig(&self) -> Vec<u8>{
+        self.signature.clone()
+    }
+
+    fn account(&self) -> String{
+        self.account.clone()
     }
 }
 
@@ -182,6 +203,27 @@ mod test {
         let encoded: Vec<u8> = p_in.encode().unwrap();
         let p_out = Payload::decode(&encoded).unwrap();
         assert_eq!(p_in, p_out);
+        Ok(())
+    }
+
+    #[test]
+    fn sign_head() -> Result<(), Box<dyn Error>> {
+        let crypto = Crypto::new("hunter2");
+        let account = crypto.account();
+        let file_tree_hash = String::from("456");
+        let file_tree_size = 1;
+        let uploading_peer = 1;
+        let signature = [1,2,3].to_vec();
+        let mut head = Head{
+            account,
+            file_tree_hash,
+            file_tree_size,
+            uploading_peer,
+            signature,
+        };
+        assert!(!head.verify());
+        head.sign(&crypto);
+        assert!(head.verify());
         Ok(())
     }
 }
