@@ -4,8 +4,8 @@ use crate::payloads::{payload_to_str, Clean, Payload, Verify};
 use log::{debug, error, info, trace, warn};
 use std::error::Error;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
-use std::{thread, time};
 use std::path::{Path, PathBuf};
+use std::{thread, time};
 
 pub struct Cli {
     net: Net,
@@ -85,8 +85,8 @@ impl Cli {
         self.close_quic()?;
         Ok(())
     }
-    
-    fn cwd() -> PathBuf{
+
+    fn cwd() -> PathBuf {
         PathBuf::from(&std::env::current_dir().unwrap())
     }
 

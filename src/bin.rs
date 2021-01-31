@@ -10,7 +10,8 @@ fn main() {
     let mut app = App::new("sib")
         .version("0.1.0")
         .author("author: me")
-        .about("\nSib CLI has three main modes: Command, Server, Account
+        .about(
+            "\nSib CLI has three main modes: Command, Server, Account
 
 ## Command: Sends commands to a sib server
    Send upload command: $ sib --port 8888 --upload
@@ -22,7 +23,8 @@ fn main() {
 
 ## Account: Configure accounts of server
    Create new account: $ sib --account --pwd=hunter2
-               ")
+               ",
+        )
         .arg("-s, --server 'Start server'")
         .arg("-n, --number=[NUMBER] 'Peer number'")
         .arg("-p, --port=[PORT] 'Server port'")
@@ -77,18 +79,18 @@ fn main() {
         let cwd = std::env::current_dir().unwrap();
         println!("Creating new account at {:?}", cwd);
         Account::generate_from_pass(&cwd, &pwd).save();
-    } else if matches.is_present("exit") || 
-            matches.is_present("verify") || 
-            matches.is_present("clean") || 
-            matches.is_present("download") || 
-            matches.is_present("upload") || 
-            matches.is_present("ping"){
-
-        if !matches.is_present("port"){
+    } else if matches.is_present("exit")
+        || matches.is_present("verify")
+        || matches.is_present("clean")
+        || matches.is_present("download")
+        || matches.is_present("upload")
+        || matches.is_present("ping")
+    {
+        if !matches.is_present("port") {
             println!("You need to specify the port");
             return;
         }
-        if !matches.is_present("pwd"){
+        if !matches.is_present("pwd") {
             println!("You need to specify the password");
             return;
         }
@@ -108,9 +110,7 @@ fn main() {
         } else if matches.is_present("ping") {
             cli.ping().unwrap();
         }
-    }
-    else {
+    } else {
         app.print_help().unwrap();
     }
 }
-

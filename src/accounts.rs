@@ -2,7 +2,7 @@ use crate::crypto::Crypto;
 use crate::local_fs::{LocalFS, RequestBy};
 use crate::payloads::{Head, Signed};
 use crate::util::{string_to_vec_bool, ShardHash};
-use log::{info, error, warn};
+use log::{error, info, warn};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::{read_to_string, write};
@@ -210,20 +210,19 @@ impl Accounts {
     ///
     /// Issues log error/warning on failure
     pub fn begin_stage(&mut self, account_id: &str, peer_num: i16) {
-        if let Some(ref mut account) = self.accounts.get_mut(account_id){
-            if account.local_fs.is_staging(){
+        if let Some(ref mut account) = self.accounts.get_mut(account_id) {
+            if account.local_fs.is_staging() {
                 warn!("[{}] Already staging.  Ignoring new staging request", peer_num);
             }
             info!("[{}] Beginning staging", peer_num);
             account.local_fs.begin_stage_parallel(peer_num);
-        }
-        else{
+        } else {
             error!("[{}] Tried to stage to non-existing account: {}", peer_num, account_id);
         }
     }
 
     pub fn load_head(&self, account_id: &str) -> Option<ShardHash> {
-        if let Some(ref account) = self.accounts.get(account_id){
+        if let Some(ref account) = self.accounts.get(account_id) {
             if let Ok(head) = account.local_fs.load_head() {
                 return Some(head);
             }
@@ -274,7 +273,7 @@ impl Account {
     pub fn load(account_path: &Path) -> Account {
         let mut account = Account::new(account_path);
         let seed_path = Path::new(account_path).join("seed.json");
-        if seed_path.exists(){
+        if seed_path.exists() {
             account.master_key = Some(Crypto::load(account_path));
         }
         account.config = AccountConfig::load(account_path);
@@ -300,8 +299,8 @@ impl AccountConfig {
     pub fn load(account_path: &Path) -> AccountConfig {
         use serde::Deserialize;
         let config_path = Path::new(account_path).join("config.json");
-        let json_str =
-            std::fs::read_to_string(config_path.clone()).expect(&format!("Could not open config.json file: {:?}", config_path));
+        let json_str = std::fs::read_to_string(config_path.clone())
+            .expect(&format!("Could not open config.json file: {:?}", config_path));
         let config: AccountConfig = serde_json::from_str(&json_str).expect("Could not parse config.json file");
         config
     }

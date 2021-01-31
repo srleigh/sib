@@ -86,7 +86,8 @@ impl Peer {
             if peer.peer_num == self.peer_num {
                 continue;
             }
-            self.net.quic_bind(peer.addr, peer.peer_num, self.peer_num, &self.sync_path);
+            self.net
+                .quic_bind(peer.addr, peer.peer_num, self.peer_num, &self.sync_path);
         }
     }
 
@@ -421,6 +422,9 @@ impl Peer {
         }
     }
 
+    /// Begin shard verification process
+    ///
+    /// Send verification requests to all peers of this account
     fn verify_init(&mut self, account: String) {
         self.verified_peers.clear();
         if let Some(head_hash) = self.accounts.load_head(&account) {
@@ -445,7 +449,10 @@ impl Peer {
                 let _ = self.verified_peers.insert(self.peer_num, self_verified);
             }
         } else {
-            warn!("[{}] Tried to send verification, but head file was not found.  Account: {}", self.peer_num, account);
+            warn!(
+                "[{}] Tried to send verification, but head file was not found.  Account: {}",
+                self.peer_num, account
+            );
         }
     }
 
