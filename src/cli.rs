@@ -73,17 +73,15 @@ impl Cli {
     }
 
     pub fn clean(&mut self) -> Result<(), Box<dyn Error>> {
-        self.send(Payload::Clean(Clean::Init(hex::encode(
-            self.master_key.raw_public_key(),
-        ))))?;
+        let key = hex::encode(self.master_key.raw_public_key());
+        self.send(Payload::Clean(Clean::Init(key)))?;
         self.close_quic()?;
         Ok(())
     }
 
     pub fn verify(&mut self) -> Result<(), Box<dyn Error>> {
-        self.send(Payload::Verify(Verify::Init(hex::encode(
-            self.master_key.raw_public_key(),
-        ))))?;
+        let key = hex::encode(self.master_key.raw_public_key());
+        self.send(Payload::Verify(Verify::Init(key)))?;
         self.close_quic()?;
         Ok(())
     }

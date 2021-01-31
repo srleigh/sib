@@ -2,7 +2,7 @@ use crate::crypto::Crypto;
 use crate::local_fs::{LocalFS, RequestBy};
 use crate::payloads::{Head, Signed};
 use crate::util::{string_to_vec_bool, ShardHash};
-use log::{error, warn};
+use log::{info, error, warn};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::{read_to_string, write};
@@ -204,6 +204,31 @@ impl Accounts {
             "Tried to access account {:?} in new_head, but account does not exist",
             head.account
         );
+    }
+
+    /// Try to begin staging
+    ///
+    /// Issues log error/warning on failure
+    pub fn begin_stage(&mut self, account_id: &str, peer_num: i16) {
+        if let Some(ref mut account) = self.accounts.get_mut(account_id){
+            if account.local_fs.is_staging(){
+                warn!("[{}] Already staging.  Ignoring new staging request", peer_num);
+            }
+            info!("[{}] Beginning staging", peer_num);
+            account.local_fs.begin_stage_parallel(peer_num);
+        }
+        else{
+            error!("[{}] Tried to stage to non-existing account: {}", peer_num, account_id);
+        }
+    }
+
+    pub fn load_head(&self, account_id: &str) -> Option<ShardHash> {
+        if let Some(ref account) = self.accounts.get(account_id){
+            if let Ok(head) = account.local_fs.load_head() {
+                return Some(head);
+            }
+        }
+        None
     }
 }
 

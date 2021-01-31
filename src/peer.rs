@@ -423,7 +423,7 @@ impl Peer {
 
     fn verify_init(&mut self, account: String) {
         self.verified_peers.clear();
-        if let Ok(head_hash) = self.accounts.accounts.get(&account).unwrap().local_fs.load_head() {
+        if let Some(head_hash) = self.accounts.load_head(&account) {
             let peer_ids = self.peer_ids.ids.clone();
             for peer_id in peer_ids {
                 if peer_id.peer_num == self.peer_num {
@@ -445,7 +445,7 @@ impl Peer {
                 let _ = self.verified_peers.insert(self.peer_num, self_verified);
             }
         } else {
-            warn!("Tried to send verification, but head file was not found");
+            warn!("[{}] Tried to send verification, but head file was not found.  Account: {}", self.peer_num, account);
         }
     }
 
@@ -514,17 +514,7 @@ impl Peer {
     /// Staging is done in parallel thread.  When that is finished notifications will be sent to
     /// all peers.
     pub fn process_upload(&mut self, account: String) {
-        if self.accounts.accounts.get(&account).unwrap().local_fs.is_staging() {
-            warn!("[{}] Already staging.  Ignoring new staging request", self.peer_num);
-            return;
-        }
-        info!("[{}] Beginning staging", self.peer_num);
-        self.accounts
-            .accounts
-            .get_mut(&account)
-            .unwrap()
-            .local_fs
-            .begin_stage_parallel(self.peer_num);
+        self.accounts.begin_stage(&account, self.peer_num);
     }
 
     pub fn process_download(&mut self, account: String) {

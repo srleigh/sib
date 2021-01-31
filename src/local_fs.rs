@@ -535,7 +535,7 @@ impl LocalFS {
     pub fn status(&self) -> String {
         let mut status = String::new();
         status.push_str(&format!(
-            "FS status account: {}",
+            "FS status\naccount: {}",
             self.account_path.file_name().unwrap().to_str().unwrap()
         ));
         return status;
