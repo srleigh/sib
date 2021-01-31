@@ -7,10 +7,22 @@ use sib::util::setup_logger;
 use std::path::PathBuf;
 
 fn main() {
-    let matches = App::new("sib")
+    let mut app = App::new("sib")
         .version("0.1.0")
         .author("author: me")
-        .about("Does awesome things")
+        .about("\nSib CLI has three main modes: Command, Server, Account
+
+## Command: Sends commands to a sib server
+   Send upload command: $ sib --port 8888 --upload
+   Send verify command: $ sib --port 8888 --verify
+   See help for more commands
+
+## Server: Starts a sib server
+   Start basic server: $ sib --server --number=0
+
+## Account: Configure accounts of server
+   Create new account: $ sib --account --pwd=hunter2
+               ")
         .arg("-s, --server 'Start server'")
         .arg("-n, --number=[NUMBER] 'Peer number'")
         .arg("-p, --port=[PORT] 'Server port'")
@@ -22,8 +34,8 @@ fn main() {
         .arg("-c, --clean 'Clean command'")
         .arg("-a, --account 'Create new account at current directory.  Must also supply password.'")
         .arg("-l, --log 'Set log level [error, warn, info, debug, trace].  Default: info'")
-        .arg("--ping 'Ping command'")
-        .get_matches();
+        .arg("--ping 'Ping command'");
+    let matches = app.get_matches_mut();
 
     let log_level_str: std::result::Result<String, clap::Error> = matches.value_of_t("log");
     match log_level_str {
@@ -64,12 +76,22 @@ fn main() {
         let pwd: String = matches.value_of_t("pwd").unwrap();
         let cwd = std::env::current_dir().unwrap();
         println!("Creating new account at {:?}", cwd);
-        let account = Account::generate_from_pass(&cwd, &pwd);
-        account.save();
-    } else if !matches.is_present("port") {
-        println!("You may need to specify the port");
-        return;
-    } else {
+        Account::generate_from_pass(&cwd, &pwd).save();
+    } else if matches.is_present("exit") || 
+            matches.is_present("verify") || 
+            matches.is_present("clean") || 
+            matches.is_present("download") || 
+            matches.is_present("upload") || 
+            matches.is_present("ping"){
+
+        if !matches.is_present("port"){
+            println!("You need to specify the port");
+            return;
+        }
+        if !matches.is_present("pwd"){
+            println!("You need to specify the password");
+            return;
+        }
         let port: u16 = matches.value_of_t("port").unwrap();
         let pwd: String = matches.value_of_t("pwd").unwrap();
         let mut cli = Cli::new(port, pwd);
@@ -87,4 +109,8 @@ fn main() {
             cli.ping().unwrap();
         }
     }
+    else {
+        app.print_help().unwrap();
+    }
 }
+

@@ -615,6 +615,7 @@ impl Peer {
         self.accounts.remove_account(account);
     }
 
+    /// Search .sib folder and load all accounts
     fn load_accounts(&mut self) {
         let account_dirs: Vec<PathBuf> = std::fs::read_dir(&self.sync_path)
             .unwrap()
@@ -623,7 +624,7 @@ impl Peer {
             .map(|x| x.path())
             .collect();
         for account_path in account_dirs {
-            self.accounts.read_config(&account_path);
+            self.accounts.load(&account_path);
         }
     }
 
@@ -631,7 +632,7 @@ impl Peer {
         let accounts: Vec<String> = self.accounts.accounts.keys().map(|x| x.clone()).collect();
         for account in accounts {
             let account_path = Path::new(&self.sync_path).join(".sib").join(account.to_string());
-            self.accounts.write_config(&account_path);
+            self.accounts.save(&account_path);
             //self.local_fs.get_mut(account).unwrap().flush();  // TODO
         }
     }

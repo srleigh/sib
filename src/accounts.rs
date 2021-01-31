@@ -145,25 +145,20 @@ impl Accounts {
             .push(ps);
     }
 
-    /// Read account config json file
-    pub fn read_config(&mut self, path: &Path) {
-        let account_json_path = Path::new(path).join("account.json");
-        let json_str =
-            read_to_string(&account_json_path).expect(&format!("Could not open peer ID file: {:?}", account_json_path));
-        let account_config: AccountConfig =
-            serde_json::from_str(&json_str).expect("Could not parse account config json file");
+    /// Load account info from json files
+    pub fn load(&mut self, path: &Path) {
+        let account = Account::load(path);
         let account_num: String = path.file_name().unwrap().to_str().unwrap().parse().unwrap();
-        self.accounts.entry(account_num).or_insert(Account::new(path)).config = account_config;
+        self.accounts.insert(account_num, account);
     }
 
-    /// Write account config json file
-    pub fn write_config(&self, path: &Path) {
+    /// Save account info to json files
+    pub fn save(&self, path: &Path) {
         let _ = std::fs::create_dir_all(&path);
         let account_num: String = path.file_name().unwrap().to_str().unwrap().parse().unwrap();
-        let account_json_path = Path::new(path).join("account.json");
-        let json_str = serde_json::to_string_pretty(&self.accounts.get(&account_num).unwrap().config)
-            .expect("Could not encode account config to json format");
-        write(&account_json_path, json_str).expect("Could not write peer IDs to json file");
+        if let Some(ref account) = self.accounts.get(&account_num) {
+            account.save();
+        }
     }
 
     /// If staging has just finished return the signed head
@@ -242,16 +237,23 @@ impl Account {
         Crypto::verify(&self.config.public_key, message, sig)
     }
 
+    /// Save keys and conig to jsons
     pub fn save(&self) {
         if let Some(ref master_key) = self.master_key {
             master_key.save(&self.account_path);
         }
-        // TODO save config too
+        self.config.save(&self.account_path);
     }
 
-    pub fn load(&mut self, account_path: &Path) {
-        self.master_key = Some(Crypto::load(account_path));
-        // TODO load config too
+    /// Load keys and conig from jsons
+    pub fn load(account_path: &Path) -> Account {
+        let mut account = Account::new(account_path);
+        let seed_path = Path::new(account_path).join("seed.json");
+        if seed_path.exists(){
+            account.master_key = Some(Crypto::load(account_path));
+        }
+        account.config = AccountConfig::load(account_path);
+        account
     }
 }
 
@@ -261,6 +263,22 @@ impl AccountConfig {
             storage: Vec::new(),
             public_key: Vec::new(),
         }
+    }
+
+    pub fn save(&self, account_path: &Path) {
+        use serde::Serialize;
+        let config_path = Path::new(account_path).join("config.json");
+        let json_str = serde_json::to_string_pretty(&self).expect("Could not encode account config to json format");
+        std::fs::write(&config_path, json_str).expect("Could not write config.json file");
+    }
+
+    pub fn load(account_path: &Path) -> AccountConfig {
+        use serde::Deserialize;
+        let config_path = Path::new(account_path).join("config.json");
+        let json_str =
+            std::fs::read_to_string(config_path.clone()).expect(&format!("Could not open config.json file: {:?}", config_path));
+        let config: AccountConfig = serde_json::from_str(&json_str).expect("Could not parse config.json file");
+        config
     }
 }
 
@@ -274,7 +292,7 @@ mod test {
     use std::result::Result;
 
     #[test]
-    fn read_write() -> Result<(), Box<dyn Error>> {
+    fn save_load() -> Result<(), Box<dyn Error>> {
         init_logger();
         let mut test_path = std::env::current_dir()?;
         test_path.push("test_accounts_read_write");
@@ -283,10 +301,10 @@ mod test {
         let _ = create_dir_all(&test_path);
 
         let accounts_before = Accounts::new_default_test(&test_path, 2);
-        accounts_before.write_config(&account_path);
+        accounts_before.save(&account_path);
 
         let mut accounts_after = Accounts::new_default_test(&test_path, 3);
-        accounts_after.read_config(&account_path);
+        accounts_after.load(&account_path);
 
         let config_before = accounts_before.accounts.get(&account_num).unwrap().config.clone();
         let config_after = accounts_after.accounts.get(&account_num).unwrap().config.clone();
