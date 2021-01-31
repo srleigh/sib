@@ -1,5 +1,6 @@
 use clap::App;
 use log::info;
+use sib::accounts::Account;
 use sib::cli::Cli;
 use sib::peer::Peer;
 use sib::util::setup_logger;
@@ -19,6 +20,7 @@ fn main() {
         .arg("-d, --download 'Download command'")
         .arg("-v, --verify 'Verify command'")
         .arg("-c, --clean 'Clean command'")
+        .arg("-a, --account 'Create new account at current directory.  Must also supply password.'")
         .arg("-l, --log 'Set log level [error, warn, info, debug, trace].  Default: info'")
         .arg("--ping 'Ping command'")
         .get_matches();
@@ -58,6 +60,12 @@ fn main() {
             peer = Peer::new_default_test(&cwd, peer_num, 2, 8888);
         }
         peer.loop_mio_poll();
+    } else if matches.is_present("account") {
+        let pwd: String = matches.value_of_t("pwd").unwrap();
+        let cwd = std::env::current_dir().unwrap();
+        println!("Creating new account at {:?}", cwd);
+        let account = Account::generate_from_pass(&cwd, &pwd);
+        account.save();
     } else if !matches.is_present("port") {
         println!("You may need to specify the port");
         return;

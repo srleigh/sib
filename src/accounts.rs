@@ -1,12 +1,12 @@
 use crate::crypto::Crypto;
 use crate::local_fs::{LocalFS, RequestBy};
-use crate::util::{string_to_vec_bool, ShardHash};
 use crate::payloads::{Head, Signed};
-use log::{warn, error};
+use crate::util::{string_to_vec_bool, ShardHash};
+use log::{error, warn};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::{read_to_string, write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub struct Accounts {
     pub accounts: HashMap<String, Account>, // key: account id
@@ -17,6 +17,7 @@ pub struct Account {
     pub local_fs: LocalFS,
     /// Private key of owner of account.  Used for signing and encrypt/decrypting.
     master_key: Option<Crypto>,
+    account_path: PathBuf,
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
@@ -61,7 +62,11 @@ impl Accounts {
         } else {
             panic!("Unknown number of default peers");
         }
-        accounts.accounts.get_mut(&account_num).unwrap().set_master_key("hunter2");
+        accounts
+            .accounts
+            .get_mut(&account_num)
+            .unwrap()
+            .set_master_key("hunter2");
         accounts
     }
 
@@ -162,10 +167,10 @@ impl Accounts {
     }
 
     /// If staging has just finished return the signed head
-    pub fn recv_staging_finished_head(&mut self, account_id: &str) -> Option<Head>{
-        if let Some(ref mut account) = self.accounts.get_mut(account_id){
-            if let Some(mut head) = account.local_fs.recv_staging_finished_head(){
-                if let Some(ref master_key) = account.master_key{
+    pub fn recv_staging_finished_head(&mut self, account_id: &str) -> Option<Head> {
+        if let Some(ref mut account) = self.accounts.get_mut(account_id) {
+            if let Some(mut head) = account.local_fs.recv_staging_finished_head() {
+                if let Some(ref master_key) = account.master_key {
                     head.sign(master_key);
                     return Some(head);
                 }
@@ -173,16 +178,37 @@ impl Accounts {
             }
             return None;
         }
-        error!("Tried to access account {:?}, but does not exist", account_id);
+        error!(
+            "Tried to access account {:?} in recv_staging_finished_head, but account does not exist",
+            account_id
+        );
         return None;
     }
 
     pub fn set_master_key(&mut self, account_id: &str, password: &str) {
-        if let Some(ref mut account) = self.accounts.get_mut(account_id){
+        if let Some(ref mut account) = self.accounts.get_mut(account_id) {
             account.set_master_key(password);
             return;
         }
         error!("Tried to set account master key, but could not find account");
+    }
+
+    pub fn new_head(&mut self, head: Head) {
+        if let Some(ref mut account) = self.accounts.get_mut(&head.account) {
+            if head.verify() {
+                account.local_fs.new_head(head);
+                return;
+            }
+            warn!(
+                "Failed to verify new head, ignoring.  Account: {:?}, file_tree_hash: {:?}",
+                head.account, head.file_tree_hash
+            );
+            return;
+        }
+        error!(
+            "Tried to access account {:?} in new_head, but account does not exist",
+            head.account
+        );
     }
 }
 
@@ -192,7 +218,18 @@ impl Account {
             config: AccountConfig::new(),
             local_fs: LocalFS::new(account_path),
             master_key: None,
+            account_path: PathBuf::from(account_path),
         }
+    }
+
+    pub fn generate_from_pass(sync_path: &Path, pwd: &str) -> Account {
+        let master_key = Crypto::new(pwd);
+        let account_num = hex::encode(master_key.raw_public_key());
+        let account_path = Path::new(sync_path).join(".sib").join(account_num.clone());
+        let _ = std::fs::create_dir_all(&account_path);
+        let mut account = Account::new(&account_path);
+        account.set_master_key(pwd);
+        account
     }
 
     pub fn set_master_key(&mut self, password: &str) {
@@ -203,6 +240,18 @@ impl Account {
 
     pub fn verify(&self, message: &[u8], sig: &[u8]) -> bool {
         Crypto::verify(&self.config.public_key, message, sig)
+    }
+
+    pub fn save(&self) {
+        if let Some(ref master_key) = self.master_key {
+            master_key.save(&self.account_path);
+        }
+        // TODO save config too
+    }
+
+    pub fn load(&mut self, account_path: &Path) {
+        self.master_key = Some(Crypto::load(account_path));
+        // TODO load config too
     }
 }
 

@@ -296,9 +296,6 @@ impl Peer {
                 Payload::Verify(v) => {
                     self.process_verify(v);
                 }
-                Payload::None => {
-                    warn!("[{}] Got None payload??", self.peer_num);
-                }
                 Payload::Clean(clean) => {
                     self.process_clean(clean);
                 }
@@ -307,12 +304,7 @@ impl Peer {
                 }
                 Payload::Head(head) => {
                     info!("[{}] New head received.  Downloading new shards.", self.peer_num);
-                    self.accounts
-                        .accounts
-                        .get_mut(&head.account)
-                        .unwrap()
-                        .local_fs
-                        .new_head(head);
+                    self.accounts.new_head(head);
                 }
                 Payload::Upload(account) => {
                     self.process_upload(account);
@@ -339,6 +331,9 @@ impl Peer {
                 }
                 Payload::Connections(c) => {
                     self.process_connections(c, addr);
+                }
+                Payload::None => {
+                    warn!("[{}] Got None payload??", self.peer_num);
                 }
             }
             return CycleEvent::Some;
@@ -497,7 +492,7 @@ impl Peer {
     fn cycle_staging_finished(&mut self) -> bool {
         let accounts: Vec<String> = self.accounts.accounts.keys().map(|x| x.clone()).collect();
         for account in accounts {
-            if let Some(head) = self.accounts.recv_staging_finished_head(&account){
+            if let Some(head) = self.accounts.recv_staging_finished_head(&account) {
                 let peer_ids = self.peer_ids.ids.clone();
                 for peer_id in peer_ids {
                     if peer_id.peer_num == self.peer_num {
@@ -651,12 +646,12 @@ impl Drop for Peer {
 #[cfg(test)]
 mod test {
     use super::*;
+    use crate::crypto::*;
     use crate::swarm::*;
     use crate::util::*;
     use std::error::Error;
     use std::fs::*;
     use std::result::Result;
-    use crate::crypto::*;
 
     /// Default testing accounts
     fn accnt(pwd: &str) -> String {

@@ -1,5 +1,5 @@
-use crate::net_quiche::Net;
 use crate::crypto::Crypto;
+use crate::net_quiche::Net;
 use crate::payloads::{payload_to_str, Clean, Payload, Verify};
 use log::{debug, error, info, trace, warn};
 use std::error::Error;
@@ -25,7 +25,7 @@ impl Cli {
         Cli {
             net: Net::new(my_addr),
             peer_addr,
-            master_key
+            master_key,
         }
     }
 
@@ -72,13 +72,17 @@ impl Cli {
     }
 
     pub fn clean(&mut self) -> Result<(), Box<dyn Error>> {
-        self.send(Payload::Clean(Clean::Init(hex::encode(self.master_key.raw_public_key()))))?;
+        self.send(Payload::Clean(Clean::Init(hex::encode(
+            self.master_key.raw_public_key(),
+        ))))?;
         self.close_quic()?;
         Ok(())
     }
 
     pub fn verify(&mut self) -> Result<(), Box<dyn Error>> {
-        self.send(Payload::Verify(Verify::Init(hex::encode(self.master_key.raw_public_key()))))?;
+        self.send(Payload::Verify(Verify::Init(hex::encode(
+            self.master_key.raw_public_key(),
+        ))))?;
         self.close_quic()?;
         Ok(())
     }

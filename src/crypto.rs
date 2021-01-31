@@ -3,6 +3,7 @@ use ring::pbkdf2::{derive, PBKDF2_HMAC_SHA256};
 use ring::signature::{KeyPair, Signature};
 use std::fs::File;
 use std::io::{Read, Write};
+use std::path::Path;
 
 /// Maintains two keys
 ///
@@ -13,14 +14,21 @@ use std::io::{Read, Write};
 pub struct Crypto {
     key_encrypt: LessSafeKey,
     signing_key_pair: ring::signature::Ed25519KeyPair,
+    seed: [u8; 32],
 }
 
 impl Crypto {
     pub fn new(password: &str) -> Crypto {
-        let (key_encrypt, signing_key_pair) = Crypto::derive_key(password);
+        let seed = Crypto::derive_seed(password);
+        Crypto::new_from_seed(seed)
+    }
+
+    fn new_from_seed(seed: [u8; 32]) -> Crypto {
+        let (key_encrypt, signing_key_pair) = Crypto::derive_keys(&seed);
         Crypto {
             key_encrypt,
             signing_key_pair,
+            seed,
         }
     }
 
@@ -50,26 +58,22 @@ impl Crypto {
         f_out.write_all(&decrypted).unwrap();
     }
 
-    fn derive_key(password: &str) -> (LessSafeKey, ring::signature::Ed25519KeyPair) {
+    fn derive_seed(password: &str) -> [u8; 32] {
         let salt = [0, 1, 2, 3, 4, 5, 6, 7]; // TODO this is bad
-        let mut key = [0; 32];
+        let mut seed = [0; 32];
         #[cfg(not(test))]
-        let n = std::num::NonZeroU32::new(100_000).unwrap(); // really slow for testing
+        let iterations = 100_000; // really slow for testing
         #[cfg(test)]
-        let n = std::num::NonZeroU32::new(100).unwrap();
-        derive(PBKDF2_HMAC_SHA256, n, &salt, &password.as_bytes()[..], &mut key);
-        let unbounaded_key = UnboundKey::new(&CHACHA20_POLY1305, &key).unwrap();
+        let iterations = 100;
+        let n = std::num::NonZeroU32::new(iterations).unwrap();
+        derive(PBKDF2_HMAC_SHA256, n, &salt, &password.as_bytes()[..], &mut seed);
+        seed
+    }
+
+    fn derive_keys(seed: &[u8]) -> (LessSafeKey, ring::signature::Ed25519KeyPair) {
+        let unbounaded_key = UnboundKey::new(&CHACHA20_POLY1305, &seed).unwrap();
         let less_safe = LessSafeKey::new(unbounaded_key);
-
-        let salt = [7, 6, 5, 4, 3, 2, 1, 0]; // TODO this is bad
-        let mut key = [0; 32];
-        #[cfg(not(test))]
-        let n = std::num::NonZeroU32::new(100_000).unwrap(); // really slow for testing
-        #[cfg(test)]
-        let n = std::num::NonZeroU32::new(100).unwrap();
-        derive(PBKDF2_HMAC_SHA256, n, &salt, &password.as_bytes()[..], &mut key);
-        let key_pair = ring::signature::Ed25519KeyPair::from_seed_unchecked(&key).unwrap();
-
+        let key_pair = ring::signature::Ed25519KeyPair::from_seed_unchecked(&seed).unwrap();
         (less_safe, key_pair)
     }
 
@@ -85,9 +89,25 @@ impl Crypto {
     pub fn raw_public_key(&self) -> Vec<u8> {
         self.signing_key_pair.public_key().as_ref().to_vec()
     }
-    
+
     pub fn account(&self) -> String {
         hex::encode(self.raw_public_key())
+    }
+
+    pub fn save(&self, account_path: &Path) {
+        use serde::Serialize;
+        let seed_path = Path::new(account_path).join("seed.json");
+        let json_str = serde_json::to_string_pretty(&self.seed).expect("Could not encode seed to json format");
+        std::fs::write(&seed_path, json_str).expect("Could not write seed.json file");
+    }
+
+    pub fn load(account_path: &Path) -> Crypto {
+        use serde::Deserialize;
+        let seed_path = Path::new(account_path).join("seed.json");
+        let json_str =
+            std::fs::read_to_string(seed_path).expect(&format!("Could not open seed.json file: {:?}", account_path));
+        let seed: [u8; 32] = serde_json::from_str(&json_str).expect("Could not parse seed.json file");
+        Crypto::new_from_seed(seed)
     }
 }
 

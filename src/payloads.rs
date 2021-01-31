@@ -1,17 +1,16 @@
+use crate::crypto::Crypto;
 use crate::util::ShardHash;
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
-use crate::crypto::Crypto;
 
-
-pub trait Signed{
+pub trait Signed {
     /// Message to sign as bytes
     ///
     /// If signature is part of the message then should probably set
     /// signature to empty so we don't sign a different signature.
-    fn msg(&mut self) -> Vec<u8>;
+    fn msg(&self) -> Vec<u8>;
 
-    fn set_sig(&mut self, sig:Vec<u8>);
+    fn set_sig(&mut self, sig: Vec<u8>);
 
     /// Signature
     fn sig(&self) -> Vec<u8>;
@@ -26,14 +25,13 @@ pub trait Signed{
         self.set_sig(sig);
     }
 
-    fn verify(&mut self) -> bool {
+    fn verify(&self) -> bool {
         let pub_key = hex::decode(self.account()).expect("Failed to extract public key from account number");
         let msg = self.msg();
         let sig_bytes = self.sig();
         Crypto::verify(&pub_key, &msg, &sig_bytes[..])
     }
 }
-
 
 /// These are all the messages peers can send to eachother
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
@@ -118,23 +116,22 @@ impl Head {
 }
 
 impl Signed for Head {
-    fn msg(&mut self) -> Vec<u8>{
-        let sig = self.signature.clone();
-        self.signature.clear();
-        let msg = bincode::serialize(&self).unwrap();
-        self.signature = sig;
+    fn msg(&self) -> Vec<u8> {
+        let mut my_clone = self.clone();
+        my_clone.signature.clear();
+        let msg = bincode::serialize(&my_clone).unwrap();
         msg
     }
 
-    fn set_sig(&mut self, sig:Vec<u8>){
+    fn set_sig(&mut self, sig: Vec<u8>) {
         self.signature = sig;
     }
 
-    fn sig(&self) -> Vec<u8>{
+    fn sig(&self) -> Vec<u8> {
         self.signature.clone()
     }
 
-    fn account(&self) -> String{
+    fn account(&self) -> String {
         self.account.clone()
     }
 }
@@ -213,8 +210,8 @@ mod test {
         let file_tree_hash = String::from("456");
         let file_tree_size = 1;
         let uploading_peer = 1;
-        let signature = [1,2,3].to_vec();
-        let mut head = Head{
+        let signature = [1, 2, 3].to_vec();
+        let mut head = Head {
             account,
             file_tree_hash,
             file_tree_size,

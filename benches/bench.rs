@@ -1,11 +1,10 @@
 use criterion::*;
 use sib;
+use sib::crypto::*;
 use sib::swarm::*;
 use sib::util::*;
-use sib::crypto::*;
 use std::fs::*;
 use std::time::*;
-
 
 fn default_account() -> String {
     Crypto::new("hunter2").account()
