@@ -67,8 +67,6 @@ impl Peer {
         let peer_ids = PeerIds::new_default_test(num_peers, port_offset);
         let my_addr = peer_ids.get_address(peer_num);
         let sync_path = Path::new(test_path).join(String::from("sync") + &peer_num.to_string());
-        let store_path = Path::new(&sync_path).join(".sib/0/store");
-        std::fs::create_dir_all(&store_path).unwrap();
         let accounts = Accounts::new_default_test(&sync_path, num_peers);
         Peer::new_base(&sync_path, my_addr, peer_ids, peer_num, accounts)
     }
@@ -88,7 +86,7 @@ impl Peer {
             if peer.peer_num == self.peer_num {
                 continue;
             }
-            self.net.quic_bind(peer.addr, peer.peer_num, self.peer_num);
+            self.net.quic_bind(peer.addr, peer.peer_num, self.peer_num, &self.sync_path);
         }
     }
 
@@ -208,7 +206,7 @@ impl Peer {
         if self.cycle_staging_finished() {
             cycle_event = CycleEvent::StagingFinished;
         }
-        self.net.cycle();
+        self.net.cycle(&self.sync_path);
 
         // process as many incoming payloads as possible to keep buffers low
         loop {

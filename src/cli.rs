@@ -5,6 +5,7 @@ use log::{debug, error, info, trace, warn};
 use std::error::Error;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::{thread, time};
+use std::path::{Path, PathBuf};
 
 pub struct Cli {
     net: Net,
@@ -86,13 +87,17 @@ impl Cli {
         self.close_quic()?;
         Ok(())
     }
+    
+    fn cwd() -> PathBuf{
+        PathBuf::from(&std::env::current_dir().unwrap())
+    }
 
     /// Do Quic handshake
     fn establish_quic(&mut self) -> Result<(), Box<dyn Error>> {
         self.net.connect(self.peer_addr);
         // try for 1 sec
         for _i in 0..1000 {
-            self.net.cycle();
+            self.net.cycle(&Cli::cwd());
             if self.net.is_established(self.peer_addr) {
                 break;
             }
@@ -110,7 +115,7 @@ impl Cli {
         self.net.close(self.peer_addr);
         // try for 5 sec
         for _i in 0..5000 {
-            self.net.cycle();
+            self.net.cycle(&Cli::cwd());
             if self.net.is_closed(self.peer_addr) {
                 break;
             }
@@ -129,7 +134,7 @@ impl Cli {
         let encoded = payload.encode()?;
         self.net.send_quic_packet(&encoded, self.peer_addr);
         for _i in 0..500 {
-            self.net.cycle();
+            self.net.cycle(&Cli::cwd());
             thread::sleep(time::Duration::from_millis(1));
         }
         Ok(())
@@ -138,7 +143,7 @@ impl Cli {
     fn wait_for_payload(&mut self) -> Option<Payload> {
         // try for 5 sec
         for _i in 0..5000 {
-            self.net.cycle();
+            self.net.cycle(&Cli::cwd());
             if let Some((raw_payload, _addr)) = self.net.recv_any_quic_packet() {
                 if let Ok(payload) = Payload::decode(&raw_payload[..]) {
                     return Some(payload);

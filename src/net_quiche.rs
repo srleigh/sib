@@ -140,12 +140,12 @@ impl Net {
     }
 
     /// Read all data from socket and forward to quic
-    fn cycle_quic_send(&mut self) {
+    fn cycle_quic_send(&mut self, sync_path: &Path) {
         while let Some((mut data, addr)) = self.recv_quic() {
             let len = data.len();
             data.resize(1024 * 4, 0);
             if !self.quic_connections.contains_key(&addr) {
-                self.accept(addr);
+                self.accept(addr, sync_path);
                 debug!("Accepted new quic connection {:?}", addr);
             }
             if let Some(ref mut conn_state) = self.quic_connections.get_mut(&addr) {
@@ -208,12 +208,12 @@ impl Net {
         None
     }
 
-    /// True is action was taken
-    pub fn cycle(&mut self) -> bool {
+    /// True if action was taken
+    pub fn cycle(&mut self, sync_path: &Path) -> bool {
         trace!("quiche cycle");
         let mut action = false;
         self.cycle_quic_recv();
-        self.cycle_quic_send();
+        self.cycle_quic_send(sync_path);
         self.cycle_timeouts();
         self.cycle_remove_closed();
         action = action || self.cycle_quic_stream_send();
@@ -306,11 +306,11 @@ impl Net {
     ///
     /// Quic is server/client with slightly asymetric connections, and we want p2p with
     /// symmetric connections.  For consistency this will map the larger peer number to the server.
-    pub fn quic_bind(&mut self, addr: SocketAddr, peer_num: i16, my_peer_num: i16) {
+    pub fn quic_bind(&mut self, addr: SocketAddr, peer_num: i16, my_peer_num: i16, sync_path: &Path) {
         if my_peer_num < peer_num {
             self.connect(addr);
         } else {
-            self.accept(addr);
+            self.accept(addr, sync_path);
         }
     }
 
@@ -335,12 +335,12 @@ impl Net {
     /// Quic accept
     ///
     /// Makes some self signed certs
-    fn accept(&mut self, addr: SocketAddr) {
+    fn accept(&mut self, addr: SocketAddr, sync_path: &Path) {
         use rcgen::generate_simple_self_signed;
         use std::fs::{create_dir_all, write};
         let mut config = Net::default_config();
 
-        let sib_path = Path::new(&std::env::current_dir().unwrap()).join(".sib");
+        let sib_path = Path::new(sync_path).join(".sib");
         let mut cert_path = PathBuf::from(std::env::current_dir().unwrap());
         if sib_path.exists() {
             cert_path = PathBuf::from(sib_path);
@@ -501,7 +501,7 @@ impl Net {
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::util::setup_logger;
+    use crate::util::*;
     use std::error::Error;
     use std::fs::*;
     use std::net::*;
@@ -509,16 +509,17 @@ mod test {
 
     #[test]
     fn handshake_transmit() -> Result<(), Box<dyn Error>> {
-        //setup_logger(log::LevelFilter::Trace);
+        init_logger();
         let addr1: SocketAddr = "127.0.0.1:7991".parse().unwrap();
         let mut quiche1 = Net::new(addr1);
         let addr2: SocketAddr = "127.0.0.1:7992".parse().unwrap();
         let mut quiche2 = Net::new(addr2);
-        quiche1.quic_bind(addr2, 2, 1);
-        quiche2.quic_bind(addr1, 1, 2);
+        let sync_path = PathBuf::from(&std::env::current_dir().unwrap());
+        quiche1.quic_bind(addr2, 2, 1, &sync_path);
+        quiche2.quic_bind(addr1, 1, 2, &sync_path);
         for _i in 0..10 {
-            quiche1.cycle();
-            quiche2.cycle();
+            quiche1.cycle(&sync_path);
+            quiche2.cycle(&sync_path);
         }
         assert!(quiche1.is_established(addr2));
         assert!(quiche2.is_established(addr1));
@@ -528,13 +529,13 @@ mod test {
         quiche1.send_quic_packet(&data_in1, addr2);
         quiche2.send_quic_packet(&data_in2, addr1);
         for _i in 0..5 {
-            quiche1.cycle();
-            quiche2.cycle();
+            quiche1.cycle(&sync_path);
+            quiche2.cycle(&sync_path);
         }
         quiche1.send_quic_packet(&data_in2, addr2);
         for _i in 0..5 {
-            quiche1.cycle();
-            quiche2.cycle();
+            quiche1.cycle(&sync_path);
+            quiche2.cycle(&sync_path);
         }
         let (data_out1, _) = quiche2.recv_quic_packet(addr1).unwrap();
         let (data_out2, _) = quiche1.recv_quic_packet(addr2).unwrap();
