@@ -1,5 +1,6 @@
 use crate::crypto::Crypto;
 use crate::util::ShardHash;
+use crate::accounts::AccountConfig;
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 
@@ -13,7 +14,7 @@ pub trait Signed {
     fn set_sig(&mut self, sig: Vec<u8>);
 
     /// Signature
-    fn sig(&self) -> Vec<u8>;
+    fn sig(&self) -> &[u8];
 
     /// Account must be public key
     fn account(&self) -> String;
@@ -29,7 +30,7 @@ pub trait Signed {
         let pub_key = hex::decode(self.account()).expect("Failed to extract public key from account number");
         let msg = self.msg();
         let sig_bytes = self.sig();
-        Crypto::verify(&pub_key, &msg, &sig_bytes[..])
+        Crypto::verify(&pub_key, &msg, sig_bytes)
     }
 }
 
@@ -50,6 +51,7 @@ pub enum Payload {
     Head(Head),
     Relay(Relay),
     Connections(Connections),
+    AccountUpdate(AccountUpdate),  // TODO this
 }
 
 pub fn payload_to_str(payload: &Payload) -> String {
@@ -68,7 +70,14 @@ pub fn payload_to_str(payload: &Payload) -> String {
         Payload::Head(_) => String::from("Head"),
         Payload::Relay(_) => String::from("Relay"),
         Payload::Connections(_) => String::from("Connections"),
+        Payload::AccountUpdate(_) => String::from("AccountUpdate"),
     }
+}
+/// List of peers we are connected with
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub struct AccountUpdate {
+    pub config: AccountConfig,
+    pub signature: Vec<u8>,
 }
 
 /// List of peers we are connected with
@@ -127,8 +136,8 @@ impl Signed for Head {
         self.signature = sig;
     }
 
-    fn sig(&self) -> Vec<u8> {
-        self.signature.clone()
+    fn sig(&self) -> &[u8] {
+        &self.signature[..]
     }
 
     fn account(&self) -> String {

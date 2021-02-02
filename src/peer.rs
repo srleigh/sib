@@ -331,6 +331,9 @@ impl Peer {
                 Payload::Connections(c) => {
                     self.process_connections(c, addr);
                 }
+                Payload::AccountUpdate(_a) => {
+                    todo!();
+                }
                 Payload::None => {
                     warn!("[{}] Got None payload??", self.peer_num);
                 }
@@ -624,12 +627,7 @@ impl Peer {
     }
 
     fn flush_accounts(&self) {
-        let accounts: Vec<String> = self.accounts.accounts.keys().map(|x| x.clone()).collect();
-        for account in accounts {
-            let account_path = Path::new(&self.sync_path).join(".sib").join(account.to_string());
-            self.accounts.save(&account_path);
-            //self.local_fs.get_mut(account).unwrap().flush();  // TODO
-        }
+        self.accounts.save();
     }
 }
 

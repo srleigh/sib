@@ -79,7 +79,7 @@ impl Accounts {
     pub fn add_account(&mut self, account_path: &Path) {
         let _ = std::fs::create_dir_all(&account_path);
         let account_num: String = account_path.file_name().unwrap().to_str().unwrap().parse().unwrap();
-        self.accounts.insert(account_num, Account::new(account_path));
+        self.accounts.insert(account_num.clone(), Account::new(account_path));
     }
 
     pub fn remove_account(&mut self, account: String) {
@@ -151,16 +151,14 @@ impl Accounts {
         let account_num: String = path.file_name().unwrap().to_str().unwrap().parse().unwrap();
         self.accounts.insert(account_num, account);
     }
-
+    
     /// Save account info to json files
-    pub fn save(&self, path: &Path) {
-        let _ = std::fs::create_dir_all(&path);
-        let account_num: String = path.file_name().unwrap().to_str().unwrap().parse().unwrap();
-        if let Some(ref account) = self.accounts.get(&account_num) {
+    pub fn save(&self) {
+        for (_key, account) in self.accounts.iter(){
             account.save();
         }
     }
-
+    
     /// If staging has just finished return the signed head
     pub fn recv_staging_finished_head(&mut self, account_id: &str) -> Option<Head> {
         if let Some(ref mut account) = self.accounts.get_mut(account_id) {
@@ -325,7 +323,7 @@ mod test {
         let _ = create_dir_all(&test_path);
 
         let accounts_before = Accounts::new_default_test(&test_path, 2);
-        accounts_before.save(&account_path);
+        accounts_before.save();
 
         let mut accounts_after = Accounts::new_default_test(&test_path, 3);
         accounts_after.load(&account_path);

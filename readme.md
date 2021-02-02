@@ -39,7 +39,10 @@ Also generates perf data to view with $ perf report
 
 #### Todo
  A
-[ ] authenticate important payload commands
+[ ] switch peerIds to public key of peer
+[ ] authenticate more important payload commands
+    [ ] clean
+    [ ] verify
 [ ] Some speed limit on new chunk requests.  In-flight request limit?
 [ ] crash: send upload, then download command to same peer
 [ ] test more error cases
