@@ -41,10 +41,6 @@ Also generates perf data to view with $ perf report
 
 #### Todo
  A
-[ ] switch peerIds to public key of peer
-[ ] authenticate more important payload commands
-    [ ] clean
-    [ ] verify
 [ ] Some speed limit on new chunk requests.  In-flight request limit?
 [ ] crash: send upload, then download command to same peer
 [ ] test more error cases
@@ -55,6 +51,9 @@ Also generates perf data to view with $ perf report
 [ ] fix windows integration test
 [ ] setup real relay peer on holtzner vps ? 
  B
+[ ] authenticate more important payload commands
+    [ ] clean
+    [ ] verify
 [ ] STUN server.  (Use irc channel as backup STUN server)
 [ ] split file tree in to list of shards and encrypt the rest
 [ ] show download status
@@ -95,6 +94,7 @@ Also generates perf data to view with $ perf report
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] switch peerIds to public key of peer
 [x] switch account num to public key
 [x] sporadic integration test failure
 [x] Unit tests way too slow

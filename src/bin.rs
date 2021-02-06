@@ -4,6 +4,7 @@ use sib::accounts::Account;
 use sib::cli::Cli;
 use sib::peer::Peer;
 use sib::util::setup_logger;
+use sib::crypto::Crypto;
 use std::path::PathBuf;
 
 fn main() {
@@ -54,7 +55,9 @@ fn main() {
             println!("You need to specify a peer number (--number)");
             return;
         }
-        let peer_num: String = matches.value_of_t("number").unwrap();
+        let peer_num: i16 = matches.value_of_t("number").unwrap();
+        let peer_num_str: String = String::from_utf8_lossy(&([peer_num as u8])).to_string();
+        let peer_key = Crypto::new(peer_num_str).pub_hex();
         let cwd = std::env::current_dir().unwrap();
         println!("cwd: {}", cwd.to_str().unwrap());
         let mut peer;
@@ -65,13 +68,13 @@ fn main() {
                 "Found config at {}/.sib/peerIds.json.  Using that config.",
                 cwd.to_str().unwrap()
             );
-            peer = Peer::new(&cwd, peer_num);
+            peer = Peer::new(&cwd, peer_key);
         } else {
             info!(
                 "Did not find config at {}/.sib/peerIds.json.  Using default test with two peers.",
                 cwd.to_str().unwrap()
             );
-            peer = Peer::new_default_test(&cwd, peer_num, 2, 8888);
+            peer = Peer::new_default_test(&cwd, peer_key, 2, 8888, peer_num);
         }
         peer.loop_mio_poll();
     } else if matches.is_present("account") {

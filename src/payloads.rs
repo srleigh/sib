@@ -16,12 +16,12 @@ pub trait Signed {
     /// Signature
     fn sig(&self) -> &[u8];
 
-    /// Account must be public key
+    /// Account must be public key in hex format
     fn account(&self) -> String;
 
     fn sign(&mut self, crypto: &Crypto) {
         let msg = self.msg();
-        assert_eq!(self.account(), crypto.account());
+        assert_eq!(self.account(), crypto.pub_hex());
         let sig = crypto.sign(&msg[..]);
         self.set_sig(sig);
     }
@@ -215,7 +215,7 @@ mod test {
     #[test]
     fn sign_head() -> Result<(), Box<dyn Error>> {
         let crypto = Crypto::new("hunter2");
-        let account = crypto.account();
+        let account = crypto.pub_hex();
         let file_tree_hash = String::from("456");
         let file_tree_size = 1;
         let uploading_peer = String::from("1");

@@ -40,24 +40,28 @@ impl Accounts {
         let account_num = hex::encode(master_key.raw_public_key());
         let account_path = Path::new(sync_path).join(".sib").join(account_num.clone());
         let _ = std::fs::create_dir_all(&account_path);
+        let mut p_adder = |peer_num:&str, shards:&str| {
+            let p_id = Crypto::new(peer_num).pub_hex();
+            accounts.add_peer(&account_path, account_num.clone(), p_id, shards);
+        };
         if num_peers == 1 {
-            accounts.add_peer(&account_path, account_num.clone(), String::from("0"), "11111111");
+            p_adder("0","11111111");
         } else if num_peers == 2 {
-            accounts.add_peer(&account_path, account_num.clone(),String::from("0"), "00001111");
-            accounts.add_peer(&account_path, account_num.clone(),String::from("1"), "11110000");
+            p_adder("0","00001111");
+            p_adder("1","11110000");
         } else if num_peers == 3 {
-            accounts.add_peer(&account_path, account_num.clone(),String::from("0"), "11000000");
-            accounts.add_peer(&account_path, account_num.clone(),String::from("1"), "00110000");
-            accounts.add_peer(&account_path, account_num.clone(),String::from("2"), "00001111");
+            p_adder("0","11000000");
+            p_adder("1","00110000");
+            p_adder("2","00001111");
         } else if num_peers == 8 {
-            accounts.add_peer(&account_path, account_num.clone(),String::from("0"), "10000000");
-            accounts.add_peer(&account_path, account_num.clone(),String::from("1"), "01000000");
-            accounts.add_peer(&account_path, account_num.clone(),String::from("2"), "00100000");
-            accounts.add_peer(&account_path, account_num.clone(),String::from("3"), "00010000");
-            accounts.add_peer(&account_path, account_num.clone(),String::from("4"), "00001000");
-            accounts.add_peer(&account_path, account_num.clone(),String::from("5"), "00000100");
-            accounts.add_peer(&account_path, account_num.clone(),String::from("6"), "00000110");
-            accounts.add_peer(&account_path, account_num.clone(),String::from("7"), "00000011");
+            p_adder("0","10000000");
+            p_adder("1","01000000");
+            p_adder("2","00100000");
+            p_adder("3","00010000");
+            p_adder("4","00001000");
+            p_adder("5","00000100");
+            p_adder("6","00000110");
+            p_adder("7","00000011");
         } else {
             panic!("Unknown number of default peers");
         }
@@ -94,14 +98,14 @@ impl Accounts {
                 return account.local_fs.verify(hash, &my_shards);
             }
             warn!(
-                "Tried to verify account without this peer: {:?}, account: {:?}",
+                "Tried to verify account with no shards for this peer\npeer: {:?}\naccount: {:?}",
                 peer_num, account_num
             );
             warn!("{:?}", account.config.storage);
             return false;
         } else {
             warn!(
-                "Tried to verify non-existent account: {:?}, hash: {:?}",
+                "Tried to verify non-existent account\naccount: {:?}\nhash: {:?}",
                 account_num, hash
             );
             return false;
@@ -206,15 +210,15 @@ impl Accounts {
     /// Try to begin staging
     ///
     /// Issues log error/warning on failure
-    pub fn begin_stage(&mut self, account_id: &str, peer_num: &str) {
+    pub fn begin_stage(&mut self, account_id: &str, peer_num: String) {
         if let Some(ref mut account) = self.accounts.get_mut(account_id) {
             if account.local_fs.is_staging() {
                 warn!("[{}] Already staging.  Ignoring new staging request", peer_num);
             }
-            info!("[{}] Beginning staging", peer_num);
-            account.local_fs.begin_stage_parallel(peer_num.to_string());
+            info!("[{}] Beginning staging", peer_num[0..4].to_string());
+            account.local_fs.begin_stage_parallel(peer_num);
         } else {
-            error!("[{}] Tried to stage to non-existing account: {}", peer_num, account_id);
+            error!("[{}] Tried to stage to non-existing account: {}", peer_num[0..4].to_string(), account_id);
         }
     }
 

@@ -1,3 +1,4 @@
+use crate::crypto::*;
 use crate::payloads::*;
 use crate::peer::*;
 use crate::util::*;
@@ -20,8 +21,8 @@ impl Swarm {
         let _ = remove_dir_all(&test_path);
         let mut peers: Vec<Peer> = vec![];
         for pnum in 0..num_peers {
-            let peer_string = pnum.to_string();
-            peers.push(Peer::new_default_test(&test_path, peer_string, num_peers, port_offset));
+            let peer_string = Crypto::new(pnum.to_string()).pub_hex();
+            peers.push(Peer::new_default_test(&test_path, peer_string, num_peers, port_offset, pnum as i16));
         }
         let mut s = Swarm { peers, test_path };
         s.cycle(10); // make quic connections
@@ -72,6 +73,6 @@ impl Swarm {
 impl Drop for Swarm {
     fn drop(&mut self) {
         self.peers.clear();
-//        remove_dir_all(&self.test_path).unwrap();
+        remove_dir_all(&self.test_path).unwrap();
     }
 }

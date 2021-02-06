@@ -18,33 +18,8 @@ pub struct Crypto {
 }
 
 impl Crypto {
-    pub fn gen_pkcs8(path: &Path) {
-        use ring::signature::Ed25519KeyPair;
-        use ring::rand::SystemRandom;
-        let rng = SystemRandom::new();
-        let pkcs8_bytes = Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
-        //let key_path = Path::new(path).join("key.pem");
-        let key_path = Path::new(path).join("cert.crt");
-        log::error!("pkcs8_bytes: {:?}", String::from_utf8_lossy(pkcs8_bytes.as_ref()));
-        std::fs::write(&key_path, pkcs8_bytes).expect("Failed to write key file");
-
-//./        use rcgen::generate_simple_self_signed;
-//./        use std::fs::{create_dir_all, write};
-//./        cert_path.push("cert.crt");
-//./        key_path.push("cert.key");
-//./        if !cert_path.exists() || !key_path.exists() {
-//./            let _ = create_dir_all(cert_path.parent().unwrap());
-//./            let subject_alt_names = vec!["sib.test".to_string(), "localhost".to_string()];
-//./            let cert = generate_simple_self_signed(subject_alt_names).unwrap();
-//./            trace!("New cert:\n{}", cert.serialize_pem().unwrap());
-//./            trace!("New key:\n{}", cert.serialize_private_key_pem());
-//./            write(&cert_path, &cert.serialize_pem().unwrap()).expect("Failed to write cert file");
-//./            write(&key_path, &cert.serialize_private_key_pem()).expect("Failed to write key file");
-//./        }
-    }
-
-    pub fn new(password: &str) -> Crypto {
-        let seed = Crypto::derive_seed(password);
+    pub fn new<S: AsRef<str>>(password: S) -> Crypto {
+        let seed = Crypto::derive_seed(password.as_ref());
         Crypto::new_from_seed(seed)
     }
 
@@ -115,7 +90,7 @@ impl Crypto {
         self.signing_key_pair.public_key().as_ref().to_vec()
     }
 
-    pub fn account(&self) -> String {
+    pub fn pub_hex(&self) -> String {
         hex::encode(self.raw_public_key())
     }
 

@@ -1,3 +1,4 @@
+use crate::crypto::Crypto;
 use crate::accounts::Accounts;
 use crate::net_quiche::Net;
 use crate::payloads::{
@@ -27,6 +28,7 @@ pub struct Peer {
     peer_ids: PeerIds,
     accounts: Accounts,
     peer_num: String,
+    key: Crypto,  // TODO use this instead of peer_num.  Then we can sign quiche der key proving tls is safe, etc.
     sync_path: PathBuf,
     ticks: u64,
     verified_peers: HashMap<String, bool>,
@@ -46,7 +48,8 @@ impl Peer {
             net: Net::new(my_addr),
             peer_ids: peer_ids,
             accounts,
-            peer_num,
+            peer_num: peer_num.clone(),
+            key: Crypto::new(&peer_num),
             sync_path: PathBuf::from(sync_path),
             ticks: 0,
             verified_peers: HashMap::new(),
@@ -63,10 +66,10 @@ impl Peer {
         p
     }
 
-    pub fn new_default_test(test_path: &Path, peer_num: String, num_peers: u8, port_offset: u16) -> Peer {
+    pub fn new_default_test(test_path: &Path, peer_num: String, num_peers: u8, port_offset: u16, peer_idx: i16) -> Peer {
         let peer_ids = PeerIds::new_default_test(num_peers, port_offset);
         let my_addr = peer_ids.get_address(&peer_num);
-        let sync_path = Path::new(test_path).join(String::from("sync") + &peer_num.to_string());
+        let sync_path = Path::new(test_path).join(String::from("sync") + &peer_idx.to_string());
         let accounts = Accounts::new_default_test(&sync_path, num_peers);
         Peer::new_base(&sync_path, my_addr, peer_ids, peer_num, accounts)
     }
@@ -79,6 +82,10 @@ impl Peer {
         let mut p = Peer::new_base(sync_path, my_addr, peer_ids, peer_num, accounts);
         p.load_accounts();
         p
+    }
+
+    fn log_id(&self) -> String {
+        self.peer_num[0..4].to_string()
     }
 
     pub fn quic_connect(&mut self) {
@@ -155,7 +162,7 @@ impl Peer {
                 }
                 *last_verify_time = now;
                 if self.all_verified() {
-                    info!("[{}] All peers verified for account {}", self.peer_num, account);
+                    info!("[{}] All peers verified for account {}", self.log_id(), account);
                     self.last_verify_time.remove(&account);
                 } else {
                     self.verify_init(account);
@@ -170,10 +177,10 @@ impl Peer {
         let now = Instant::now();
         if now.duration_since(self.last_status_time) > ten_sec {
             self.last_status_time = now;
-            info!("[{}] Tick {:10}", self.peer_num, self.ticks);
-            info!("[{}] {}", self.peer_num, &self.net.status());
+            info!("[{}] Tick {:10}", self.log_id(), self.ticks);
+            info!("[{}] {}", self.log_id(), &self.net.status());
             for (_k, account) in self.accounts.accounts.iter() {
-                info!("[{}] {}", self.peer_num, account.local_fs.status());
+                info!("[{}] {}", self.log_id(), account.local_fs.status());
             }
         }
     }
@@ -213,7 +220,7 @@ impl Peer {
         loop {
             match self.process_payloads_in() {
                 CycleEvent::Exit => {
-                    info!("Exiting");
+                    info!("[{}] Exiting", self.log_id());
                     return CycleEvent::Exit;
                 }
                 CycleEvent::None => break,
@@ -302,7 +309,7 @@ impl Peer {
                     return CycleEvent::Exit;
                 }
                 Payload::Head(head) => {
-                    info!("[{}] New head received.  Downloading new shards.", self.peer_num);
+                    info!("[{}] New head received.  Downloading new shards.", self.log_id());
                     self.accounts.new_head(head);
                 }
                 Payload::Upload(account) => {
@@ -335,7 +342,7 @@ impl Peer {
                     todo!();
                 }
                 Payload::None => {
-                    warn!("[{}] Got None payload??", self.peer_num);
+                    warn!("[{}] Got None payload??", self.log_id());
                 }
             }
             return CycleEvent::Some;
@@ -350,12 +357,12 @@ impl Peer {
             trace!("[{}] Forwarding packet to {}", self.peer_num, relay_payload.peer_num);
             self.send(payload, addr);
         } else {
-            error!("Relay packet decoding error.  Ignoring packet.");
+            error!("[{}] Relay packet decoding error.  Ignoring packet.", self.log_id());
         }
     }
 
     fn process_clean(&mut self, clean: Clean) {
-        info!("[{}] Cleaning unecessary shards", self.peer_num);
+        info!("[{}] Cleaning unecessary shards", self.log_id());
         match clean {
             Clean::Init(account) => {
                 self.clean_all(account.clone());
@@ -396,7 +403,7 @@ impl Peer {
         } else {
             warn!(
                 "[{}] Tried to add relay connection but could not find relay peer by address {:?}",
-                self.peer_num, addr
+                self.log_id(), addr
             );
         }
     }
@@ -416,7 +423,7 @@ impl Peer {
                     self.peer_num, sender_peer_num, success
                 );
                 if self.all_verified() {
-                    info!("[{}] All peers verified", self.peer_num);
+                    info!("[{}] All peers verified", self.log_id());
                 }
             }
             Verify::Init(account) => {
@@ -453,8 +460,8 @@ impl Peer {
             }
         } else {
             warn!(
-                "[{}] Tried to send verification, but head file was not found.  Account: {}",
-                self.peer_num, account
+                "[{}] Tried to send verification, but head file was not found.\nAccount: {}",
+                self.log_id(), account
             );
         }
     }
@@ -488,7 +495,7 @@ impl Peer {
         } else {
             error!(
                 "[{}] Got request for chunk I don't have.\nRequest: {:?}\nFrom: {:?}",
-                self.peer_num, request, addr
+                self.log_id(), request, addr
             );
         }
     }
@@ -509,7 +516,7 @@ impl Peer {
                     let payload = Payload::Head(head.clone());
                     self.send(payload, peer_id.addr);
                 }
-                info!("[{}] Staging finished.  Notification sent to peers.", self.peer_num);
+                info!("[{}] Staging finished.  Notification sent to peers.", self.log_id());
                 let _ = self
                     .last_verify_time
                     .insert(account, Instant::now() + Duration::new(5, 0));
@@ -524,11 +531,11 @@ impl Peer {
     /// Staging is done in parallel thread.  When that is finished notifications will be sent to
     /// all peers.
     pub fn process_upload(&mut self, account: String) {
-        self.accounts.begin_stage(&account, &self.peer_num);
+        self.accounts.begin_stage(&account, self.peer_num.clone());
     }
 
     pub fn process_download(&mut self, account: String) {
-        info!("[{}] Beginning download", self.peer_num);
+        info!("[{}] Beginning download", self.log_id());
         self.accounts
             .accounts
             .get_mut(&account)
@@ -585,14 +592,14 @@ impl Peer {
             if let Ok(payload) = Payload::decode(&raw_payload[..]) {
                 return Some((payload, addr));
             } else {
-                error!("Quic packet decoding error.  Ignoring packet.");
+                error!("[{}] Quic packet decoding error.  Ignoring packet.", self.log_id());
                 return None;
             }
         } else if let Some((raw_payload, addr)) = self.net.recv_insecure() {
             if let Ok(payload) = Payload::decode(&raw_payload[..]) {
                 return Some((payload, addr));
             } else {
-                error!("Insecure packet decoding error.  Ignoring packet.");
+                error!("[{}] Insecure packet decoding error.  Ignoring packet.", self.log_id());
                 return None;
             }
         }
@@ -658,7 +665,7 @@ mod test {
         let mut swarm = Swarm::new("test_peer_transfer_two_accounts", 3);
         swarm.cycle(3);
         let account_key = Crypto::new("password12345");
-        let account_id = account_key.account();
+        let account_id = account_key.pub_hex();
         swarm.peers[0].add_master_account(account_id.clone(), &String::from("password12345"));
         swarm.peers[1].add_master_account(account_id.clone(), &String::from("password12345"));
         swarm.peers[2].add_master_account(account_id.clone(), &String::from("password12345"));
@@ -669,13 +676,13 @@ mod test {
                 .join(account_id.clone());
             swarm.peers[p]
                 .accounts
-                .add_peer(&account_path, account_id.clone(), String::from("0"), "11000000");
+                .add_peer(&account_path, account_id.clone(), Crypto::new("0").pub_hex(), "11000000");
             swarm.peers[p]
                 .accounts
-                .add_peer(&account_path, account_id.clone(), String::from("1"), "00111100");
+                .add_peer(&account_path, account_id.clone(), Crypto::new("1").pub_hex(), "00111100");
             swarm.peers[p]
                 .accounts
-                .add_peer(&account_path, account_id.clone(), String::from("2"), "00001111");
+                .add_peer(&account_path, account_id.clone(), Crypto::new("2").pub_hex(), "00001111");
         }
         swarm.cycle(3);
 

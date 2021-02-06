@@ -334,7 +334,7 @@ impl Net {
 
     /// Quic accept
     ///
-    /// Makes some self signed certs
+    /// Makes some self signed certs if they don't exist
     fn accept(&mut self, addr: SocketAddr, sync_path: &Path) {
         use rcgen::generate_simple_self_signed;
         use std::fs::{create_dir_all, write};
@@ -346,19 +346,22 @@ impl Net {
             cert_path = PathBuf::from(sib_path);
         }
         let mut key_path = cert_path.clone();
-        cert_path.push("cert.crt");
-        key_path.push("cert.key");
-        if !cert_path.exists() || !key_path.exists() {
+        let mut der_path = cert_path.clone();
+        cert_path.push("peer.crt");
+        key_path.push("peer.key");
+        der_path.push("peer.der");
+        // der file is needed for verifying a peer.
+        // quiche connection.peer_cert() is der format.
+        // A peer will sign his der and send that to the other peer as verification.
+        if !cert_path.exists() || !key_path.exists() || !der_path.exists(){
             let _ = create_dir_all(cert_path.parent().unwrap());
-//            crate::crypto::Crypto::gen_pkcs8(cert_path.parent().unwrap());
-//            std::fs::copy(&cert_path, &key_path).unwrap();
-            //let subject_alt_names = vec!["sib.test".to_string(), "localhost".to_string()];
-            let subject_alt_names = vec!["sib".to_string()];
+            let subject_alt_names = vec![String::from("sib")];
             let cert = generate_simple_self_signed(subject_alt_names).unwrap();
             trace!("New cert:\n{}", cert.serialize_pem().unwrap());
             trace!("New key:\n{}", cert.serialize_private_key_pem());
             write(&cert_path, &cert.serialize_pem().unwrap()).expect("Failed to write cert file");
             write(&key_path, &cert.serialize_private_key_pem()).expect("Failed to write key file");
+            write(&der_path, &cert.serialize_der().unwrap()).expect("Failed to write der file");
         }
         config
             .load_cert_chain_from_pem_file(&cert_path.to_str().unwrap())

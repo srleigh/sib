@@ -1,3 +1,4 @@
+use crate::crypto::Crypto;
 use crate::payloads::PeerId;
 use crate::util::string_to_vec_bool;
 use serde::{Deserialize, Serialize};
@@ -24,74 +25,17 @@ impl PeerIds {
     /// Use a port offset so tests don't interfere with eachother
     pub fn new_default_test(num_peers: u8, port_offset: u16) -> PeerIds {
         let mut pids = PeerIds { ids: vec![] };
-        match num_peers {
-            1 => {
-                pids.ids.push(PeerId {
-                    peer_num: String::from("0"),
-                    addr: home_addr(port_offset),
-                });
-            }
-            2 => {
-                pids.ids.push(PeerId {
-                    peer_num: String::from("0"),
-                    addr: home_addr(port_offset),
-                });
-                pids.ids.push(PeerId {
-                    peer_num: String::from("1"),
-                    addr: home_addr(port_offset + 1),
-                });
-            }
-            3 => {
-                pids.ids.push(PeerId {
-                    peer_num: String::from("0"),
-                    addr: home_addr(port_offset),
-                });
-                pids.ids.push(PeerId {
-                    peer_num: String::from("1"),
-                    addr: home_addr(port_offset + 1),
-                });
-                pids.ids.push(PeerId {
-                    peer_num: String::from("2"),
-                    addr: home_addr(port_offset + 2),
-                });
-            }
-            8 => {
-                pids.ids.push(PeerId {
-                    peer_num: String::from("0"),
-                    addr: home_addr(port_offset),
-                });
-                pids.ids.push(PeerId {
-                    peer_num: String::from("1"),
-                    addr: home_addr(port_offset + 1),
-                });
-                pids.ids.push(PeerId {
-                    peer_num: String::from("2"),
-                    addr: home_addr(port_offset + 2),
-                });
-                pids.ids.push(PeerId {
-                    peer_num: String::from("3"),
-                    addr: home_addr(port_offset + 3),
-                });
-                pids.ids.push(PeerId {
-                    peer_num: String::from("4"),
-                    addr: home_addr(port_offset + 4),
-                });
-                pids.ids.push(PeerId {
-                    peer_num: String::from("5"),
-                    addr: home_addr(port_offset + 5),
-                });
-                pids.ids.push(PeerId {
-                    peer_num: String::from("6"),
-                    addr: home_addr(port_offset + 6),
-                });
-                pids.ids.push(PeerId {
-                    peer_num: String::from("7"),
-                    addr: home_addr(port_offset + 7),
-                });
-            }
-            _ => panic!("Unknown number of default peers"),
+        for i in 0..num_peers {
+            pids.add(Crypto::new(i.to_string()).pub_hex(), home_addr(port_offset+i as u16));
         }
         pids
+    }
+
+    pub fn add<S: AsRef<str>>(&mut self, peer_num: S, addr: SocketAddr) {
+        self.ids.push(PeerId {
+            peer_num: peer_num.as_ref().to_string(),
+            addr,
+        });
     }
 
     pub fn read(path: &Path) -> PeerIds {

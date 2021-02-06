@@ -1,6 +1,7 @@
 use sib::cli::Cli;
 use sib::peer::*;
 use sib::util::*;
+use sib::crypto::*;
 use std::error::Error;
 use std::fs::*;
 use std::path::*;
@@ -43,20 +44,20 @@ impl TestBaseTwoPeer {
         let tx2 = mpsc::Sender::clone(&tx);
         let port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
         let p1_thread = thread::spawn(move || {
-            let mut peer1 = Peer::new_default_test(&test_path_p1, String::from("0"), 2, port);
+            let mut peer1 = Peer::new_default_test(&test_path_p1, Crypto::new("0").pub_hex(), 2, port, 0);
             tx1.send(true).unwrap();
             while peer1.cycle() != CycleEvent::Exit {}
             tx1.send(true).unwrap();
         });
         let p2_thread = thread::spawn(move || {
-            let mut peer2 = Peer::new_default_test(&test_path_p2, String::from("1"), 2, port);
+            let mut peer2 = Peer::new_default_test(&test_path_p2, Crypto::new("1").pub_hex(), 2, port, 1);
             tx2.send(true).unwrap();
             while peer2.cycle() != CycleEvent::Exit {}
             tx2.send(true).unwrap();
         });
 
         // wait for peers to start up
-        wait_for_count(&rx, 2, time::Duration::from_secs(5)); // long startup time to generate crypto keys
+        wait_for_count(&rx, 2, time::Duration::from_secs(10)); // long startup time to generate crypto keys
 
         TestBaseTwoPeer {
             test_path: PathBuf::from(test_path),
