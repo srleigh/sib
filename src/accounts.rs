@@ -5,11 +5,10 @@ use crate::util::{string_to_vec_bool, ShardHash};
 use log::{error, info, warn};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::fs::{read_to_string, write};
 use std::path::{Path, PathBuf};
 
 pub struct Accounts {
-    pub accounts: HashMap<String, Account>, // key: account id
+    pub accounts: HashMap<String, Account>,  // key: account id public key
 }
 
 pub struct Account {
@@ -23,8 +22,8 @@ pub struct Account {
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct AccountConfig {
     pub storage: Vec<PeerShardAssignment>,
-    /// Public key of owner of account
-    pub public_key: Vec<u8>,
+    /// Public key of owner of account stored as hex
+    public_key: String,
 }
 
 /// Which peer shall store which shards
@@ -251,12 +250,13 @@ impl Account {
 
     pub fn set_master_key(&mut self, password: &str) {
         let master_key = Crypto::new(password);
-        self.config.public_key = master_key.raw_public_key();
+        self.config.public_key = hex::encode(master_key.raw_public_key());
         self.master_key = Some(master_key);
     }
 
     pub fn verify(&self, message: &[u8], sig: &[u8]) -> bool {
-        Crypto::verify(&self.config.public_key, message, sig)
+        let raw_key = hex::decode(&self.config.public_key).unwrap();
+        Crypto::verify(&raw_key, message, sig)
     }
 
     /// Save keys and conig to jsons
@@ -283,7 +283,7 @@ impl AccountConfig {
     pub fn new() -> AccountConfig {
         AccountConfig {
             storage: Vec::new(),
-            public_key: Vec::new(),
+            public_key: String::new(),
         }
     }
 

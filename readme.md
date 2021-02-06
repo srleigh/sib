@@ -15,10 +15,11 @@
 - Folder structure:
 - sync
   - .sib
-    - peerIds.json
+    - peerIds.json    // IP address and public keys of each known peer
     - account1
       - head
-      - account.json
+      - account.json  // Optional.  Stores private keys to control account
+      - config.json   // Which shards should which peer store
       - store
         - shard1
         - shard1_c

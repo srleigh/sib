@@ -35,7 +35,7 @@ impl Crypto {
     pub fn encrypt_file(&self, f_in: &mut File, f_out: &mut File) {
         let mut data = Vec::new();
         f_in.read_to_end(&mut data).unwrap();
-        let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; // TODO this is bad
+        let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];  // TODO this is bad
         let best_nonce = Nonce::assume_unique_for_key(nonce);
         let additional_data = Aad::empty();
         let _output_size = self
@@ -48,7 +48,7 @@ impl Crypto {
     pub fn decrypt_file(&self, f_in: &mut File, f_out: &mut File) {
         let mut data = Vec::new();
         f_in.read_to_end(&mut data).unwrap();
-        let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];  // TODO this is bad
         let best_nonce = Nonce::assume_unique_for_key(nonce);
         let additional_data = Aad::empty();
         let decrypted = self
@@ -59,10 +59,10 @@ impl Crypto {
     }
 
     fn derive_seed(password: &str) -> [u8; 32] {
-        let salt = [0, 1, 2, 3, 4, 5, 6, 7]; // TODO this is bad
+        let salt = [0, 1, 2, 3, 4, 5, 6, 7];  // TODO this is bad
         let mut seed = [0; 32];
         #[cfg(not(test))]
-        let iterations = 100_000; // really slow for testing
+        let iterations = 100_000;  // really slow for testing
         #[cfg(test)]
         let iterations = 100;
         let n = std::num::NonZeroU32::new(iterations).unwrap();
@@ -97,7 +97,8 @@ impl Crypto {
     pub fn save(&self, account_path: &Path) {
         use serde::Serialize;
         let seed_path = Path::new(account_path).join("seed.json");
-        let json_str = serde_json::to_string_pretty(&self.seed).expect("Could not encode seed to json format");
+        let seed_string = hex::encode(&self.seed);
+        let json_str = serde_json::to_string_pretty(&seed_string).expect("Could not encode seed to json format");
         std::fs::write(&seed_path, json_str).expect("Could not write seed.json file");
     }
 
@@ -106,7 +107,13 @@ impl Crypto {
         let seed_path = Path::new(account_path).join("seed.json");
         let json_str =
             std::fs::read_to_string(seed_path).expect(&format!("Could not open seed.json file: {:?}", account_path));
-        let seed: [u8; 32] = serde_json::from_str(&json_str).expect("Could not parse seed.json file");
+        let seed_string: String = serde_json::from_str(&json_str).expect("Could not parse seed.json file");
+        let seed_vec: Vec<u8> = hex::decode(seed_string).unwrap();
+        assert!(seed_vec.len() == 32);
+        let mut seed = [0_u8; 32];
+        for (idx, val) in seed_vec.iter().enumerate() {
+            seed[idx] = *val; 
+        }
         Crypto::new_from_seed(seed)
     }
 }
