@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct FileTree {
-    pub peer_num: i16,                     // peer that uploaded this fileTree
+    pub peer_num: String,                  // peer that uploaded this fileTree
     pub blobs: HashMap<String, BlobEntry>, // key: hash of decompressed file
 }
 
@@ -20,7 +20,7 @@ pub struct BlobEntry {
 impl FileTree {
     pub fn new() -> FileTree {
         FileTree {
-            peer_num: -1,
+            peer_num: String::from("-1"),
             blobs: HashMap::new(),
         }
     }
@@ -127,7 +127,7 @@ mod test {
     #[test]
     fn encode_decode() -> Result<(), Box<dyn Error>> {
         let mut ft_in = FileTree::new();
-        ft_in.peer_num = 2;
+        ft_in.peer_num = String::from("2");
         let mut path = PathBuf::new();
         path.push("testing");
         ft_in.blobs.insert(

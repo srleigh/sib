@@ -43,13 +43,13 @@ impl TestBaseTwoPeer {
         let tx2 = mpsc::Sender::clone(&tx);
         let port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
         let p1_thread = thread::spawn(move || {
-            let mut peer1 = Peer::new_default_test(&test_path_p1, 0, 2, port);
+            let mut peer1 = Peer::new_default_test(&test_path_p1, String::from("0"), 2, port);
             tx1.send(true).unwrap();
             while peer1.cycle() != CycleEvent::Exit {}
             tx1.send(true).unwrap();
         });
         let p2_thread = thread::spawn(move || {
-            let mut peer2 = Peer::new_default_test(&test_path_p2, 1, 2, port);
+            let mut peer2 = Peer::new_default_test(&test_path_p2, String::from("1"), 2, port);
             tx2.send(true).unwrap();
             while peer2.cycle() != CycleEvent::Exit {}
             tx2.send(true).unwrap();

@@ -12,6 +12,7 @@
 - Each account.json will have public master key, and list of peers and shards
 - How does peer accept new account?
   - Each peer maintains a whitelist of allowable accounts
+  - Current whitelist is just a directory listing of account folders.  Add new account by adding new folder
 - Folder structure:
 - sync
   - .sib
@@ -52,7 +53,7 @@ Also generates perf data to view with $ perf report
   [ ] download test
   [ ] restart test
 [ ] fix windows integration test
-[ ] setup real relay peer on holtzner? vps
+[ ] setup real relay peer on holtzner vps ? 
  B
 [ ] STUN server.  (Use irc channel as backup STUN server)
 [ ] split file tree in to list of shards and encrypt the rest

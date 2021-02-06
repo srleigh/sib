@@ -27,65 +27,65 @@ impl PeerIds {
         match num_peers {
             1 => {
                 pids.ids.push(PeerId {
-                    peer_num: 0,
+                    peer_num: String::from("0"),
                     addr: home_addr(port_offset),
                 });
             }
             2 => {
                 pids.ids.push(PeerId {
-                    peer_num: 0,
+                    peer_num: String::from("0"),
                     addr: home_addr(port_offset),
                 });
                 pids.ids.push(PeerId {
-                    peer_num: 1,
+                    peer_num: String::from("1"),
                     addr: home_addr(port_offset + 1),
                 });
             }
             3 => {
                 pids.ids.push(PeerId {
-                    peer_num: 0,
+                    peer_num: String::from("0"),
                     addr: home_addr(port_offset),
                 });
                 pids.ids.push(PeerId {
-                    peer_num: 1,
+                    peer_num: String::from("1"),
                     addr: home_addr(port_offset + 1),
                 });
                 pids.ids.push(PeerId {
-                    peer_num: 2,
+                    peer_num: String::from("2"),
                     addr: home_addr(port_offset + 2),
                 });
             }
             8 => {
                 pids.ids.push(PeerId {
-                    peer_num: 0,
+                    peer_num: String::from("0"),
                     addr: home_addr(port_offset),
                 });
                 pids.ids.push(PeerId {
-                    peer_num: 1,
+                    peer_num: String::from("1"),
                     addr: home_addr(port_offset + 1),
                 });
                 pids.ids.push(PeerId {
-                    peer_num: 2,
+                    peer_num: String::from("2"),
                     addr: home_addr(port_offset + 2),
                 });
                 pids.ids.push(PeerId {
-                    peer_num: 3,
+                    peer_num: String::from("3"),
                     addr: home_addr(port_offset + 3),
                 });
                 pids.ids.push(PeerId {
-                    peer_num: 4,
+                    peer_num: String::from("4"),
                     addr: home_addr(port_offset + 4),
                 });
                 pids.ids.push(PeerId {
-                    peer_num: 5,
+                    peer_num: String::from("5"),
                     addr: home_addr(port_offset + 5),
                 });
                 pids.ids.push(PeerId {
-                    peer_num: 6,
+                    peer_num: String::from("6"),
                     addr: home_addr(port_offset + 6),
                 });
                 pids.ids.push(PeerId {
-                    peer_num: 7,
+                    peer_num: String::from("7"),
                     addr: home_addr(port_offset + 7),
                 });
             }
@@ -112,11 +112,11 @@ impl PeerIds {
         self.ids.push(peer_id.clone());
     }
 
-    pub fn get_address(&self, peer_num: i16) -> SocketAddr {
+    pub fn get_address(&self, peer_num: &str) -> SocketAddr {
         self.get_peer_id(peer_num).addr
     }
 
-    pub fn get_peer_id(&self, peer_num: i16) -> PeerId {
+    pub fn get_peer_id(&self, peer_num: &str) -> PeerId {
         let peer = self
             .ids
             .iter()
@@ -125,10 +125,10 @@ impl PeerIds {
         peer.clone()
     }
 
-    pub fn get_peer_num_by_addr(&self, addr: &SocketAddr) -> Option<i16> {
+    pub fn get_peer_num_by_addr(&self, addr: &SocketAddr) -> Option<String> {
         let maybe_peer = self.ids.iter().find(|x| x.addr == *addr);
         if let Some(peer) = maybe_peer {
-            return Some(peer.peer_num);
+            return Some(peer.peer_num.clone());
         }
         return None;
     }

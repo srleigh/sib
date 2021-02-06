@@ -26,10 +26,10 @@ pub struct Peer {
     net: Net,
     peer_ids: PeerIds,
     accounts: Accounts,
-    peer_num: i16,
+    peer_num: String,
     sync_path: PathBuf,
     ticks: u64,
-    verified_peers: HashMap<i16, bool>,
+    verified_peers: HashMap<String, bool>,
     last_discovery_time: Instant,
     last_keep_alive_time: Instant,
     last_verify_time: HashMap<String, Instant>, // key: account
@@ -37,11 +37,11 @@ pub struct Peer {
     last_forward_connection_time: Instant,
     // All peers and all of their active connections (to other peers).  Used for relaying.
     // TODO maybe this needs a timestamp
-    peer_connections: HashMap<i16, Vec<i16>>,
+    peer_connections: HashMap<String, Vec<String>>,
 }
 
 impl Peer {
-    fn new_base(sync_path: &Path, my_addr: SocketAddr, peer_ids: PeerIds, peer_num: i16, accounts: Accounts) -> Peer {
+    fn new_base(sync_path: &Path, my_addr: SocketAddr, peer_ids: PeerIds, peer_num: String, accounts: Accounts) -> Peer {
         let mut p = Peer {
             net: Net::new(my_addr),
             peer_ids: peer_ids,
@@ -63,18 +63,18 @@ impl Peer {
         p
     }
 
-    pub fn new_default_test(test_path: &Path, peer_num: i16, num_peers: u8, port_offset: u16) -> Peer {
+    pub fn new_default_test(test_path: &Path, peer_num: String, num_peers: u8, port_offset: u16) -> Peer {
         let peer_ids = PeerIds::new_default_test(num_peers, port_offset);
-        let my_addr = peer_ids.get_address(peer_num);
+        let my_addr = peer_ids.get_address(&peer_num);
         let sync_path = Path::new(test_path).join(String::from("sync") + &peer_num.to_string());
         let accounts = Accounts::new_default_test(&sync_path, num_peers);
         Peer::new_base(&sync_path, my_addr, peer_ids, peer_num, accounts)
     }
 
-    pub fn new(sync_path: &Path, peer_num: i16) -> Peer {
+    pub fn new(sync_path: &Path, peer_num: String) -> Peer {
         let peer_id_path = Path::new(sync_path).join(".sib/peerIds.json");
         let peer_ids = PeerIds::new(&peer_id_path);
-        let my_addr = peer_ids.get_address(peer_num);
+        let my_addr = peer_ids.get_address(&peer_num);
         let accounts = Accounts::new();
         let mut p = Peer::new_base(sync_path, my_addr, peer_ids, peer_num, accounts);
         p.load_accounts();
@@ -87,7 +87,7 @@ impl Peer {
                 continue;
             }
             self.net
-                .quic_bind(peer.addr, peer.peer_num, self.peer_num, &self.sync_path);
+                .quic_bind(peer.addr, &peer.peer_num, &self.peer_num, &self.sync_path);
         }
     }
 
@@ -98,13 +98,13 @@ impl Peer {
             return;
         }
         self.last_forward_connection_time = now;
-        let connected_peers: Vec<i16> = self
+        let connected_peers: Vec<String> = self
             .peer_ids
             .ids
             .clone()
             .iter()
             .filter(|peer| self.net.is_established(peer.addr))
-            .map(|peer| peer.peer_num)
+            .map(|peer| peer.peer_num.clone())
             .collect();
         let payload = Payload::Connections(Connections {
             peer_nums: connected_peers,
@@ -223,7 +223,7 @@ impl Peer {
 
         let accounts: Vec<String> = self.accounts.accounts.keys().map(|x| x.clone()).collect();
         for account in accounts {
-            if let Some(my_shards) = self.accounts.get_shards(&account, self.peer_num) {
+            if let Some(my_shards) = self.accounts.get_shards(&account, &self.peer_num) {
                 if let Some((request_chunk, request_by)) = self
                     .accounts
                     .accounts
@@ -233,14 +233,14 @@ impl Peer {
                     .get_next_download(&my_shards)
                 {
                     let addr = match request_by {
-                        crate::local_fs::RequestBy::Peer(p) => self.peer_ids.get_address(p),
+                        crate::local_fs::RequestBy::Peer(p) => self.peer_ids.get_address(&p),
                         crate::local_fs::RequestBy::ShardIdx(shard_idx) => {
                             let peer_num = self.accounts.get_peer_num(&account, shard_idx);
-                            self.peer_ids.get_address(peer_num)
+                            self.peer_ids.get_address(&peer_num)
                         }
                     };
                     let mut request = request_chunk.clone();
-                    request.requester_peer_num = self.peer_num;
+                    request.requester_peer_num = self.peer_num.clone();
                     self.send(Payload::RequestChunk(request), addr);
                 }
             }
@@ -268,7 +268,7 @@ impl Peer {
         let now = Instant::now();
         if now.duration_since(self.last_discovery_time) > five_seconds {
             self.last_discovery_time = now;
-            let my_peer_id = self.peer_ids.get_peer_id(self.peer_num);
+            let my_peer_id = self.peer_ids.get_peer_id(&self.peer_num);
             let payload = Payload::PeerId(my_peer_id.clone());
             let broadcast_data = payload.encode().expect("Failed to encode broadcast packet");
             for peer in self.peer_ids.ids.iter() {
@@ -346,7 +346,7 @@ impl Peer {
     /// Try to forward packet
     fn process_relay(&mut self, relay_payload: Relay) {
         if let Ok(payload) = Payload::decode(&relay_payload.payload[..]) {
-            let addr = self.peer_ids.get_address(relay_payload.peer_num);
+            let addr = self.peer_ids.get_address(&relay_payload.peer_num);
             trace!("[{}] Forwarding packet to {}", self.peer_num, relay_payload.peer_num);
             self.send(payload, addr);
         } else {
@@ -359,7 +359,7 @@ impl Peer {
         match clean {
             Clean::Init(account) => {
                 self.clean_all(account.clone());
-                if let Some(my_shards) = self.accounts.get_shards(&account, self.peer_num) {
+                if let Some(my_shards) = self.accounts.get_shards(&account, &self.peer_num) {
                     self.accounts
                         .accounts
                         .get_mut(&account)
@@ -369,7 +369,7 @@ impl Peer {
                 }
             }
             Clean::Do(account) => {
-                if let Some(my_shards) = self.accounts.get_shards(&account, self.peer_num) {
+                if let Some(my_shards) = self.accounts.get_shards(&account, &self.peer_num) {
                     self.accounts
                         .accounts
                         .get_mut(&account)
@@ -404,13 +404,13 @@ impl Peer {
     pub fn process_verify(&mut self, verify_type: Verify) {
         match verify_type {
             Verify::Request(requester_peer_num, account_num, hash) => {
-                let success = self.accounts.verify(&account_num, self.peer_num, hash);
-                let verify_response = Verify::Success(self.peer_num, account_num, success);
-                let addr = self.peer_ids.get_address(requester_peer_num);
+                let success = self.accounts.verify(&account_num, &self.peer_num, hash);
+                let verify_response = Verify::Success(self.peer_num.clone(), account_num, success);
+                let addr = self.peer_ids.get_address(&requester_peer_num);
                 self.send(Payload::Verify(verify_response), addr);
             }
             Verify::Success(sender_peer_num, _account, success) => {
-                *self.verified_peers.entry(sender_peer_num).or_insert(false) = success;
+                *self.verified_peers.entry(sender_peer_num.clone()).or_insert(false) = success;
                 debug!(
                     "[{}] Verification from peer {}: {}",
                     self.peer_num, sender_peer_num, success
@@ -437,11 +437,11 @@ impl Peer {
                     continue;
                 }
                 self.send(
-                    Payload::Verify(Verify::Request(self.peer_num, account.clone(), head_hash.clone())),
+                    Payload::Verify(Verify::Request(self.peer_num.clone(), account.clone(), head_hash.clone())),
                     peer_id.addr,
                 );
             }
-            if let Some(my_shards) = self.accounts.get_shards(&account, self.peer_num) {
+            if let Some(my_shards) = self.accounts.get_shards(&account, &self.peer_num) {
                 let self_verified = self
                     .accounts
                     .accounts
@@ -449,7 +449,7 @@ impl Peer {
                     .unwrap()
                     .local_fs
                     .verify(head_hash, &my_shards);
-                let _ = self.verified_peers.insert(self.peer_num, self_verified);
+                let _ = self.verified_peers.insert(self.peer_num.clone(), self_verified);
             }
         } else {
             warn!(
@@ -461,7 +461,7 @@ impl Peer {
 
     /// Have all peers returned successfull verification
     pub fn all_verified(&self) -> bool {
-        let all_peer_nums: Vec<i16> = self.peer_ids.ids.iter().map(|x| x.peer_num).collect();
+        let all_peer_nums: Vec<String> = self.peer_ids.ids.iter().map(|x| x.peer_num.clone()).collect();
         for peer_num in all_peer_nums.clone() {
             if let Some(verified) = self.verified_peers.get(&peer_num) {
                 if !verified {
@@ -475,7 +475,7 @@ impl Peer {
     }
 
     fn process_request_chunk(&mut self, request: RequestChunk) {
-        let addr = self.peer_ids.get_address(request.requester_peer_num);
+        let addr = self.peer_ids.get_address(&request.requester_peer_num);
         if let Some(chunk) = self
             .accounts
             .accounts
@@ -524,7 +524,7 @@ impl Peer {
     /// Staging is done in parallel thread.  When that is finished notifications will be sent to
     /// all peers.
     pub fn process_upload(&mut self, account: String) {
-        self.accounts.begin_stage(&account, self.peer_num);
+        self.accounts.begin_stage(&account, &self.peer_num);
     }
 
     pub fn process_download(&mut self, account: String) {
@@ -552,7 +552,7 @@ impl Peer {
             self.net.send_quic_packet(&encoded, addr);
         } else {
             if let Some(peer_num) = self.peer_ids.get_peer_num_by_addr(&addr) {
-                if let Some(addr) = self.find_relay(peer_num) {
+                if let Some(addr) = self.find_relay(&peer_num) {
                     let relay_payload = Payload::Relay(Relay {
                         peer_num,
                         payload: encoded,
@@ -564,13 +564,13 @@ impl Peer {
         }
     }
 
-    fn find_relay(&self, peer_num: i16) -> Option<SocketAddr> {
+    fn find_relay(&self, peer_num: &str) -> Option<SocketAddr> {
         for (relay_peer_num, peers) in self.peer_connections.iter() {
             for p in peers.iter() {
                 if *p != peer_num {
                     continue;
                 }
-                let addr = self.peer_ids.get_address(*relay_peer_num);
+                let addr = self.peer_ids.get_address(relay_peer_num);
                 if !self.net.is_established(addr) {
                     continue;
                 }
@@ -669,13 +669,13 @@ mod test {
                 .join(account_id.clone());
             swarm.peers[p]
                 .accounts
-                .add_peer(&account_path, account_id.clone(), 0, "11000000");
+                .add_peer(&account_path, account_id.clone(), String::from("0"), "11000000");
             swarm.peers[p]
                 .accounts
-                .add_peer(&account_path, account_id.clone(), 1, "00111100");
+                .add_peer(&account_path, account_id.clone(), String::from("1"), "00111100");
             swarm.peers[p]
                 .accounts
-                .add_peer(&account_path, account_id.clone(), 2, "00001111");
+                .add_peer(&account_path, account_id.clone(), String::from("2"), "00001111");
         }
         swarm.cycle(3);
 
@@ -711,10 +711,10 @@ mod test {
         // give peers 0,2 wrong address to eachother.  They will try to communicate through peer 1
         let wrong_addr: SocketAddr = "127.0.0.1:1000".parse().unwrap();
         for pnum in 0..=2 {
-            if swarm.peers[0].peer_ids.ids[pnum].peer_num == 2 {
+            if swarm.peers[0].peer_ids.ids[pnum].peer_num == String::from("2") {
                 swarm.peers[0].peer_ids.ids[pnum].addr = wrong_addr;
             }
-            if swarm.peers[2].peer_ids.ids[pnum].peer_num == 0 {
+            if swarm.peers[2].peer_ids.ids[pnum].peer_num == String::from("0") {
                 swarm.peers[2].peer_ids.ids[pnum].addr = wrong_addr;
             }
         }
@@ -885,7 +885,7 @@ mod test {
     fn send_receive_payload() -> Result<(), Box<dyn Error>> {
         init_logger();
         let mut swarm = Swarm::new("test_peer_send_receive_payload", 2);
-        let addr = swarm.peers[0].peer_ids.get_address(swarm.peers[1].peer_num);
+        let addr = swarm.peers[0].peer_ids.get_address(&swarm.peers[1].peer_num);
         let pay_out = Payload::Ping;
         swarm.peers[0].send(pay_out.clone(), addr);
         swarm.cycle(6);
@@ -897,7 +897,7 @@ mod test {
         init_logger();
         let mut swarm = Swarm::new("test_peer_ping_pong", 2);
         let pay = Payload::Ping;
-        let addr = swarm.peers[1].peer_ids.get_address(swarm.peers[1].peer_num);
+        let addr = swarm.peers[1].peer_ids.get_address(&swarm.peers[1].peer_num);
         swarm.peers[0].send(pay, addr);
         swarm.cycle(1);
         // not really sure how to verify, but last time I tried it worked...

@@ -83,13 +83,13 @@ pub struct AccountUpdate {
 /// List of peers we are connected with
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct Connections {
-    pub peer_nums: Vec<i16>,
+    pub peer_nums: Vec<String>,
 }
 
 /// Relay message to another peer
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct Relay {
-    pub peer_num: i16,
+    pub peer_num: String,
     pub payload: Vec<u8>,
 }
 
@@ -108,7 +108,7 @@ pub struct Head {
     pub account: String,
     pub file_tree_hash: ShardHash,
     pub file_tree_size: u64,
-    pub uploading_peer: i16,
+    pub uploading_peer: String,
     pub signature: Vec<u8>,
 }
 
@@ -147,15 +147,15 @@ impl Signed for Head {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct PeerId {
-    pub peer_num: i16,
+    pub peer_num: String,
     pub addr: SocketAddr,
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum Verify {
     Init(String),                    // account
-    Request(i16, String, ShardHash), // (requester peer_num, account, file tree hash)
-    Success(i16, String, bool),      // (sender peer_num, account, verify success)
+    Request(String, String, ShardHash), // (requester peer_num, account, file tree hash)
+    Success(String, String, bool),      // (sender peer_num, account, verify success)
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
@@ -170,13 +170,13 @@ pub struct SaveChunk {
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct RequestChunk {
     pub account: String,
-    pub requester_peer_num: i16,
+    pub requester_peer_num: String,
     pub hash: ShardHash,
     pub chunk_idx: u64,
 }
 
 impl RequestChunk {
-    pub fn new(account: String, requester_peer_num: i16, hash: ShardHash, chunk_idx: u64) -> RequestChunk {
+    pub fn new(account: String, requester_peer_num: String, hash: ShardHash, chunk_idx: u64) -> RequestChunk {
         RequestChunk {
             account,
             requester_peer_num,
@@ -218,7 +218,7 @@ mod test {
         let account = crypto.account();
         let file_tree_hash = String::from("456");
         let file_tree_size = 1;
-        let uploading_peer = 1;
+        let uploading_peer = String::from("1");
         let signature = [1, 2, 3].to_vec();
         let mut head = Head {
             account,

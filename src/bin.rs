@@ -54,7 +54,7 @@ fn main() {
             println!("You need to specify a peer number (--number)");
             return;
         }
-        let peer_num: i16 = matches.value_of_t("number").unwrap();
+        let peer_num: String = matches.value_of_t("number").unwrap();
         let cwd = std::env::current_dir().unwrap();
         println!("cwd: {}", cwd.to_str().unwrap());
         let mut peer;

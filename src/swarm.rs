@@ -20,7 +20,8 @@ impl Swarm {
         let _ = remove_dir_all(&test_path);
         let mut peers: Vec<Peer> = vec![];
         for pnum in 0..num_peers {
-            peers.push(Peer::new_default_test(&test_path, pnum as i16, num_peers, port_offset));
+            let peer_string = pnum.to_string();
+            peers.push(Peer::new_default_test(&test_path, peer_string, num_peers, port_offset));
         }
         let mut s = Swarm { peers, test_path };
         s.cycle(10); // make quic connections

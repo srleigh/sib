@@ -25,27 +25,27 @@ enum DownloadState {
     None,
     FileTree(FileTreeState),
     // file tree shard iterator, possible peer_num to download from
-    ShardsChunk0((FileTreeShardIter, Option<i16>)),
+    ShardsChunk0((FileTreeShardIter, Option<String>)),
     // hash of file tree, possible peer_num to download from, current chunk num to get
-    ShardsChunksAll((FileTreeShardIter, Option<i16>, u64)),
+    ShardsChunksAll((FileTreeShardIter, Option<String>, u64)),
     Checkout(FileTreeShardIter),
     Done,
 }
 
 pub struct FileTreeState {
     pub hash: ShardHash,
-    pub peer_num: i16,
+    pub peer_num: String,
     pub chunk_idx: u64,
 }
 
 /// Request a chunk by either a specific peer, or by whichever peer should be storing that shard
 pub enum RequestBy {
-    Peer(i16),
+    Peer(String),
     ShardIdx(usize),
 }
 
 impl FileTreeState {
-    pub fn new(hash: ShardHash, peer_num: i16, chunk_idx: u64) -> FileTreeState {
+    pub fn new(hash: ShardHash, peer_num: String, chunk_idx: u64) -> FileTreeState {
         FileTreeState {
             hash,
             peer_num,
@@ -68,7 +68,7 @@ impl LocalFS {
     /// Beging staging in parallel thread
     ///
     /// Fails if staging already in progress
-    pub fn begin_stage_parallel(&mut self, peer_num: i16) {
+    pub fn begin_stage_parallel(&mut self, peer_num: String) {
         use std::sync::mpsc::channel;
         use std::thread;
 
@@ -92,7 +92,7 @@ impl LocalFS {
     /// Stage and block until finished
     ///
     /// Probably only useful for testing
-    fn stage_blocking(&mut self, peer_num: i16) -> Head {
+    fn stage_blocking(&mut self, peer_num: String) -> Head {
         use std::{thread, time};
         self.begin_stage_parallel(peer_num);
         loop {
@@ -130,7 +130,7 @@ impl LocalFS {
     /// Prepare all files in sib folder for uploading to peers
     ///
     /// Returns resulting head file
-    fn stage(mut shards: Shards, account_path: &Path, peer_num: i16) -> Head {
+    fn stage(mut shards: Shards, account_path: &Path, peer_num: String) -> Head {
         let sync_path = account_path.parent().unwrap().parent().unwrap();
         let sib_path = Path::new(account_path.parent().unwrap());
         let store_path = Path::new(&account_path).join("store");
@@ -180,7 +180,7 @@ impl LocalFS {
             })
             .collect();
 
-        file_tree.peer_num = peer_num;
+        file_tree.peer_num = peer_num.clone();
         debug!("\nFile Tree: \n{}", file_tree.encode());
 
         // Write file tree to own shard
@@ -327,7 +327,7 @@ impl LocalFS {
                 }
                 file_tree_state.chunk_idx += 1;
                 let request_by = RequestBy::Peer(file_tree_state.peer_num.clone());
-                let request_chunk = RequestChunk::new(account, -1, file_tree_state.hash.clone(), chunk_idx_out);
+                let request_chunk = RequestChunk::new(account, String::from("-1"), file_tree_state.hash.clone(), chunk_idx_out);
                 Some((request_chunk, request_by))
             }
             DownloadState::ShardsChunk0((ref mut file_tree_shard_iterator, ref peer_num)) => {
@@ -338,7 +338,7 @@ impl LocalFS {
                     if my_shards[shard_idx] && !peer_num.is_some() {
                         continue;
                     }
-                    let request_chunk = RequestChunk::new(account, -1, shard_hash, 0);
+                    let request_chunk = RequestChunk::new(account, String::from("-1"), shard_hash, 0);
                     let request_by = match peer_num {
                         Some(p) => RequestBy::Peer(p.clone()),
                         None => RequestBy::ShardIdx(shard_idx.clone()),
@@ -378,7 +378,7 @@ impl LocalFS {
                         *chunk_idx += 1;
                         continue;
                     }
-                    let request_chunk = RequestChunk::new(account, -1, shard_hash, chunk_idx.clone());
+                    let request_chunk = RequestChunk::new(account, String::from("-1"), shard_hash, chunk_idx.clone());
                     *chunk_idx += 1;
                     match peer_num {
                         Some(p) => {
@@ -470,7 +470,7 @@ impl LocalFS {
     }
 
     pub fn new_head(&mut self, head: Head) {
-        let file_tree_state = FileTreeState::new(head.file_tree_hash.clone(), head.uploading_peer, 0);
+        let file_tree_state = FileTreeState::new(head.file_tree_hash.clone(), head.uploading_peer.clone(), 0);
         self.download_state = DownloadState::FileTree(file_tree_state);
         LocalFS::save_head(&self.account_path, head.clone());
         self.shards.init_shard(head.file_tree_size, head.file_tree_hash);
@@ -487,7 +487,7 @@ impl LocalFS {
                     let file_tree_str = self.shards.read_to_string(&file_tree_state.hash);
                     let file_tree = FileTree::decode(&file_tree_str);
                     let file_tree_shard_iterator = FileTreeShardIter::new(file_tree);
-                    let shard_chunk_0_state = (file_tree_shard_iterator, Some(file_tree_state.peer_num));
+                    let shard_chunk_0_state = (file_tree_shard_iterator, Some(file_tree_state.peer_num.clone()));
                     self.download_state = DownloadState::ShardsChunk0(shard_chunk_0_state);
                     debug!("Got whole file tree");
                 }
@@ -565,10 +565,10 @@ mod test {
 
         let p_account = Path::new(&p_sync).join(".sib/0");
         let mut local_fs = LocalFS::new(&p_account);
-        let head_1 = local_fs.stage_blocking(7);
+        let head_1 = local_fs.stage_blocking(String::from("7"));
         remove_file(&p_test_file)?;
         local_fs.checkout_blocking(&head_1.file_tree_hash);
-        let head_2 = local_fs.stage_blocking(7);
+        let head_2 = local_fs.stage_blocking(String::from("7"));
         assert_eq!(head_1.file_tree_hash, head_2.file_tree_hash);
 
         drop(local_fs);
@@ -607,7 +607,7 @@ mod test {
 
         let accout_path = Path::new(&p_sync).join(".sib/0");
         let mut local_fs = LocalFS::new(&accout_path);
-        let head_1 = local_fs.stage_blocking(7);
+        let head_1 = local_fs.stage_blocking(String::from("7"));
         remove_file("./temp_local_fs_stage_checkout_folder/sync/b.txt")?;
         remove_dir_all("./temp_local_fs_stage_checkout_folder/sync/folder/")?;
         local_fs.checkout_blocking(&head_1.file_tree_hash);
@@ -652,7 +652,7 @@ mod test {
 
         let p_account = Path::new(&p_sync).join(".sib/0");
         let mut local_fs = LocalFS::new(&p_account);
-        let head_1 = local_fs.stage_blocking(7);
+        let head_1 = local_fs.stage_blocking(String::from("7"));
         remove_file("./temp_local_fs_duplicate/sync/b.txt")?;
         remove_file("./temp_local_fs_duplicate/sync/c.txt")?;
         local_fs.checkout_blocking(&head_1.file_tree_hash);

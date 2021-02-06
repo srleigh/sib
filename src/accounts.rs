@@ -29,7 +29,7 @@ pub struct AccountConfig {
 /// Which peer shall store which shards
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct PeerShardAssignment {
-    pub peer_num: i16,
+    pub peer_num: String,
     pub shards: Vec<bool>,
 }
 
@@ -41,23 +41,23 @@ impl Accounts {
         let account_path = Path::new(sync_path).join(".sib").join(account_num.clone());
         let _ = std::fs::create_dir_all(&account_path);
         if num_peers == 1 {
-            accounts.add_peer(&account_path, account_num.clone(), 0, "11111111");
+            accounts.add_peer(&account_path, account_num.clone(), String::from("0"), "11111111");
         } else if num_peers == 2 {
-            accounts.add_peer(&account_path, account_num.clone(), 0, "00001111");
-            accounts.add_peer(&account_path, account_num.clone(), 1, "11110000");
+            accounts.add_peer(&account_path, account_num.clone(),String::from("0"), "00001111");
+            accounts.add_peer(&account_path, account_num.clone(),String::from("1"), "11110000");
         } else if num_peers == 3 {
-            accounts.add_peer(&account_path, account_num.clone(), 0, "11000000");
-            accounts.add_peer(&account_path, account_num.clone(), 1, "00110000");
-            accounts.add_peer(&account_path, account_num.clone(), 2, "00001111");
+            accounts.add_peer(&account_path, account_num.clone(),String::from("0"), "11000000");
+            accounts.add_peer(&account_path, account_num.clone(),String::from("1"), "00110000");
+            accounts.add_peer(&account_path, account_num.clone(),String::from("2"), "00001111");
         } else if num_peers == 8 {
-            accounts.add_peer(&account_path, account_num.clone(), 0, "10000000");
-            accounts.add_peer(&account_path, account_num.clone(), 1, "01000000");
-            accounts.add_peer(&account_path, account_num.clone(), 2, "00100000");
-            accounts.add_peer(&account_path, account_num.clone(), 3, "00010000");
-            accounts.add_peer(&account_path, account_num.clone(), 4, "00001000");
-            accounts.add_peer(&account_path, account_num.clone(), 5, "00000100");
-            accounts.add_peer(&account_path, account_num.clone(), 6, "00000110");
-            accounts.add_peer(&account_path, account_num.clone(), 7, "00000011");
+            accounts.add_peer(&account_path, account_num.clone(),String::from("0"), "10000000");
+            accounts.add_peer(&account_path, account_num.clone(),String::from("1"), "01000000");
+            accounts.add_peer(&account_path, account_num.clone(),String::from("2"), "00100000");
+            accounts.add_peer(&account_path, account_num.clone(),String::from("3"), "00010000");
+            accounts.add_peer(&account_path, account_num.clone(),String::from("4"), "00001000");
+            accounts.add_peer(&account_path, account_num.clone(),String::from("5"), "00000100");
+            accounts.add_peer(&account_path, account_num.clone(),String::from("6"), "00000110");
+            accounts.add_peer(&account_path, account_num.clone(),String::from("7"), "00000011");
         } else {
             panic!("Unknown number of default peers");
         }
@@ -87,7 +87,7 @@ impl Accounts {
         let _ = std::fs::remove_dir_all(account_path);
     }
 
-    pub fn verify(&mut self, account_num: &str, peer_num: i16, hash: ShardHash) -> bool {
+    pub fn verify(&mut self, account_num: &str, peer_num: &str, hash: ShardHash) -> bool {
         let maybe_my_shards = self.get_shards(account_num, peer_num);
         if let Some(account) = self.accounts.get_mut(account_num) {
             if let Some(my_shards) = maybe_my_shards {
@@ -108,7 +108,7 @@ impl Accounts {
         }
     }
 
-    pub fn get_shards(&self, account_num: &str, peer_num: i16) -> Option<Vec<bool>> {
+    pub fn get_shards(&self, account_num: &str, peer_num: &str) -> Option<Vec<bool>> {
         if let Some(account) = self.accounts.get(account_num) {
             for entry in &account.config.storage {
                 if entry.peer_num == peer_num {
@@ -120,18 +120,18 @@ impl Accounts {
     }
 
     /// Get the peer that stores a given shard
-    pub fn get_peer_num(&self, account_num: &str, shard_idx: usize) -> i16 {
+    pub fn get_peer_num(&self, account_num: &str, shard_idx: usize) -> String {
         if let Some(account) = self.accounts.get(account_num) {
             for entry in &account.config.storage {
                 if entry.shards[shard_idx] {
-                    return entry.peer_num;
+                    return entry.peer_num.clone();
                 }
             }
         }
         panic!("Failed to find peer num by shard idx");
     }
 
-    pub fn add_peer(&mut self, account_path: &Path, account_num: String, peer_num: i16, shards: &str) {
+    pub fn add_peer(&mut self, account_path: &Path, account_num: String, peer_num: String, shards: &str) {
         let ps = PeerShardAssignment {
             peer_num,
             shards: string_to_vec_bool(shards),
@@ -206,13 +206,13 @@ impl Accounts {
     /// Try to begin staging
     ///
     /// Issues log error/warning on failure
-    pub fn begin_stage(&mut self, account_id: &str, peer_num: i16) {
+    pub fn begin_stage(&mut self, account_id: &str, peer_num: &str) {
         if let Some(ref mut account) = self.accounts.get_mut(account_id) {
             if account.local_fs.is_staging() {
                 warn!("[{}] Already staging.  Ignoring new staging request", peer_num);
             }
             info!("[{}] Beginning staging", peer_num);
-            account.local_fs.begin_stage_parallel(peer_num);
+            account.local_fs.begin_stage_parallel(peer_num.to_string());
         } else {
             error!("[{}] Tried to stage to non-existing account: {}", peer_num, account_id);
         }
