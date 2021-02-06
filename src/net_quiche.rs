@@ -350,7 +350,10 @@ impl Net {
         key_path.push("cert.key");
         if !cert_path.exists() || !key_path.exists() {
             let _ = create_dir_all(cert_path.parent().unwrap());
-            let subject_alt_names = vec!["sib.test".to_string(), "localhost".to_string()];
+//            crate::crypto::Crypto::gen_pkcs8(cert_path.parent().unwrap());
+//            std::fs::copy(&cert_path, &key_path).unwrap();
+            //let subject_alt_names = vec!["sib.test".to_string(), "localhost".to_string()];
+            let subject_alt_names = vec!["sib".to_string()];
             let cert = generate_simple_self_signed(subject_alt_names).unwrap();
             trace!("New cert:\n{}", cert.serialize_pem().unwrap());
             trace!("New key:\n{}", cert.serialize_private_key_pem());

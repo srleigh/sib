@@ -72,6 +72,6 @@ impl Swarm {
 impl Drop for Swarm {
     fn drop(&mut self) {
         self.peers.clear();
-        remove_dir_all(&self.test_path).unwrap();
+//        remove_dir_all(&self.test_path).unwrap();
     }
 }
