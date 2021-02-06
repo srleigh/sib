@@ -110,20 +110,19 @@ impl Cli {
 
     /// Close Quic connection
     fn close_quic(&mut self) -> Result<(), Box<dyn Error>> {
-        self.net.close(self.peer_addr);
-        // try for 5 sec
-        for _i in 0..5000 {
-            self.net.cycle(&Cli::cwd());
-            if self.net.is_closed(self.peer_addr) {
-                break;
+        // try 5 times for 1 sec each
+        for _i in 0..5{
+            self.net.close(self.peer_addr);
+            for _j in 0..1000 {
+                self.net.cycle(&Cli::cwd());
+                if self.net.is_closed(self.peer_addr) {
+                    return Ok(());
+                }
+                thread::sleep(time::Duration::from_millis(1));
             }
-            thread::sleep(time::Duration::from_millis(1));
         }
-        if !self.net.is_closed(self.peer_addr) {
-            self.net.error_stats(self.peer_addr);
-            return Err(format!("Failed to close connection to server properly {:?}", self.peer_addr).into());
-        }
-        Ok(())
+        self.net.error_stats(self.peer_addr);
+        return Err(format!("Failed to close connection to server properly {:?}", self.peer_addr).into());
     }
 
     fn send(&mut self, payload: Payload) -> Result<(), Box<dyn Error>> {
