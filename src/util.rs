@@ -126,7 +126,9 @@ pub const MAX_ENCODING_SHARD_SIZE: usize = 1024 * 10;
 // Max bytes of a file to encode/decode at once (to save RAM).
 pub const MAX_ENCODING_SECTION_SIZE: usize = MAX_ENCODING_SHARD_SIZE * DATA_SHARDS;
 
-pub type ShardHash = String;
+pub type ShardHash = String;   // hash of a shard
+pub type AccountKey = String;  // public key for an account
+pub type PeerKey = String;     // public key for a peer
 
 /// Global mutable ports
 ///

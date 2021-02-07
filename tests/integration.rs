@@ -104,3 +104,14 @@ fn integration_ping() -> Result<(), Box<dyn Error>> {
     base.get_cli(base.port).ping()?;
     Ok(())
 }
+
+#[test]
+fn integration_upload() -> Result<(), Box<dyn Error>> {
+    init_logger();
+    let base = TestBaseTwoPeer::new("integration_upload");
+    let p = Path::new(&base.test_path).join("sync0/f.txt");
+    write_random_file(p, 10.0);
+    base.get_cli(base.port).upload()?;
+    Ok(())
+}
+

@@ -1,14 +1,15 @@
 use crate::crypto::Crypto;
 use crate::local_fs::{LocalFS, RequestBy};
 use crate::payloads::{Head, Signed};
-use crate::util::{string_to_vec_bool, ShardHash};
+use crate::util::{string_to_vec_bool, ShardHash, PeerKey, AccountKey};
 use log::{error, info, warn};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 pub struct Accounts {
-    pub accounts: HashMap<String, Account>,  // key: account id public key
+    pub accounts: HashMap<AccountKey, Account>,
 }
 
 pub struct Account {
@@ -17,19 +18,23 @@ pub struct Account {
     /// Private key of owner of account.  Used for signing and encrypt/decrypting.
     master_key: Option<Crypto>,
     account_path: PathBuf,
+    /// PeerKey, bool:  Which peers have already verified
+    /// Instant:        Last time verification request was sent
+    /// ShardHash:      Head hash
+    verification: (HashMap<PeerKey, bool>, Instant, ShardHash),
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct AccountConfig {
     pub storage: Vec<PeerShardAssignment>,
     /// Public key of owner of account stored as hex
-    public_key: String,
+    public_key: PeerKey,
 }
 
 /// Which peer shall store which shards
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct PeerShardAssignment {
-    pub peer_num: String,
+    pub peer_num: PeerKey,
     pub shards: Vec<bool>,
 }
 
@@ -114,11 +119,7 @@ impl Accounts {
 
     pub fn get_shards(&self, account_num: &str, peer_num: &str) -> Option<Vec<bool>> {
         if let Some(account) = self.accounts.get(account_num) {
-            for entry in &account.config.storage {
-                if entry.peer_num == peer_num {
-                    return Some(entry.shards.clone());
-                }
-            }
+            return account.get_shards();
         }
         None
     }
@@ -224,9 +225,7 @@ impl Accounts {
 
     pub fn load_head(&self, account_id: &str) -> Option<ShardHash> {
         if let Some(ref account) = self.accounts.get(account_id) {
-            if let Ok(head) = account.local_fs.load_head() {
-                return Some(head);
-            }
+            return account.load_head();
         }
         None
     }
@@ -234,12 +233,95 @@ impl Accounts {
 
 impl Account {
     pub fn new(account_path: &Path) -> Account {
+        let hundred_years = 60 * 60 * 24 * 365 * 100;
         Account {
             config: AccountConfig::new(),
             local_fs: LocalFS::new(account_path),
             master_key: None,
             account_path: PathBuf::from(account_path),
+            verification: Account::empty_verification(),
         }
+    }
+
+    pub fn is_time_to_verify(&self) -> bool {
+        let (_verified_peers, next_verification_time, _hash) = &self.verification;
+        let now = Instant::now();
+        return *next_verification_time < now;
+    }
+
+    pub fn tick_time_to_verify(&mut self) {
+        let (_verified_peers, next_verification_time, _hash) = &mut self.verification;
+        let five_sec = Duration::new(5, 0);
+        let now = Instant::now();
+        *next_verification_time = now + five_sec 
+    }
+
+    pub fn set_verified_peer(&mut self, peer_num: PeerKey, verified: bool) {
+        let (verified_peers, _next_verification_time, _hash) = &mut self.verification;
+        verified_peers.insert(peer_num, verified);
+    }
+
+    fn empty_verification() -> (HashMap<PeerKey, bool>, Instant, ShardHash) {
+        let hundred_years = 60 * 60 * 24 * 365 * 100;
+        (HashMap::new(), Instant::now() + Duration::from_secs(hundred_years), String::new())
+    }
+
+    /// Get head hash and all peers to verify
+    ///
+    /// Also verifies local shards
+    pub fn verify_init(&mut self, peer_num: PeerKey) -> (ShardHash, Vec<PeerKey>) {
+        self.verification = Account::empty_verification();
+        if let Some(head_hash) = self.load_head() {
+            let peers_to_verify: Vec<PeerKey> = self.config.storage.iter()
+                .filter(|val| val.peer_num != peer_num)
+                .map(|val| val.peer_num.clone()).
+                collect();
+            if let Some(my_shards) = self.get_shards(&peer_num) {
+                // Verify shards
+                let self_verified = self
+                    .local_fs
+                    .verify(head_hash, &my_shards);
+                self.set_verified_peer(peer_num, self_verified);
+            }
+            for peer in peers_to_verify {
+                self.set_verified_peer(peer, false);
+            }
+            let (_, _, hash) = &mut self.verification;
+            *hash = head_hash.clone();
+            return (head_hash, peers_to_verify);
+        } else {
+            warn!(
+                "[{}] Tried to send verification, but head file was not found",
+                peer_num[0..4]
+            );
+            return (String::new(), Vec::new());
+        }
+    }
+
+    /// Have all peers verified that they store are required shards of this account?
+    pub fn all_verified(&self) -> bool {
+        let (verified_peers, _instant, hash) = &self.verification;
+        if hash.len() == 0{
+            return false;  // verification never started
+        }
+        let non_verified_peers = verified_peers.values().filter(|val| !*val).count();
+        return non_verified_peers == 0;
+    }
+
+    pub fn load_head(&self) -> Option<ShardHash> {
+        if let Ok(head) = self.local_fs.load_head() {
+            return Some(head);
+        }
+        None
+    }
+
+    pub fn get_shards(&self, peer_num: &str) -> Option<Vec<bool>> {
+        for entry in &self.config.storage {
+            if entry.peer_num == peer_num {
+                return Some(entry.shards.clone());
+            }
+        }
+        None
     }
 
     pub fn generate_from_pass(sync_path: &Path, pwd: &str) -> Account {

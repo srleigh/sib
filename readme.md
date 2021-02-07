@@ -6,6 +6,13 @@
     - if relay is found then peer encodes payload into Relay payload and sends to relay peer
     - relay peer will forward inner payload
 
+#### Basic User Startup Guide
+- Add sib exe to path (not necessary, but convenient)
+- Make new folder to use as sync folder
+- Navigate to sync folder and initialize a new sib peer `$ sib --init --pwd {yourPeerPassword}`
+- Add new account `$ sib --account --pwd {yourAccountPassword}`
+- Start sib server: `$ sib --server -n {yourPeerPassword}`
+
 #### Accounts
 - Each account has private key to sign commands to peers
 - Each peer maintains one big list of all peers
@@ -28,7 +35,7 @@
     - accountn
   - synced files
 
-#### Multithreading story
+#### Multithreading
 - local shard store is concurrent hash map so many threads/connections can access at once
 - checkout and staging happends in own thread
 - each peer connection gets his own tokio task?
