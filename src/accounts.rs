@@ -119,7 +119,7 @@ impl Accounts {
 
     pub fn get_shards(&self, account_num: &str, peer_num: &str) -> Option<Vec<bool>> {
         if let Some(account) = self.accounts.get(account_num) {
-            return account.get_shards();
+            return account.get_shards(peer_num);
         }
         None
     }
@@ -233,7 +233,6 @@ impl Accounts {
 
 impl Account {
     pub fn new(account_path: &Path) -> Account {
-        let hundred_years = 60 * 60 * 24 * 365 * 100;
         Account {
             config: AccountConfig::new(),
             local_fs: LocalFS::new(account_path),
@@ -277,13 +276,13 @@ impl Account {
                 .map(|val| val.peer_num.clone()).
                 collect();
             if let Some(my_shards) = self.get_shards(&peer_num) {
-                // Verify shards
+            // Verify shards
                 let self_verified = self
                     .local_fs
-                    .verify(head_hash, &my_shards);
+                    .verify(head_hash.clone(), &my_shards);
                 self.set_verified_peer(peer_num, self_verified);
             }
-            for peer in peers_to_verify {
+            for peer in peers_to_verify.clone() {
                 self.set_verified_peer(peer, false);
             }
             let (_, _, hash) = &mut self.verification;
@@ -292,7 +291,7 @@ impl Account {
         } else {
             warn!(
                 "[{}] Tried to send verification, but head file was not found",
-                peer_num[0..4]
+                peer_num[0..4].to_string()
             );
             return (String::new(), Vec::new());
         }

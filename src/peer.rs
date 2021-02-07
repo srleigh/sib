@@ -174,22 +174,33 @@ impl Peer {
     ///
     /// Used to determine when an upload is finished
     fn cycle_verify(&mut self) {
-        let five_sec = Duration::new(5, 0);
-        let now = Instant::now();
+//        let five_sec = Duration::new(5, 0);
+//        let now = Instant::now();
         let accounts = self.verification.all_accounts();
-        for account in accounts {
-            if let Some((_, last_verify_time, _)) = self.verification.state.get_mut(&account) {
-                if *last_verify_time < now && now.duration_since(*last_verify_time) < five_sec {
-                    continue;
-                }
-                *last_verify_time = now;
-                if self.all_verified() {
-                    info!("[{}] All peers verified for account {}", self.log_id(), account);
-                    self.verification.state.remove(&account);
-                } else {
-                    self.verify_init(account);
+        for account_key in accounts {
+            if let Some(account) = self.accounts.accounts.get_mut(&account_key){
+                if account.is_time_to_verify(){
+                    account.tick_time_to_verify();
+                    if account.all_verified(){
+                        info!("[{}] All peers verified for account {}", self.log_id(), account_key[0..4].to_string());
+                        //self.verification.state.remove(&account);
+                    } else {
+                        self.verify_init(account_key);
+                    }
                 }
             }
+            //if let Some((_, last_verify_time, _)) = self.verification.state.get_mut(&account) {
+            //    if *last_verify_time < now && now.duration_since(*last_verify_time) < five_sec {
+            //        continue;
+            //    }
+            //    *last_verify_time = now;
+            //    if self.all_verified() {
+            //        info!("[{}] All peers verified for account {}", self.log_id(), account);
+            //        self.verification.state.remove(&account);
+            //    } else {
+            //        self.verify_init(account);
+            //    }
+            //}
         }
     }
 
@@ -447,7 +458,7 @@ impl Peer {
                         self.peer_num, sender_peer_num, success
                     );
                     if account.all_verified() {
-                        info!("[{}] All peers verified for account {}", self.log_id(), account_key[0..4]);
+                        info!("[{}] All peers verified for account {}", self.log_id(), account_key[0..4].to_string());
                     }
                 }
                 else{
