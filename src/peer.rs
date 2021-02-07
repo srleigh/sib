@@ -622,25 +622,26 @@ impl Peer {
 
     /// Search .sib folder and load all accounts
     fn load_accounts(&mut self) {
-        let account_dirs: Vec<PathBuf> = std::fs::read_dir(&self.sync_path)
+        let sib_path = Path::new(&self.sync_path).join(".sib");
+        let account_dirs: Vec<PathBuf> = std::fs::read_dir(sib_path)
             .unwrap()
             .filter_map(Result::ok)
             .filter(|x| x.path().is_dir())
             .map(|x| x.path())
             .collect();
+        info!("[{}] Found {} accounts:", self.log_id(), account_dirs.len());
         for account_path in account_dirs {
+            info!("[{}] Account: {:?}", self.log_id(), account_path.file_name().unwrap());
             self.accounts.load(&account_path);
         }
-    }
-
-    fn flush_accounts(&self) {
-        self.accounts.save();
     }
 }
 
 impl Drop for Peer {
     fn drop(&mut self) {
-        self.flush_accounts();
+        self.accounts.save();
+        let peer_id_path = Path::new(&self.sync_path).join(".sib/peerIds.json");
+        self.peer_ids.write(&peer_id_path);
     }
 }
 

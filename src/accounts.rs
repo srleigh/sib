@@ -321,7 +321,7 @@ mod test {
     fn save_load() -> Result<(), Box<dyn Error>> {
         init_logger();
         let mut test_path = std::env::current_dir()?;
-        test_path.push("test_accounts_read_write");
+        test_path.push("test_accounts_save_load");
         let account_num = hex::encode(Crypto::new("hunter2").raw_public_key());
         let account_path = Path::new(&test_path).join(".sib").join(account_num.clone());
         let _ = create_dir_all(&test_path);
@@ -335,6 +335,7 @@ mod test {
         let config_before = accounts_before.accounts.get(&account_num).unwrap().config.clone();
         let config_after = accounts_after.accounts.get(&account_num).unwrap().config.clone();
         assert_eq!(config_before, config_after);
+        let _ = remove_dir_all(&test_path);
         Ok(())
     }
 }

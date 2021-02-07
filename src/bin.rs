@@ -3,9 +3,9 @@ use log::info;
 use sib::accounts::Account;
 use sib::cli::Cli;
 use sib::peer::Peer;
-use sib::util::setup_logger;
+use sib::util::{setup_logger, write_random_file};
 use sib::crypto::Crypto;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 fn main() {
     let mut app = App::new("sib")
@@ -35,9 +35,10 @@ fn main() {
         .arg("-d, --download 'Download command'")
         .arg("-v, --verify 'Verify command'")
         .arg("-c, --clean 'Clean command'")
+        .arg("--ping 'Ping command'")
         .arg("-a, --account 'Create new account at current directory.  Must also supply password.'")
-        .arg("-l, --log 'Set log level [error, warn, info, debug, trace].  Default: info'")
-        .arg("--ping 'Ping command'");
+        .arg("--playground 'Setup two peers with one account at current folder.  Used for testing.'")
+        .arg("-l, --log 'Set log level [error, warn, info, debug, trace].  Default: info'");
     let matches = app.get_matches_mut();
 
     let log_level_str: std::result::Result<String, clap::Error> = matches.value_of_t("log");
@@ -56,8 +57,7 @@ fn main() {
             return;
         }
         let peer_num: i16 = matches.value_of_t("number").unwrap();
-        let peer_num_str: String = String::from_utf8_lossy(&([peer_num as u8])).to_string();
-        let peer_key = Crypto::new(peer_num_str).pub_hex();
+        let peer_key = Crypto::new(peer_num.to_string()).pub_hex();
         let cwd = std::env::current_dir().unwrap();
         println!("cwd: {}", cwd.to_str().unwrap());
         let mut peer;
@@ -82,6 +82,23 @@ fn main() {
         let cwd = std::env::current_dir().unwrap();
         println!("Creating new account at {:?}", cwd);
         Account::generate_from_pass(&cwd, &pwd).save();
+    } else if matches.is_present("playground") {
+        let cwd = std::env::current_dir().unwrap();
+        println!("Setting up playground at {:?}", cwd);
+        println!("Account priv_key: hunter2");
+        println!("Peer:0, port: 8888, folder: sync0, priv_key: 0");
+        let _ = std::fs::remove_dir_all(Path::new(&cwd).join("sync0"));
+        let peer_key = Crypto::new("0").pub_hex();
+        let _ = Peer::new_default_test(&cwd, peer_key, 2, 8888, 0);
+        println!("Peer:1, port: 8889, folder: sync1, priv_key: 1");
+        let _ = std::fs::remove_dir_all(Path::new(&cwd).join("sync1"));
+        let peer_key = Crypto::new("1").pub_hex();
+        let _ = Peer::new_default_test(&cwd, peer_key, 2, 8888, 1);
+        let small_file = Path::new(&cwd).join("small.txt");
+        println!("Testing files: small.txt: 10KB, large.txt: 10MB");
+        write_random_file(small_file, 10.0);
+        let large_file = Path::new(&cwd).join("large.txt");
+        write_random_file(large_file, 10_000.0);
     } else if matches.is_present("exit")
         || matches.is_present("verify")
         || matches.is_present("clean")
