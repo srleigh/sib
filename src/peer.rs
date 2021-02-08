@@ -282,6 +282,7 @@ impl Peer {
         }
     }
 
+    /// Process new QUIC packets
     fn process_payloads_in(&mut self) -> CycleEvent {
         if let Some((payload, addr)) = self.recv() {
             debug!("[{}] Processing {}", self.peer_num, payload_to_str(&payload));
@@ -292,7 +293,7 @@ impl Peer {
                 }
                 Payload::Pong => {}
                 Payload::Verify(v) => {
-                    self.process_verify(v);
+                    self.process_verify(v, addr);
                 }
                 Payload::Clean(clean) => {
                     self.process_clean(clean);
@@ -400,7 +401,7 @@ impl Peer {
         }
     }
 
-    pub fn process_verify(&mut self, verify_type: Verify) {
+    pub fn process_verify(&mut self, verify_type: Verify, addr: SocketAddr) {
         match verify_type {
             Verify::Request(requester_peer_num, account_num, hash) => {
                 let success = self.accounts.verify(&account_num, &self.peer_num, hash);
@@ -423,8 +424,19 @@ impl Peer {
                     warn!("[{}] Got verification for non-existent account\nAccount: {}", self.log_id(), account_key);
                 }
             }
-            Verify::Init(account) => {
-                self.verify_init(account);
+            Verify::Init(account_key) => {
+                if self.accounts.all_verified(&account_key){
+                    let success = Verify::Success(self.peer_num.clone(), account_key.clone(), true);
+                    self.send(Payload::Verify(success), addr);
+                }
+                else{
+                    self.verify_init(account_key.clone());
+                    let pending = Verify::Pending(account_key.clone());
+                    self.send(Payload::Verify(pending), addr);
+                }
+            }
+            Verify::Pending(account) => {
+                warn!("[{}] Got Verify::Pending payload, but peers can't handle this.\nAccount: {}", self.log_id(), account);
             }
         }
     }

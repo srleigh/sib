@@ -48,6 +48,7 @@ Also generates perf data to view with $ perf report
 
 #### Todo
  A
+[ ] Add init feature to cli
 [ ] Some speed limit on new chunk requests.  In-flight request limit?
 [ ] crash: send upload, then download command to same peer
 [ ] test more error cases
@@ -55,6 +56,7 @@ Also generates perf data to view with $ perf report
   [ ] verify test
   [ ] download test
   [ ] restart test
+  [ ] clean test
 [ ] fix windows integration test
 [ ] setup real relay peer on holtzner vps ? 
  B

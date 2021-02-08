@@ -46,6 +46,7 @@ impl Cli {
     ///
     /// Latency calculation here is huge because it includes
     /// connection setup.
+    // TODO send two pings so we don't measure setup latency
     pub fn ping(&mut self) -> Result<(), Box<dyn Error>> {
         let start = time::Instant::now();
         self.send(Payload::Ping)?;
@@ -61,7 +62,7 @@ impl Cli {
             Ok(())
         } else {
             self.close_quic()?;
-            error!("Never got response from peer");
+            error!("Never got pong response from peer");
             Err("")?
         }
     }
@@ -79,11 +80,33 @@ impl Cli {
         Ok(())
     }
 
+    // TODO return status (pending, success, fail) for testing
     pub fn verify(&mut self) -> Result<(), Box<dyn Error>> {
         let key = hex::encode(self.master_key.raw_public_key());
         self.send(Payload::Verify(Verify::Init(key)))?;
-        self.close_quic()?;
-        Ok(())
+        if let Some(payload) = self.wait_for_payload() {
+            info!("Got payload {}", payload_to_str(&payload));
+            match payload {
+                Payload::Verify(verify) => {
+                    match verify {
+                        Verify::Pending(_) =>{
+                            info!("Verification pending");
+                        }
+                        Verify::Success(_,_,_success) =>{
+                            info!("Verification success");
+                        }
+                        _ => {}
+                    }
+                }
+                _ => {}
+            }
+            self.close_quic()?;
+            Ok(())
+        } else {
+            self.close_quic()?;
+            error!("Never got verify response from peer");
+            Err("")?
+        }
     }
 
     fn cwd() -> PathBuf {

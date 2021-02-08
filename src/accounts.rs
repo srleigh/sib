@@ -229,6 +229,13 @@ impl Accounts {
         }
         None
     }
+
+    pub fn all_verified(&self, account_key: &str) -> bool {
+        if let Some(account) = &self.accounts.get(account_key){
+            return account.all_verified();
+        }
+        false
+    }
 }
 
 impl Account {
@@ -299,12 +306,15 @@ impl Account {
 
     /// Have all peers verified that they store are required shards of this account?
     pub fn all_verified(&self) -> bool {
-        let (verified_peers, _instant, hash) = &self.verification;
-        if hash.len() == 0{
-            return false;  // verification never started
+        if let Some(local_head) = self.load_head(){
+            let (verified_peers, _instant, hash) = &self.verification;
+            if *hash != local_head{
+                return false;  // Verification doesn't match current head, or was never started
+            }
+            let non_verified_peers = verified_peers.values().filter(|val| !*val).count();
+            return non_verified_peers == 0;
         }
-        let non_verified_peers = verified_peers.values().filter(|val| !*val).count();
-        return non_verified_peers == 0;
+        false
     }
 
     pub fn load_head(&self) -> Option<ShardHash> {

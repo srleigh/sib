@@ -1,5 +1,5 @@
 use crate::crypto::Crypto;
-use crate::util::ShardHash;
+use crate::util::{ShardHash, AccountKey, PeerKey};
 use crate::accounts::AccountConfig;
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
@@ -153,9 +153,21 @@ pub struct PeerId {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum Verify {
-    Init(String),                    // account
-    Request(String, String, ShardHash), // (requester peer_num, account, file tree hash)
-    Success(String, String, bool),      // (sender peer_num, account, verify success)
+    /// Start verification process
+    /// Normally sent from CLI to local peer
+    Init(AccountKey),
+    /// Request a peer to verify local shards
+    /// PeerKey:     Requester peer_num
+    /// AccountKey:  Account to verify
+    /// ShardHash:   Head hash to verify
+    Request(PeerKey, AccountKey, ShardHash),
+    /// Respond to a request whether local shards have been verified or not
+    /// PeerKey:     Sender peer_num
+    /// AccountKey:  Account to verify
+    /// bool:        Whether verification was successfull or not
+    Success(PeerKey, AccountKey, bool),
+    /// Sent back to CLI if verification is still in progress (or was just started)
+    Pending(AccountKey),
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
@@ -164,7 +176,7 @@ pub struct SaveChunk {
     pub hash: ShardHash,
     pub shard_size: u64,
     pub chunk_idx: u64,
-    pub data: Vec<u8>, // serde can't do arrays??
+    pub data: Vec<u8>,  // serde can't do arrays??
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
