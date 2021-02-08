@@ -28,40 +28,16 @@ pub struct Peer {
     peer_ids: PeerIds,
     accounts: Accounts,
     peer_num: PeerKey,  // public key of peer
-    key: Crypto,  // TODO use this instead of peer_num.  Then we can sign quiche der key proving tls is safe, etc.
+    key: Crypto,        // TODO use this instead of peer_num.  Then we can sign quiche der key proving tls is safe, etc.
     sync_path: PathBuf,
     ticks: u64,
-    verified_peers: HashMap<String, bool>,
     last_discovery_time: Instant,
     last_keep_alive_time: Instant,
-    verification: Verification,
     last_status_time: Instant,
     last_forward_connection_time: Instant,
     // All peers and all of their active connections (to other peers).  Used for relaying.
     // TODO maybe this needs a timestamp
     peer_connections: HashMap<String, Vec<String>>,
-}
-
-/// 
-pub struct Verification {
-    /// PeerKey, bool:  Which peers have already verified
-    /// Instant:        Last time verification request was sent
-    /// ShardHash:      Head hash
-    pub state: HashMap<AccountKey, (HashMap<PeerKey, bool>, Instant, ShardHash)>,
-}
-
-impl Verification {
-    pub fn new() -> Verification {
-        Verification { state: HashMap::new()}
-    }
-
-    pub fn all_accounts(&self) -> Vec<AccountKey> {
-        self.state.keys().map(|x| x.clone()).collect()
-    }
-
-    pub fn set_peer_verified(&mut self, account: &str, peer_num: &str) {
-
-    }
 }
 
 impl Peer {
@@ -74,10 +50,8 @@ impl Peer {
             key: Crypto::new(&peer_num),
             sync_path: PathBuf::from(sync_path),
             ticks: 0,
-            verified_peers: HashMap::new(),
             last_discovery_time: Instant::now(),
             last_keep_alive_time: Instant::now(),
-            verification: Verification::new(),
             last_status_time: Instant::now() - Duration::new(60, 0),
             last_forward_connection_time: Instant::now(),
             peer_connections: HashMap::new(),
@@ -174,33 +148,18 @@ impl Peer {
     ///
     /// Used to determine when an upload is finished
     fn cycle_verify(&mut self) {
-//        let five_sec = Duration::new(5, 0);
-//        let now = Instant::now();
-        let accounts = self.verification.all_accounts();
+        let accounts: Vec<String> = self.accounts.accounts.keys().map(|x| x.clone()).collect();
         for account_key in accounts {
             if let Some(account) = self.accounts.accounts.get_mut(&account_key){
                 if account.is_time_to_verify(){
                     account.tick_time_to_verify();
                     if account.all_verified(){
                         info!("[{}] All peers verified for account {}", self.log_id(), account_key[0..4].to_string());
-                        //self.verification.state.remove(&account);
                     } else {
                         self.verify_init(account_key);
                     }
                 }
             }
-            //if let Some((_, last_verify_time, _)) = self.verification.state.get_mut(&account) {
-            //    if *last_verify_time < now && now.duration_since(*last_verify_time) < five_sec {
-            //        continue;
-            //    }
-            //    *last_verify_time = now;
-            //    if self.all_verified() {
-            //        info!("[{}] All peers verified for account {}", self.log_id(), account);
-            //        self.verification.state.remove(&account);
-            //    } else {
-            //        self.verify_init(account);
-            //    }
-            //}
         }
     }
 
@@ -450,7 +409,6 @@ impl Peer {
                 self.send(Payload::Verify(verify_response), addr);
             }
             Verify::Success(sender_peer_num, account_key, success) => {
-                //*self.verified_peers.entry(sender_peer_num.clone()).or_insert(false) = success;
                 if let Some(account) = self.accounts.accounts.get_mut(&account_key){
                     account.set_verified_peer(sender_peer_num.clone(), success);
                     debug!(
@@ -464,9 +422,6 @@ impl Peer {
                 else{
                     warn!("[{}] Got verification for non-existent account\nAccount: {}", self.log_id(), account_key);
                 }
-//                if self.all_verified() {
-//                    info!("[{}] All peers verified", self.log_id());
-//                }
             }
             Verify::Init(account) => {
                 self.verify_init(account);
@@ -494,49 +449,14 @@ impl Peer {
                 self.log_id(), account_key
             );
         }
-//        self.verified_peers.clear();
-//        if let Some(head_hash) = self.accounts.load_head(&account) {
-//            let peer_ids = self.peer_ids.ids.clone();
-//            for peer_id in peer_ids {
-//                if peer_id.peer_num == self.peer_num {
-//                    continue;
-//                }
-//                self.send(
-//                    Payload::Verify(Verify::Request(self.peer_num.clone(), account.clone(), head_hash.clone())),
-//                    peer_id.addr,
-//                );
-//            }
-//            if let Some(my_shards) = self.accounts.get_shards(&account, &self.peer_num) {
-//                let self_verified = self
-//                    .accounts
-//                    .accounts
-//                    .get_mut(&account)
-//                    .unwrap()
-//                    .local_fs
-//                    .verify(head_hash, &my_shards);
-//                let _ = self.verified_peers.insert(self.peer_num.clone(), self_verified);
-//            }
-//        } else {
-//            warn!(
-//                "[{}] Tried to send verification, but head file was not found.\nAccount: {}",
-//                self.log_id(), account
-//            );
-//        }
     }
 
     /// Have all peers returned successfull verification
-    pub fn all_verified(&self) -> bool {
-        let all_peer_nums: Vec<String> = self.peer_ids.ids.iter().map(|x| x.peer_num.clone()).collect();
-        for peer_num in all_peer_nums.clone() {
-            if let Some(verified) = self.verified_peers.get(&peer_num) {
-                if !verified {
-                    return false;
-                }
-            } else {
-                return false;
-            }
+    pub fn all_verified(& self, account_key: &str) -> bool {
+        if let Some(account) = self.accounts.accounts.get(account_key){
+            return account.all_verified();
         }
-        return true;
+        false
     }
 
     fn process_request_chunk(&mut self, request: RequestChunk) {
@@ -575,10 +495,7 @@ impl Peer {
                     self.send(payload, peer_id.addr);
                 }
                 info!("[{}] Staging finished.  Notification sent to peers.", self.log_id());
-                let next_verification_time = Instant::now() + Duration::new(5, 0);
-                let _ = self
-                    .verification.state
-                    .insert(account, (HashMap::new(), next_verification_time, String::new()));
+                self.verify_init(account);
                 return true;
             }
         }
@@ -749,7 +666,7 @@ mod test {
         write("./test_peer_transfer_two_accounts/sync0/test.txt", random_string(0.1))?;
         swarm.peers[0].process_upload(account_id.clone());
         swarm.cycle_until_verify(account_id.clone());
-        assert!(swarm.peers[0].all_verified());
+        assert!(swarm.peers[0].all_verified(&account_id.clone()));
 
         Ok(())
     }
@@ -818,7 +735,8 @@ mod test {
         write("./test_peer_verify/sync0/test.txt", random_string(0.1))?;
         swarm.peers[0].process_upload(accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
-        assert!(swarm.peers[0].all_verified());
+        let account_id = Crypto::new("hunter2").pub_hex();
+        assert!(swarm.peers[0].all_verified(&account_id));
         Ok(())
     }
 

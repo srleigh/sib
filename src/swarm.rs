@@ -63,7 +63,7 @@ impl Swarm {
         loop {
             self.peers[0].process_verify(Verify::Init(account.clone()));
             self.cycle(100);
-            if self.peers[0].all_verified() {
+            if self.peers[0].all_verified(&account.clone()) {
                 break;
             }
         }
