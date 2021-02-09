@@ -112,6 +112,13 @@ fn integration_upload() -> Result<(), Box<dyn Error>> {
     let p = Path::new(&base.test_path).join("sync0/f.txt");
     write_random_file(p, 10.0);
     base.get_cli(base.port).upload()?;
-    Ok(())
+    for _i in 0..10{
+        let is_success = base.get_cli(base.port).verify()?;
+        if is_success {
+            return Ok(());
+        }
+        thread::sleep(time::Duration::from_secs(1));
+    }
+    Err("Failed to get verification success")?
 }
 

@@ -9,9 +9,9 @@
 #### Basic User Startup Guide
 - Add sib exe to path (not necessary, but convenient)
 - Make new folder to use as sync folder
-- Navigate to sync folder and initialize a new sib peer `$ sib --init --pwd {yourPeerPassword}`
 - Add new account `$ sib --account --pwd {yourAccountPassword}`
 - Start sib server: `$ sib --server -n {yourPeerPassword}`
+- Add 
 
 #### Accounts
 - Each account has private key to sign commands to peers
@@ -53,7 +53,6 @@ Also generates perf data to view with $ perf report
 [ ] crash: send upload, then download command to same peer
 [ ] test more error cases
 [ ] more integration tests
-  [ ] verify test
   [ ] download test
   [ ] restart test
   [ ] clean test
@@ -103,6 +102,7 @@ Also generates perf data to view with $ perf report
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] integration verify test
 [x] switch peerIds to public key of peer
 [x] switch account num to public key
 [x] sporadic integration test failure

@@ -23,9 +23,7 @@ fn main() {
    Start basic server: $ sib --server --number=0
 
 ## Account: Configure accounts of server
-   Create new account: $ sib --account --pwd=hunter2
-               ",
-        )
+   Create new account: $ sib --account --pwd=hunter2")
         .arg("-s, --server 'Start server'")
         .arg("-n, --number=[NUMBER] 'Peer number'")
         .arg("-p, --port=[PORT] 'Server port'")
@@ -36,7 +34,7 @@ fn main() {
         .arg("-v, --verify 'Verify command'")
         .arg("-c, --clean 'Clean command'")
         .arg("--ping 'Ping command'")
-        .arg("-a, --account 'Create new account at current directory.  Must also supply password.'")
+        .arg("--account 'Create new account at current directory.  Must also supply password.'")
         .arg("--playground 'Setup two peers with one account at current folder.  Used for testing.'")
         .arg("-l, --log 'Set log level [error, warn, info, debug, trace].  Default: info'");
     let matches = app.get_matches_mut();
@@ -106,16 +104,26 @@ fn main() {
         || matches.is_present("upload")
         || matches.is_present("ping")
     {
-        if !matches.is_present("port") {
-            println!("You need to specify the port");
-            return;
-        }
-        if !matches.is_present("pwd") {
-            println!("You need to specify the password");
-            return;
-        }
-        let port: u16 = matches.value_of_t("port").unwrap();
-        let pwd: String = matches.value_of_t("pwd").unwrap();
+        let port: u16 = {
+            if matches.is_present("port") {
+                matches.value_of_t("port").unwrap()
+            }
+            else{
+                println!("No port specified.  Using default testing port: 8888");
+                8888
+            }
+        };
+
+        let pwd: String = {
+            if matches.is_present("pwd") {
+                matches.value_of_t("pwd").unwrap()
+            }
+            else{
+                println!("No pwd specified.  Using default testing pwd: hunter2");
+                String::from("hunter2")
+            }
+        };
+
         let mut cli = Cli::new(port, pwd);
         if matches.is_present("exit") {
             cli.exit().unwrap();

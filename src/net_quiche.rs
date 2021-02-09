@@ -429,7 +429,7 @@ impl Net {
             let app = true;
             let err = 0_u64;
             let reason = [0_u8; 1];
-            conn_state.conn.close(app, err, &reason).unwrap();
+            let _ = conn_state.conn.close(app, err, &reason);
         }
     }
 

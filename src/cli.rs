@@ -46,25 +46,20 @@ impl Cli {
     ///
     /// Latency calculation here is huge because it includes
     /// connection setup.
-    // TODO send two pings so we don't measure setup latency
+    // TODO send two pings and only measure latency of second to avoid setup delay
     pub fn ping(&mut self) -> Result<(), Box<dyn Error>> {
         let start = time::Instant::now();
         self.send(Payload::Ping)?;
-        if let Some(payload) = self.wait_for_payload() {
-            info!("Got payload {}", payload_to_str(&payload));
-            match payload {
-                Payload::Pong => {
-                    info!("Latency {}ms", start.elapsed().as_millis());
-                }
-                _ => {}
+        let payload = self.wait_for_payload()?; 
+        match payload {
+            Payload::Pong => {
+                info!("Latency {}ms", start.elapsed().as_millis());
+                return Ok(());
             }
-            self.close_quic()?;
-            Ok(())
-        } else {
-            self.close_quic()?;
-            error!("Never got pong response from peer");
-            Err("")?
+            _ => {}
         }
+        error!("Never got pong response from peer");
+        Err("")?
     }
 
     pub fn download(&mut self) -> Result<(), Box<dyn Error>> {
@@ -80,33 +75,27 @@ impl Cli {
         Ok(())
     }
 
+    /// True on success, false if pending
     // TODO return status (pending, success, fail) for testing
-    pub fn verify(&mut self) -> Result<(), Box<dyn Error>> {
+    pub fn verify(&mut self) -> Result<bool, Box<dyn Error>> {
         let key = hex::encode(self.master_key.raw_public_key());
         self.send(Payload::Verify(Verify::Init(key)))?;
-        if let Some(payload) = self.wait_for_payload() {
-            info!("Got payload {}", payload_to_str(&payload));
-            match payload {
-                Payload::Verify(verify) => {
-                    match verify {
-                        Verify::Pending(_) =>{
-                            info!("Verification pending");
-                        }
-                        Verify::Success(_,_,_success) =>{
-                            info!("Verification success");
-                        }
-                        _ => {}
-                    }
+        let payload = self.wait_for_payload()?;
+        if let Payload::Verify(verify) = payload.clone() {
+            match verify {
+                Verify::Pending(_) =>{
+                    info!("Verification pending");
+                    return Ok(false);
+                }
+                Verify::Success(_,_,_success) =>{
+                    info!("Verification success");
+                    return Ok(true);
                 }
                 _ => {}
             }
-            self.close_quic()?;
-            Ok(())
-        } else {
-            self.close_quic()?;
-            error!("Never got verify response from peer");
-            Err("")?
         }
+        error!("Unexpected payload: {:?}", payload);
+        Err("")?
     }
 
     fn cwd() -> PathBuf {
@@ -133,8 +122,8 @@ impl Cli {
 
     /// Close Quic connection
     fn close_quic(&mut self) -> Result<(), Box<dyn Error>> {
-        // try 5 times for 1 sec each
-        for _i in 0..5{
+        // try 20 times for 1 sec each.  TODO this is slow :(
+        for _i in 0..20{
             self.net.close(self.peer_addr);
             for _j in 0..1000 {
                 self.net.cycle(&Cli::cwd());
@@ -160,20 +149,27 @@ impl Cli {
         Ok(())
     }
 
-    fn wait_for_payload(&mut self) -> Option<Payload> {
+    /// Waits for a payload for max 5 seconds.
+    /// Returns the first payload.
+    fn wait_for_payload(&mut self) -> Result<Payload, Box<dyn Error>> {
         // try for 5 sec
         for _i in 0..5000 {
             self.net.cycle(&Cli::cwd());
             if let Some((raw_payload, _addr)) = self.net.recv_any_quic_packet() {
                 if let Ok(payload) = Payload::decode(&raw_payload[..]) {
-                    return Some(payload);
+                    info!("Got payload {}", payload_to_str(&payload));
+                    self.close_quic()?;
+                    return Ok(payload);
                 } else {
                     error!("Quic packet decoding error.");
-                    return None;
+                    self.close_quic()?;
+                    Err("")?
                 }
             }
             thread::sleep(time::Duration::from_millis(1));
         }
-        return None;
+        error!("Never got verify response from peer");
+        self.close_quic()?;
+        Err("")?
     }
 }

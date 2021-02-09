@@ -7,7 +7,7 @@ use std::fs::*;
 use std::time::*;
 
 fn default_account() -> String {
-    Crypto::new("hunter2").account()
+    Crypto::new("hunter2").pub_hex()
 }
 
 /// Measure how long it takes to simply start and stop some peers
