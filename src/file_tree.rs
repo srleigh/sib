@@ -4,6 +4,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+/// Store a list of all files and corresponding blobs
+///
+/// If all blobs are available this can be used to reconstruct a sync folder.
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct FileTree {
     pub peer_num: String,                  // peer that uploaded this fileTree

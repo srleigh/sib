@@ -103,13 +103,13 @@ mod test {
         // this is not actually a test, but just writes some default
         // config files so it is easier to setup a new sib system
         let peer_ids = PeerIds::new_default_test(2, 20000);
-        let p = Path::new("./peerIds.json.2");
+        let p = Path::new("./peers.json.2");
         peer_ids.write(&p);
         let peer_ids = PeerIds::new_default_test(3, 20000);
-        let p = Path::new("./peerIds.json.3");
+        let p = Path::new("./peers.json.3");
         peer_ids.write(&p);
         let peer_ids = PeerIds::new_default_test(8, 20000);
-        let p = Path::new("./peerIds.json.8");
+        let p = Path::new("./peers.json.8");
         peer_ids.write(&p);
         Ok(())
     }

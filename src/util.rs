@@ -7,6 +7,9 @@ use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
+/// Compute a sha256 hex digest of a file
+///
+/// Very low RAM usage because file is streamed.
 pub fn sha256_file(file: &File) -> String {
     let mut input = BufReader::new(file);
     let mut hasher = Sha256::new();
@@ -29,6 +32,9 @@ pub fn sha256_hash(data: &[u8]) -> String {
     hex::encode(result_arr)
 }
 
+/// Convert and string to a vector of bool
+///
+/// Useful for shard configuration.
 pub fn string_to_vec_bool(s: &str) -> Vec<bool> {
     s.chars()
         .into_iter()
@@ -56,28 +62,40 @@ pub fn random_string(kilo_bytes: f32) -> String {
     large_string
 }
 
-// todo: also compare file contents
+/// Compare folders and files between two paths
+///
+/// Ignores .sib folder
 #[cfg(test)]
 pub fn tree_compare<P: AsRef<Path>>(path1: P, path2: P) {
     let all_file_paths = |path: P| -> Vec<String> {
         let mut sib_path = PathBuf::from(path.as_ref());
         sib_path.push(".sib");
-        let mut names: Vec<String> = WalkDir::new(&path)
+        let paths: Vec<PathBuf> = WalkDir::new(&path)
             .into_iter()
             .filter_map(Result::ok)
-            .filter(|x| !x.path().starts_with(&sib_path)) // ignore sib folder
+            .filter(|x| !x.path().starts_with(&sib_path))  // ignore sib folder
+            .map(|x| { PathBuf::from(x.path()) })
+            .collect();
+        let hashes: Vec<String> = paths.iter()
+            .filter(|x| x.is_file())
+            .map(|x| {
+                let file = File::open(x).expect("Failed to read path while staging shard");
+                sha256_file(&file)
+            }).collect();
+        let names: Vec<String> = paths.into_iter()
             .map(|x| {
                 String::from(
-                    x.path()
-                        .strip_prefix(&path)
+                    x.strip_prefix(&path)
                         .expect("Failed to find root source path")
                         .to_str()
                         .unwrap(),
                 )
             })
             .collect();
-        names.sort();
-        names
+        let mut out = Vec::<String>::new();
+        out.extend(names);
+        out.extend(hashes);
+        out
     };
     assert_eq!(all_file_paths(path1), all_file_paths(path2));
 }
@@ -116,9 +134,14 @@ pub fn init_logger() {
         .start(log::LevelFilter::Trace);
 }
 
+/// Size of chunks of data that will be transfered over network
 pub const CHUNK_SIZE: usize = 512;
+
+/// Number of data shards for RS Encoding
 pub const DATA_SHARDS: usize = 4;
+/// Number of parity shards for RS Encoding
 pub const PARITY_SHARDS: usize = 4;
+/// Number of total shards for RS Encoding
 pub const NUM_SHARDS: usize = DATA_SHARDS + PARITY_SHARDS;
 // Only encode/decode shards of max this size.  Any larger shards will be encoded/decoded in multiple
 // steps to reduce RAM usage.
@@ -130,9 +153,10 @@ pub type ShardHash = String;   // hash of a shard
 pub type AccountKey = String;  // public key for an account
 pub type PeerKey = String;     // public key for a peer
 
-/// Global mutable ports
-///
-/// Ensures ports aren't reused between tests.  Should fetch_add at more than 100 because peer
-/// discovery uses current_port+100
+// Global mutable ports
+//
+// Ensures ports aren't reused between tests.  Should fetch_add with more than 100 because peer
+// discovery uses current_port+100
 pub static TEST_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(20000);
+// Integration tests are run in separate process, so need separate port counter
 pub static TEST_PORT_INTEGRATION: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(40000);

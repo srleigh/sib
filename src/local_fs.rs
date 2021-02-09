@@ -199,7 +199,7 @@ impl LocalFS {
         head
     }
 
-    /// True when downloading and checkout is finished
+    /// True when downloading and checkout just finished
     pub fn cycle(&mut self, tick: u64) -> bool {
         if tick % 20 != 0 {
             return false;
@@ -247,10 +247,10 @@ impl LocalFS {
         }
     }
 
-    /// True when checkout just succeeded
-    /// False when checkout just failed
-    /// None when no checkout in progress
-    /// Returns True/False only once per checkout
+    /// True when checkout just succeeded.
+    /// False when checkout just failed.
+    /// None when no checkout in progress.
+    /// Returns True/False only once per checkout.
     pub fn checkout_just_succeeded(&mut self) -> Option<bool> {
         let success = match &self.checkout_receiver {
             Some(r) => match r.try_recv() {
@@ -267,6 +267,20 @@ impl LocalFS {
 
     pub fn is_checkout_in_progress(&self) -> bool {
         return self.checkout_receiver.is_some();
+    }
+    
+    pub fn is_done(&self) -> bool {
+        match self.download_state{
+            DownloadState::Done => true,
+            _ => false,
+        }
+    }
+
+    pub fn is_not_started(&self) -> bool {
+        match self.download_state{
+            DownloadState::None => true,
+            _ => false,
+        }
     }
 
     pub fn begin_checkout_parallel(&mut self, file_tree_hash: &str) -> bool {
@@ -451,13 +465,13 @@ impl LocalFS {
     }
 
     fn save_head(account_path: &Path, head: Head) {
-        let head_path = Path::new(account_path).join("head");
+        let head_path = Path::new(account_path).join("head.json");
         let head_json = head.encode_json();
         write(head_path, head_json).expect("Failed to write head file");
     }
 
     pub fn load_head(&self) -> std::io::Result<ShardHash> {
-        let head_path = Path::new(&self.account_path).join("head");
+        let head_path = Path::new(&self.account_path).join("head.json");
         let head_json = read_to_string(head_path)?;
         let head = Head::decode_json(&head_json);
         Ok(head.file_tree_hash)
@@ -550,11 +564,10 @@ mod test {
     use std::fs::*;
     use std::result::Result;
 
+    // Basic checkout and stage of single file
     #[test]
     fn stage_checkout_one_file() -> Result<(), Box<dyn Error>> {
-        // Basic checkout and stage of single file
-
-        //setup_logger(log::LevelFilter::Trace);
+        init_logger();
         let curr_dir = std::env::current_dir()?;
         let mut p_sync = PathBuf::from(&curr_dir);
         p_sync.push("temp_local_fs_stage_checkout_one_file/sync");
@@ -576,11 +589,10 @@ mod test {
         Ok(())
     }
 
+    // Basic folder is handled
     #[test]
     fn stage_checkout_folder() -> Result<(), Box<dyn Error>> {
-        // Basic folder is handled
-
-        //setup_logger(log::LevelFilter::Trace);
+        init_logger();
         let curr_dir = std::env::current_dir()?;
 
         // comparison folder (what we expect)
@@ -619,11 +631,10 @@ mod test {
         Ok(())
     }
 
+    // Duplicate files are only stored once
     #[test]
     fn stage_duplicate() -> Result<(), Box<dyn Error>> {
-        // Duplicate files are only stored once
-
-        //setup_logger(log::LevelFilter::Trace);
+        init_logger();
         let curr_dir = std::env::current_dir()?;
 
         // comparison folder (what we expect)

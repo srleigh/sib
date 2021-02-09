@@ -1,6 +1,6 @@
 use crate::crypto::Crypto;
 use crate::local_fs::{LocalFS, RequestBy};
-use crate::payloads::{Head, Signed};
+use crate::payloads::{Head, Signed, RequestChunk, Download};
 use crate::util::{string_to_vec_bool, ShardHash, PeerKey, AccountKey};
 use log::{error, info, warn};
 use serde::{Deserialize, Serialize};
@@ -116,6 +116,36 @@ impl Accounts {
             return false;
         }
     }
+    
+    pub fn download_status(&self, account_num: &str) -> Download {
+        if let Some(account) = self.accounts.get(account_num){
+            if account.local_fs.is_done() {
+                return Download::StatusDone();
+            }
+            else if account.local_fs.is_not_started() {
+                return Download::StatusNotStarted();
+            }
+            return Download::StatusPending();
+        }
+        error!("Tried to get download status, but could not find account");
+        Download::StatusFailed()  // TODO find better way to detect failure
+    }
+
+    pub fn begin_download(&mut self, account_num: &str) {
+        if let Some(account) = self.accounts.get_mut(account_num){
+            return account.local_fs.begin_download();
+        }
+        error!("Tried to begin download, but could not find account");
+    }
+
+    pub fn get_next_download(&mut self, account_num: &str, peer_num: &str) -> Option<(RequestChunk, RequestBy)> {
+        if let Some(shards) = self.get_shards(account_num, peer_num){
+            if let Some(account) = self.accounts.get_mut(account_num){
+                return account.local_fs.get_next_download(&shards);
+            }
+        }
+        None
+    }
 
     pub fn get_shards(&self, account_num: &str, peer_num: &str) -> Option<Vec<bool>> {
         if let Some(account) = self.accounts.get(account_num) {
@@ -162,6 +192,7 @@ impl Accounts {
             account.save();
         }
     }
+
     
     /// If staging has just finished return the signed head
     pub fn recv_staging_finished_head(&mut self, account_id: &str) -> Option<Head> {
@@ -190,6 +221,9 @@ impl Accounts {
         error!("Tried to set account master key, but could not find account");
     }
 
+    /// Notify account that there is a new head
+    ///
+    /// Downloading responsible shards will begin
     pub fn new_head(&mut self, head: Head) {
         if let Some(ref mut account) = self.accounts.get_mut(&head.account) {
             if head.verify() {
@@ -362,7 +396,7 @@ impl Account {
         self.config.save(&self.account_path);
     }
 
-    /// Load keys and conig from jsons
+    /// Load keys and config from jsons
     pub fn load(account_path: &Path) -> Account {
         let mut account = Account::new(account_path);
         let seed_path = Path::new(account_path).join("seed.json");

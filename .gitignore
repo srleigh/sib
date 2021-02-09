@@ -3,9 +3,9 @@
 target
 cert.crt
 cert.key
-peerIds.json.2
-peerIds.json.3
-peerIds.json.8
+peers.json.2
+peers.json.3
+peers.json.8
 .sib
 cppArchive/src/build/
 cppArchive/build/

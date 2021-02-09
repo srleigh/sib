@@ -1,6 +1,6 @@
 use crate::crypto::Crypto;
 use crate::net_quiche::Net;
-use crate::payloads::{payload_to_str, Clean, Payload, Verify};
+use crate::payloads::{payload_to_str, Clean, Payload, Verify, Download};
 use log::{debug, error, info, trace, warn};
 use std::error::Error;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
@@ -32,13 +32,11 @@ impl Cli {
 
     pub fn exit(&mut self) -> Result<(), Box<dyn Error>> {
         self.send(Payload::Exit)?;
-        self.close_quic()?;
         Ok(())
     }
 
     pub fn upload(&mut self) -> Result<(), Box<dyn Error>> {
         self.send(Payload::Upload(hex::encode(self.master_key.raw_public_key())))?;
-        self.close_quic()?;
         Ok(())
     }
 
@@ -62,16 +60,43 @@ impl Cli {
         Err("")?
     }
 
-    pub fn download(&mut self) -> Result<(), Box<dyn Error>> {
-        self.send(Payload::Download(hex::encode(self.master_key.raw_public_key())))?;
-        self.close_quic()?;
-        Ok(())
+    pub fn download(&mut self) -> Result<bool, Box<dyn Error>> {
+        let account = hex::encode(self.master_key.raw_public_key());
+        let payload = Download::Init(account.clone());
+        self.send(Payload::Download(payload))?;
+        let payload = Download::RequestStatus(account.clone());
+        loop {
+            self.send(Payload::Download(payload.clone()))?;
+            let payload = self.wait_for_payload()?;
+            if let Payload::Download(download) = payload.clone() {
+                match download {
+                    Download::StatusDone() => {
+                        info!("Download finished");
+                        return Ok(true);
+                    }
+                    Download::StatusPending() => {
+                        info!("Download pending");
+                    }
+                    Download::StatusNotStarted() => {
+                        info!("Download not started");
+                    }
+                    Download::StatusFailed() => {
+                        info!("Download failed");
+                        return Ok(false);
+                    }
+                    _ => {
+                        error!("Unexpected payload: {:?}", payload);
+                        Err("")?
+                    }
+                }
+            }
+            thread::sleep(time::Duration::from_secs(2));
+        }
     }
 
     pub fn clean(&mut self) -> Result<(), Box<dyn Error>> {
         let key = hex::encode(self.master_key.raw_public_key());
         self.send(Payload::Clean(Clean::Init(key)))?;
-        self.close_quic()?;
         Ok(())
     }
 
@@ -107,7 +132,9 @@ impl Cli {
         self.net.connect(self.peer_addr);
         // try for 1 sec
         for _i in 0..1000 {
-            self.net.cycle(&Cli::cwd());
+            for _j in 0..10 {
+                self.net.cycle(&Cli::cwd());
+            }
             if self.net.is_established(self.peer_addr) {
                 break;
             }
@@ -126,7 +153,9 @@ impl Cli {
         for _i in 0..20{
             self.net.close(self.peer_addr);
             for _j in 0..1000 {
-                self.net.cycle(&Cli::cwd());
+                for _k in 0..10{
+                    self.net.cycle(&Cli::cwd());
+                }
                 if self.net.is_closed(self.peer_addr) {
                     return Ok(());
                 }
@@ -158,18 +187,21 @@ impl Cli {
             if let Some((raw_payload, _addr)) = self.net.recv_any_quic_packet() {
                 if let Ok(payload) = Payload::decode(&raw_payload[..]) {
                     info!("Got payload {}", payload_to_str(&payload));
-                    self.close_quic()?;
                     return Ok(payload);
                 } else {
                     error!("Quic packet decoding error.");
-                    self.close_quic()?;
                     Err("")?
                 }
             }
             thread::sleep(time::Duration::from_millis(1));
         }
         error!("Never got verify response from peer");
-        self.close_quic()?;
         Err("")?
+    }
+}
+
+impl Drop for Cli {
+    fn drop(&mut self) {
+        let _ = self.close_quic();
     }
 }

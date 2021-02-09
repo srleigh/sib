@@ -41,8 +41,8 @@ pub enum Payload {
     Ping,
     Pong,
     Exit,
-    Upload(String),   // account
-    Download(String), // account
+    Upload(AccountKey),
+    Download(Download),
     Verify(Verify),
     Clean(Clean),
     PeerId(PeerId),
@@ -150,6 +150,18 @@ pub struct PeerId {
     pub peer_num: String,
     pub addr: SocketAddr,
 }
+
+
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub enum Download { 
+    Init(AccountKey),    /// Start downloading this account
+    RequestStatus(AccountKey),     /// CLI requests status of download
+    StatusNotStarted(),
+    StatusPending(),
+    StatusDone(),
+    StatusFailed(),
+}
+
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum Verify {

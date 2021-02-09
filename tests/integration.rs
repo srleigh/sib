@@ -74,6 +74,17 @@ impl TestBaseTwoPeer {
         let pwd = String::from("hunter2");
         Cli::new_with_port(port, peer_port, pwd)
     }
+
+    pub fn verify_with_retries(&self, retries: u8) -> Result<(), Box<dyn Error>> {
+        for _i in 0..retries{
+            let is_success = self.get_cli(self.port).verify()?;
+            if is_success {
+                return Ok(());
+            }
+            thread::sleep(time::Duration::from_secs(1));
+        }
+        Err("Never got verification success")?
+    }
 }
 
 impl Drop for TestBaseTwoPeer {
@@ -106,19 +117,40 @@ fn integration_ping() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
-fn integration_upload() -> Result<(), Box<dyn Error>> {
+fn integration_upload_simple() -> Result<(), Box<dyn Error>> {
     init_logger();
-    let base = TestBaseTwoPeer::new("integration_upload");
+    let base = TestBaseTwoPeer::new("integration_upload_simple");
     let p = Path::new(&base.test_path).join("sync0/f.txt");
     write_random_file(p, 10.0);
     base.get_cli(base.port).upload()?;
-    for _i in 0..10{
-        let is_success = base.get_cli(base.port).verify()?;
-        if is_success {
-            return Ok(());
-        }
-        thread::sleep(time::Duration::from_secs(1));
-    }
-    Err("Failed to get verification success")?
+    base.verify_with_retries(10)?;
+    Ok(())
 }
 
+#[test]
+fn integration_upload_with_repeats() -> Result<(), Box<dyn Error>> {
+    init_logger();
+    let base = TestBaseTwoPeer::new("integration_upload_with_repeats");
+    for i in 0..3 {
+        let fname = String::from(format!("sync0/f{}.txt",i));
+        let p = Path::new(&base.test_path).join(&fname);
+        write_random_file(p, 10.0);
+        base.get_cli(base.port).upload()?;
+        base.verify_with_retries(10)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn integration_upload_download() -> Result<(), Box<dyn Error>> {
+    init_logger();
+    let base = TestBaseTwoPeer::new("integration_upload_download");
+    let p = Path::new(&base.test_path).join("sync0/f.txt");
+    base.get_cli(base.port+1).ping()?;
+    write_random_file(p, 10.0);
+    base.get_cli(base.port).upload()?;
+    base.verify_with_retries(10)?;
+    //base.get_cli(base.port+1).ping()?;
+    let download_success = base.get_cli(base.port+1).download()?;
+    Ok(())
+}

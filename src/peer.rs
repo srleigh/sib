@@ -2,7 +2,7 @@ use crate::crypto::Crypto;
 use crate::accounts::Accounts;
 use crate::net_quiche::Net;
 use crate::payloads::{
-    payload_to_str, Clean, Connections, Head, Payload, PeerId, Relay, RequestChunk, SaveChunk, Verify,
+    payload_to_str, Clean, Connections, Head, Payload, PeerId, Relay, RequestChunk, SaveChunk, Verify, Download
 };
 use crate::peer_id::PeerIds;
 use crate::util::{ShardHash, AccountKey, PeerKey};
@@ -71,7 +71,7 @@ impl Peer {
     }
 
     pub fn new(sync_path: &Path, peer_num: String) -> Peer {
-        let peer_id_path = Path::new(sync_path).join(".sib/peerIds.json");
+        let peer_id_path = Path::new(sync_path).join(".sib/peers.json");
         let peer_ids = PeerIds::new(&peer_id_path);
         let my_addr = peer_ids.get_address(&peer_num);
         let accounts = Accounts::new();
@@ -222,26 +222,17 @@ impl Peer {
 
         let accounts: Vec<String> = self.accounts.accounts.keys().map(|x| x.clone()).collect();
         for account in accounts {
-            if let Some(my_shards) = self.accounts.get_shards(&account, &self.peer_num) {
-                if let Some((request_chunk, request_by)) = self
-                    .accounts
-                    .accounts
-                    .get_mut(&account)
-                    .unwrap()
-                    .local_fs
-                    .get_next_download(&my_shards)
-                {
-                    let addr = match request_by {
-                        crate::local_fs::RequestBy::Peer(p) => self.peer_ids.get_address(&p),
-                        crate::local_fs::RequestBy::ShardIdx(shard_idx) => {
-                            let peer_num = self.accounts.get_peer_num(&account, shard_idx);
-                            self.peer_ids.get_address(&peer_num)
-                        }
-                    };
-                    let mut request = request_chunk.clone();
-                    request.requester_peer_num = self.peer_num.clone();
-                    self.send(Payload::RequestChunk(request), addr);
-                }
+            if let Some((request_chunk, request_by)) = self.accounts.get_next_download(&account, &self.peer_num){
+                let addr = match request_by {
+                    crate::local_fs::RequestBy::Peer(p) => self.peer_ids.get_address(&p),
+                    crate::local_fs::RequestBy::ShardIdx(shard_idx) => {
+                        let peer_num = self.accounts.get_peer_num(&account, shard_idx);
+                        self.peer_ids.get_address(&peer_num)
+                    }
+                };
+                let mut request = request_chunk.clone();
+                request.requester_peer_num = self.peer_num.clone();
+                self.send(Payload::RequestChunk(request), addr);
             }
         }
 
@@ -308,8 +299,8 @@ impl Peer {
                 Payload::Upload(account) => {
                     self.process_upload(account);
                 }
-                Payload::Download(account) => {
-                    self.process_download(account);
+                Payload::Download(download) => {
+                    self.process_download(download, addr);
                 }
                 Payload::PeerId(peer_id) => {
                     self.peer_ids.set(&peer_id);
@@ -522,14 +513,18 @@ impl Peer {
         self.accounts.begin_stage(&account, self.peer_num.clone());
     }
 
-    pub fn process_download(&mut self, account: String) {
-        info!("[{}] Beginning download", self.log_id());
-        self.accounts
-            .accounts
-            .get_mut(&account)
-            .unwrap()
-            .local_fs
-            .begin_download();
+    pub fn process_download(&mut self, download: Download, addr: SocketAddr) {
+        match download {
+            Download::Init(account) => {
+                info!("[{}] Beginning download", self.log_id());
+                self.accounts.begin_download(&account);
+            }
+            Download::RequestStatus(account) => {
+                let status = self.accounts.download_status(&account);
+                self.send(Payload::Download(status), addr);
+            }
+            _ => {}
+        }
     }
 
     /// Try to send quic packet to a peer
@@ -628,7 +623,7 @@ impl Peer {
 impl Drop for Peer {
     fn drop(&mut self) {
         self.accounts.save();
-        let peer_id_path = Path::new(&self.sync_path).join(".sib/peerIds.json");
+        let peer_id_path = Path::new(&self.sync_path).join(".sib/peers.json");
         self.peer_ids.write(&peer_id_path);
     }
 }
@@ -720,7 +715,7 @@ mod test {
         swarm.cycle(10);
         swarm.peers[0].process_upload(accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
-        swarm.peers[2].process_download(accnt("hunter2"));
+        swarm.peers[2].accounts.begin_download(&accnt("hunter2"));
         swarm.cycle_until_download();
         tree_compare("./test_peer_relay/sync0", "./test_peer_relay/sync2");
         Ok(())
@@ -733,7 +728,7 @@ mod test {
         write("./test_peer_clean/sync0/test.txt", random_string(0.1))?;
         swarm.peers[0].process_upload(accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
-        swarm.peers[2].process_download(accnt("hunter2"));
+        swarm.peers[2].accounts.begin_download(&accnt("hunter2"));
         swarm.cycle_until_download();
         swarm.peers[0].clean_all(accnt("hunter2"));
         swarm.cycle(10);
@@ -759,7 +754,7 @@ mod test {
         write("./test_peer_transfer_many_peers/sync0/test.txt", random_string(1.0))?;
         swarm.peers[0].process_upload(accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
-        swarm.peers[2].process_download(accnt("hunter2"));
+        swarm.peers[2].accounts.begin_download(&accnt("hunter2"));
         swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_many_peers/sync0",
@@ -776,7 +771,7 @@ mod test {
         write("./test_peer_transfer_three_peers/sync0/test.txt", large_string)?;
         swarm.peers[0].process_upload(accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
-        swarm.peers[2].process_download(accnt("hunter2"));
+        swarm.peers[2].accounts.begin_download(&accnt("hunter2"));
         swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_three_peers/sync0",
@@ -795,7 +790,7 @@ mod test {
         write("./test_peer_transfer_several_files/sync0/test2.txt", large_string)?;
         swarm.peers[0].process_upload(accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
-        swarm.peers[1].process_download(accnt("hunter2"));
+        swarm.peers[1].accounts.begin_download(&accnt("hunter2"));
         swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_several_files/sync0",
@@ -816,7 +811,7 @@ mod test {
         }
         swarm.peers[0].process_upload(accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
-        swarm.peers[1].process_download(accnt("hunter2"));
+        swarm.peers[1].accounts.begin_download(&accnt("hunter2"));
         swarm.cycle_until_download();
         tree_compare("./transfer_a_lot_of_files/sync0", "./transfer_a_lot_of_files/sync1");
         Ok(())
@@ -830,7 +825,7 @@ mod test {
         write("./test_peer_transfer_small_file/sync0/test.txt", &small_string)?;
         swarm.peers[0].process_upload(accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
-        swarm.peers[1].process_download(accnt("hunter2"));
+        swarm.peers[1].accounts.begin_download(&accnt("hunter2"));
         swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_small_file/sync0",
@@ -851,7 +846,7 @@ mod test {
             )?;
             swarm.peers[0].process_upload(accnt("hunter2"));
             swarm.cycle_until_verify(accnt("hunter2"));
-            swarm.peers[1].process_download(accnt("hunter2"));
+            swarm.peers[1].accounts.begin_download(&accnt("hunter2"));
             swarm.cycle_until_download();
         }
         tree_compare(
@@ -869,7 +864,7 @@ mod test {
         write("./test_peer_transfer_large_file/sync0/test.txt", large_string)?;
         swarm.peers[0].process_upload(accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
-        swarm.peers[1].process_download(accnt("hunter2"));
+        swarm.peers[1].accounts.begin_download(&accnt("hunter2"));
         swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_large_file/sync0",
