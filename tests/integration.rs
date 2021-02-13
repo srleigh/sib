@@ -103,7 +103,7 @@ impl Drop for TestBaseTwoPeer {
         p1.unwrap().join().unwrap();
         let p2 = self.p2_thread.take();
         p2.unwrap().join().unwrap();
-        //let _ = remove_dir_all(&self.test_path);
+        let _ = remove_dir_all(&self.test_path);
     }
 }
 
@@ -122,10 +122,13 @@ fn integration_ping() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn integration_upload_dowload_with_repeats(num_repeats: i32) -> Result<(), Box<dyn Error>> {
+/// 1. Create random files in sync folder
+/// 2. Upload them
+/// 3. Other peer downloads
+/// 4. Sync folders should be same at end
+fn up_down_helper(test_name: &str, num_repeats: i32) -> Result<TestBaseTwoPeer, Box<dyn Error>> {
     init_logger();
-    let folder_name = String::from("integration_upload_dowload_with_repeats_") + &num_repeats.to_string();
-    let mut base = TestBaseTwoPeer::new(&folder_name);
+    let mut base = TestBaseTwoPeer::new(&test_name);
     for i in 0..num_repeats {
         let fname = String::from(format!("sync0/f{}.txt",i));
         let p = Path::new(&base.test_path).join(&fname);
@@ -138,30 +141,47 @@ fn integration_upload_dowload_with_repeats(num_repeats: i32) -> Result<(), Box<d
     let p1 = Path::new(&base.test_path).join("sync0");
     let p2 = Path::new(&base.test_path).join("sync1");
     tree_compare(p1, p2);
-    Ok(())
+    Ok(base)
 }
 
 
 #[test]
 fn integration_upload_download_once() -> Result<(), Box<dyn Error>> {
-    integration_upload_dowload_with_repeats(1)?;
+    up_down_helper("integration_upload_download_once", 1)?;
     Ok(())
 }
 
 #[test]
 fn integration_upload_download_three() -> Result<(), Box<dyn Error>> {
-    integration_upload_dowload_with_repeats(3)?;
+    up_down_helper("integration_upload_download_three", 3)?;
     Ok(())
 }
 
 #[test]
 #[ignore]
 fn integration_upload_download_50_repeats() -> Result<(), Box<dyn Error>> {
-    integration_upload_dowload_with_repeats(50)?;
+    up_down_helper("integration_upload_download_50_repeats", 50)?;
     Ok(())
 }
 
-/// Test saving and loading peer state
+/// Should be fine if peer uploads and same peer downloads
+#[test]
+fn integration_self_download() -> Result<(), Box<dyn Error>> {
+    let mut base = up_down_helper("integration_self_download", 1)?;
+    base.cli1.download().unwrap();
+    Ok(())
+}
+
+#[test]
+fn integration_clean() -> Result<(), Box<dyn Error>> {
+    let mut base = up_down_helper("integration_clean", 1).unwrap();
+    base.cli1.clean().unwrap();
+    base.cli1.ping().unwrap();
+    base.verify_with_retries(10).unwrap();
+    Ok(())
+}
+
+/// Test saving and loading peer/account config settings
 /// 1. Create peers with default test
 /// 2. Close peers
 /// 3. Start peers again using saved config files

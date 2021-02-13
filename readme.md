@@ -60,9 +60,6 @@ Also generates perf data to view with $ perf report
 #### Todo
  A
 [ ] Some speed limit on new chunk requests.  In-flight request limit?
-[ ] crash: send upload, then download command to same peer
-[ ] more integration tests
-  [ ] clean test
 [ ] fix windows integration test
 [ ] setup real relay peer on holtzner vps ? 
  B
@@ -108,6 +105,8 @@ Also generates perf data to view with $ perf report
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] crash: send upload, then download command to same peer
+[x] integration clean test
 [x] save all other peer's certificates
 [x] integration restart test
 [x] Add init feature to cli
