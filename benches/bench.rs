@@ -5,6 +5,8 @@ use sib::swarm::*;
 use sib::util::*;
 use std::fs::*;
 use std::time::*;
+use std::net::*;
+use sib::payloads::*;
 
 fn default_account() -> String {
     Crypto::new("hunter2").pub_hex()
@@ -164,7 +166,9 @@ fn transfer_parameterized(
                 swarm.cycle_until_verify(account.clone());
             }
             if measure_download {
-                swarm.peers[1].process_download(account.clone());
+                let arbitrary_socket = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 10101);
+                let payload = Download::Init(account.clone());
+                swarm.peers[1].process_download(payload, arbitrary_socket);
                 swarm.cycle_until_download();
             }
             //tree_compare("./bench_upload_download/sync0", "./bench_upload_download/sync2");
