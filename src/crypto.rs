@@ -61,10 +61,11 @@ impl Crypto {
     fn derive_seed(password: &str) -> [u8; 32] {
         let salt = [0, 1, 2, 3, 4, 5, 6, 7];  // TODO this is bad
         let mut seed = [0; 32];
-        #[cfg(not(test))]
-        let iterations = 100_000;  // really slow for testing
-        #[cfg(test)]
-        let iterations = 100;
+        //        TODO comment back in
+//        #[cfg(not(test))]
+//        let iterations = 100_000;  // really slow for testing
+//        #[cfg(test)]
+        let iterations = 10;
         let n = std::num::NonZeroU32::new(iterations).unwrap();
         derive(PBKDF2_HMAC_SHA256, n, &salt, &password.as_bytes()[..], &mut seed);
         seed

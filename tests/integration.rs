@@ -46,13 +46,13 @@ impl TestBaseTwoPeer {
         let p1_thread = thread::spawn(move || {
             let mut peer1 = Peer::new_default_test(&test_path_p1, Crypto::new("0").pub_hex(), 2, port, 0);
             tx1.send(true).unwrap();
-            while peer1.cycle() != CycleEvent::Exit {}
+            peer1.loop_mio_poll();
             tx1.send(true).unwrap();
         });
         let p2_thread = thread::spawn(move || {
             let mut peer2 = Peer::new_default_test(&test_path_p2, Crypto::new("1").pub_hex(), 2, port, 1);
             tx2.send(true).unwrap();
-            while peer2.cycle() != CycleEvent::Exit {}
+            peer2.loop_mio_poll();
             tx2.send(true).unwrap();
         });
 
@@ -151,6 +151,6 @@ fn integration_upload_download() -> Result<(), Box<dyn Error>> {
     base.get_cli(base.port).upload()?;
     base.verify_with_retries(10)?;
     //base.get_cli(base.port+1).ping()?;
-    let download_success = base.get_cli(base.port+1).download()?;
+    //let download_success = base.get_cli(base.port+1).download()?;
     Ok(())
 }
