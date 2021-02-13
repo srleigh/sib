@@ -193,26 +193,29 @@ impl Accounts {
         }
     }
 
-    
-    /// If staging has just finished return the signed head
-    pub fn recv_staging_finished_head(&mut self, account_id: &str) -> Option<Head> {
-        if let Some(ref mut account) = self.accounts.get_mut(account_id) {
+    /// If staging has just finished return the signed head, account and peers to notify
+    pub fn recv_staging_finished_head(&mut self) -> Vec<(Head, AccountKey, Vec<PeerKey>)> {
+        let mut out = Vec::new();
+        for (account_id, account) in self.accounts.iter_mut(){
             if let Some(mut head) = account.local_fs.recv_staging_finished_head() {
                 if let Some(ref master_key) = account.master_key {
                     head.sign(master_key);
-                    return Some(head);
+                    let mut peers : Vec<PeerKey> = Vec::new();
+                    for shard_assignments in account.config.storage.iter(){
+                        let peer = shard_assignments.peer_num.clone();
+                        peers.push(peer);
+                    }
+                    out.push((head.clone(), account_id.clone(), peers));
                 }
-                error!("Tried to sign head, but no master key for account {:?}", account_id);
+                else{
+                    error!("Tried to sign head, but no master key for account {:?}", account_id);
+                    assert!(false);
+                }
             }
-            return None;
         }
-        error!(
-            "Tried to access account {:?} in recv_staging_finished_head, but account does not exist",
-            account_id
-        );
-        return None;
+        out
     }
-
+    
     pub fn set_master_key(&mut self, account_id: &str, password: &str) {
         if let Some(ref mut account) = self.accounts.get_mut(account_id) {
             account.set_master_key(password);

@@ -481,28 +481,25 @@ impl Peer {
         }
     }
 
-    /// Polls localFs to see if staging has finished
+    /// Poll localFs to see if staging has finished
     ///
     /// True when staging just finished.  Sends out verification
     /// to all peers.
     fn cycle_staging_finished(&mut self) -> bool {
-        let accounts: Vec<String> = self.accounts.accounts.keys().map(|x| x.clone()).collect();
-        for account in accounts {
-            if let Some(head) = self.accounts.recv_staging_finished_head(&account) {
-                let peer_ids = self.peer_ids.ids.clone();
-                for peer_id in peer_ids {
-                    if peer_id.peer_num == self.peer_num {
-                        continue;
-                    }
-                    let payload = Payload::Head(head.clone());
-                    self.send(payload, peer_id.addr);
-                }
-                info!("[{}] Staging finished.  Notification sent to peers.", self.log_id());
-                self.verify_init(account);
-                return true;
-            }
+        let mut peers_to_notify = self.accounts.recv_staging_finished_head();
+        if peers_to_notify.len() == 0 {
+            return false;
         }
-        false
+        for (head, account_id, peers) in peers_to_notify.drain(..){
+            for p in peers{
+                let addr = self.peer_ids.get_address(&p);
+                let payload = Payload::Head(head.clone());
+                self.send(payload, addr);
+            }
+            info!("[{}] Staging finished.  Notification sent to peers.", self.log_id());
+            self.verify_init(account_id);
+        }
+        return true;
     }
 
     /// Begins the upload process
