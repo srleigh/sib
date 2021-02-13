@@ -116,41 +116,41 @@ fn integration_ping() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-#[test]
-fn integration_upload_simple() -> Result<(), Box<dyn Error>> {
+fn integration_upload_dowload_with_repeats(num_repeats: i32) -> Result<(), Box<dyn Error>> {
     init_logger();
-    let base = TestBaseTwoPeer::new("integration_upload_simple");
-    let p = Path::new(&base.test_path).join("sync0/f.txt");
-    write_random_file(p, 10.0);
-    base.get_cli(base.port).upload()?;
-    base.verify_with_retries(10)?;
-    Ok(())
-}
-
-#[test]
-fn integration_upload_with_repeats() -> Result<(), Box<dyn Error>> {
-    init_logger();
-    let base = TestBaseTwoPeer::new("integration_upload_with_repeats");
-    for i in 0..3 {
+    let folder_name = String::from("integration_upload_dowload_with_repeats_") + &num_repeats.to_string();
+    let base = TestBaseTwoPeer::new(&folder_name);
+    for i in 0..num_repeats {
         let fname = String::from(format!("sync0/f{}.txt",i));
         let p = Path::new(&base.test_path).join(&fname);
+        base.get_cli(base.port).ping().unwrap();
+        base.get_cli(base.port+1).ping().unwrap();
         write_random_file(p, 10.0);
-        base.get_cli(base.port).upload()?;
-        base.verify_with_retries(10)?;
+        base.get_cli(base.port).upload().unwrap();
+        base.verify_with_retries(10).unwrap();
+        let download_success = base.get_cli(base.port+1).download().unwrap();
+        assert!(download_success);
     }
     Ok(())
 }
 
+
 #[test]
-fn integration_upload_download() -> Result<(), Box<dyn Error>> {
-    init_logger();
-    let base = TestBaseTwoPeer::new("integration_upload_download");
-    let p = Path::new(&base.test_path).join("sync0/f.txt");
-    base.get_cli(base.port+1).ping()?;
-    write_random_file(p, 10.0);
-    base.get_cli(base.port).upload()?;
-    base.verify_with_retries(10)?;
-    //base.get_cli(base.port+1).ping()?;
-    //let download_success = base.get_cli(base.port+1).download()?;
+fn integration_upload_download_once() -> Result<(), Box<dyn Error>> {
+    integration_upload_dowload_with_repeats(1)?;
     Ok(())
 }
+
+#[test]
+fn integration_upload_download_twice() -> Result<(), Box<dyn Error>> {
+    integration_upload_dowload_with_repeats(2)?;
+    Ok(())
+}
+
+#[test]
+#[ignore]
+fn integration_upload_download_100_repeats() -> Result<(), Box<dyn Error>> {
+    integration_upload_dowload_with_repeats(10)?;
+    Ok(())
+}
+

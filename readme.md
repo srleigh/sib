@@ -30,10 +30,12 @@
       - config.json   // Which shards should which peer store
       - store
         - shard1
-        - shard1_c
+        - shard1_c    // Array of bools indicating which shard chunks have been downloaded already
     - account2
     - accountn
   - synced files
+    - myCatPic.jpg
+    - myDiary.txt
 
 #### Multithreading
 - local shard store is concurrent hash map so many threads/connections can access at once
@@ -48,12 +50,10 @@ Also generates perf data to view with $ perf report
 
 #### Todo
  A
-[ ] Add init feature to cli
 [ ] Some speed limit on new chunk requests.  In-flight request limit?
 [ ] crash: send upload, then download command to same peer
 [ ] test more error cases
 [ ] more integration tests
-  [ ] download test
   [ ] restart test
   [ ] clean test
 [ ] fix windows integration test
@@ -102,6 +102,8 @@ Also generates perf data to view with $ perf report
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] Add init feature to cli
+[x] integration download test
 [x] integration verify test
 [x] switch peerIds to public key of peer
 [x] switch account num to public key

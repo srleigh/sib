@@ -23,11 +23,13 @@ impl Cli {
         let my_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), my_port);
         let peer_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), peer_port);
         let master_key = Crypto::new(&pwd);
-        Cli {
+        let mut cli = Cli {
             net: Net::new(my_addr),
             peer_addr,
             master_key,
-        }
+        };
+        cli.establish_quic().unwrap();
+        cli
     }
 
     pub fn exit(&mut self) -> Result<(), Box<dyn Error>> {
@@ -168,7 +170,7 @@ impl Cli {
 
     fn send(&mut self, payload: Payload) -> Result<(), Box<dyn Error>> {
         info!("Sending command: {:?}", payload);
-        self.establish_quic()?;
+        //self.establish_quic()?;
         let encoded = payload.encode()?;
         self.net.send_quic_packet(&encoded, self.peer_addr);
         for _i in 0..500 {
@@ -179,6 +181,7 @@ impl Cli {
     }
 
     /// Waits for a payload for max 5 seconds.
+    ///
     /// Returns the first payload.
     fn wait_for_payload(&mut self) -> Result<Payload, Box<dyn Error>> {
         // try for 5 sec
@@ -195,7 +198,7 @@ impl Cli {
             }
             thread::sleep(time::Duration::from_millis(1));
         }
-        error!("Never got verify response from peer");
+        error!("Never got response from peer");
         Err("")?
     }
 }
