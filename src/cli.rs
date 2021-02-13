@@ -14,9 +14,13 @@ pub struct Cli {
 }
 
 impl Cli {
-    /// Cli port: 9999
+    /// Pick random CLI port near 9999
     pub fn new(port: u16, pwd: String) -> Cli {
-        Cli::new_with_port(9999, port, pwd)
+        use rand::Rng;
+        let mut rng = rand::thread_rng();
+        let cli_port_offset: u8 = rng.gen();
+        let cli_port: u16 = 9999 + cli_port_offset as u16;
+        Cli::new_with_port(cli_port, port, pwd)
     }
 
     pub fn new_with_port(my_port: u16, peer_port: u16, pwd: String) -> Cli {
@@ -32,11 +36,13 @@ impl Cli {
         cli
     }
 
+    /// Send exit command
     pub fn exit(&mut self) -> Result<(), Box<dyn Error>> {
         self.send(Payload::Exit)?;
         Ok(())
     }
 
+    /// Send upload command
     pub fn upload(&mut self) -> Result<(), Box<dyn Error>> {
         self.send(Payload::Upload(hex::encode(self.master_key.raw_public_key())))?;
         Ok(())
@@ -62,6 +68,7 @@ impl Cli {
         Err("")?
     }
 
+    /// Send download command, and wait until finished
     pub fn download(&mut self) -> Result<bool, Box<dyn Error>> {
         let account = hex::encode(self.master_key.raw_public_key());
         let payload = Download::Init(account.clone());
@@ -96,6 +103,7 @@ impl Cli {
         }
     }
 
+    /// Send clean command
     pub fn clean(&mut self) -> Result<(), Box<dyn Error>> {
         let key = hex::encode(self.master_key.raw_public_key());
         self.send(Payload::Clean(Clean::Init(key)))?;
@@ -165,12 +173,14 @@ impl Cli {
             }
         }
         self.net.error_stats(self.peer_addr);
-        return Err(format!("Failed to close connection to server properly {:?}", self.peer_addr).into());
+        let error_msg = format!("Failed to close connection to peer properly {:?}", self.peer_addr);
+        error!("{}", &error_msg);
+        Err(error_msg)?
     }
 
+    /// Send a quic payload
     fn send(&mut self, payload: Payload) -> Result<(), Box<dyn Error>> {
         info!("Sending command: {:?}", payload);
-        //self.establish_quic()?;
         let encoded = payload.encode()?;
         self.net.send_quic_packet(&encoded, self.peer_addr);
         for _i in 0..500 {
@@ -180,26 +190,27 @@ impl Cli {
         Ok(())
     }
 
-    /// Waits for a payload for max 5 seconds.
+    /// Waits for a payload for max 5 seconds
     ///
-    /// Returns the first payload.
+    /// Returns the first payload, error otherwise
     fn wait_for_payload(&mut self) -> Result<Payload, Box<dyn Error>> {
-        // try for 5 sec
         for _i in 0..5000 {
-            self.net.cycle(&Cli::cwd());
+            for _j in 0..10{
+                self.net.cycle(&Cli::cwd());
+            }
             if let Some((raw_payload, _addr)) = self.net.recv_any_quic_packet() {
                 if let Ok(payload) = Payload::decode(&raw_payload[..]) {
                     info!("Got payload {}", payload_to_str(&payload));
                     return Ok(payload);
                 } else {
                     error!("Quic packet decoding error.");
-                    Err("")?
+                    Err("Quic packet decoding error.")?
                 }
             }
             thread::sleep(time::Duration::from_millis(1));
         }
         error!("Never got response from peer");
-        Err("")?
+        Err("Never got response from peer")?
     }
 }
 

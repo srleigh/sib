@@ -34,8 +34,7 @@ struct TestBaseTwoPeer {
 
 impl TestBaseTwoPeer {
     pub fn new(test_name: &str) -> TestBaseTwoPeer {
-        let mut test_path = std::env::current_dir().unwrap();
-        test_path.push(test_name);
+        let test_path = Path::new(&std::env::current_dir().unwrap()).join(test_name);
         let _ = remove_dir_all(&test_path);
         create_dir_all(&test_path).unwrap();
 
@@ -104,7 +103,7 @@ impl Drop for TestBaseTwoPeer {
         p1.unwrap().join().unwrap();
         let p2 = self.p2_thread.take();
         p2.unwrap().join().unwrap();
-        let _ = remove_dir_all(&self.test_path);
+        //let _ = remove_dir_all(&self.test_path);
     }
 }
 
@@ -130,14 +129,15 @@ fn integration_upload_dowload_with_repeats(num_repeats: i32) -> Result<(), Box<d
     for i in 0..num_repeats {
         let fname = String::from(format!("sync0/f{}.txt",i));
         let p = Path::new(&base.test_path).join(&fname);
-        base.cli1.ping().unwrap();
-        base.cli2.ping().unwrap();
         write_random_file(p, 10.0);
         base.cli1.upload().unwrap();
         base.verify_with_retries(10).unwrap();
         let download_success = base.cli2.download().unwrap();
         assert!(download_success);
     }
+    let p1 = Path::new(&base.test_path).join("sync0");
+    let p2 = Path::new(&base.test_path).join("sync1");
+    tree_compare(p1, p2);
     Ok(())
 }
 
@@ -156,8 +156,60 @@ fn integration_upload_download_three() -> Result<(), Box<dyn Error>> {
 
 #[test]
 #[ignore]
-fn integration_upload_download_100_repeats() -> Result<(), Box<dyn Error>> {
-    integration_upload_dowload_with_repeats(10)?;
+fn integration_upload_download_50_repeats() -> Result<(), Box<dyn Error>> {
+    integration_upload_dowload_with_repeats(50)?;
     Ok(())
 }
 
+/// Test saving and loading peer state
+/// 1. Create peers with default test
+/// 2. Close peers
+/// 3. Start peers again using saved config files
+/// 4. Verify peers have basic function
+#[test]
+fn integration_create_save_load() -> Result<(), Box<dyn Error>> {
+    init_logger();
+    let mut base = TestBaseTwoPeer::new("integration_create_save_load");
+    let test_path = base.test_path.clone();
+    base.cli1.exit().unwrap();
+    base.cli2.exit().unwrap();
+
+    let p1 = base.p1_thread.take();
+    p1.unwrap().join().unwrap();
+    let p2 = base.p2_thread.take();
+    p2.unwrap().join().unwrap();
+
+    let (tx, rx) = mpsc::channel::<bool>();
+    let test_path_p1 = Path::new(&test_path.clone()).join("sync0");
+    let test_path_p2 = Path::new(&test_path.clone()).join("sync1");
+    let tx1 = mpsc::Sender::clone(&tx);
+    let tx2 = mpsc::Sender::clone(&tx);
+    let p1_thread = thread::spawn(move || {
+        let mut peer1 = Peer::new(&test_path_p1, Crypto::new("0").pub_hex());
+        tx1.send(true).unwrap();
+        peer1.loop_mio_poll();
+        tx1.send(true).unwrap();
+    });
+    let p2_thread = thread::spawn(move || {
+        let mut peer2 = Peer::new(&test_path_p2, Crypto::new("1").pub_hex());
+        tx2.send(true).unwrap();
+        peer2.loop_mio_poll();
+        tx2.send(true).unwrap();
+    });
+
+    // wait for peers to start up
+    wait_for_count(&rx, 2, time::Duration::from_secs(10)); // long startup time to generate crypto keys
+
+    base.p1_thread = Some(p1_thread);
+    base.p2_thread = Some(p2_thread);
+
+    let cli1 = TestBaseTwoPeer::get_cli(base.port);
+    let cli2 = TestBaseTwoPeer::get_cli(base.port+1);
+    base.cli1 = cli1;
+    base.cli2 = cli2;
+    base.rx = rx;
+    base.cli1.ping().unwrap();
+    base.cli2.ping().unwrap();
+
+    Ok(())
+}

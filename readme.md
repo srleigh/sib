@@ -7,11 +7,20 @@
     - relay peer will forward inner payload
 
 #### Basic User Startup Guide
+## First Setup Config
 - Add sib exe to path (not necessary, but convenient)
 - Make new folder to use as sync folder
 - Add new account `$ sib --account --pwd {yourAccountPassword}`
 - Start sib server: `$ sib --server -n {yourPeerPassword}`
-- Add 
+- Close sib server to save default config: `$ sib --exit` 
+- To accept new account add the corresponding empty fold in .sib folder
+- To add new peers to existing account add them to .sib/${accountKey}/config.json
+- After config modifications are complete start sib server again
+## Add First Files
+- Add files to your new sync folder
+- Upload files when ready: `$ sib --upload --pwd {yourAccountPassword}`
+- Verify the files have been synced with all peers: `$ sib --verify --pwd {yourAccountPassword}`
+- Download files from peers back into your sync folder: `$ sib --download --pwd {yourAccountPassword}`
 
 #### Accounts
 - Each account has private key to sign commands to peers
@@ -23,7 +32,7 @@
 - Folder structure:
 - sync
   - .sib
-    - peerIds.json    // IP address and public keys of each known peer
+    - peers.json    // IP address and public keys of each known peer
     - account1
       - head
       - account.json  // Optional.  Stores private keys to control account
@@ -52,9 +61,7 @@ Also generates perf data to view with $ perf report
  A
 [ ] Some speed limit on new chunk requests.  In-flight request limit?
 [ ] crash: send upload, then download command to same peer
-[ ] test more error cases
 [ ] more integration tests
-  [ ] restart test
   [ ] clean test
 [ ] fix windows integration test
 [ ] setup real relay peer on holtzner vps ? 
@@ -62,13 +69,13 @@ Also generates perf data to view with $ perf report
 [ ] authenticate more important payload commands
     [ ] clean
     [ ] verify
-[ ] STUN server.  (Use irc channel as backup STUN server)
+[ ] test more error cases
+  [ ] sporadically connecting peer
+[ ] STUN server.  (Use irc channel as backup STUN signal server?)
 [ ] split file tree in to list of shards and encrypt the rest
 [ ] show download status
 [ ] show upload status
-[ ] save all other peer's certificates
  C
-[ ] auto update sib executable
 [ ] broadcast channel safer
 [ ] Quic protocol encryption
 [ ] RAM gets huge sometimes (2GB).  Think it might be quic congestion window buffer
@@ -84,7 +91,6 @@ Also generates perf data to view with $ perf report
 [ ] give user estimation on likelihood of total file loss
 [ ] write log to circular file
 [ ] ipv6
-[ ] show progress info (eg. upload/download)
 [ ] test on mac/pi?
 [ ] Create documentation in HTML with diagrams (in Mermaid?)
 [ ] Partial folder sync
@@ -102,6 +108,8 @@ Also generates perf data to view with $ perf report
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] save all other peer's certificates
+[x] integration restart test
 [x] Add init feature to cli
 [x] integration download test
 [x] integration verify test

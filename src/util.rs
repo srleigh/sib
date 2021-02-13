@@ -65,7 +65,6 @@ pub fn random_string(kilo_bytes: f32) -> String {
 /// Compare folders and files between two paths
 ///
 /// Ignores .sib folder
-#[cfg(test)]
 pub fn tree_compare<P: AsRef<Path>>(path1: P, path2: P) {
     let all_file_paths = |path: P| -> Vec<String> {
         let mut sib_path = PathBuf::from(path.as_ref());

@@ -11,26 +11,23 @@ pub struct PeerIds {
     pub ids: Vec<PeerId>,
 }
 
-fn home_addr(port: u16) -> SocketAddr {
-    SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), port)
-}
-
 impl PeerIds {
-    pub fn new(path: &Path) -> PeerIds {
-        PeerIds::read(path)
-    }
-
     /// Construct a default set of peers for testing purposes
     ///
     /// Use a port offset so tests don't interfere with eachother
     pub fn new_default_test(num_peers: u8, port_offset: u16) -> PeerIds {
+        fn home_addr(port: u16) -> SocketAddr {
+            SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), port)
+        }
         let mut pids = PeerIds { ids: vec![] };
+
         for i in 0..num_peers {
             pids.add(Crypto::new(i.to_string()).pub_hex(), home_addr(port_offset+i as u16));
         }
         pids
     }
 
+    /// Add a new peer to the list
     pub fn add<S: AsRef<str>>(&mut self, peer_num: S, addr: SocketAddr) {
         self.ids.push(PeerId {
             peer_num: peer_num.as_ref().to_string(),
@@ -38,13 +35,14 @@ impl PeerIds {
         });
     }
 
-    pub fn read(path: &Path) -> PeerIds {
+    /// Load peer ids from json file
+    pub fn load(path: &Path) -> PeerIds {
         let json_str = read_to_string(path).expect(&format!("Could not open peer ID file: {:?}", path));
         let peer_ids: PeerIds = serde_json::from_str(&json_str).expect("Could not parse peer ID json file");
         peer_ids
     }
 
-    pub fn write(&self, path: &Path) {
+    pub fn save(&self, path: &Path) {
         let json_str = serde_json::to_string_pretty(&self).expect("Could not encode peer IDs to json format");
         write(&path, json_str).expect("Could not write peer IDs to json file");
     }
@@ -87,30 +85,30 @@ mod test {
     use std::result::Result;
 
     #[test]
-    fn read_write() -> Result<(), Box<dyn Error>> {
+    fn save_load() -> Result<(), Box<dyn Error>> {
         let pids_in = PeerIds::new_default_test(2, 9000);
         let p = Path::new("./temp_PeerIds/test.json");
         create_dir_all(p.parent().ok_or("")?)?;
-        pids_in.write(p);
-        let pids_out = PeerIds::read(p);
+        pids_in.save(p);
+        let pids_out = PeerIds::load(p);
         assert_eq!(pids_in, pids_out);
         remove_dir_all(p.parent().ok_or("")?)?;
         Ok(())
     }
 
     #[test]
-    fn write_default_configs() -> Result<(), Box<dyn Error>> {
+    fn save_default_configs() -> Result<(), Box<dyn Error>> {
         // this is not actually a test, but just writes some default
         // config files so it is easier to setup a new sib system
         let peer_ids = PeerIds::new_default_test(2, 20000);
         let p = Path::new("./peers.json.2");
-        peer_ids.write(&p);
+        peer_ids.save(&p);
         let peer_ids = PeerIds::new_default_test(3, 20000);
         let p = Path::new("./peers.json.3");
-        peer_ids.write(&p);
+        peer_ids.save(&p);
         let peer_ids = PeerIds::new_default_test(8, 20000);
         let p = Path::new("./peers.json.8");
-        peer_ids.write(&p);
+        peer_ids.save(&p);
         Ok(())
     }
 }

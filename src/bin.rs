@@ -51,25 +51,25 @@ fn main() {
 
     if matches.is_present("server") {
         if !matches.is_present("number") {
-            println!("You need to specify a peer number (--number)");
+            info!("You need to specify a peer number (-n, --number)");
             return;
         }
         let peer_num: i16 = matches.value_of_t("number").unwrap();
         let peer_key = Crypto::new(peer_num.to_string()).pub_hex();
         let cwd = std::env::current_dir().unwrap();
-        println!("cwd: {}", cwd.to_str().unwrap());
+        info!("cwd: {}", cwd.to_str().unwrap());
         let mut peer;
         let mut peer_ids = PathBuf::from(&cwd);
-        peer_ids.push(".sib/peerIds.json");
+        peer_ids.push(".sib/peers.json");
         if peer_ids.exists() {
             info!(
-                "Found config at {}/.sib/peerIds.json.  Using that config.",
+                "Found config at {}/.sib/peers.json.  Using that config.",
                 cwd.to_str().unwrap()
             );
             peer = Peer::new(&cwd, peer_key);
         } else {
             info!(
-                "Did not find config at {}/.sib/peerIds.json.  Using default test with two peers.",
+                "Did not find config at {}/.sib/peers.json.  Using default test with two peers.",
                 cwd.to_str().unwrap()
             );
             peer = Peer::new_default_test(&cwd, peer_key, 2, 8888, peer_num);
@@ -78,22 +78,22 @@ fn main() {
     } else if matches.is_present("account") {
         let pwd: String = matches.value_of_t("pwd").unwrap();
         let cwd = std::env::current_dir().unwrap();
-        println!("Creating new account at {:?}", cwd);
+        info!("Creating new account at {:?}", cwd);
         Account::generate_from_pass(&cwd, &pwd).save();
     } else if matches.is_present("playground") {
         let cwd = std::env::current_dir().unwrap();
-        println!("Setting up playground at {:?}", cwd);
-        println!("Account priv_key: hunter2");
-        println!("Peer:0, port: 8888, folder: sync0, priv_key: 0");
+        info!("Setting up playground at {:?}", cwd);
+        info!("Account priv_key: hunter2");
+        info!("Peer:0, port: 8888, folder: sync0, priv_key: 0");
         let _ = std::fs::remove_dir_all(Path::new(&cwd).join("sync0"));
         let peer_key = Crypto::new("0").pub_hex();
         let _ = Peer::new_default_test(&cwd, peer_key, 2, 8888, 0);
-        println!("Peer:1, port: 8889, folder: sync1, priv_key: 1");
+        info!("Peer:1, port: 8889, folder: sync1, priv_key: 1");
         let _ = std::fs::remove_dir_all(Path::new(&cwd).join("sync1"));
         let peer_key = Crypto::new("1").pub_hex();
         let _ = Peer::new_default_test(&cwd, peer_key, 2, 8888, 1);
         let small_file = Path::new(&cwd).join("small.txt");
-        println!("Testing files: small.txt: 10KB, large.txt: 10MB");
+        info!("Testing files: small.txt: 10KB, large.txt: 10MB");
         write_random_file(small_file, 10.0);
         let large_file = Path::new(&cwd).join("large.txt");
         write_random_file(large_file, 10_000.0);
@@ -109,7 +109,7 @@ fn main() {
                 matches.value_of_t("port").unwrap()
             }
             else{
-                println!("No port specified.  Using default testing port: 8888");
+                info!("No port specified.  Using default testing port: 8888");
                 8888
             }
         };
@@ -119,7 +119,7 @@ fn main() {
                 matches.value_of_t("pwd").unwrap()
             }
             else{
-                println!("No pwd specified.  Using default testing pwd: hunter2");
+                info!("No pwd specified.  Using default testing pwd: hunter2");
                 String::from("hunter2")
             }
         };

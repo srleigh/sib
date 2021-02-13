@@ -18,7 +18,6 @@ pub enum CycleEvent {
     Exit,
     DownloadFinished,
     StagingFinished,
-    //    UploadFinished,
     None,
     Some,
 }
@@ -72,7 +71,7 @@ impl Peer {
 
     pub fn new(sync_path: &Path, peer_num: String) -> Peer {
         let peer_id_path = Path::new(sync_path).join(".sib/peers.json");
-        let peer_ids = PeerIds::new(&peer_id_path);
+        let peer_ids = PeerIds::load(&peer_id_path);
         let my_addr = peer_ids.get_address(&peer_num);
         let accounts = Accounts::new();
         let mut p = Peer::new_base(sync_path, my_addr, peer_ids, peer_num, accounts);
@@ -80,6 +79,7 @@ impl Peer {
         p
     }
 
+    /// Only log first 4 chars of peer key to keep log messages reasonable length
     fn log_id(&self) -> String {
         self.peer_num[0..4].to_string()
     }
@@ -147,6 +147,7 @@ impl Peer {
     /// Request a shard verification from peers until success
     ///
     /// Used to determine when an upload is finished
+    // TODO move logic to account class since all logic operates on accounts
     fn cycle_verify(&mut self) {
         let accounts: Vec<String> = self.accounts.accounts.keys().map(|x| x.clone()).collect();
         for account_key in accounts {
@@ -621,7 +622,7 @@ impl Drop for Peer {
     fn drop(&mut self) {
         self.accounts.save();
         let peer_id_path = Path::new(&self.sync_path).join(".sib/peers.json");
-        self.peer_ids.write(&peer_id_path);
+        self.peer_ids.save(&peer_id_path);
     }
 }
 
