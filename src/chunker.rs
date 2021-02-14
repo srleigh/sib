@@ -67,8 +67,7 @@ impl Chunker {
 
     pub fn flush(&self) {
         match write(&self.path, &self.chunks) {
-            Err(_e) => {}
-            //Err(e) =>{error!("{:?} Could not write chunk file {:?}", e, self.path)},
+            Err(e) => {error!("{:?}Could not write chunk file {:?}", e, self.path)},
             _ => {}
         }
     }

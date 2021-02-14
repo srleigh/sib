@@ -418,41 +418,53 @@ impl Peer {
             }
             Verify::Init(account_key) => {
                 if self.accounts.all_verified(&account_key){
-                    let success = Verify::Success(self.peer_num.clone(), account_key.clone(), true);
+                    let success = Verify::OverallSuccess(account_key.clone());
                     self.send(Payload::Verify(success), addr);
                 }
                 else{
-                    self.verify_init(account_key.clone());
-                    let pending = Verify::Pending(account_key.clone());
-                    self.send(Payload::Verify(pending), addr);
+                    if self.verify_init(account_key.clone()){
+                        let pending = Verify::OverallPending(account_key.clone());
+                        self.send(Payload::Verify(pending), addr);
+                    }
+                    else{
+                        let failed = Verify::OverallFailed(account_key.clone());
+                        self.send(Payload::Verify(failed), addr);
+                    }
                 }
             }
-            Verify::Pending(account) => {
-                warn!("[{}] Got Verify::Pending payload, but peers can't handle this.\nAccount: {}", self.log_id(), account);
+            _ => {
+                warn!("[{}] Got Verify payload that a peer can't handle.", self.log_id());
             }
         }
     }
 
     /// Begin shard verification process
     ///
-    /// Send verification requests to all peers of this account
-    fn verify_init(&mut self, account_key: String) {
+    /// Send verification requests to all peers of this account.
+    /// Returns true if verification has started.
+    fn verify_init(&mut self, account_key: String) -> bool {
         if let Some(account) = &mut self.accounts.accounts.get_mut(&account_key){
             let (head_hash, peers_to_verify) = account.verify_init(self.peer_num.clone());
             if head_hash == String::new(){
-                return;  // head not found
+                warn!(
+                    "[{}] Tried to send verification, but head not found.\nAccount: {}",
+                    self.log_id(), account_key
+                );
+                return false;
             }
             for peer in peers_to_verify{
                 let addr = self.peer_ids.get_address(&peer);
                 let request = Verify::Request(self.peer_num.clone(), account_key.clone(), head_hash.clone());
-                self.send( Payload::Verify(request), addr);
+                self.send(Payload::Verify(request), addr);
             }
+            return true;
         } else {
             warn!(
-                "[{}] Tried to send verification, account not found.\nAccount: {}",
+                "[{}] Tried to send verification, but account not found.\nAccount: {}",
                 self.log_id(), account_key
             );
         }
+        return false;
     }
 
     /// Have all peers returned successfull verification
@@ -493,6 +505,9 @@ impl Peer {
         }
         for (head, account_id, peers) in peers_to_notify.drain(..){
             for p in peers{
+                if p == self.peer_num {
+                    continue;  // don't notify self
+                }
                 let addr = self.peer_ids.get_address(&p);
                 let payload = Payload::Head(head.clone());
                 self.send(payload, addr);

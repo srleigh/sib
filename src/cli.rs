@@ -110,7 +110,7 @@ impl Cli {
         Ok(())
     }
 
-    /// True on success, false if pending
+    /// True on success, false if pending/failed
     // TODO return status (pending, success, fail) for testing
     pub fn verify(&mut self) -> Result<bool, Box<dyn Error>> {
         let key = hex::encode(self.master_key.raw_public_key());
@@ -118,13 +118,17 @@ impl Cli {
         let payload = self.wait_for_payload()?;
         if let Payload::Verify(verify) = payload.clone() {
             match verify {
-                Verify::Pending(_) =>{
+                Verify::OverallPending(_) =>{
                     info!("Verification pending");
                     return Ok(false);
                 }
-                Verify::Success(_,_,_success) =>{
+                Verify::OverallSuccess(_) =>{
                     info!("Verification success");
                     return Ok(true);
+                }
+                Verify::OverallFailed(_) =>{
+                    info!("Verification failed");
+                    return Ok(false);
                 }
                 _ => {}
             }

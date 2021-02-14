@@ -179,7 +179,9 @@ pub enum Verify {
     /// bool:        Whether verification was successfull or not
     Success(PeerKey, AccountKey, bool),
     /// Sent back to CLI if verification is still in progress (or was just started)
-    Pending(AccountKey),
+    OverallPending(AccountKey),
+    OverallSuccess(AccountKey),
+    OverallFailed(AccountKey),
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
