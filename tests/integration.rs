@@ -81,17 +81,6 @@ impl TestBaseTwoPeer {
         Cli::new_with_port(port, peer_port, pwd)
     }
 
-    pub fn verify_with_retries(&mut self, retries: u8) -> Result<(), Box<dyn Error>> {
-        for _i in 0..retries{
-            let is_success = self.cli1.verify()?;
-            if is_success {
-                return Ok(());
-            }
-            thread::sleep(time::Duration::from_secs(1));
-        }
-        Err("Never got verification success")?
-    }
-
     /// Send exit command to all peers
     pub fn shutdown_peers(&mut self){
         self.cli1.exit().unwrap();
@@ -149,7 +138,7 @@ impl TestBaseTwoPeer {
         let p = Path::new(&self.test_path).join(&fname);
         write_random_file(p, 10.0);
         self.cli1.upload().unwrap();
-        self.verify_with_retries(10).unwrap();
+        self.cli1.verify(10).unwrap();
         let download_success = self.cli2.download().unwrap();
         assert!(download_success);
         let p1 = Path::new(&self.test_path).join("sync0");
@@ -227,7 +216,7 @@ fn integration_clean() -> Result<(), Box<dyn Error>> {
     base.up_down(1).unwrap();
     base.cli1.clean().unwrap();
     base.cli1.ping().unwrap();
-    base.verify_with_retries(10).unwrap();
+    base.cli1.verify(10).unwrap();
     Ok(())
 }
 
@@ -247,3 +236,4 @@ fn integration_create_save_load() -> Result<(), Box<dyn Error>> {
     base.up_down(2).unwrap();
     Ok(())
 }
+

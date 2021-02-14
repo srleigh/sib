@@ -417,20 +417,32 @@ impl Peer {
                 }
             }
             Verify::Init(account_key) => {
-                if self.accounts.all_verified(&account_key){
-                    let success = Verify::OverallSuccess(account_key.clone());
-                    self.send(Payload::Verify(success), addr);
+                if self.verify_init(account_key.clone()){
+                    let pending = Verify::OverallPending(account_key.clone());
+                    self.send(Payload::Verify(pending), addr);
+                    info!("[{}] Verification process started for account {}", self.log_id(), account_key[0..4].to_string());
                 }
                 else{
-                    if self.verify_init(account_key.clone()){
-                        let pending = Verify::OverallPending(account_key.clone());
-                        self.send(Payload::Verify(pending), addr);
+                    let failed = Verify::OverallFailed(account_key.clone());
+                    self.send(Payload::Verify(failed), addr);
+                    warn!("[{}] Verification process failed to start for account {}", self.log_id(), account_key[0..4].to_string());
+                }
+            }
+            Verify::OverallStatusRequest(account_key) => {
+                let payload;
+                if self.accounts.verification_started(&account_key){
+                    if self.accounts.all_verified(&account_key){
+                        payload = Verify::OverallSuccess(account_key.clone());
                     }
                     else{
-                        let failed = Verify::OverallFailed(account_key.clone());
-                        self.send(Payload::Verify(failed), addr);
+                        payload = Verify::OverallPending(account_key.clone());
                     }
                 }
+                else{
+                    payload = Verify::OverallNotStarted(account_key.clone());
+                }
+                // TODO never send fail?
+                self.send(Payload::Verify(payload), addr);
             }
             _ => {
                 warn!("[{}] Got Verify payload that a peer can't handle.", self.log_id());

@@ -110,31 +110,46 @@ impl Cli {
         Ok(())
     }
 
-    /// True on success, false if pending/failed
-    // TODO return status (pending, success, fail) for testing
-    pub fn verify(&mut self) -> Result<bool, Box<dyn Error>> {
+    /// Ok on success, Err if failed, not started
+    pub fn verify(&mut self, timeout_sec:u32) -> Result<(), Box<dyn Error>> {
         let key = hex::encode(self.master_key.raw_public_key());
-        self.send(Payload::Verify(Verify::Init(key)))?;
-        let payload = self.wait_for_payload()?;
-        if let Payload::Verify(verify) = payload.clone() {
-            match verify {
-                Verify::OverallPending(_) =>{
-                    info!("Verification pending");
-                    return Ok(false);
+        self.send(Payload::Verify(Verify::Init(key.clone())))?;
+        let mut secs = 0;
+        loop{
+            let payload = self.wait_for_payload()?;
+            if let Payload::Verify(verify) = payload.clone() {
+                match verify {
+                    Verify::OverallPending(_) =>{
+                        info!("Verification pending");
+                    }
+                    Verify::OverallSuccess(_) =>{
+                        info!("Verification success");
+                        return Ok(());
+                    }
+                    Verify::OverallFailed(_) =>{
+                        error!("Verification failed");
+                        Err("Verification failed")?
+                    }
+                    Verify::OverallNotStarted(_) =>{
+                        error!("Verification not started");
+                        Err("Verification not started")?
+                    }
+                    _ => {
+                        warn!("Unexpected payload: {:?}", payload);
+                    }
                 }
-                Verify::OverallSuccess(_) =>{
-                    info!("Verification success");
-                    return Ok(true);
-                }
-                Verify::OverallFailed(_) =>{
-                    info!("Verification failed");
-                    return Ok(false);
-                }
-                _ => {}
+            }
+            else{
+                warn!("Unexpected payload: {:?}", payload);
+            }
+            self.send(Payload::Verify(Verify::OverallStatusRequest(key.clone())))?;
+            thread::sleep(time::Duration::from_secs(2));
+            secs +=2;
+            if secs > timeout_sec{
+                error!("Verification timeout");
+                Err("Verification timeout")?
             }
         }
-        error!("Unexpected payload: {:?}", payload);
-        Err("")?
     }
 
     fn cwd() -> PathBuf {

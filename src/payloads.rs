@@ -178,10 +178,13 @@ pub enum Verify {
     /// AccountKey:  Account to verify
     /// bool:        Whether verification was successfull or not
     Success(PeerKey, AccountKey, bool),
+    /// Request overall verification status
+    OverallStatusRequest(AccountKey),
     /// Sent back to CLI if verification is still in progress (or was just started)
     OverallPending(AccountKey),
     OverallSuccess(AccountKey),
     OverallFailed(AccountKey),
+    OverallNotStarted(AccountKey),
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]

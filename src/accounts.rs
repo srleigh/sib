@@ -267,6 +267,13 @@ impl Accounts {
         None
     }
 
+    pub fn verification_started(&self, account_key: &str) -> bool {
+        if let Some(account) = &self.accounts.get(account_key){
+            return account.verification_started();
+        }
+        false
+    }
+
     pub fn all_verified(&self, account_key: &str) -> bool {
         if let Some(account) = &self.accounts.get(account_key){
             return account.all_verified();
@@ -340,9 +347,22 @@ impl Account {
             return (String::new(), Vec::new());
         }
     }
+    
+    /// Has verification process been started
+    pub fn verification_started(&self) -> bool {
+        if let Some(local_head) = self.load_head(){
+            let (_verified_peers, _instant, hash) = &self.verification;
+            if *hash != local_head{
+                return false;  // Verification doesn't match current head, or was never started
+            }
+            return true;
+        }
+        return false;
+    }
 
     /// Have all peers verified that they store are required shards of this account?
     pub fn all_verified(&self) -> bool {
+        error!("{:?}", self.verification);
         if let Some(local_head) = self.load_head(){
             let (verified_peers, _instant, hash) = &self.verification;
             if *hash != local_head{
@@ -391,7 +411,7 @@ impl Account {
         Crypto::verify(&raw_key, message, sig)
     }
 
-    /// Save keys and conig to jsons
+    /// Save keys and config to jsons
     pub fn save(&self) {
         if let Some(ref master_key) = self.master_key {
             master_key.save(&self.account_path);

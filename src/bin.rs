@@ -128,7 +128,7 @@ fn main() {
         if matches.is_present("exit") {
             cli.exit().unwrap();
         } else if matches.is_present("verify") {
-            cli.verify().unwrap();
+            cli.verify(60*60).unwrap();  // Super long timeout, just let user cancel command
         } else if matches.is_present("clean") {
             cli.clean().unwrap();
         } else if matches.is_present("download") {
