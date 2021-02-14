@@ -426,7 +426,7 @@ impl LocalFS {
 
     pub fn verify(&mut self, hash: ShardHash, shards: &Vec<bool>) -> bool {
         if !self.shards.all_chunks_received(&hash) {
-            debug!("Verification failed.  Full file tree not received.");
+            error!("Verification failed.  Full file tree not received.\nShardHash: {}", hash.clone());
             return false;
         }
         let tree_iter = self.make_file_tree_iter(&hash);

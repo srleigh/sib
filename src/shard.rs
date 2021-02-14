@@ -4,7 +4,7 @@ use crate::crypto::Crypto;
 use crate::payloads::SaveChunk;
 use crate::reed_solomon::RSEnoder;
 use crate::util::{random_string, sha256_file, ShardHash, CHUNK_SIZE};
-use log::{debug, info, trace, warn};
+use log::{error, debug, info, trace, warn};
 use std::collections::HashMap;
 use std::fs::{create_dir_all, read, remove_dir_all, remove_file, write, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};

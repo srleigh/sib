@@ -233,7 +233,8 @@ fn integration_create_save_load() -> Result<(), Box<dyn Error>> {
     base.restart_peers();
     base.cli1.ping().unwrap();
     base.cli2.ping().unwrap();
-    base.up_down(2).unwrap();
+    base.cli1.verify(10).unwrap();
+    //base.up_down(2).unwrap();
     Ok(())
 }
 

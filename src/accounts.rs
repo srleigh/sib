@@ -301,9 +301,9 @@ impl Account {
 
     pub fn tick_time_to_verify(&mut self) {
         let (_verified_peers, next_verification_time, _hash) = &mut self.verification;
-        let five_sec = Duration::new(5, 0);
+        let two_sec = Duration::new(2, 0);
         let now = Instant::now();
-        *next_verification_time = now + five_sec 
+        *next_verification_time = now + two_sec 
     }
 
     pub fn set_verified_peer(&mut self, peer_num: PeerKey, verified: bool) {
@@ -338,6 +338,7 @@ impl Account {
             }
             let (_, _, hash) = &mut self.verification;
             *hash = head_hash.clone();
+            self.tick_time_to_verify();
             return (head_hash, peers_to_verify);
         } else {
             warn!(
