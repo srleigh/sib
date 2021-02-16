@@ -278,6 +278,7 @@ impl Net {
             .set_application_protos(b"\x05hq-29\x05hq-28\x05hq-27\x08http/0.9")
             .unwrap();
         config.set_max_idle_timeout(20000); // 20 sec
+        //config.set_max_idle_timeout(5000);  // 5 sec  // TODO use above for release.  5 is for faster test
         config.set_max_recv_udp_payload_size(MAX_DATAGRAM_SIZE);
         config.set_max_send_udp_payload_size(MAX_DATAGRAM_SIZE);
         config.set_initial_max_data(10_000_000);

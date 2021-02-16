@@ -363,7 +363,7 @@ impl Account {
 
     /// Have all peers verified that they store are required shards of this account?
     pub fn all_verified(&self) -> bool {
-        error!("{:?}", self.verification);
+        //error!("{:?}", self.verification);
         if let Some(local_head) = self.load_head(){
             let (verified_peers, _instant, hash) = &self.verification;
             if *hash != local_head{

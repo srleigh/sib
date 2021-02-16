@@ -56,6 +56,8 @@ impl FileTreeState {
 
 impl LocalFS {
     pub fn new(account_path: &Path) -> LocalFS {
+        let store_path = Path::new(account_path).join("store");
+        let _ = std::fs::create_dir_all(store_path);
         LocalFS {
             shards: Shards::new(account_path),
             download_state: DownloadState::None,
@@ -181,7 +183,7 @@ impl LocalFS {
             .collect();
 
         file_tree.peer_num = peer_num.clone();
-        debug!("\nFile Tree: \n{}", file_tree.encode());
+        debug!("\nStaged file tree: \n{}", file_tree.encode());
 
         // Write file tree to own shard
         let file_tree_json = file_tree.encode();
@@ -310,6 +312,7 @@ impl LocalFS {
     pub fn checkout(mut shards: Shards, account_path: &Path, file_tree_hash: &str) {
         let file_tree_path = Path::new(account_path).join("store").join(file_tree_hash);
         let mut file_tree = FileTree::decode(&read_to_string(file_tree_path).expect("Failed reading file tree"));
+        debug!("\nChecking out file tree: \n{}", file_tree.encode());
         for (
             hash,
             BlobEntry {
@@ -426,7 +429,7 @@ impl LocalFS {
 
     pub fn verify(&mut self, hash: ShardHash, shards: &Vec<bool>) -> bool {
         if !self.shards.all_chunks_received(&hash) {
-            error!("Verification failed.  Full file tree not received.\nShardHash: {}", hash.clone());
+            //error!("Verification failed.  Full file tree not received.\nShardHash: {}", hash.clone());
             return false;
         }
         let tree_iter = self.make_file_tree_iter(&hash);
@@ -589,6 +592,33 @@ mod test {
         Ok(())
     }
 
+    // Stage one file, then reload local_fs and read shard
+    #[test]
+    fn reload_shard() -> Result<(), Box<dyn Error>> {
+        init_logger();
+        let curr_dir = std::env::current_dir()?;
+        let mut p_sync = PathBuf::from(&curr_dir);
+        p_sync.push("temp_local_fs_reload_shard/sync");
+        create_dir_all(&p_sync)?;
+
+        let p_test_file = Path::new(&p_sync).join("test.txt");
+        write(&p_test_file, "testing123")?;
+
+        let p_account = Path::new(&p_sync).join(".sib/0");
+        let mut local_fs = LocalFS::new(&p_account);
+        let head_1 = local_fs.stage_blocking(String::from("7"));
+        remove_file(&p_test_file)?;
+        drop(local_fs);
+        let mut local_fs = LocalFS::new(&p_account);  // reload local_fs
+        local_fs.checkout_blocking(&head_1.file_tree_hash);
+        let head_2 = local_fs.stage_blocking(String::from("7"));
+        assert_eq!(head_1.file_tree_hash, head_2.file_tree_hash);
+
+        drop(local_fs);
+        remove_dir_all(p_sync.parent().ok_or("")?)?;
+        Ok(())
+    }
+
     // Basic folder is handled
     #[test]
     fn stage_checkout_folder() -> Result<(), Box<dyn Error>> {
@@ -675,3 +705,4 @@ mod test {
         Ok(())
     }
 }
+

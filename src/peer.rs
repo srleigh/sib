@@ -400,7 +400,7 @@ impl Peer {
                 let success = self.accounts.verify(&account_num, &self.peer_num, hash);
                 let verify_response = Verify::Success(self.peer_num.clone(), account_num, success);
                 let addr = self.peer_ids.get_address(&requester_peer_num);
-                error!("[{}] Verify request: {:?}", self.log_id(), verify_response.clone());
+                //error!("[{}] Verify request: {:?}", self.log_id(), verify_response.clone());
                 self.send(Payload::Verify(verify_response), addr);
             }
             Verify::Success(sender_peer_num, account_key, success) => {
