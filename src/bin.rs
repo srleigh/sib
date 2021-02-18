@@ -50,53 +50,11 @@ fn main() {
     }
 
     if matches.is_present("server") {
-        if !matches.is_present("number") {
-            info!("You need to specify a peer number (-n, --number)");
-            return;
-        }
-        let peer_num: i16 = matches.value_of_t("number").unwrap();
-        let peer_key = Crypto::new(peer_num.to_string()).pub_hex();
-        let cwd = std::env::current_dir().unwrap();
-        info!("cwd: {}", cwd.to_str().unwrap());
-        let mut peer;
-        let mut peer_ids = PathBuf::from(&cwd);
-        peer_ids.push(".sib/peers.json");
-        if peer_ids.exists() {
-            info!(
-                "Found config at {}/.sib/peers.json.  Using that config.",
-                cwd.to_str().unwrap()
-            );
-            peer = Peer::new(&cwd, peer_key);
-        } else {
-            info!(
-                "Did not find config at {}/.sib/peers.json.  Using default test with two peers.",
-                cwd.to_str().unwrap()
-            );
-            peer = Peer::new_default_test(&cwd, peer_key, 2, 8888, peer_num);
-        }
-        peer.loop_mio_poll();
+        server(matches);
     } else if matches.is_present("account") {
-        let pwd: String = matches.value_of_t("pwd").unwrap();
-        let cwd = std::env::current_dir().unwrap();
-        info!("Creating new account at {:?}", cwd);
-        Account::generate_from_pass(&cwd, &pwd).save();
+        account(matches);
     } else if matches.is_present("playground") {
-        let cwd = std::env::current_dir().unwrap();
-        info!("Setting up playground at {:?}", cwd);
-        info!("Account priv_key: hunter2");
-        info!("Peer:0, port: 8888, folder: sync0, priv_key: 0");
-        let _ = std::fs::remove_dir_all(Path::new(&cwd).join("sync0"));
-        let peer_key = Crypto::new("0").pub_hex();
-        let _ = Peer::new_default_test(&cwd, peer_key, 2, 8888, 0);
-        info!("Peer:1, port: 8889, folder: sync1, priv_key: 1");
-        let _ = std::fs::remove_dir_all(Path::new(&cwd).join("sync1"));
-        let peer_key = Crypto::new("1").pub_hex();
-        let _ = Peer::new_default_test(&cwd, peer_key, 2, 8888, 1);
-        let small_file = Path::new(&cwd).join("small.txt");
-        info!("Testing files: small.txt: 10KB, large.txt: 10MB");
-        write_random_file(small_file, 10.0);
-        let large_file = Path::new(&cwd).join("large.txt");
-        write_random_file(large_file, 10_000.0);
+        playground();
     } else if matches.is_present("exit")
         || matches.is_present("verify")
         || matches.is_present("clean")
@@ -104,41 +62,105 @@ fn main() {
         || matches.is_present("upload")
         || matches.is_present("ping")
     {
-        let port: u16 = {
-            if matches.is_present("port") {
-                matches.value_of_t("port").unwrap()
-            }
-            else{
-                info!("No port specified.  Using default testing port: 8888");
-                8888
-            }
-        };
-
-        let pwd: String = {
-            if matches.is_present("pwd") {
-                matches.value_of_t("pwd").unwrap()
-            }
-            else{
-                info!("No pwd specified.  Using default testing pwd: hunter2");
-                String::from("hunter2")
-            }
-        };
-
-        let mut cli = Cli::new(port, pwd);
-        if matches.is_present("exit") {
-            cli.exit().unwrap();
-        } else if matches.is_present("verify") {
-            cli.verify(60*60).unwrap();  // Super long timeout, just let user cancel command
-        } else if matches.is_present("clean") {
-            cli.clean().unwrap();
-        } else if matches.is_present("download") {
-            cli.download().unwrap();
-        } else if matches.is_present("upload") {
-            cli.upload().unwrap();
-        } else if matches.is_present("ping") {
-            cli.ping().unwrap();
-        }
+        command(matches);
     } else {
         app.print_help().unwrap();
+    }
+}
+
+fn server(matches: clap::ArgMatches){
+    if !matches.is_present("number") {
+        info!("You need to specify a peer number (-n, --number)");
+        return;
+    }
+    let peer_num: i16 = matches.value_of_t("number").unwrap();
+    let peer_key = Crypto::new(peer_num.to_string()).pub_hex();
+    let cwd = std::env::current_dir().unwrap();
+    info!("cwd: {}", cwd.to_str().unwrap());
+    let mut peer;
+    let mut peer_ids = PathBuf::from(&cwd);
+    peer_ids.push(".sib/peers.json");
+    if peer_ids.exists() {
+        info!(
+            "Using config found at {}/.sib/peers.json",
+            cwd.to_str().unwrap()
+        );
+        peer = Peer::new(&cwd, peer_key);
+    } else {
+        info!(
+            "Did not find config at {}/.sib/peers.json.  Using default test with two peers.",
+            cwd.to_str().unwrap()
+        );
+        peer = Peer::new_default_test(&cwd, peer_key, 2, 8888, peer_num);
+    }
+    peer.loop_mio_poll();
+}
+
+fn account(matches: clap::ArgMatches){
+    let pwd: String = matches.value_of_t("pwd").unwrap();
+    let cwd = std::env::current_dir().unwrap();
+    info!("Creating new account at {:?}", cwd);
+    Account::generate_from_pass(&cwd, &pwd).save();
+}
+
+/// Create basic setup with two peers and one account
+fn playground(){
+    let cwd = std::env::current_dir().unwrap();
+    info!("Setting up playground at {:?}", cwd);
+    info!("Account priv_key: hunter2");
+    info!("Peer:0, port: 8888, folder: sync0, priv_key: 0");
+    let _ = std::fs::remove_dir_all(Path::new(&cwd).join("sync0"));
+    let peer_key = Crypto::new("0").pub_hex();
+    let _ = Peer::new_default_test(&cwd, peer_key, 2, 8888, 0);
+    info!("Peer:1, port: 8889, folder: sync1, priv_key: 1");
+    let _ = std::fs::remove_dir_all(Path::new(&cwd).join("sync1"));
+    let peer_key = Crypto::new("1").pub_hex();
+    let _ = Peer::new_default_test(&cwd, peer_key, 2, 8888, 1);
+    let small_file = Path::new(&cwd).join("small.txt");
+    info!("Generating testing files: small.txt: 10KB, medium.txt: 10MB, large.txt: 100MB");
+    write_random_file(small_file, 10.0);
+    let med_file = Path::new(&cwd).join("medium.txt");
+    write_random_file(med_file, 10_000.0);
+    let large_file = Path::new(&cwd).join("large.txt");
+    write_random_file(large_file, 100_000.0);
+    info!("Run server: $ cd sync0 && ./../sib --server -n 0");
+    info!("Run server: $ cd sync1 && ./../sib --server -n 1");
+}
+
+fn command(matches: clap::ArgMatches){
+    let port: u16 = {
+        if matches.is_present("port") {
+            matches.value_of_t("port").unwrap()
+        }
+        else{
+            info!("No port specified.  Using default testing port: 8888");
+            8888
+        }
+    };
+
+    let pwd: String = {
+        if matches.is_present("pwd") {
+            matches.value_of_t("pwd").unwrap()
+        }
+        else{
+            info!("No pwd specified.  Using default testing pwd: hunter2");
+            String::from("hunter2")
+        }
+    };
+
+    let mut cli = Cli::new(port, pwd);
+    if matches.is_present("exit") {
+        cli.exit().unwrap();
+    } else if matches.is_present("verify") {
+        cli.verify(60*60).unwrap();  // 1hr timeout, just let user terminate command
+    } else if matches.is_present("clean") {
+        cli.clean().unwrap();
+    } else if matches.is_present("download") {
+        cli.download().unwrap();
+    } else if matches.is_present("upload") {
+        cli.upload().unwrap();
+        cli.verify(60*60).unwrap();  // 1hr timeout, just let user terminate command
+    } else if matches.is_present("ping") {
+        cli.ping().unwrap();
     }
 }

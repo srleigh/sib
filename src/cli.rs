@@ -38,22 +38,24 @@ impl Cli {
 
     /// Send exit command
     pub fn exit(&mut self) -> Result<(), Box<dyn Error>> {
+        info!("Sending exit command");
         self.send(Payload::Exit)?;
         Ok(())
     }
 
     /// Send upload command
     pub fn upload(&mut self) -> Result<(), Box<dyn Error>> {
+        info!("Sending upload command");
         self.send(Payload::Upload(hex::encode(self.master_key.raw_public_key())))?;
         Ok(())
     }
 
     /// Detect if we can connect with peer
-    ///
-    /// Latency calculation here is huge because it includes
-    /// connection setup.
-    // TODO send two pings and only measure latency of second to avoid setup delay
     pub fn ping(&mut self) -> Result<(), Box<dyn Error>> {
+        info!("Sending ping command");
+        // First ping is very slow because it includes connection setup time
+        self.send(Payload::Ping)?;
+        let _ = self.wait_for_payload()?;
         let start = time::Instant::now();
         self.send(Payload::Ping)?;
         let payload = self.wait_for_payload()?; 
@@ -72,9 +74,11 @@ impl Cli {
     pub fn download(&mut self) -> Result<bool, Box<dyn Error>> {
         let account = hex::encode(self.master_key.raw_public_key());
         let payload = Download::Init(account.clone());
+        info!("Sending download command");
         self.send(Payload::Download(payload))?;
         let payload = Download::RequestStatus(account.clone());
         loop {
+            info!("Sending request for download status");
             self.send(Payload::Download(payload.clone()))?;
             let payload = self.wait_for_payload()?;
             if let Payload::Download(download) = payload.clone() {
@@ -106,6 +110,7 @@ impl Cli {
     /// Send clean command
     pub fn clean(&mut self) -> Result<(), Box<dyn Error>> {
         let key = hex::encode(self.master_key.raw_public_key());
+        info!("Sending clean command");
         self.send(Payload::Clean(Clean::Init(key)))?;
         Ok(())
     }
@@ -142,6 +147,7 @@ impl Cli {
             else{
                 warn!("Unexpected payload: {:?}", payload);
             }
+            info!("Sending request for verification status");
             self.send(Payload::Verify(Verify::OverallStatusRequest(key.clone())))?;
             thread::sleep(time::Duration::from_secs(2));
             secs +=2;
@@ -178,6 +184,7 @@ impl Cli {
 
     /// Close Quic connection
     fn close_quic(&mut self) -> Result<(), Box<dyn Error>> {
+        info!("Closing connection");
         // try 20 times for 1 sec each.  TODO this is slow :(
         for _i in 0..20{
             self.net.close(self.peer_addr);
@@ -199,7 +206,7 @@ impl Cli {
 
     /// Send a quic payload
     fn send(&mut self, payload: Payload) -> Result<(), Box<dyn Error>> {
-        info!("Sending command: {:?}", payload);
+        debug!("Sending command: {:?}", payload);
         let encoded = payload.encode()?;
         self.net.send_quic_packet(&encoded, self.peer_addr);
         for _i in 0..500 {

@@ -155,6 +155,7 @@ impl Peer {
                 if account.is_time_to_verify(){
                     account.tick_time_to_verify();
                     if account.all_verified(){
+                        account.stop_verification_retries();
                         info!("[{}] All peers verified for account {}", self.log_id(), account_key[0..4].to_string());
                     } else {
                         info!("[{}] Retrying verification for account {}", self.log_id(), account_key[0..4].to_string());
@@ -222,6 +223,23 @@ impl Peer {
             };
         }
 
+        self.cycle_request_shards();
+        self.cycle_forward_connections();
+        self.cycle_discovery();
+        self.cycle_keep_alive();
+        self.cycle_verify();
+        self.cycle_status();
+        for (_k, account) in self.accounts.accounts.iter_mut() {
+            if account.local_fs.cycle(self.ticks) {
+                info!("Checkout finished");
+                cycle_event = CycleEvent::DownloadFinished;
+            }
+        }
+        cycle_event
+    }
+
+    /// Request chunks for any shards we need
+    fn cycle_request_shards(&mut self) {
         let accounts: Vec<String> = self.accounts.accounts.keys().map(|x| x.clone()).collect();
         for account in accounts {
             if let Some((request_chunk, request_by)) = self.accounts.get_next_download(&account, &self.peer_num){
@@ -237,19 +255,6 @@ impl Peer {
                 self.send(Payload::RequestChunk(request), addr);
             }
         }
-
-        self.cycle_forward_connections();
-        self.cycle_discovery();
-        self.cycle_keep_alive();
-        self.cycle_verify();
-        self.cycle_status();
-        for (_k, account) in self.accounts.accounts.iter_mut() {
-            if account.local_fs.cycle(self.ticks) {
-                info!("Checkout finished");
-                cycle_event = CycleEvent::DownloadFinished;
-            }
-        }
-        cycle_event
     }
 
     /// Our peer id info is broadcast every 5 seconds in case LAN IPs change
@@ -400,7 +405,6 @@ impl Peer {
                 let success = self.accounts.verify(&account_num, &self.peer_num, hash);
                 let verify_response = Verify::Success(self.peer_num.clone(), account_num, success);
                 let addr = self.peer_ids.get_address(&requester_peer_num);
-                //error!("[{}] Verify request: {:?}", self.log_id(), verify_response.clone());
                 self.send(Payload::Verify(verify_response), addr);
             }
             Verify::Success(sender_peer_num, account_key, success) => {
@@ -419,7 +423,13 @@ impl Peer {
                 }
             }
             Verify::Init(account_key) => {
-                if self.verify_init(account_key.clone()){
+                if self.accounts.is_staging(&account_key){
+                    let pending = Verify::OverallPending(account_key.clone());
+                    self.send(Payload::Verify(pending), addr);
+                    info!("[{}] Got verification init while staging for account {}.\nVerification will begin once staging is done.",
+                          self.log_id(), account_key[0..4].to_string());
+                }
+                else if self.verify_init(account_key.clone()){
                     let pending = Verify::OverallPending(account_key.clone());
                     self.send(Payload::Verify(pending), addr);
                     info!("[{}] Verification process started for account {}", self.log_id(), account_key[0..4].to_string());
@@ -537,6 +547,7 @@ impl Peer {
     /// Staging is done in parallel thread.  When that is finished notifications will be sent to
     /// all peers.
     pub fn process_upload(&mut self, account: String) {
+        info!("[{}] Got upload command.  Beginning staging.", self.log_id());
         self.accounts.begin_stage(&account, self.peer_num.clone());
     }
 

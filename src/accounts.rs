@@ -245,6 +245,13 @@ impl Accounts {
         );
     }
 
+    pub fn is_staging(&self, account_id: &str) -> bool {
+        if let Some(ref account) = self.accounts.get(account_id) {
+            return account.local_fs.is_staging();
+        }
+        false
+    }
+
     /// Try to begin staging
     ///
     /// Issues log error/warning on failure
@@ -299,11 +306,17 @@ impl Account {
         return *next_verification_time < now;
     }
 
-    pub fn tick_time_to_verify(&mut self) {
+    pub fn tick_time_to_verify(&mut self){
         let (_verified_peers, next_verification_time, _hash) = &mut self.verification;
         let two_sec = Duration::new(2, 0);
         let now = Instant::now();
         *next_verification_time = now + two_sec 
+    }
+
+    pub fn stop_verification_retries(&mut self) {
+        let (_verified_peers, next_verification_time, _hash) = &mut self.verification;
+        let hundred_years = 60 * 60 * 24 * 365 * 100;
+        *next_verification_time = Instant::now() + Duration::from_secs(hundred_years);
     }
 
     pub fn set_verified_peer(&mut self, peer_num: PeerKey, verified: bool) {
@@ -351,6 +364,11 @@ impl Account {
     
     /// Has verification process been started
     pub fn verification_started(&self) -> bool {
+        if self.local_fs.is_staging() {
+            // Verification hasn't actually started because staging is not finished.
+            // When staging is finished the verification process will start automatically.
+            return true;
+        }
         if let Some(local_head) = self.load_head(){
             let (_verified_peers, _instant, hash) = &self.verification;
             if *hash != local_head{
@@ -363,7 +381,6 @@ impl Account {
 
     /// Have all peers verified that they store are required shards of this account?
     pub fn all_verified(&self) -> bool {
-        //error!("{:?}", self.verification);
         if let Some(local_head) = self.load_head(){
             let (verified_peers, _instant, hash) = &self.verification;
             if *hash != local_head{

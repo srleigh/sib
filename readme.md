@@ -43,7 +43,7 @@
     - account2
     - accountn
   - synced files
-    - myCatPic.jpg
+    - myCat.jpg
     - myDiary.txt
 
 #### Multithreading
@@ -59,10 +59,12 @@ Also generates perf data to view with $ perf report
 
 #### Todo
  A
+[ ] Upload and download seems capped at approx 1Mbps
 [ ] Some speed limit on new chunk requests.  In-flight request limit?
 [ ] fix windows integration test
 [ ] setup real relay peer on holtzner vps ? 
  B
+[ ] integration tests with 8 peers
 [ ] authenticate more important payload commands
     [ ] clean
     [ ] verify
@@ -72,12 +74,13 @@ Also generates perf data to view with $ perf report
 [ ] split file tree in to list of shards and encrypt the rest
 [ ] show download status
 [ ] show upload status
+[ ] can select how many parity shards for each account
+[ ] Checkout should not overwrite local changes (make copy with slightly different name)
  C
 [ ] broadcast channel safer
 [ ] Quic protocol encryption
 [ ] RAM gets huge sometimes (2GB).  Think it might be quic congestion window buffer
 [ ] Checkout should only remove files that file tree says to remove instead of all files
-[ ] Checkout should not overwrite local changes (make copy with slightly different name)
 [ ] sha256 calculations are expensive and it seems like we maybe do too many
 [ ] automatic download
 [ ] sync command that downloads any missing shards
@@ -105,6 +108,8 @@ Also generates perf data to view with $ perf report
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] If staging in progress then verify status sent to cli is: pending
+[x] Upload cli commmand should work like download command.  Continually polls for verification
 [x] crash: send upload, then download command to same peer
 [x] integration clean test
 [x] save all other peer's certificates
