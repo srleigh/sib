@@ -46,6 +46,13 @@ pub fn string_to_vec_bool(s: &str) -> Vec<bool> {
         .collect()
 }
 
+/// Or operation on two vec of bools
+pub fn vec_bool_or(in_out_vec: &mut Vec<bool>, in_vec: &Vec<bool>) {
+    for idx in 0..in_out_vec.len(){
+        in_out_vec[idx] |= in_vec[idx];
+    }
+}
+
 /// Create a string of random alphanumeric characters
 ///
 /// 100 characters per line

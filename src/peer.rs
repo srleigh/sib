@@ -1,9 +1,7 @@
 use crate::accounts::Accounts;
 use crate::crypto::Crypto;
 use crate::net_quiche::Net;
-use crate::payloads::{
-    payload_to_str, Clean, Connections, Download, Head, Payload, PeerId, Relay, RequestChunk, SaveChunk, Verify,
-};
+use crate::payloads::*;
 use crate::peer_id::PeerIds;
 use crate::util::{AccountKey, PeerKey, ShardHash};
 use log::{debug, error, info, trace, warn};
@@ -26,17 +24,22 @@ pub struct Peer {
     net: Net,
     peer_ids: PeerIds,
     accounts: Accounts,
-    peer_num: PeerKey, // public key of peer
-    key: Crypto,       // TODO use this instead of peer_num.  Then we can sign quiche der key proving tls is safe, etc.
+    peer_num: PeerKey,  // Public key of peer
+    key: Crypto,        // TODO use this instead of peer_num.  Then we can sign quiche der key proving tls is safe, etc.
     sync_path: PathBuf,
-    ticks: u64,
-    last_discovery_time: Instant,
-    last_keep_alive_time: Instant,
-    last_status_time: Instant,
-    last_forward_connection_time: Instant,
+    ticks: u64,                             // Ticks of cycle since program start
+    last_discovery_time: Instant,           // Last time we sent out peer discovery messages
+    last_keep_alive_time: Instant,          // Last time we sent out keep alive messages
+    last_status_time: Instant,              // Last time we sent status to terminal
+    last_forward_connection_time: Instant,  // Last time we send connection info to other peers
     // All peers and all of their active connections (to other peers).  Used for relaying.
     // TODO maybe this needs a timestamp
-    peer_connections: HashMap<String, Vec<String>>,
+    peer_connections: HashMap<PeerKey, Vec<String>>,
+    // Keep track of chunk requests sent to each peer.
+    // We don't want too many requests out at once clogging buffers.
+    // Not really important which chunks were requested,
+    // only approx number of inflight requests.
+    in_flight_chunk_requests: HashMap<PeerKey, u64>,
 }
 
 impl Peer {
@@ -60,6 +63,7 @@ impl Peer {
             last_status_time: Instant::now() - Duration::new(60, 0),
             last_forward_connection_time: Instant::now(),
             peer_connections: HashMap::new(),
+            in_flight_chunk_requests: HashMap::new(),
         };
         p.quic_connect();
         debug!("{:?}", p.peer_num);
@@ -113,7 +117,7 @@ impl Peer {
             return;
         }
         self.last_forward_connection_time = now;
-        let connected_peers: Vec<String> = self
+        let connected_peers: Vec<PeerKey> = self
             .peer_ids
             .ids
             .clone()
@@ -220,7 +224,7 @@ impl Peer {
     /// Returns any actions that took place
     ///
     /// None if no actions took place and thread should probably sleep
-    // todo return list of events since multiple can occur at once?
+    // TODO return list of events since multiple can occur at once?
     pub fn cycle(&mut self) -> CycleEvent {
         let mut cycle_event = CycleEvent::None;
         trace!("[{}] tick {}", self.peer_num, self.ticks);
@@ -258,15 +262,33 @@ impl Peer {
         cycle_event
     }
 
+    /// Get list of peers with more than 10 outstanding chunk requests
+    fn get_congested_peers(&self) -> Vec<PeerKey>{
+        let mut congested_peers = Vec::new();
+        for (peer, num_requests) in self.in_flight_chunk_requests.iter(){
+            if *num_requests > 10 {
+                congested_peers.push(peer.clone());
+            }
+        }
+        congested_peers 
+    }
+
     /// Request chunks for any shards we need
     fn cycle_request_chunks(&mut self) {
-        let accounts: Vec<String> = self.accounts.accounts.keys().map(|x| x.clone()).collect();
-        for account in accounts {
-            if let Some((request_chunk, request_by)) = self.accounts.get_next_download(&account, &self.peer_num) {
+        use crate::local_fs::RequestBy;
+        //let accounts: Vec<AccountKey> = self.accounts.accounts.keys().map(|x| x.clone()).collect();
+        let congested_peers = self.get_congested_peers();
+        //for account in accounts {
+        let account = String::from("0");
+            if let Some((request_chunk, request_by, account)) = self.accounts.get_next_download(&account, &self.peer_num, &congested_peers) {
                 let addr = match request_by {
-                    crate::local_fs::RequestBy::Peer(p) => self.peer_ids.get_address(&p),
-                    crate::local_fs::RequestBy::ShardIdx(shard_idx) => {
+                    RequestBy::Peer(p) => {
+                        *self.in_flight_chunk_requests.entry(p.clone()).or_insert(0)+=1;
+                        self.peer_ids.get_address(&p)
+                    },
+                    RequestBy::ShardIdx(shard_idx) => {
                         let peer_num = self.accounts.get_peer_num(&account, shard_idx);
+                        *self.in_flight_chunk_requests.entry(peer_num.clone()).or_insert(0)+=1;
                         self.peer_ids.get_address(&peer_num)
                     }
                 };
@@ -274,7 +296,7 @@ impl Peer {
                 request.requester_peer_num = self.peer_num.clone();
                 self.send(Payload::RequestChunk(request), addr);
             }
-        }
+        //}
     }
 
     /// Our peer id info is broadcast every 5 seconds in case LAN IPs change
@@ -309,7 +331,9 @@ impl Peer {
                 Payload::Ping => {
                     self.send(Payload::Pong, addr);
                 }
-                Payload::Pong => {}
+                Payload::Pong => {
+                    warn!("[{}] Got useless Pong payload", self.log_id());
+                }
                 Payload::Verify(v) => {
                     self.process_verify(v, addr);
                 }
@@ -333,12 +357,7 @@ impl Peer {
                     self.peer_ids.set(&peer_id);
                 }
                 Payload::SaveChunk(chunk) => {
-                    self.accounts
-                        .accounts
-                        .get_mut(&chunk.account)
-                        .unwrap()
-                        .local_fs
-                        .save_chunk(chunk);
+                    self.process_save_chunk(chunk, addr);
                 }
                 Payload::RequestChunk(s) => {
                     self.process_request_chunk(s);
@@ -352,13 +371,22 @@ impl Peer {
                 Payload::AccountUpdate(_a) => {
                     todo!();
                 }
-                Payload::None => {
-                    warn!("[{}] Got None payload??", self.log_id());
-                }
             }
             return CycleEvent::Some;
         }
         return CycleEvent::None;
+    }
+
+    fn process_save_chunk(&mut self, chunk: SaveChunk, addr: SocketAddr) {
+        if let Some(peer_num) = self.peer_ids.get_peer_num_by_addr(&addr){
+            *self.in_flight_chunk_requests.entry(peer_num).or_insert(1)-=1;
+        }
+        self.accounts
+            .accounts
+            .get_mut(&chunk.account)
+            .unwrap()
+            .local_fs
+            .save_chunk(chunk);
     }
 
     /// Try to forward packet to next peer
@@ -378,24 +406,10 @@ impl Peer {
         match clean {
             Clean::Init(account) => {
                 self.clean_all(account.clone());
-                if let Some(my_shards) = self.accounts.get_shards(&account, &self.peer_num) {
-                    self.accounts
-                        .accounts
-                        .get_mut(&account)
-                        .unwrap()
-                        .local_fs
-                        .clean(&my_shards);
-                }
+                self.accounts.clean_peers_shards(&account, &self.peer_num);
             }
             Clean::Do(account) => {
-                if let Some(my_shards) = self.accounts.get_shards(&account, &self.peer_num) {
-                    self.accounts
-                        .accounts
-                        .get_mut(&account)
-                        .unwrap()
-                        .local_fs
-                        .clean(&my_shards);
-                }
+                self.accounts.clean_peers_shards(&account, &self.peer_num);
             }
         }
     }

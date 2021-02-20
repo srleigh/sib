@@ -1,7 +1,7 @@
 use crate::file_tree::{BlobEntry, FileTree, FileTreeShardIter, FileTreeChunkIter};
 use crate::payloads::{Head, RequestChunk, SaveChunk};
 use crate::shard::{Shard, Shards};
-use crate::util::{setup_logger, string_to_vec_bool, ShardHash, PeerKey};
+use crate::util::{setup_logger, string_to_vec_bool, ShardHash, PeerKey, NUM_SHARDS};
 use log::{debug, error, info, trace, warn};
 use std::collections::{HashMap, HashSet};
 use std::fs::{read, read_dir, read_to_string, write, File};
@@ -24,10 +24,10 @@ pub struct LocalFS {
 enum DownloadState {
     None,
     FileTree(FileTreeRequestState),
-    // file tree shard iterator, possible peer_num to download from
+    // File tree shard iterator, possible peer_num to download from
     ShardsChunk0((FileTreeShardIter, Option<PeerKey>)),
-    // hash of file tree, possible peer_num to download from, current chunk num to get
-    ShardsChunksAll((FileTreeChunkIter, Option<PeerKey>)),
+    // Hash of file tree, possible peer_num to download from, current chunk num to get
+    ShardsChunksAll((Vec<FileTreeChunkIter>, Option<PeerKey>)),  // TODO make array instead of vec?
     Checkout(FileTreeShardIter),
     Done,
 }
@@ -363,7 +363,11 @@ impl LocalFS {
             }
             debug!("Finished requesting first chunk of all shards");
             let chunk_iter = FileTreeChunkIter::new(file_tree_shard_iterator.file_tree.clone());
-            self.download_state = DownloadState::ShardsChunksAll((chunk_iter, peer_num.clone()));
+            let mut chunk_iters = Vec::new();
+            for _ in 0..NUM_SHARDS{
+                chunk_iters.push(chunk_iter.clone());
+            }
+            self.download_state = DownloadState::ShardsChunksAll((chunk_iters, peer_num.clone()));
             return None;
         }
         error!("Called next_download_chunk_0 from wrong download_state");
@@ -371,42 +375,62 @@ impl LocalFS {
     }
 
     /// Download all remaining chunks of all shards
-    fn next_download_chunk_all(&mut self, account: String, my_shards: &Vec<bool>) -> Option<(RequestChunk, RequestBy)> {
-        if let DownloadState::ShardsChunksAll((ref mut chunk_iter, ref peer_num)) =
+    fn next_download_chunk_all(&mut self, account: String, my_shards: &Vec<bool>, congested_shards: &Vec<bool>) -> Option<(RequestChunk, RequestBy)> {
+        if let DownloadState::ShardsChunksAll((ref mut chunk_iters, ref peer_num)) =
             self.download_state
         {
-            while let Some((shard_idx, shard_hash, chunk_idx)) = chunk_iter.current() {
-                if !my_shards[shard_idx] && peer_num.is_some() {
-                    // We are uploading and I don't need to save this shard, so don't request it
-                    chunk_iter.next_shard();
+            let mut all_requests_sent = true;
+            for (current_shard, chunk_iter) in chunk_iters.iter_mut().enumerate(){
+                if congested_shards[current_shard] {
+                    all_requests_sent = false;
                     continue;
                 }
-                if my_shards[shard_idx] && !peer_num.is_some() {
-                    // We are downloading and I should already have this shard, so don't request it
-                    chunk_iter.next_shard();
-                    continue;
-                }
-                if !self.shards.is_chunk_received(shard_hash.clone(), 0) {
-                    return None; // Have not yet received first chunk of this shard.  Keep waiting.
-                }
-                let total_chunks = self.shards.get_num_chunks(&shard_hash) as usize;
-                if chunk_idx >= total_chunks {
-                    // we have requested last chunk for this shard
-                    chunk_iter.next_shard();
-                    continue;
-                }
-                if self.shards.is_chunk_received(shard_hash.clone(), chunk_idx as u64) {
-                    // We already have this chunk
+                while let Some((shard_idx, shard_hash, chunk_idx)) = chunk_iter.current() {
+                    if shard_idx != current_shard{
+                        chunk_iter.next_shard();
+                        continue;
+                    }
+                    // TODO is this check needed?  Can't I just check if I have this chunk?
+                    if !my_shards[shard_idx] && peer_num.is_some() {
+                        // We are uploading and I don't need to save this shard, so don't request it
+                        chunk_iter.next_shard();
+                        continue;
+                    }
+                    // TODO is this check needed?  Can't I just check if I have this chunk?
+                    if my_shards[shard_idx] && !peer_num.is_some() {
+                        // We are downloading and I should already have this shard, so don't request it
+                        chunk_iter.next_shard();
+                        continue;
+                    }
+                    if !self.shards.is_chunk_received(shard_hash.clone(), 0) {
+                        // Have not yet received first chunk of this shard.  Keep waiting.
+                        all_requests_sent = false;
+                        break;
+                    }
+                    let total_chunks = self.shards.get_num_chunks(&shard_hash) as usize;
+                    if chunk_idx >= total_chunks {
+                        // we have requested last chunk for this shard
+                        chunk_iter.next_shard();
+                        continue;
+                    }
+                    if self.shards.is_chunk_received(shard_hash.clone(), chunk_idx as u64) {
+                        // We already have this chunk
+                        chunk_iter.next();
+                        continue;
+                    }
+                    let request_chunk = RequestChunk::new(account, String::from("-1"), shard_hash, chunk_idx as u64);
                     chunk_iter.next();
-                    continue;
+                    if let Some(p) = peer_num {
+                        return Some((request_chunk, RequestBy::Peer(p.clone())));
+                    } else {
+                        return Some((request_chunk, RequestBy::ShardIdx(shard_idx.clone())));
+                    }
                 }
-                let request_chunk = RequestChunk::new(account, String::from("-1"), shard_hash, chunk_idx as u64);
-                chunk_iter.next();
-                if let Some(p) = peer_num {
-                    return Some((request_chunk, RequestBy::Peer(p.clone())));
-                } else {
-                    return Some((request_chunk, RequestBy::ShardIdx(shard_idx.clone())));
-                }
+            }
+            if !all_requests_sent{
+                // Can't make another request because of congestion,
+                // but we are not done downloading yet.
+                return None
             }
             debug!("Download done");
             if let Some(_) = peer_num {
@@ -415,28 +439,25 @@ impl LocalFS {
             } else {
                 // We are downloading files because of a download request.  All shards recieved,
                 // not we need to checkout.
-                self.download_state = DownloadState::Checkout(chunk_iter.shard_iter.clone());
+                self.download_state = DownloadState::Checkout(chunk_iters[0].shard_iter.clone());
             }
             return None;
         }
-        error!("Called next_download_chunk_0 from wrong download_state");
+        error!("Called next_download_chunk_all from wrong download_state");
         None
     }
 
-    pub fn get_next_download(&mut self, my_shards: &Vec<bool>) -> Option<(RequestChunk, RequestBy)> {
-        let account: String = self
-            .account_path
-            .file_name()
-            .unwrap()
-            .to_str()
-            .unwrap()
-            .parse()
-            .unwrap();
+    /// Get next chunk to request for download
+    ///
+    /// * congested_shards:  Dont request shards from any in this list.  This is useful for peer
+    /// connections that are currently congested.
+    pub fn get_next_download(&mut self, my_shards: &Vec<bool>, congested_shards: &Vec<bool>) -> Option<(RequestChunk, RequestBy)> {
+        let account_file_name = self .account_path.file_name().unwrap();
+        let account: String = account_file_name.to_str().unwrap().parse().unwrap();
         match self.download_state {
             DownloadState::FileTree(_) => self.next_download_file_tree(account.clone()),
             DownloadState::ShardsChunk0(_) => self.next_download_chunk_0(account.clone(), my_shards),
-            DownloadState::ShardsChunksAll(_) => self.next_download_chunk_all(account.clone(), my_shards),
-            DownloadState::None => None,
+            DownloadState::ShardsChunksAll(_) => self.next_download_chunk_all(account.clone(), my_shards, congested_shards),
             _ => None,
         }
     }

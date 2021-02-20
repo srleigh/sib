@@ -1,7 +1,7 @@
 use crate::crypto::Crypto;
 use crate::local_fs::{LocalFS, RequestBy};
 use crate::payloads::{Download, Head, RequestChunk, SaveChunk, Signed};
-use crate::util::{string_to_vec_bool, AccountKey, PeerKey, ShardHash};
+use crate::util::{vec_bool_or, string_to_vec_bool, AccountKey, PeerKey, ShardHash};
 use log::{error, info, warn};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -97,17 +97,9 @@ impl Accounts {
     }
 
     pub fn verify(&mut self, account_num: &str, peer_num: &str, hash: ShardHash) -> bool {
-        let maybe_my_shards = self.get_shards(account_num, peer_num);
+        let my_shards = self.get_shards(account_num, peer_num);
         if let Some(account) = self.accounts.get_mut(account_num) {
-            if let Some(my_shards) = maybe_my_shards {
-                return account.local_fs.verify(hash, &my_shards);
-            }
-            warn!(
-                "Tried to verify account with no shards for this peer\npeer: {:?}\naccount: {:?}",
-                peer_num, account_num
-            );
-            warn!("{:?}", account.config.storage);
-            return false;
+            return account.local_fs.verify(hash, &my_shards);
         } else {
             warn!(
                 "Tried to verify non-existent account\naccount: {:?}\nhash: {:?}",
@@ -151,20 +143,31 @@ impl Accounts {
         None
     }
 
-    pub fn get_next_download(&mut self, account_num: &str, peer_num: &str) -> Option<(RequestChunk, RequestBy)> {
-        if let Some(shards) = self.get_shards(account_num, peer_num) {
-            if let Some(account) = self.accounts.get_mut(account_num) {
-                return account.local_fs.get_next_download(&shards);
+    pub fn get_next_download(&mut self, account_num: &str, peer_num: &str, congested_peers: &Vec<PeerKey>) -> Option<(RequestChunk, RequestBy, AccountKey)> {
+        let my_shards = self.get_shards(account_num, peer_num);
+        let congested_shards = {
+            let mut shards = string_to_vec_bool("00000000");
+            for p in congested_peers.iter(){
+                let peer_shards = self.get_shards(account_num, p);
+                vec_bool_or(&mut shards, &peer_shards);
+            }
+            shards
+        };
+        for (account_id, account) in self.accounts.iter_mut(){
+            let next_download = account.local_fs.get_next_download(&my_shards, &congested_shards);
+            if let Some((chunk, request_by)) = next_download {
+                return Some((chunk, request_by, account_id.clone()));
             }
         }
         None
     }
 
-    pub fn get_shards(&self, account_num: &str, peer_num: &str) -> Option<Vec<bool>> {
+    pub fn get_shards(&self, account_num: &str, peer_num: &str) -> Vec<bool> {
         if let Some(account) = self.accounts.get(account_num) {
             return account.get_shards(peer_num);
         }
-        None
+        error!("Tried to get shards, but account doesn't exist.\nAccount: {}\npeer_num: {}", account_num, peer_num);
+        string_to_vec_bool("00000000")
     }
 
     /// Get the peer that stores a given shard
@@ -255,6 +258,17 @@ impl Accounts {
             "Tried to access account {:?} in new_head, but account does not exist",
             head.account
         );
+    }
+
+    /// Remove any shards for this peer of this account if not needed
+    ///
+    /// Only need to keep shards currently pointed to by HEAD.
+    pub fn clean_peers_shards(&mut self, account_id: &str, peer_num: &str){
+        let my_shards = self.get_shards(account_id, peer_num);
+        if let Some(ref mut account) = self.accounts.get_mut(account_id) {
+            account.local_fs.clean(&my_shards);
+        }
+        error!("Tried to clean shards but could not find account.\n Account: {}", account_id);
     }
 
     pub fn is_staging(&self, account_id: &str) -> bool {
@@ -362,11 +376,10 @@ impl Account {
                 .filter(|val| val.peer_num != peer_num)
                 .map(|val| val.peer_num.clone())
                 .collect();
-            if let Some(my_shards) = self.get_shards(&peer_num) {
-                // Verify shards
-                let self_verified = self.local_fs.verify(head_hash.clone(), &my_shards);
-                self.set_verified_peer(peer_num, self_verified);
-            }
+            let my_shards = self.get_shards(&peer_num);
+            // Verify shards
+            let self_verified = self.local_fs.verify(head_hash.clone(), &my_shards);
+            self.set_verified_peer(peer_num, self_verified);
             for peer in peers_to_verify.clone() {
                 self.set_verified_peer(peer, false);
             }
@@ -420,13 +433,13 @@ impl Account {
         None
     }
 
-    pub fn get_shards(&self, peer_num: &str) -> Option<Vec<bool>> {
+    pub fn get_shards(&self, peer_num: &str) -> Vec<bool> {
         for entry in &self.config.storage {
             if entry.peer_num == peer_num {
-                return Some(entry.shards.clone());
+                return entry.shards.clone();
             }
         }
-        None
+        string_to_vec_bool("00000000")
     }
 
     pub fn generate_from_pass(sync_path: &Path, pwd: &str) -> Account {

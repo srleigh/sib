@@ -37,7 +37,6 @@ pub trait Signed {
 /// These are all the messages peers can send to eachother
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum Payload {
-    None,
     Ping,
     Pong,
     Exit,
@@ -56,7 +55,6 @@ pub enum Payload {
 
 pub fn payload_to_str(payload: &Payload) -> String {
     match payload {
-        Payload::None => String::from("None"),
         Payload::Ping => String::from("Ping"),
         Payload::Pong => String::from("Pong"),
         Payload::Exit => String::from("Exit"),
@@ -193,7 +191,7 @@ pub struct SaveChunk {
     pub hash: ShardHash,
     pub shard_size: u64,
     pub chunk_idx: u64,
-    pub data: Vec<u8>, // serde can't do arrays??
+    pub data: Vec<u8>,  // serde can't do arrays??
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
@@ -234,7 +232,7 @@ mod test {
 
     #[test]
     fn encode_decode() -> Result<(), Box<dyn Error>> {
-        let p_in = Payload::None {};
+        let p_in = Payload::Ping {};
         let encoded: Vec<u8> = p_in.encode().unwrap();
         let p_out = Payload::decode(&encoded).unwrap();
         assert_eq!(p_in, p_out);
