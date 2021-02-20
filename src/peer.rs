@@ -1,11 +1,11 @@
-use crate::crypto::Crypto;
 use crate::accounts::Accounts;
+use crate::crypto::Crypto;
 use crate::net_quiche::Net;
 use crate::payloads::{
-    payload_to_str, Clean, Connections, Head, Payload, PeerId, Relay, RequestChunk, SaveChunk, Verify, Download
+    payload_to_str, Clean, Connections, Download, Head, Payload, PeerId, Relay, RequestChunk, SaveChunk, Verify,
 };
 use crate::peer_id::PeerIds;
-use crate::util::{ShardHash, AccountKey, PeerKey};
+use crate::util::{AccountKey, PeerKey, ShardHash};
 use log::{debug, error, info, trace, warn};
 use mio::{Events, Interest, Poll, Token};
 use std::collections::HashMap;
@@ -26,8 +26,8 @@ pub struct Peer {
     net: Net,
     peer_ids: PeerIds,
     accounts: Accounts,
-    peer_num: PeerKey,  // public key of peer
-    key: Crypto,        // TODO use this instead of peer_num.  Then we can sign quiche der key proving tls is safe, etc.
+    peer_num: PeerKey, // public key of peer
+    key: Crypto,       // TODO use this instead of peer_num.  Then we can sign quiche der key proving tls is safe, etc.
     sync_path: PathBuf,
     ticks: u64,
     last_discovery_time: Instant,
@@ -40,7 +40,13 @@ pub struct Peer {
 }
 
 impl Peer {
-    fn new_base(sync_path: &Path, my_addr: SocketAddr, peer_ids: PeerIds, peer_num: String, accounts: Accounts) -> Peer {
+    fn new_base(
+        sync_path: &Path,
+        my_addr: SocketAddr,
+        peer_ids: PeerIds,
+        peer_num: String,
+        accounts: Accounts,
+    ) -> Peer {
         let mut p = Peer {
             net: Net::new(my_addr),
             peer_ids: peer_ids,
@@ -61,7 +67,13 @@ impl Peer {
         p
     }
 
-    pub fn new_default_test(test_path: &Path, peer_num: String, num_peers: u8, port_offset: u16, peer_idx: i16) -> Peer {
+    pub fn new_default_test(
+        test_path: &Path,
+        peer_num: String,
+        num_peers: u8,
+        port_offset: u16,
+        peer_idx: i16,
+    ) -> Peer {
         let peer_ids = PeerIds::new_default_test(num_peers, port_offset);
         let my_addr = peer_ids.get_address(&peer_num);
         let sync_path = Path::new(test_path).join(String::from("sync") + &peer_idx.to_string());
@@ -151,14 +163,22 @@ impl Peer {
     fn cycle_verify(&mut self) {
         let accounts: Vec<String> = self.accounts.accounts.keys().map(|x| x.clone()).collect();
         for account_key in accounts {
-            if let Some(account) = self.accounts.accounts.get_mut(&account_key){
-                if account.is_time_to_verify(){
+            if let Some(account) = self.accounts.accounts.get_mut(&account_key) {
+                if account.is_time_to_verify() {
                     account.tick_time_to_verify();
-                    if account.all_verified(){
+                    if account.all_verified() {
                         account.stop_verification_retries();
-                        info!("[{}] All peers verified for account {}", self.log_id(), account_key[0..4].to_string());
+                        info!(
+                            "[{}] All peers verified for account {}",
+                            self.log_id(),
+                            account_key[0..4].to_string()
+                        );
                     } else {
-                        info!("[{}] Retrying verification for account {}", self.log_id(), account_key[0..4].to_string());
+                        info!(
+                            "[{}] Retrying verification for account {}",
+                            self.log_id(),
+                            account_key[0..4].to_string()
+                        );
                         self.verify_init(account_key);
                     }
                 }
@@ -223,7 +243,7 @@ impl Peer {
             };
         }
 
-        self.cycle_request_shards();
+        self.cycle_request_chunks();
         self.cycle_forward_connections();
         self.cycle_discovery();
         self.cycle_keep_alive();
@@ -239,10 +259,10 @@ impl Peer {
     }
 
     /// Request chunks for any shards we need
-    fn cycle_request_shards(&mut self) {
+    fn cycle_request_chunks(&mut self) {
         let accounts: Vec<String> = self.accounts.accounts.keys().map(|x| x.clone()).collect();
         for account in accounts {
-            if let Some((request_chunk, request_by)) = self.accounts.get_next_download(&account, &self.peer_num){
+            if let Some((request_chunk, request_by)) = self.accounts.get_next_download(&account, &self.peer_num) {
                 let addr = match request_by {
                     crate::local_fs::RequestBy::Peer(p) => self.peer_ids.get_address(&p),
                     crate::local_fs::RequestBy::ShardIdx(shard_idx) => {
@@ -280,7 +300,7 @@ impl Peer {
         }
     }
 
-    /// Process new QUIC packets
+    /// Route new QUIC packets for processing
     fn process_payloads_in(&mut self) -> CycleEvent {
         if let Some((payload, addr)) = self.recv() {
             debug!("[{}] Processing {}", self.peer_num, payload_to_str(&payload));
@@ -341,7 +361,7 @@ impl Peer {
         return CycleEvent::None;
     }
 
-    /// Try to forward packet
+    /// Try to forward packet to next peer
     fn process_relay(&mut self, relay_payload: Relay) {
         if let Ok(payload) = Payload::decode(&relay_payload.payload[..]) {
             let addr = self.peer_ids.get_address(&relay_payload.peer_num);
@@ -352,6 +372,7 @@ impl Peer {
         }
     }
 
+    /// Clean local fs of old shards
     fn process_clean(&mut self, clean: Clean) {
         info!("[{}] Cleaning unecessary shards", self.log_id());
         match clean {
@@ -387,6 +408,7 @@ impl Peer {
         }
     }
 
+    /// Save list of each peer's connections for relaying purposes
     pub fn process_connections(&mut self, connections: Connections, addr: SocketAddr) {
         let maybe_peer_num = self.peer_ids.get_peer_num_by_addr(&addr);
         if let Some(peer_num) = maybe_peer_num {
@@ -394,11 +416,13 @@ impl Peer {
         } else {
             warn!(
                 "[{}] Tried to add relay connection but could not find relay peer by address {:?}",
-                self.log_id(), addr
+                self.log_id(),
+                addr
             );
         }
     }
 
+    /// Verify each peer has all the shards it should
     pub fn process_verify(&mut self, verify_type: Verify, addr: SocketAddr) {
         match verify_type {
             Verify::Request(requester_peer_num, account_num, hash) => {
@@ -408,49 +432,60 @@ impl Peer {
                 self.send(Payload::Verify(verify_response), addr);
             }
             Verify::Success(sender_peer_num, account_key, success) => {
-                if let Some(account) = self.accounts.accounts.get_mut(&account_key){
+                if let Some(account) = self.accounts.accounts.get_mut(&account_key) {
                     account.set_verified_peer(sender_peer_num.clone(), success);
                     debug!(
                         "[{}] Verification from peer {}: {}",
                         self.peer_num, sender_peer_num, success
                     );
                     if account.all_verified() {
-                        info!("[{}] All peers verified for account {}", self.log_id(), account_key[0..4].to_string());
+                        info!(
+                            "[{}] All peers verified for account {}",
+                            self.log_id(),
+                            account_key[0..4].to_string()
+                        );
                     }
-                }
-                else{
-                    warn!("[{}] Got verification for non-existent account\nAccount: {}", self.log_id(), account_key);
+                } else {
+                    warn!(
+                        "[{}] Got verification for non-existent account\nAccount: {}",
+                        self.log_id(),
+                        account_key
+                    );
                 }
             }
             Verify::Init(account_key) => {
-                if self.accounts.is_staging(&account_key){
+                if self.accounts.is_staging(&account_key) {
                     let pending = Verify::OverallPending(account_key.clone());
                     self.send(Payload::Verify(pending), addr);
                     info!("[{}] Got verification init while staging for account {}.\nVerification will begin once staging is done.",
                           self.log_id(), account_key[0..4].to_string());
-                }
-                else if self.verify_init(account_key.clone()){
+                } else if self.verify_init(account_key.clone()) {
                     let pending = Verify::OverallPending(account_key.clone());
                     self.send(Payload::Verify(pending), addr);
-                    info!("[{}] Verification process started for account {}", self.log_id(), account_key[0..4].to_string());
-                }
-                else{
+                    info!(
+                        "[{}] Verification process started for account {}",
+                        self.log_id(),
+                        account_key[0..4].to_string()
+                    );
+                } else {
                     let failed = Verify::OverallFailed(account_key.clone());
                     self.send(Payload::Verify(failed), addr);
-                    warn!("[{}] Verification process failed to start for account {}", self.log_id(), account_key[0..4].to_string());
+                    warn!(
+                        "[{}] Verification process failed to start for account {}",
+                        self.log_id(),
+                        account_key[0..4].to_string()
+                    );
                 }
             }
             Verify::OverallStatusRequest(account_key) => {
                 let payload;
-                if self.accounts.verification_started(&account_key){
-                    if self.accounts.all_verified(&account_key){
+                if self.accounts.verification_started(&account_key) {
+                    if self.accounts.all_verified(&account_key) {
                         payload = Verify::OverallSuccess(account_key.clone());
-                    }
-                    else{
+                    } else {
                         payload = Verify::OverallPending(account_key.clone());
                     }
-                }
-                else{
+                } else {
                     payload = Verify::OverallNotStarted(account_key.clone());
                 }
                 // TODO never send fail?
@@ -467,16 +502,17 @@ impl Peer {
     /// Send verification requests to all peers of this account.
     /// Returns true if verification has started.
     fn verify_init(&mut self, account_key: String) -> bool {
-        if let Some(account) = &mut self.accounts.accounts.get_mut(&account_key){
+        if let Some(account) = &mut self.accounts.accounts.get_mut(&account_key) {
             let (head_hash, peers_to_verify) = account.verify_init(self.peer_num.clone());
-            if head_hash == String::new(){
+            if head_hash == String::new() {
                 warn!(
                     "[{}] Tried to send verification, but head not found.\nAccount: {}",
-                    self.log_id(), account_key
+                    self.log_id(),
+                    account_key
                 );
                 return false;
             }
-            for peer in peers_to_verify{
+            for peer in peers_to_verify {
                 let addr = self.peer_ids.get_address(&peer);
                 let request = Verify::Request(self.peer_num.clone(), account_key.clone(), head_hash.clone());
                 self.send(Payload::Verify(request), addr);
@@ -485,35 +521,35 @@ impl Peer {
         } else {
             warn!(
                 "[{}] Tried to send verification, but account not found.\nAccount: {}",
-                self.log_id(), account_key
+                self.log_id(),
+                account_key
             );
         }
         return false;
     }
 
     /// Have all peers returned successfull verification
-    pub fn all_verified(& self, account_key: &str) -> bool {
-        if let Some(account) = self.accounts.accounts.get(account_key){
+    pub fn all_verified(&self, account_key: &str) -> bool {
+        if let Some(account) = self.accounts.accounts.get(account_key) {
             return account.all_verified();
         }
         false
     }
 
+    /// Peer is asking me for a chunk of data.  Send it if I have it
     fn process_request_chunk(&mut self, request: RequestChunk) {
         let addr = self.peer_ids.get_address(&request.requester_peer_num);
         if let Some(chunk) = self
             .accounts
-            .accounts
-            .get_mut(&request.account)
-            .unwrap()
-            .local_fs
-            .get_chunk(request.hash.clone(), request.chunk_idx, request.account.clone())
+            .get_chunk(&request.account, request.hash.clone(), request.chunk_idx)
         {
             self.send(Payload::SaveChunk(chunk), addr);
         } else {
             error!(
                 "[{}] Got request for chunk I don't have.\nRequest: {:?}\nFrom: {:?}",
-                self.log_id(), request, addr
+                self.log_id(),
+                request,
+                addr
             );
         }
     }
@@ -527,10 +563,10 @@ impl Peer {
         if peers_to_notify.len() == 0 {
             return false;
         }
-        for (head, account_id, peers) in peers_to_notify.drain(..){
-            for p in peers{
+        for (head, account_id, peers) in peers_to_notify.drain(..) {
+            for p in peers {
                 if p == self.peer_num {
-                    continue;  // don't notify self
+                    continue; // don't notify self
                 }
                 let addr = self.peer_ids.get_address(&p);
                 let payload = Payload::Head(head.clone());
@@ -696,15 +732,24 @@ mod test {
                 .join(String::from("sync") + &p.to_string())
                 .join(".sib")
                 .join(account_id.clone());
-            swarm.peers[p]
-                .accounts
-                .add_peer(&account_path, account_id.clone(), Crypto::new("0").pub_hex(), "11000000");
-            swarm.peers[p]
-                .accounts
-                .add_peer(&account_path, account_id.clone(), Crypto::new("1").pub_hex(), "00111100");
-            swarm.peers[p]
-                .accounts
-                .add_peer(&account_path, account_id.clone(), Crypto::new("2").pub_hex(), "00001111");
+            swarm.peers[p].accounts.add_peer(
+                &account_path,
+                account_id.clone(),
+                Crypto::new("0").pub_hex(),
+                "11000000",
+            );
+            swarm.peers[p].accounts.add_peer(
+                &account_path,
+                account_id.clone(),
+                Crypto::new("1").pub_hex(),
+                "00111100",
+            );
+            swarm.peers[p].accounts.add_peer(
+                &account_path,
+                account_id.clone(),
+                Crypto::new("2").pub_hex(),
+                "00001111",
+            );
         }
         swarm.cycle(3);
 

@@ -1,6 +1,6 @@
 use crate::crypto::Crypto;
 use crate::net_quiche::Net;
-use crate::payloads::{payload_to_str, Clean, Payload, Verify, Download};
+use crate::payloads::{payload_to_str, Clean, Download, Payload, Verify};
 use log::{debug, error, info, trace, warn};
 use std::error::Error;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
@@ -58,7 +58,7 @@ impl Cli {
         let _ = self.wait_for_payload()?;
         let start = time::Instant::now();
         self.send(Payload::Ping)?;
-        let payload = self.wait_for_payload()?; 
+        let payload = self.wait_for_payload()?;
         match payload {
             Payload::Pong => {
                 info!("Latency {}ms", start.elapsed().as_millis());
@@ -116,26 +116,26 @@ impl Cli {
     }
 
     /// Ok on success, Err if failed, not started
-    pub fn verify(&mut self, timeout_sec:u32) -> Result<(), Box<dyn Error>> {
+    pub fn verify(&mut self, timeout_sec: u32) -> Result<(), Box<dyn Error>> {
         let key = hex::encode(self.master_key.raw_public_key());
         self.send(Payload::Verify(Verify::Init(key.clone())))?;
         let mut secs = 0;
-        loop{
+        loop {
             let payload = self.wait_for_payload()?;
             if let Payload::Verify(verify) = payload.clone() {
                 match verify {
-                    Verify::OverallPending(_) =>{
+                    Verify::OverallPending(_) => {
                         info!("Verification pending");
                     }
-                    Verify::OverallSuccess(_) =>{
+                    Verify::OverallSuccess(_) => {
                         info!("Verification success");
                         return Ok(());
                     }
-                    Verify::OverallFailed(_) =>{
+                    Verify::OverallFailed(_) => {
                         error!("Verification failed");
                         Err("Verification failed")?
                     }
-                    Verify::OverallNotStarted(_) =>{
+                    Verify::OverallNotStarted(_) => {
                         error!("Verification not started");
                         Err("Verification not started")?
                     }
@@ -143,15 +143,14 @@ impl Cli {
                         warn!("Unexpected payload: {:?}", payload);
                     }
                 }
-            }
-            else{
+            } else {
                 warn!("Unexpected payload: {:?}", payload);
             }
             info!("Sending request for verification status");
             self.send(Payload::Verify(Verify::OverallStatusRequest(key.clone())))?;
             thread::sleep(time::Duration::from_secs(2));
-            secs +=2;
-            if secs > timeout_sec{
+            secs += 2;
+            if secs > timeout_sec {
                 error!("Verification timeout");
                 Err("Verification timeout")?
             }
@@ -186,10 +185,10 @@ impl Cli {
     fn close_quic(&mut self) -> Result<(), Box<dyn Error>> {
         info!("Closing connection");
         // try 20 times for 1 sec each.  TODO this is slow :(
-        for _i in 0..20{
+        for _i in 0..20 {
             self.net.close(self.peer_addr);
             for _j in 0..1000 {
-                for _k in 0..10{
+                for _k in 0..10 {
                     self.net.cycle(&Cli::cwd());
                 }
                 if self.net.is_closed(self.peer_addr) {
@@ -221,7 +220,7 @@ impl Cli {
     /// Returns the first payload, error otherwise
     fn wait_for_payload(&mut self) -> Result<Payload, Box<dyn Error>> {
         for _i in 0..5000 {
-            for _j in 0..10{
+            for _j in 0..10 {
                 self.net.cycle(&Cli::cwd());
             }
             if let Some((raw_payload, _addr)) = self.net.recv_any_quic_packet() {

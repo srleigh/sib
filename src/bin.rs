@@ -2,9 +2,9 @@ use clap::App;
 use log::info;
 use sib::accounts::Account;
 use sib::cli::Cli;
+use sib::crypto::Crypto;
 use sib::peer::Peer;
 use sib::util::{setup_logger, write_random_file};
-use sib::crypto::Crypto;
 use std::path::{Path, PathBuf};
 
 fn main() {
@@ -23,7 +23,8 @@ fn main() {
    Start basic server: $ sib --server --number=0
 
 ## Account: Configure accounts of server
-   Create new account: $ sib --account --pwd=hunter2")
+   Create new account: $ sib --account --pwd=hunter2",
+        )
         .arg("-s, --server 'Start server'")
         .arg("-n, --number=[NUMBER] 'Peer number'")
         .arg("-p, --port=[PORT] 'Server port'")
@@ -68,7 +69,7 @@ fn main() {
     }
 }
 
-fn server(matches: clap::ArgMatches){
+fn server(matches: clap::ArgMatches) {
     if !matches.is_present("number") {
         info!("You need to specify a peer number (-n, --number)");
         return;
@@ -81,10 +82,7 @@ fn server(matches: clap::ArgMatches){
     let mut peer_ids = PathBuf::from(&cwd);
     peer_ids.push(".sib/peers.json");
     if peer_ids.exists() {
-        info!(
-            "Using config found at {}/.sib/peers.json",
-            cwd.to_str().unwrap()
-        );
+        info!("Using config found at {}/.sib/peers.json", cwd.to_str().unwrap());
         peer = Peer::new(&cwd, peer_key);
     } else {
         info!(
@@ -96,7 +94,7 @@ fn server(matches: clap::ArgMatches){
     peer.loop_mio_poll();
 }
 
-fn account(matches: clap::ArgMatches){
+fn account(matches: clap::ArgMatches) {
     let pwd: String = matches.value_of_t("pwd").unwrap();
     let cwd = std::env::current_dir().unwrap();
     info!("Creating new account at {:?}", cwd);
@@ -104,7 +102,7 @@ fn account(matches: clap::ArgMatches){
 }
 
 /// Create basic setup with two peers and one account
-fn playground(){
+fn playground() {
     let cwd = std::env::current_dir().unwrap();
     info!("Setting up playground at {:?}", cwd);
     info!("Account priv_key: hunter2");
@@ -127,12 +125,11 @@ fn playground(){
     info!("Run server: $ cd sync1 && ./../sib --server -n 1");
 }
 
-fn command(matches: clap::ArgMatches){
+fn command(matches: clap::ArgMatches) {
     let port: u16 = {
         if matches.is_present("port") {
             matches.value_of_t("port").unwrap()
-        }
-        else{
+        } else {
             info!("No port specified.  Using default testing port: 8888");
             8888
         }
@@ -141,8 +138,7 @@ fn command(matches: clap::ArgMatches){
     let pwd: String = {
         if matches.is_present("pwd") {
             matches.value_of_t("pwd").unwrap()
-        }
-        else{
+        } else {
             info!("No pwd specified.  Using default testing pwd: hunter2");
             String::from("hunter2")
         }
@@ -152,14 +148,14 @@ fn command(matches: clap::ArgMatches){
     if matches.is_present("exit") {
         cli.exit().unwrap();
     } else if matches.is_present("verify") {
-        cli.verify(60*60).unwrap();  // 1hr timeout, just let user terminate command
+        cli.verify(60 * 60).unwrap(); // 1hr timeout, just let user terminate command
     } else if matches.is_present("clean") {
         cli.clean().unwrap();
     } else if matches.is_present("download") {
         cli.download().unwrap();
     } else if matches.is_present("upload") {
         cli.upload().unwrap();
-        cli.verify(60*60).unwrap();  // 1hr timeout, just let user terminate command
+        cli.verify(60 * 60).unwrap(); // 1hr timeout, just let user terminate command
     } else if matches.is_present("ping") {
         cli.ping().unwrap();
     }

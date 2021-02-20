@@ -1,7 +1,7 @@
 use sib::cli::Cli;
+use sib::crypto::*;
 use sib::peer::*;
 use sib::util::*;
-use sib::crypto::*;
 use std::error::Error;
 use std::fs::*;
 use std::path::*;
@@ -29,7 +29,7 @@ struct TestBaseTwoPeer {
     pub p1_thread: Option<thread::JoinHandle<()>>,
     pub p2_thread: Option<thread::JoinHandle<()>>,
     pub cli1: Cli,
-    pub cli2: Cli
+    pub cli2: Cli,
 }
 
 impl TestBaseTwoPeer {
@@ -61,7 +61,7 @@ impl TestBaseTwoPeer {
         wait_for_count(&rx, 2, time::Duration::from_secs(10)); // long startup time to generate crypto keys
 
         let cli1 = TestBaseTwoPeer::get_cli(port);
-        let cli2 = TestBaseTwoPeer::get_cli(port+1);
+        let cli2 = TestBaseTwoPeer::get_cli(port + 1);
 
         TestBaseTwoPeer {
             test_path: PathBuf::from(test_path),
@@ -71,7 +71,7 @@ impl TestBaseTwoPeer {
             p1_thread: Some(p1_thread),
             p2_thread: Some(p2_thread),
             cli1,
-            cli2
+            cli2,
         }
     }
 
@@ -82,7 +82,7 @@ impl TestBaseTwoPeer {
     }
 
     /// Send exit command to all peers
-    pub fn shutdown_peers(&mut self){
+    pub fn shutdown_peers(&mut self) {
         self.cli1.exit().unwrap();
         self.cli2.exit().unwrap();
         wait_for_count(&self.rx, 2, time::Duration::from_secs(5));
@@ -92,9 +92,9 @@ impl TestBaseTwoPeer {
         let p2 = self.p2_thread.take();
         p2.unwrap().join().unwrap();
     }
-    
+
     /// Shutdown and restart peers
-    pub fn restart_peers(&mut self){
+    pub fn restart_peers(&mut self) {
         self.shutdown_peers();
 
         let (tx, rx) = mpsc::channel::<bool>();
@@ -122,7 +122,7 @@ impl TestBaseTwoPeer {
         self.p2_thread = Some(p2_thread);
 
         let cli1 = TestBaseTwoPeer::get_cli(self.port);
-        let cli2 = TestBaseTwoPeer::get_cli(self.port+1);
+        let cli2 = TestBaseTwoPeer::get_cli(self.port + 1);
         self.cli1 = cli1;
         self.cli2 = cli2;
         self.rx = rx;
@@ -134,7 +134,7 @@ impl TestBaseTwoPeer {
     /// 4. Sync folders should be same at end
     pub fn up_down(&mut self, num: i32) -> Result<(), Box<dyn Error>> {
         init_logger();
-        let fname = String::from(format!("sync0/f{}.txt",num));
+        let fname = String::from(format!("sync0/f{}.txt", num));
         let p = Path::new(&self.test_path).join(&fname);
         write_random_file(p, 10.0);
         self.cli1.upload().unwrap();
@@ -182,7 +182,7 @@ fn integration_upload_download_once() -> Result<(), Box<dyn Error>> {
 fn integration_upload_download_three() -> Result<(), Box<dyn Error>> {
     init_logger();
     let mut base = TestBaseTwoPeer::new("integration_upload_download_three");
-    for i in 1..3{
+    for i in 1..3 {
         base.up_down(i).unwrap();
     }
     Ok(())
@@ -193,7 +193,7 @@ fn integration_upload_download_three() -> Result<(), Box<dyn Error>> {
 fn integration_upload_download_50_repeats() -> Result<(), Box<dyn Error>> {
     init_logger();
     let mut base = TestBaseTwoPeer::new("integration_upload_download_50_repeats");
-    for i in 1..50{
+    for i in 1..50 {
         base.up_down(i).unwrap();
     }
     Ok(())
@@ -237,4 +237,3 @@ fn integration_create_save_load() -> Result<(), Box<dyn Error>> {
     base.up_down(2).unwrap();
     Ok(())
 }
-

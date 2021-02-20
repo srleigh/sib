@@ -1,12 +1,12 @@
 use criterion::*;
 use sib;
 use sib::crypto::*;
+use sib::payloads::*;
 use sib::swarm::*;
 use sib::util::*;
 use std::fs::*;
-use std::time::*;
 use std::net::*;
-use sib::payloads::*;
+use std::time::*;
 
 fn default_account() -> String {
     Crypto::new("hunter2").pub_hex()

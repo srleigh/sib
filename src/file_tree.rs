@@ -58,16 +58,10 @@ impl FileTreeShardIter {
         }
     }
 
+    /// Return shard num, shard hash
     pub fn current(&mut self) -> Option<(usize, ShardHash)> {
-        if let Some((
-            _blob_hash,
-            BlobEntry {
-                size: _,
-                shards,
-                paths: _,
-            },
-        )) = self.file_tree.blobs.iter().nth(self.blob_idx)
-        {
+        if let Some((_key, blob_entry)) = self.file_tree.blobs.iter().nth(self.blob_idx) {
+            let ref shards = blob_entry.shards;
             if let Some(shard_hash) = shards.iter().nth(self.shard_idx) {
                 return Some((self.shard_idx, shard_hash.clone()));
             }
@@ -99,15 +93,8 @@ impl Iterator for FileTreeShardIter {
         }
 
         loop {
-            if let Some((
-                _blob_hash,
-                BlobEntry {
-                    size: _,
-                    shards,
-                    paths: _,
-                },
-            )) = self.file_tree.blobs.iter().nth(self.blob_idx)
-            {
+            if let Some((_key, blob_entry)) = self.file_tree.blobs.iter().nth(self.blob_idx) {
+                let ref shards = blob_entry.shards;
                 if let Some(shard_hash) = shards.iter().nth(self.shard_idx) {
                     return Some((self.shard_idx, shard_hash.clone()));
                 } else {
@@ -120,6 +107,67 @@ impl Iterator for FileTreeShardIter {
         }
     }
 }
+
+#[derive(Clone)]
+pub struct FileTreeChunkIter {
+    pub shard_iter: FileTreeShardIter,
+    chunk_idx: usize,
+    is_first: bool,
+}
+
+impl FileTreeChunkIter {
+    pub fn new(file_tree: FileTree) -> FileTreeChunkIter {
+        let shard_iter = FileTreeShardIter {
+            file_tree,
+            blob_idx: 0,
+            shard_idx: 0,
+            is_first: true,
+        };
+        FileTreeChunkIter {
+            shard_iter,
+            chunk_idx: 0,
+            is_first: true,
+        }
+    }
+
+    /// Return shard num, shard hash, chunk num
+    pub fn current(&mut self) -> Option<(usize, ShardHash, usize)> {
+        if let Some((shard_idx, shard_hash)) = self.shard_iter.current() {
+            return Some((shard_idx, shard_hash, self.chunk_idx));
+        }
+        None
+    }
+
+    pub fn reset(&mut self) {
+        self.shard_iter.reset();
+        self.chunk_idx = 0;
+    }
+
+    /// Progress iterator to next shard
+    pub fn next_shard(&mut self) {
+        self.shard_iter.next();
+        self.chunk_idx = 0;
+        self.is_first = true;
+    }
+
+    /// Iterate all shards in file tree
+    ///
+    /// Will not iterate to the next shard because this iterator does not know how many chunks are
+    /// in each shard.  When all we get to the last chunk in the shard call iter.next_shard().
+    /// Return shard num, shard hash, chunk num
+    pub fn next(&mut self) -> Option<(usize, ShardHash, usize)> {
+        if let Some((shard_idx, shard_hash)) = self.shard_iter.current() {
+            if !self.is_first {
+                self.chunk_idx += 1;
+            } else {
+                self.is_first = false;
+            }
+            return Some((shard_idx, shard_hash, self.chunk_idx));
+        }
+        None
+    }
+}
+
 
 #[cfg(test)]
 mod test {

@@ -4,7 +4,7 @@ use crate::crypto::Crypto;
 use crate::payloads::SaveChunk;
 use crate::reed_solomon::RSEnoder;
 use crate::util::{random_string, sha256_file, ShardHash, CHUNK_SIZE};
-use log::{error, debug, info, trace, warn};
+use log::{debug, error, info, trace, warn};
 use std::collections::HashMap;
 use std::fs::{create_dir_all, read, remove_dir_all, remove_file, write, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -168,7 +168,7 @@ pub struct Shards {
     shards: Arc<RwLock<HashMap<ShardHash, Shard>>>,
     account_path: PathBuf,
     // Can't clone key
-    key: Arc<Crypto>,  // TODO why is this even here????
+    key: Arc<Crypto>, // TODO why is this even here????
 }
 
 impl Shards {
@@ -185,16 +185,16 @@ impl Shards {
     /// Try to load any shards from store folder
     fn load_all_from_store(&mut self, account_path: &Path) {
         let store_path = Path::new(&account_path).join("store");
-        if !store_path.exists(){
+        if !store_path.exists() {
             return;
         }
         let shard_paths: Vec<PathBuf> = std::fs::read_dir(store_path)
             .unwrap()
             .filter_map(Result::ok)
-            .filter(|x| !x.path().ends_with("_c"))  // ignore chunk files
+            .filter(|x| !x.path().ends_with("_c")) // ignore chunk files
             .map(|x| x.path())
             .collect();
-        for path in shard_paths{
+        for path in shard_paths {
             if let Some(fname) = path.file_name() {
                 let hash: ShardHash = fname.to_string_lossy().to_string();
                 self.init_shard(0, hash);

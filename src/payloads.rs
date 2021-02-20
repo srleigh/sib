@@ -1,6 +1,6 @@
-use crate::crypto::Crypto;
-use crate::util::{ShardHash, AccountKey, PeerKey};
 use crate::accounts::AccountConfig;
+use crate::crypto::Crypto;
+use crate::util::{AccountKey, PeerKey, ShardHash};
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 
@@ -51,7 +51,7 @@ pub enum Payload {
     Head(Head),
     Relay(Relay),
     Connections(Connections),
-    AccountUpdate(AccountUpdate),  // TODO this
+    AccountUpdate(AccountUpdate), // TODO this
 }
 
 pub fn payload_to_str(payload: &Payload) -> String {
@@ -151,17 +151,17 @@ pub struct PeerId {
     pub addr: SocketAddr,
 }
 
-
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
-pub enum Download { 
-    Init(AccountKey),    /// Start downloading this account
-    RequestStatus(AccountKey),     /// CLI requests status of download
+pub enum Download {
+    Init(AccountKey),
+    /// Start downloading this account
+    RequestStatus(AccountKey),
+    /// CLI requests status of download
     StatusNotStarted(),
     StatusPending(),
     StatusDone(),
     StatusFailed(),
 }
-
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum Verify {
@@ -193,7 +193,7 @@ pub struct SaveChunk {
     pub hash: ShardHash,
     pub shard_size: u64,
     pub chunk_idx: u64,
-    pub data: Vec<u8>,  // serde can't do arrays??
+    pub data: Vec<u8>, // serde can't do arrays??
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]

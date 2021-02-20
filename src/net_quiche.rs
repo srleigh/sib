@@ -278,7 +278,7 @@ impl Net {
             .set_application_protos(b"\x05hq-29\x05hq-28\x05hq-27\x08http/0.9")
             .unwrap();
         config.set_max_idle_timeout(20000); // 20 sec
-        //config.set_max_idle_timeout(5000);  // 5 sec  // TODO use above for release.  5 is for faster test
+                                            //config.set_max_idle_timeout(5000);  // 5 sec  // TODO use above for release.  5 is for faster test
         config.set_max_recv_udp_payload_size(MAX_DATAGRAM_SIZE);
         config.set_max_send_udp_payload_size(MAX_DATAGRAM_SIZE);
         config.set_initial_max_data(10_000_000);
@@ -354,10 +354,11 @@ impl Net {
         // der file is needed for verifying a peer.
         // quiche connection.peer_cert() is der format.
         // A peer will sign his der and send that to the other peer as verification.
-        if !cert_path.exists() || !key_path.exists() || !der_path.exists(){
+        if !cert_path.exists() || !key_path.exists() || !der_path.exists() {
             let _ = create_dir_all(cert_path.parent().unwrap());
             let subject_alt_names = vec![String::from("sib")];
             let cert = generate_simple_self_signed(subject_alt_names).unwrap();
+            info!("Generating new peer certificate");
             trace!("New cert:\n{}", cert.serialize_pem().unwrap());
             trace!("New key:\n{}", cert.serialize_private_key_pem());
             write(&cert_path, &cert.serialize_pem().unwrap()).expect("Failed to write cert file");
@@ -449,10 +450,12 @@ impl Net {
     }
 
     /// Format network status as nice string
+    ///
+    /// Prints nince table of packet information for each connection
     pub fn status(&mut self) -> String {
-        let mut status = String::from("Net status\n");
+        let mut status = String::from("Net status");
         status.push_str(&format!(
-            "  {:^20} | {:^7} | {:^7} | {:^6} | {:^7} | {:^10} | {:^10} |\n",
+            "\n  {:^20} | {:^7} | {:^7} | {:^6} | {:^7} | {:^10} | {:^10} |",
             "addr", "recv", "sent", "lost", "rtt[ms]", "cwnd", "rate[Mbps]"
         ));
         let mut total = quiche::Stats {
@@ -466,7 +469,7 @@ impl Net {
         for (addr, ref mut conn_state) in self.quic_connections.iter_mut() {
             let stats = conn_state.conn.stats();
             status.push_str(&format!(
-                "  {:20?} | {:>7?} | {:>7?} | {:>6?} | {:>7?} | {:>10?} | {:>10.3?} |\n",
+                "\n  {:20?} | {:>7?} | {:>7?} | {:>6?} | {:>7?} | {:>10?} | {:>10.3?} |",
                 addr,
                 stats.recv,
                 stats.sent,
@@ -481,7 +484,7 @@ impl Net {
             total.delivery_rate += stats.delivery_rate;
         }
         status.push_str(&format!(
-            "  {:^20} | {:>7?} | {:>7?} | {:>6?} | {:>7} | {:>10} | {:>10.3?} |\n",
+            "\n  {:^20} | {:>7?} | {:>7?} | {:>6?} | {:>7} | {:>10} | {:>10.3?} |",
             "total",
             total.recv,
             total.sent,

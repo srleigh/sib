@@ -22,7 +22,13 @@ impl Swarm {
         let mut peers: Vec<Peer> = vec![];
         for pnum in 0..num_peers {
             let peer_string = Crypto::new(pnum.to_string()).pub_hex();
-            peers.push(Peer::new_default_test(&test_path, peer_string, num_peers, port_offset, pnum as i16));
+            peers.push(Peer::new_default_test(
+                &test_path,
+                peer_string,
+                num_peers,
+                port_offset,
+                pnum as i16,
+            ));
         }
         let mut s = Swarm { peers, test_path };
         s.cycle(10); // make quic connections

@@ -22,7 +22,7 @@ impl PeerIds {
         let mut pids = PeerIds { ids: vec![] };
 
         for i in 0..num_peers {
-            pids.add(Crypto::new(i.to_string()).pub_hex(), home_addr(port_offset+i as u16));
+            pids.add(Crypto::new(i.to_string()).pub_hex(), home_addr(port_offset + i as u16));
         }
         pids
     }

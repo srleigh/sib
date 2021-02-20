@@ -72,16 +72,19 @@ pub fn tree_compare<P: AsRef<Path>>(path1: P, path2: P) {
         let paths: Vec<PathBuf> = WalkDir::new(&path)
             .into_iter()
             .filter_map(Result::ok)
-            .filter(|x| !x.path().starts_with(&sib_path))  // ignore sib folder
-            .map(|x| { PathBuf::from(x.path()) })
+            .filter(|x| !x.path().starts_with(&sib_path)) // ignore sib folder
+            .map(|x| PathBuf::from(x.path()))
             .collect();
-        let hashes: Vec<String> = paths.iter()
+        let hashes: Vec<String> = paths
+            .iter()
             .filter(|x| x.is_file())
             .map(|x| {
                 let file = File::open(x).expect("Failed to read path while staging shard");
                 sha256_file(&file)
-            }).collect();
-        let names: Vec<String> = paths.into_iter()
+            })
+            .collect();
+        let names: Vec<String> = paths
+            .into_iter()
             .map(|x| {
                 String::from(
                     x.strip_prefix(&path)
@@ -148,9 +151,9 @@ pub const MAX_ENCODING_SHARD_SIZE: usize = 1024 * 10;
 // Max bytes of a file to encode/decode at once (to save RAM).
 pub const MAX_ENCODING_SECTION_SIZE: usize = MAX_ENCODING_SHARD_SIZE * DATA_SHARDS;
 
-pub type ShardHash = String;   // hash of a shard
-pub type AccountKey = String;  // public key for an account
-pub type PeerKey = String;     // public key for a peer
+pub type ShardHash = String; // hash of a shard
+pub type AccountKey = String; // public key for an account
+pub type PeerKey = String; // public key for a peer
 
 // Global mutable ports
 //

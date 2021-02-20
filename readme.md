@@ -59,24 +59,29 @@ Also generates perf data to view with $ perf report
 
 #### Todo
  A
-[ ] Upload and download seems capped at approx 1Mbps
 [ ] Some speed limit on new chunk requests.  In-flight request limit?
+    Make in-flight chunk request buffers for each peer.  Only request
+    more chunks from from peers that don't have too many in-flight requests.
+    In local_fs.get_next_download() will have to track next downloads per peer.
 [ ] fix windows integration test
 [ ] setup real relay peer on holtzner vps ? 
  B
-[ ] integration tests with 8 peers
+[ ] integration tests
+    [ ] with 8 peers
+    [ ] relay
+    [ ] peer discovery
+    [ ] non standard password
+    [ ] sporadically connecting/missing peer
 [ ] authenticate more important payload commands
     [ ] clean
     [ ] verify
-[ ] test more error cases
-  [ ] sporadically connecting peer
 [ ] STUN server.  (Use irc channel as backup STUN signal server?)
 [ ] split file tree in to list of shards and encrypt the rest
 [ ] show download status
 [ ] show upload status
-[ ] can select how many parity shards for each account
 [ ] Checkout should not overwrite local changes (make copy with slightly different name)
  C
+[ ] can select how many parity shards for each account
 [ ] broadcast channel safer
 [ ] Quic protocol encryption
 [ ] RAM gets huge sometimes (2GB).  Think it might be quic congestion window buffer
@@ -86,7 +91,7 @@ Also generates perf data to view with $ perf report
 [ ] sync command that downloads any missing shards
 [ ] transfer files from all peers at once to maximize bandwidth
 [ ] gui
-[ ] small files are really inefficient
+[ ] small files are really space inefficient
 [ ] update program automatically
 [ ] give user estimation on likelihood of total file loss
 [ ] write log to circular file
@@ -108,6 +113,8 @@ Also generates perf data to view with $ perf report
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] test more error cases
+[x] Upload and download seems capped at approx 1Mbps
 [x] If staging in progress then verify status sent to cli is: pending
 [x] Upload cli commmand should work like download command.  Continually polls for verification
 [x] crash: send upload, then download command to same peer
@@ -136,7 +143,7 @@ Also generates perf data to view with $ perf report
 [x] large files suck.  Uploading 1GB file uses tonnes of RAM.
     breakup large files into chunks.  chunk size is parameter (eg. start with 100MB).  Chunks
     should be able to easily fit into RAM.
-[x] move socket recv_form to separate thread.  System call is really really slow (better: use Mio)
+[x] move socket recvform to separate thread.  System call is really really slow (better: use Mio)
 [x] show network status
 [x] test on windows?
 [x] upload should automatically send verification
