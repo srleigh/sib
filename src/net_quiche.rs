@@ -12,7 +12,7 @@ const MAX_DATAGRAM_SIZE: usize = 1350;
 struct ConnectionState {
     conn: std::pin::Pin<Box<quiche::Connection>>,
     is_server: bool,
-    to_send: Vec<u8>,  // Tried using VecDeque here but it was leaking a lot for some reason
+    to_send: VecDeque<u8>,  // Tried using VecDeque here but it was leaking a lot for some reason
     received: VecDeque<u8>,
     next_timeout: Option<Instant>,
 }
@@ -26,7 +26,7 @@ impl ConnectionState {
         ConnectionState {
             conn,
             is_server,
-            to_send: Vec::new(),
+            to_send: VecDeque::new(),
             received: VecDeque::new(),
             next_timeout,
         }
@@ -229,16 +229,16 @@ impl Net {
                 if !conn_state.conn.is_established() || conn_state.to_send.len() == 0 {
                     continue;
                 }
-                //let to_send = conn_state.to_send.make_contiguous();
+                let to_send = conn_state.to_send.make_contiguous();
                 //let to_send = conn_state.to_send;
                 // this is needed because without this tests break because reasons
                 let stream_id = 4 + (conn_state.is_server as u64);
-                //trace!("{:?}", to_send);
-                //let bytes_sent = conn_state.conn.stream_send(stream_id, &to_send, false).unwrap();
-                let bytes_sent = conn_state.conn.stream_send(stream_id, &conn_state.to_send, false).unwrap();
-                //conn_state.to_send.drain(0..bytes_sent);
-                let remaining_bytes = conn_state.to_send.split_off(bytes_sent);
-                conn_state.to_send = remaining_bytes;
+                trace!("{:?}", to_send);
+                let bytes_sent = conn_state.conn.stream_send(stream_id, &to_send, false).unwrap();
+                //let bytes_sent = conn_state.conn.stream_send(stream_id, &conn_state.to_send, false).unwrap();
+                conn_state.to_send.drain(0..bytes_sent);
+                //let remaining_bytes = conn_state.to_send.split_off(bytes_sent);
+                //conn_state.to_send = remaining_bytes;
                 action = true;
             }
         }
@@ -385,7 +385,7 @@ impl Net {
     ///
     /// Never fails (as long as the connection actually exists), but the data may wait in a queue
     /// until connection is made or congestion is reduced.
-    pub fn send_quic_packet(&mut self, mut data: Vec<u8>, addr: SocketAddr) {
+    pub fn send_quic_packet(&mut self, data: Vec<u8>, addr: SocketAddr) {
 //        let mut new_queue: VecDeque<u8> = VecDeque::new();
 //        new_queue.append(&mut VecDeque::from((data.len() as u16).to_be_bytes().to_vec()));
 //        new_queue.append(&mut VecDeque::from(data.to_vec()));
@@ -401,28 +401,31 @@ impl Net {
 
             //let mut data_len_vec = (data.len() as u16).to_be_bytes().to_vec();
             let data_len_array = (data.len() as u16).to_be_bytes();
-            conn_state.to_send.push(data_len_array[0]);
-            conn_state.to_send.push(data_len_array[1]);
+            //conn_state.to_send.push(data_len_array[0]);
+            //conn_state.to_send.push(data_len_array[1]);
+            conn_state.to_send.push_back(data_len_array[0]);
+            conn_state.to_send.push_back(data_len_array[1]);
+            let mut data_deque: VecDeque<u8> = VecDeque::from(data);
 
-            conn_state.to_send.append(&mut data);
+            conn_state.to_send.append(&mut data_deque);
 
             //conn_state.to_send.append(&mut new_queue);
             if !conn_state.conn.is_established() {
                 error!("Tried to send data over unestablished connection");
                 return;
             }
-            //let to_send = conn_state.to_send.make_contiguous();
+            let to_send = conn_state.to_send.make_contiguous();
             //let to_send = conn_state.to_send;
             // this is needed because without this tests break because reasons
             let stream_id = 4 + (conn_state.is_server as u64);
             //trace!("{:?}", to_send);
 //            let len = conn_state.to_send.len();
 //            error!("to_send size: {}", len);
-            //let bytes_sent = conn_state.conn.stream_send(stream_id, &to_send, false).unwrap();
-            let bytes_sent = conn_state.conn.stream_send(stream_id, &conn_state.to_send, false).unwrap();
-            //conn_state.to_send.drain(0..bytes_sent);
-            let remaining_bytes = conn_state.to_send.split_off(bytes_sent);
-            conn_state.to_send = remaining_bytes;
+            let bytes_sent = conn_state.conn.stream_send(stream_id, &to_send, false).unwrap();
+            //let bytes_sent = conn_state.conn.stream_send(stream_id, &conn_state.to_send, false).unwrap();
+            conn_state.to_send.drain(0..bytes_sent);
+            //let remaining_bytes = conn_state.to_send.split_off(bytes_sent);
+            //conn_state.to_send = remaining_bytes;
         } else {
             self.connect(addr);
         }
