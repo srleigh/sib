@@ -276,27 +276,23 @@ impl Peer {
     /// Request chunks for any shards we need
     fn cycle_request_chunks(&mut self) {
         use crate::local_fs::RequestBy;
-        //let accounts: Vec<AccountKey> = self.accounts.accounts.keys().map(|x| x.clone()).collect();
         let congested_peers = self.get_congested_peers();
-        //for account in accounts {
-        let account = String::from("0");
-            if let Some((request_chunk, request_by, account)) = self.accounts.get_next_download(&account, &self.peer_num, &congested_peers) {
-                let addr = match request_by {
-                    RequestBy::Peer(p) => {
-                        *self.in_flight_chunk_requests.entry(p.clone()).or_insert(0)+=1;
-                        self.peer_ids.get_address(&p)
-                    },
-                    RequestBy::ShardIdx(shard_idx) => {
-                        let peer_num = self.accounts.get_peer_num(&account, shard_idx);
-                        *self.in_flight_chunk_requests.entry(peer_num.clone()).or_insert(0)+=1;
-                        self.peer_ids.get_address(&peer_num)
-                    }
-                };
-                let mut request = request_chunk.clone();
-                request.requester_peer_num = self.peer_num.clone();
-                self.send(Payload::RequestChunk(request), addr);
-            }
-        //}
+        if let Some((request_chunk, request_by, account)) = self.accounts.get_next_download(&self.peer_num, &congested_peers) {
+            let addr = match request_by {
+                RequestBy::Peer(p) => {
+                    *self.in_flight_chunk_requests.entry(p.clone()).or_insert(0)+=1;
+                    self.peer_ids.get_address(&p)
+                },
+                RequestBy::ShardIdx(shard_idx) => {
+                    let peer_num = self.accounts.get_peer_num(&account, shard_idx);
+                    *self.in_flight_chunk_requests.entry(peer_num.clone()).or_insert(0)+=1;
+                    self.peer_ids.get_address(&peer_num)
+                }
+            };
+            let mut request = request_chunk.clone();
+            request.requester_peer_num = self.peer_num.clone();
+            self.send(Payload::RequestChunk(request), addr);
+        }
     }
 
     /// Our peer id info is broadcast every 5 seconds in case LAN IPs change

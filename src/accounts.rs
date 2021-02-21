@@ -143,18 +143,9 @@ impl Accounts {
         None
     }
 
-    pub fn get_next_download(&mut self, account_num: &str, peer_num: &str, congested_peers: &Vec<PeerKey>) -> Option<(RequestChunk, RequestBy, AccountKey)> {
-        let my_shards = self.get_shards(account_num, peer_num);
-        let congested_shards = {
-            let mut shards = string_to_vec_bool("00000000");
-            for p in congested_peers.iter(){
-                let peer_shards = self.get_shards(account_num, p);
-                vec_bool_or(&mut shards, &peer_shards);
-            }
-            shards
-        };
+    pub fn get_next_download(&mut self, peer_num: &str, congested_peers: &Vec<PeerKey>) -> Option<(RequestChunk, RequestBy, AccountKey)> {
         for (account_id, account) in self.accounts.iter_mut(){
-            let next_download = account.local_fs.get_next_download(&my_shards, &congested_shards);
+            let next_download = account.get_next_download(peer_num, congested_peers);
             if let Some((chunk, request_by)) = next_download {
                 return Some((chunk, request_by, account_id.clone()));
             }
@@ -268,7 +259,8 @@ impl Accounts {
         if let Some(ref mut account) = self.accounts.get_mut(account_id) {
             account.local_fs.clean(&my_shards);
         }
-        error!("Tried to clean shards but could not find account.\n Account: {}", account_id);
+        // TODO this error is hit a lot
+        //error!("Tried to clean shards but could not find account.\n Account: {}", account_id);
     }
 
     pub fn is_staging(&self, account_id: &str) -> bool {
@@ -328,6 +320,19 @@ impl Account {
             account_path: PathBuf::from(account_path),
             verification: Account::empty_verification(),
         }
+    }
+
+    pub fn get_next_download(&mut self, peer_num: &str, congested_peers: &Vec<PeerKey>) -> Option<(RequestChunk, RequestBy)> {
+        let my_shards = self.get_shards(peer_num);
+        let congested_shards = {
+            let mut shards = string_to_vec_bool("00000000");
+            for p in congested_peers.iter(){
+                let peer_shards = self.get_shards(p);
+                vec_bool_or(&mut shards, &peer_shards);
+            }
+            shards
+        };
+        self.local_fs.get_next_download(&my_shards, &congested_shards)
     }
 
     pub fn is_time_to_verify(&self) -> bool {
