@@ -39,7 +39,7 @@ pub struct Peer {
     // We don't want too many requests out at once clogging buffers.
     // Not really important which chunks were requested,
     // only approx number of inflight requests.
-    in_flight_chunk_requests: HashMap<PeerKey, u64>,
+    in_flight_chunk_requests: HashMap<PeerKey, u32>,
 }
 
 impl Peer {
@@ -262,11 +262,11 @@ impl Peer {
         cycle_event
     }
 
-    /// Get list of peers with more than 10 outstanding chunk requests
+    /// Get list of peers with more than NUM_REQUESTS_CONGESTED outstanding chunk requests
     fn get_congested_peers(&self) -> Vec<PeerKey>{
         let mut congested_peers = Vec::new();
         for (peer, num_requests) in self.in_flight_chunk_requests.iter(){
-            if *num_requests > 10 {
+            if *num_requests > crate::tune::NUM_REQUESTS_CONGESTED {
                 congested_peers.push(peer.clone());
             }
         }
@@ -984,6 +984,38 @@ mod test {
         swarm.peers[0].send(pay, addr);
         swarm.cycle(1);
         // not really sure how to verify, but last time I tried it worked...
+        Ok(())
+    }
+
+    // Ensure we stop requesting chunks if there are too manny pending requests
+    #[test]
+    fn congestion() -> Result<(), Box<dyn Error>> {
+        init_logger();
+        let mut swarm = Swarm::new("test_peer_congestion", 2);
+        let large_string = random_string(5000.0); // 5MB, at 500B per request that is 100 requests
+        write("./test_peer_congestion/sync0/test.txt", large_string)?;
+        swarm.peers[0].process_upload(accnt("hunter2"));
+        swarm.cycle_until_verify(accnt("hunter2"));
+        swarm.peers[1].accounts.begin_download(&accnt("hunter2"));
+        swarm.cycle(10);  // let first chunk of all shards transfer
+        for _ in 0..20{
+            swarm.peers[1].cycle();
+        }
+        let first_in_flight_packets = {
+            let (_, val) = swarm.peers[1].in_flight_chunk_requests.iter().next().unwrap();
+            *val
+        };
+        swarm.peers[1].cycle();
+        let (_, second_in_flight_packets) = swarm.peers[1].in_flight_chunk_requests.iter().next().unwrap();
+        assert!(*second_in_flight_packets>10);
+        assert!(*second_in_flight_packets == first_in_flight_packets);
+        swarm.cycle_until_download();
+        let (_peer_num, in_flight_packets) = swarm.peers[1].in_flight_chunk_requests.iter().next().unwrap();
+        assert!(*in_flight_packets==0);
+        tree_compare(
+            "./test_peer_congestion/sync0",
+            "./test_peer_congestion/sync1",
+        );
         Ok(())
     }
 }

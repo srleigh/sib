@@ -143,24 +143,9 @@ pub fn init_logger() {
         .start(log::LevelFilter::Trace);
 }
 
-/// Size of chunks of data that will be transfered over network
-pub const CHUNK_SIZE: usize = 512;
-
-/// Number of data shards for RS Encoding
-pub const DATA_SHARDS: usize = 4;
-/// Number of parity shards for RS Encoding
-pub const PARITY_SHARDS: usize = 4;
-/// Number of total shards for RS Encoding
-pub const NUM_SHARDS: usize = DATA_SHARDS + PARITY_SHARDS;
-// Only encode/decode shards of max this size.  Any larger shards will be encoded/decoded in multiple
-// steps to reduce RAM usage.
-pub const MAX_ENCODING_SHARD_SIZE: usize = 1024 * 10;
-// Max bytes of a file to encode/decode at once (to save RAM).
-pub const MAX_ENCODING_SECTION_SIZE: usize = MAX_ENCODING_SHARD_SIZE * DATA_SHARDS;
-
-pub type ShardHash = String; // hash of a shard
-pub type AccountKey = String; // public key for an account
-pub type PeerKey = String; // public key for a peer
+pub type ShardHash = String;   // hash of a shard
+pub type AccountKey = String;  // public key for an account
+pub type PeerKey = String;     // public key for a peer
 
 // Global mutable ports
 //

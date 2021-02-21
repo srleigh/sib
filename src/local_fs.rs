@@ -1,7 +1,8 @@
 use crate::file_tree::{BlobEntry, FileTree, FileTreeShardIter, FileTreeChunkIter};
 use crate::payloads::{Head, RequestChunk, SaveChunk};
 use crate::shard::{Shard, Shards};
-use crate::util::{setup_logger, string_to_vec_bool, ShardHash, PeerKey, NUM_SHARDS};
+use crate::tune::NUM_SHARDS;
+use crate::util::{setup_logger, string_to_vec_bool, ShardHash, PeerKey};
 use log::{debug, error, info, trace, warn};
 use std::collections::{HashMap, HashSet};
 use std::fs::{read, read_dir, read_to_string, write, File};
@@ -203,6 +204,9 @@ impl LocalFS {
 
     /// True when downloading and checkout just finished
     pub fn cycle(&mut self, tick: u64) -> bool {
+        if tick % 1000 == 0 {
+            self.shards.flush_all();
+        }
         if tick % 20 != 0 {
             return false;
         }
@@ -497,7 +501,7 @@ impl LocalFS {
                     .iter()
                     .filter(|x| self.shards.all_chunks_received(x))
                     .count();
-                if received_shards < crate::util::DATA_SHARDS {
+                if received_shards < crate::tune::DATA_SHARDS {
                     return false;
                 }
             }
@@ -533,7 +537,7 @@ impl LocalFS {
     }
 
     pub fn save_chunk(&mut self, chunk: SaveChunk) {
-        use crate::util::CHUNK_SIZE;
+        use crate::tune::CHUNK_SIZE;
         self.shards.save_chunk(chunk.clone());
         match self.download_state {
             DownloadState::FileTree(ref mut file_tree_state) => {

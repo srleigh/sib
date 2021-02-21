@@ -1,4 +1,4 @@
-use crate::util::{DATA_SHARDS, MAX_ENCODING_SECTION_SIZE, MAX_ENCODING_SHARD_SIZE, PARITY_SHARDS};
+use crate::tune::{DATA_SHARDS, MAX_ENCODING_SECTION_SIZE, MAX_ENCODING_SHARD_SIZE, PARITY_SHARDS};
 use reed_solomon_erasure::galois_8::ReedSolomon;
 use reed_solomon_erasure::shards;
 use std::fs::File;

@@ -1,0 +1,24 @@
+/// This file has the main tunable parameters of the whole program
+
+/// Size of chunks of data that will be transfered over network
+pub const CHUNK_SIZE: usize = 512;
+
+/// Number of data shards for RS Encoding
+pub const DATA_SHARDS: usize = 4;
+
+/// Number of parity shards for RS Encoding
+pub const PARITY_SHARDS: usize = 4;
+
+/// Number of total shards for RS Encoding
+pub const NUM_SHARDS: usize = DATA_SHARDS + PARITY_SHARDS;
+
+/// Only encode/decode shards of max this size.  Any larger shards will be encoded/decoded in multiple
+/// steps to reduce RAM usage. [bytes]
+pub const MAX_ENCODING_SHARD_SIZE: usize = 1024 * 10;
+
+/// Max bytes of a file to encode/decode at once (to save RAM).
+pub const MAX_ENCODING_SECTION_SIZE: usize = MAX_ENCODING_SHARD_SIZE * DATA_SHARDS;
+
+/// Number of chunk requests in flight before peer is considered congested
+pub const NUM_REQUESTS_CONGESTED: u32 = 10;
+

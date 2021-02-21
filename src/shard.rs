@@ -3,7 +3,8 @@ use crate::compress::Compress;
 use crate::crypto::Crypto;
 use crate::payloads::SaveChunk;
 use crate::reed_solomon::RSEnoder;
-use crate::util::{random_string, sha256_file, ShardHash, CHUNK_SIZE};
+use crate::tune::CHUNK_SIZE;
+use crate::util::{random_string, sha256_file, ShardHash};
 use log::{debug, error, info, trace, warn};
 use std::collections::HashMap;
 use std::fs::{create_dir_all, read, remove_dir_all, remove_file, write, File, OpenOptions};
@@ -230,7 +231,7 @@ impl Shards {
         // RS-encode
         let mut temp_shard_paths: Vec<PathBuf> = Vec::new();
         let mut temp_shard_files: Vec<File> = Vec::new();
-        for i in 0..(crate::util::DATA_SHARDS + crate::util::PARITY_SHARDS) {
+        for i in 0..(crate::tune::DATA_SHARDS + crate::tune::PARITY_SHARDS) {
             let temp_shard_f_name = temp_file_name.clone() + "_" + &i.to_string();
             let (temp_shard_path, temp_shard_file) = self.temp_io_file(&temp_shard_f_name);
             temp_shard_paths.push(temp_shard_path);
@@ -281,7 +282,7 @@ impl Shards {
                 shard_files.push(None);
                 continue;
             }
-            // This circumvents the shard management kinda.  Eg. someone could delete this shard in
+            // TODO This circumvents the shard management kinda.  Eg. someone could delete this shard in
             // the mean time.  Possible to get file reference from shard?
             self.flush(&shard_hash);
             let shard_path = Path::new(&self.account_path).join(String::from("store/") + &shard_hash);
@@ -414,6 +415,12 @@ impl Shards {
             return shard.get_size();
         }
         return 0; // todo return option instead
+    }
+
+    pub fn flush_all(&mut self) {
+        for (_, shard) in self.shards.write().unwrap().iter_mut() {
+            shard.close();
+        }
     }
 
     /// Flush buffered shard data into shard file
