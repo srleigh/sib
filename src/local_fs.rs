@@ -204,9 +204,6 @@ impl LocalFS {
 
     /// True when downloading and checkout just finished
     pub fn cycle(&mut self, tick: u64) -> bool {
-        if tick % 1000 == 0 {
-            self.shards.flush_all();
-        }
         if tick % 20 != 0 {
             return false;
         }
@@ -586,6 +583,7 @@ impl LocalFS {
                 }
             })
             .count();
+        self.shards.flush_all();
     }
 
     pub fn get_chunk(&mut self, hash: ShardHash, chunk_idx: u64, account: String) -> Option<SaveChunk> {
