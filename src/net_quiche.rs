@@ -12,7 +12,7 @@ const MAX_DATAGRAM_SIZE: usize = 1350;
 struct ConnectionState {
     conn: std::pin::Pin<Box<quiche::Connection>>,
     is_server: bool,
-    to_send: VecDeque<u8>,  // Tried using VecDeque here but it was leaking a lot for some reason
+    to_send: VecDeque<u8>,
     received: VecDeque<u8>,
     next_timeout: Option<Instant>,
 }

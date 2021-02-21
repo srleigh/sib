@@ -51,37 +51,43 @@
 - checkout and staging happends in own thread
 - each peer connection gets his own tokio task?
 
-#### Profiling
+#### CPU Profiling
 Generate flamegraph eg.
 $ sudo sysctl -w kernel.perf_event_paranoid=1
 $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
 Also generates perf data to view with $ perf report
 
+#### Heap Profiling
+Setup representative scenario and run sib with Heaptrack:
+$ heaptrack sib --server -n0
+$ heaptrack_gui
+
 #### Todo
  A
-[ ] RAM usage while uploading/downloading can be huge.
-    Seems to only happen with very big files.  Eg. 0.4GB consumes almost no RAM, but 1.7GB takes up 2GB per peer
-[ ] Network transfer of large files is really slow.
-    Likely either caused by congestion control or flushing local FS periodically.
 [ ] fix windows integration test
-[ ] setup real relay peer on holtzner vps ? 
- B
 [ ] integration tests
     [ ] with 8 peers
     [ ] relay
     [ ] peer discovery
     [ ] non standard password
     [ ] sporadically connecting/missing peer
+[ ] setup real relay peer on holtzner vps? 
+ B
 [ ] authenticate more important payload commands
     [ ] clean
     [ ] verify
 [ ] STUN server.  (Use irc channel as backup STUN signal server?)
 [ ] split file tree in to list of shards and encrypt the rest
 [ ] show download status
+    Show number of files left to download out of total
 [ ] show upload status
+    All peers should return a % for verification status.  Overall upload status is aggregate %.
 [ ] Checkout should not overwrite local changes (make copy with slightly different name)
+[ ] RAM usage for stagning spikes to approx larges staged file size
+    Not that critical because only happens very shortly, but often we want to upload files larger than available RAM
  C
-[ ] RAM on staging can get temporarily pretty big when staging large files.  Eg. try 2GB videos
+[ ] Auto restart server on crash (which I'm sure will never happen)
+[ ] fix 80 million todos I left behind
 [ ] can select how many parity shards for each account
 [ ] broadcast channel safer
 [ ] Quic protocol encryption
@@ -113,6 +119,11 @@ Also generates perf data to view with $ perf report
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] RAM on staging can get temporarily pretty big when staging large files.  Eg. try 2GB videos
+[x] RAM usage while uploading/downloading can be huge.
+    Seems to only happen with very big files.  Eg. 0.4GB consumes almost no RAM, but 1.7GB takes up 2GB per peer
+[x] Network transfer of large files is really slow.
+    Likely either caused by congestion control or flushing local FS periodically.
 [x] memory usage gets huge with huge files, even after deleting them all.  Purge shards in local_fs?
 [x] RAM gets huge sometimes (2GB).  Think it might be quic congestion window buffer
 [x] Some speed limit on new chunk requests.  In-flight request limit?
