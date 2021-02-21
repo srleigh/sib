@@ -114,12 +114,17 @@ impl Net {
     }
 
     /// Send all data from quic out socket
-    fn cycle_quic_recv(&mut self) {
+    ///
+    /// Returns true if data was transfered happened
+    fn cycle_quic_recv(&mut self) -> bool {
+        let mut action = false;
         let mut data = [0_u8; 1024 * 4];
         for (addr, ref mut conn_state) in self.quic_connections.iter_mut() {
             loop {
                 let bytes_sent = match conn_state.conn.send(&mut data) {
-                    Ok(b) => b,
+                    Ok(b) => {
+                        b
+                    }
                     Err(quiche::Error::Done) => {
                         //trace!("send done");
                         break;
@@ -129,7 +134,7 @@ impl Net {
                         break;
                     }
                 };
-
+                action = (bytes_sent>0) | action;
                 if let Some(ref s) = self.socket_quic {
                     s.send_to(&data[0..bytes_sent], *addr).unwrap();
                 } else {
@@ -137,12 +142,17 @@ impl Net {
                 }
             }
         }
+        action
     }
 
     /// Read all data from socket and forward to quic
-    fn cycle_quic_send(&mut self, sync_path: &Path) {
+    ///
+    /// Returns true if some data was transfered
+    fn cycle_quic_send(&mut self, sync_path: &Path) -> bool {
+        let mut action = false;
         while let Some((mut data, addr)) = self.recv_quic() {
             let len = data.len();
+            action = (len>0) | action;
             data.resize(1024 * 4, 0);
             if !self.quic_connections.contains_key(&addr) {
                 self.accept(addr, sync_path);
@@ -164,6 +174,7 @@ impl Net {
                 error!("Can't find quic connection {:?}", addr);
             }
         }
+        action
     }
 
     /// Read from quic stream and try to reconstruct packet
@@ -208,16 +219,18 @@ impl Net {
         None
     }
 
-    /// True if action was taken
-    pub fn cycle(&mut self, sync_path: &Path) -> bool {
+    /// Read/write socket connections and cycle QUIC until no data left to transfer
+    pub fn cycle(&mut self, sync_path: &Path) {
         trace!("quiche cycle");
-        let mut action = false;
-        self.cycle_quic_recv();
-        self.cycle_quic_send(sync_path);
+        let mut action = true;
+        while action{
+            action = false;
+            action = self.cycle_quic_send(sync_path) | action;
+            action = self.cycle_quic_stream_send() | action;
+            action = self.cycle_quic_recv() | action;
+        }
         self.cycle_timeouts();
         self.cycle_remove_closed();
-        action = action || self.cycle_quic_stream_send();
-        action
     }
 
     /// Try to send and data in send stream buffer
@@ -239,7 +252,7 @@ impl Net {
                 conn_state.to_send.drain(0..bytes_sent);
                 //let remaining_bytes = conn_state.to_send.split_off(bytes_sent);
                 //conn_state.to_send = remaining_bytes;
-                action = true;
+                action = (bytes_sent>0) | action;
             }
         }
         action
