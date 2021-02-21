@@ -222,18 +222,20 @@ impl Net {
     /// Read/write socket connections and cycle QUIC until no data left to transfer
     pub fn cycle(&mut self, sync_path: &Path) {
         trace!("quiche cycle");
+        self.cycle_timeouts();
         let mut action = true;
-        while action{
+        //while action{
             action = false;
             action = self.cycle_quic_send(sync_path) | action;
             action = self.cycle_quic_stream_send() | action;
             action = self.cycle_quic_recv() | action;
-        }
-        self.cycle_timeouts();
+        //}
         self.cycle_remove_closed();
     }
 
     /// Try to send and data in send stream buffer
+    ///
+    /// Returns true if data was transfered
     fn cycle_quic_stream_send(&mut self) -> bool {
         let mut action = false;
         let addrs: Vec<SocketAddr> = self.quic_connections.keys().map(|key| key.clone()).collect();
@@ -243,15 +245,11 @@ impl Net {
                     continue;
                 }
                 let to_send = conn_state.to_send.make_contiguous();
-                //let to_send = conn_state.to_send;
                 // this is needed because without this tests break because reasons
                 let stream_id = 4 + (conn_state.is_server as u64);
                 trace!("{:?}", to_send);
                 let bytes_sent = conn_state.conn.stream_send(stream_id, &to_send, false).unwrap();
-                //let bytes_sent = conn_state.conn.stream_send(stream_id, &conn_state.to_send, false).unwrap();
                 conn_state.to_send.drain(0..bytes_sent);
-                //let remaining_bytes = conn_state.to_send.split_off(bytes_sent);
-                //conn_state.to_send = remaining_bytes;
                 action = (bytes_sent>0) | action;
             }
         }
