@@ -12,7 +12,7 @@ const MAX_DATAGRAM_SIZE: usize = 1350;
 struct ConnectionState {
     conn: std::pin::Pin<Box<quiche::Connection>>,
     is_server: bool,
-    to_send: Vec<u8>,
+    to_send: Vec<u8>,  // Tried using VecDeque here but it was leaking a lot for some reason
     received: VecDeque<u8>,
     next_timeout: Option<Instant>,
 }
@@ -385,7 +385,7 @@ impl Net {
     ///
     /// Never fails (as long as the connection actually exists), but the data may wait in a queue
     /// until connection is made or congestion is reduced.
-    pub fn send_quic_packet(&mut self, data: &[u8], addr: SocketAddr) {
+    pub fn send_quic_packet(&mut self, mut data: Vec<u8>, addr: SocketAddr) {
 //        let mut new_queue: VecDeque<u8> = VecDeque::new();
 //        new_queue.append(&mut VecDeque::from((data.len() as u16).to_be_bytes().to_vec()));
 //        new_queue.append(&mut VecDeque::from(data.to_vec()));
@@ -399,10 +399,12 @@ impl Net {
             //let mut data_dequeue: VecDeque<u8> = VecDeque::from(data_vec);
             //conn_state.to_send.append(&mut data_dequeue);
 
-            let mut data_len_vec = (data.len() as u16).to_be_bytes().to_vec();
-            conn_state.to_send.append(&mut data_len_vec);
+            //let mut data_len_vec = (data.len() as u16).to_be_bytes().to_vec();
+            let data_len_array = (data.len() as u16).to_be_bytes();
+            conn_state.to_send.push(data_len_array[0]);
+            conn_state.to_send.push(data_len_array[1]);
 
-            conn_state.to_send.append(&mut data.to_vec());
+            conn_state.to_send.append(&mut data);
 
             //conn_state.to_send.append(&mut new_queue);
             if !conn_state.conn.is_established() {
@@ -559,13 +561,13 @@ mod test {
 
         let data_in1 = vec![1, 2, 3];
         let data_in2 = vec![4, 5];
-        quiche1.send_quic_packet(&data_in1, addr2);
-        quiche2.send_quic_packet(&data_in2, addr1);
+        quiche1.send_quic_packet(data_in1.clone(), addr2);
+        quiche2.send_quic_packet(data_in2.clone(), addr1);
         for _i in 0..5 {
             quiche1.cycle(&sync_path);
             quiche2.cycle(&sync_path);
         }
-        quiche1.send_quic_packet(&data_in2, addr2);
+        quiche1.send_quic_packet(data_in2.clone(), addr2);
         for _i in 0..5 {
             quiche1.cycle(&sync_path);
             quiche2.cycle(&sync_path);

@@ -207,7 +207,7 @@ impl Cli {
     fn send(&mut self, payload: Payload) -> Result<(), Box<dyn Error>> {
         debug!("Sending command: {:?}", payload);
         let encoded = payload.encode()?;
-        self.net.send_quic_packet(&encoded, self.peer_addr);
+        self.net.send_quic_packet(encoded, self.peer_addr);
         for _i in 0..5 {
             for _j in 0..100 {
                 self.net.cycle(&Cli::cwd());

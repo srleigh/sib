@@ -628,7 +628,7 @@ impl Peer {
         );
         let encoded = pay.encode().unwrap();
         if self.net.is_established(addr) {
-            self.net.send_quic_packet(&encoded, addr);
+            self.net.send_quic_packet(encoded, addr);
         } else {
             if let Some(peer_num) = self.peer_ids.get_peer_num_by_addr(&addr) {
                 if let Some(addr) = self.find_relay(&peer_num) {
@@ -637,7 +637,7 @@ impl Peer {
                         payload: encoded,
                     });
                     let encoded = relay_payload.encode().unwrap();
-                    self.net.send_quic_packet(&encoded, addr);
+                    self.net.send_quic_packet(encoded, addr);
                 }
             }
         }
