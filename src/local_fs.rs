@@ -376,10 +376,18 @@ impl LocalFS {
     }
 
     /// Download all remaining chunks of all shards
-    fn next_download_chunk_all(&mut self, account: String, my_shards: &Vec<bool>, congested_shards: &Vec<bool>) -> Option<(RequestChunk, RequestBy)> {
+    fn next_download_chunk_all(&mut self, account: String, my_shards: &Vec<bool>, congested_peers: &Vec<PeerKey>, congested_shards: &Vec<bool>) -> Option<(RequestChunk, RequestBy)> {
         if let DownloadState::ShardsChunksAll((ref mut chunk_iters, ref peer_num)) =
             self.download_state
         {
+            if let Some(uploading_peer) = peer_num{
+                for p in congested_peers.iter(){
+                    if p == uploading_peer{
+                        // uploading peer is congested, so can't request anything
+                        return None;
+                    }
+                }
+            }
             let mut all_requests_sent = true;
             for (current_shard, chunk_iter) in chunk_iters.iter_mut().enumerate(){
                 if congested_shards[current_shard] {
@@ -452,13 +460,13 @@ impl LocalFS {
     ///
     /// * congested_shards:  Dont request shards from any in this list.  This is useful for peer
     /// connections that are currently congested.
-    pub fn get_next_download(&mut self, my_shards: &Vec<bool>, congested_shards: &Vec<bool>) -> Option<(RequestChunk, RequestBy)> {
+    pub fn get_next_download(&mut self, my_shards: &Vec<bool>, congested_peers: &Vec<PeerKey>, congested_shards: &Vec<bool>) -> Option<(RequestChunk, RequestBy)> {
         let account_file_name = self .account_path.file_name().unwrap();
         let account: String = account_file_name.to_str().unwrap().parse().unwrap();
         match self.download_state {
             DownloadState::FileTree(_) => self.next_download_file_tree(account.clone()),
             DownloadState::ShardsChunk0(_) => self.next_download_chunk_0(account.clone(), my_shards),
-            DownloadState::ShardsChunksAll(_) => self.next_download_chunk_all(account.clone(), my_shards, congested_shards),
+            DownloadState::ShardsChunksAll(_) => self.next_download_chunk_all(account.clone(), my_shards, congested_peers, congested_shards),
             _ => None,
         }
     }

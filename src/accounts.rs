@@ -333,7 +333,7 @@ impl Account {
             }
             shards
         };
-        self.local_fs.get_next_download(&my_shards, &congested_shards)
+        self.local_fs.get_next_download(&my_shards, congested_peers, &congested_shards)
     }
 
     pub fn is_time_to_verify(&self) -> bool {

@@ -393,46 +393,24 @@ impl Net {
     /// Never fails (as long as the connection actually exists), but the data may wait in a queue
     /// until connection is made or congestion is reduced.
     pub fn send_quic_packet(&mut self, data: Vec<u8>, addr: SocketAddr) {
-//        let mut new_queue: VecDeque<u8> = VecDeque::new();
-//        new_queue.append(&mut VecDeque::from((data.len() as u16).to_be_bytes().to_vec()));
-//        new_queue.append(&mut VecDeque::from(data.to_vec()));
-
         if let Some(ref mut conn_state) = &mut self.quic_connections.get_mut(&addr) {
-            //let data_len_vec = (data.len() as u16).to_be_bytes().to_vec();
-            //let mut data_len_dequeue = VecDeque::from(data_len_vec);
-            //conn_state.to_send.append(&mut data_len_dequeue);
-
-            //let data_vec = data.to_vec();
-            //let mut data_dequeue: VecDeque<u8> = VecDeque::from(data_vec);
-            //conn_state.to_send.append(&mut data_dequeue);
-
-            //let mut data_len_vec = (data.len() as u16).to_be_bytes().to_vec();
+            // push data onto double ended queue.  Length of data preceeds data.
             let data_len_array = (data.len() as u16).to_be_bytes();
-            //conn_state.to_send.push(data_len_array[0]);
-            //conn_state.to_send.push(data_len_array[1]);
             conn_state.to_send.push_back(data_len_array[0]);
             conn_state.to_send.push_back(data_len_array[1]);
             let mut data_deque: VecDeque<u8> = VecDeque::from(data);
-
             conn_state.to_send.append(&mut data_deque);
 
-            //conn_state.to_send.append(&mut new_queue);
             if !conn_state.conn.is_established() {
                 error!("Tried to send data over unestablished connection");
                 return;
             }
             let to_send = conn_state.to_send.make_contiguous();
-            //let to_send = conn_state.to_send;
             // this is needed because without this tests break because reasons
             let stream_id = 4 + (conn_state.is_server as u64);
-            //trace!("{:?}", to_send);
-//            let len = conn_state.to_send.len();
-//            error!("to_send size: {}", len);
+            trace!("{:?}", to_send);
             let bytes_sent = conn_state.conn.stream_send(stream_id, &to_send, false).unwrap();
-            //let bytes_sent = conn_state.conn.stream_send(stream_id, &conn_state.to_send, false).unwrap();
             conn_state.to_send.drain(0..bytes_sent);
-            //let remaining_bytes = conn_state.to_send.split_off(bytes_sent);
-            //conn_state.to_send = remaining_bytes;
         } else {
             self.connect(addr);
         }
