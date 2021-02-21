@@ -327,9 +327,7 @@ impl Peer {
                 Payload::Ping => {
                     self.send(Payload::Pong, addr);
                 }
-                Payload::Pong => {
-                    warn!("[{}] Got useless Pong payload", self.log_id());
-                }
+                Payload::Pong => { }
                 Payload::Verify(v) => {
                     self.process_verify(v, addr);
                 }
@@ -489,7 +487,10 @@ impl Peer {
             }
             Verify::OverallStatusRequest(account_key) => {
                 let payload;
-                if self.accounts.verification_started(&account_key) {
+                if self.accounts.is_staging(&account_key) {
+                    payload = Verify::OverallPending(account_key.clone());
+                }
+                else if self.accounts.verification_started(&account_key) {
                     if self.accounts.all_verified(&account_key) {
                         payload = Verify::OverallSuccess(account_key.clone());
                     } else {
@@ -540,10 +541,7 @@ impl Peer {
 
     /// Have all peers returned successfull verification
     pub fn all_verified(&self, account_key: &str) -> bool {
-        if let Some(account) = self.accounts.accounts.get(account_key) {
-            return account.all_verified();
-        }
-        false
+        self.accounts.all_verified(account_key)
     }
 
     /// Peer is asking me for a chunk of data.  Send it if I have it
@@ -555,7 +553,7 @@ impl Peer {
         {
             self.send(Payload::SaveChunk(chunk), addr);
         } else {
-            error!(
+            warn!(
                 "[{}] Got request for chunk I don't have.\nRequest: {:?}\nFrom: {:?}",
                 self.log_id(),
                 request,

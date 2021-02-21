@@ -259,7 +259,7 @@ impl Accounts {
         if let Some(ref mut account) = self.accounts.get_mut(account_id) {
             account.local_fs.clean(&my_shards);
         }
-        // TODO this error is hit a lot
+        // TODO this error is hit a lot, but is not really harmful
         //error!("Tried to clean shards but could not find account.\n Account: {}", account_id);
     }
 
@@ -277,12 +277,13 @@ impl Accounts {
         if let Some(ref mut account) = self.accounts.get_mut(account_id) {
             if account.local_fs.is_staging() {
                 warn!("[{}] Already staging.  Ignoring new staging request", peer_num);
+                return;
             }
             info!("[{}] Beginning staging", peer_num[0..4].to_string());
             account.local_fs.begin_stage_parallel(peer_num);
         } else {
             error!(
-                "[{}] Tried to stage to non-existing account: {}",
+                "[{}] Tried to stage to non-existing account.\nAccount: {}",
                 peer_num[0..4].to_string(),
                 account_id
             );

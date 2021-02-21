@@ -59,10 +59,7 @@ Also generates perf data to view with $ perf report
 
 #### Todo
  A
-[ ] Some speed limit on new chunk requests.  In-flight request limit?
-    Make in-flight chunk request buffers for each peer.  Only request
-    more chunks from from peers that don't have too many in-flight requests.
-    In local_fs.get_next_download() will have to track next downloads per peer.
+[ ] memory usage gets huge with huge files, even after deleting them all.  Purge shards in local_fs?
 [ ] fix windows integration test
 [ ] setup real relay peer on holtzner vps ? 
  B
@@ -113,6 +110,10 @@ Also generates perf data to view with $ perf report
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] Some speed limit on new chunk requests.  In-flight request limit?
+    Make in-flight chunk request buffers for each peer.  Only request
+    more chunks from from peers that don't have too many in-flight requests.
+    In local_fs.get_next_download() will have to track next downloads per peer.
 [x] test more error cases
 [x] Upload and download seems capped at approx 1Mbps
 [x] If staging in progress then verify status sent to cli is: pending
@@ -164,3 +165,4 @@ Also generates perf data to view with $ perf report
 [x] reconstruct from missing shards
 [x] broadcast to discover local peers
 [x] command to add/change/update peer info
+
