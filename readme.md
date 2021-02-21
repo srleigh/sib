@@ -59,7 +59,6 @@ Also generates perf data to view with $ perf report
 
 #### Todo
  A
-[ ] memory usage gets huge with huge files, even after deleting them all.  Purge shards in local_fs?
 [ ] fix windows integration test
 [ ] setup real relay peer on holtzner vps ? 
  B
@@ -78,10 +77,10 @@ Also generates perf data to view with $ perf report
 [ ] show upload status
 [ ] Checkout should not overwrite local changes (make copy with slightly different name)
  C
+[ ] RAM on staging can get temporarily pretty big when staging large files.  Eg. try 2GB videos
 [ ] can select how many parity shards for each account
 [ ] broadcast channel safer
 [ ] Quic protocol encryption
-[ ] RAM gets huge sometimes (2GB).  Think it might be quic congestion window buffer
 [ ] Checkout should only remove files that file tree says to remove instead of all files
 [ ] sha256 calculations are expensive and it seems like we maybe do too many
 [ ] automatic download
@@ -110,6 +109,8 @@ Also generates perf data to view with $ perf report
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] memory usage gets huge with huge files, even after deleting them all.  Purge shards in local_fs?
+[x] RAM gets huge sometimes (2GB).  Think it might be quic congestion window buffer
 [x] Some speed limit on new chunk requests.  In-flight request limit?
     Make in-flight chunk request buffers for each peer.  Only request
     more chunks from from peers that don't have too many in-flight requests.

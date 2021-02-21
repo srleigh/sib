@@ -274,24 +274,31 @@ impl Peer {
     }
 
     /// Request chunks for any shards we need
+    ///
+    /// Keep sending requests until there are none left to send, or connections get congested.
     fn cycle_request_chunks(&mut self) {
         use crate::local_fs::RequestBy;
-        let congested_peers = self.get_congested_peers();
-        if let Some((request_chunk, request_by, account)) = self.accounts.get_next_download(&self.peer_num, &congested_peers) {
-            let addr = match request_by {
-                RequestBy::Peer(p) => {
-                    *self.in_flight_chunk_requests.entry(p.clone()).or_insert(0)+=1;
-                    self.peer_ids.get_address(&p)
-                },
-                RequestBy::ShardIdx(shard_idx) => {
-                    let peer_num = self.accounts.get_peer_num(&account, shard_idx);
-                    *self.in_flight_chunk_requests.entry(peer_num.clone()).or_insert(0)+=1;
-                    self.peer_ids.get_address(&peer_num)
-                }
-            };
-            let mut request = request_chunk.clone();
-            request.requester_peer_num = self.peer_num.clone();
-            self.send(Payload::RequestChunk(request), addr);
+        loop{
+            let congested_peers = self.get_congested_peers();
+            if let Some((request_chunk, request_by, account)) = self.accounts.get_next_download(&self.peer_num, &congested_peers) {
+                let addr = match request_by {
+                    RequestBy::Peer(p) => {
+                        *self.in_flight_chunk_requests.entry(p.clone()).or_insert(0)+=1;
+                        self.peer_ids.get_address(&p)
+                    },
+                    RequestBy::ShardIdx(shard_idx) => {
+                        let peer_num = self.accounts.get_peer_num(&account, shard_idx);
+                        *self.in_flight_chunk_requests.entry(peer_num.clone()).or_insert(0)+=1;
+                        self.peer_ids.get_address(&peer_num)
+                    }
+                };
+                let mut request = request_chunk.clone();
+                request.requester_peer_num = self.peer_num.clone();
+                self.send(Payload::RequestChunk(request), addr);
+            }
+            else{
+                break;
+            }
         }
     }
 
@@ -992,13 +999,13 @@ mod test {
     fn congestion() -> Result<(), Box<dyn Error>> {
         init_logger();
         let mut swarm = Swarm::new("test_peer_congestion", 2);
-        let large_string = random_string(5000.0); // 5MB, at 500B per request that is 100 requests
+        let large_string = random_string(10000.0); // 10MB, at 500B per request that is 200 requests
         write("./test_peer_congestion/sync0/test.txt", large_string)?;
         swarm.peers[0].process_upload(accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
         swarm.peers[1].accounts.begin_download(&accnt("hunter2"));
         swarm.cycle(10);  // let first chunk of all shards transfer
-        for _ in 0..20{
+        for _ in 0..50{
             swarm.peers[1].cycle();
         }
         let first_in_flight_packets = {
