@@ -59,6 +59,10 @@ Also generates perf data to view with $ perf report
 
 #### Todo
  A
+[ ] RAM usage while uploading/downloading can be huge.
+    Seems to only happen with very big files.  Eg. 0.4GB consumes almost no RAM, but 1.7GB takes up 2GB per peer
+[ ] Network transfer of large files is really slow.
+    Likely either caused by congestion control or flushing local FS periodically.
 [ ] fix windows integration test
 [ ] setup real relay peer on holtzner vps ? 
  B
