@@ -12,7 +12,7 @@ const MAX_DATAGRAM_SIZE: usize = 1350;
 struct ConnectionState {
     conn: std::pin::Pin<Box<quiche::Connection>>,
     is_server: bool,
-    to_send: VecDeque<u8>,
+    to_send: Vec<u8>,
     received: VecDeque<u8>,
     next_timeout: Option<Instant>,
 }
@@ -26,7 +26,7 @@ impl ConnectionState {
         ConnectionState {
             conn,
             is_server,
-            to_send: VecDeque::new(),
+            to_send: Vec::new(),
             received: VecDeque::new(),
             next_timeout,
         }
@@ -229,12 +229,16 @@ impl Net {
                 if !conn_state.conn.is_established() || conn_state.to_send.len() == 0 {
                     continue;
                 }
-                let to_send = conn_state.to_send.make_contiguous();
+                //let to_send = conn_state.to_send.make_contiguous();
+                //let to_send = conn_state.to_send;
                 // this is needed because without this tests break because reasons
                 let stream_id = 4 + (conn_state.is_server as u64);
-                trace!("{:?}", to_send);
-                let bytes_sent = conn_state.conn.stream_send(stream_id, &to_send, false).unwrap();
-                conn_state.to_send.drain(0..bytes_sent);
+                //trace!("{:?}", to_send);
+                //let bytes_sent = conn_state.conn.stream_send(stream_id, &to_send, false).unwrap();
+                let bytes_sent = conn_state.conn.stream_send(stream_id, &conn_state.to_send, false).unwrap();
+                //conn_state.to_send.drain(0..bytes_sent);
+                let remaining_bytes = conn_state.to_send.split_off(bytes_sent);
+                conn_state.to_send = remaining_bytes;
                 action = true;
             }
         }
@@ -387,25 +391,36 @@ impl Net {
 //        new_queue.append(&mut VecDeque::from(data.to_vec()));
 
         if let Some(ref mut conn_state) = &mut self.quic_connections.get_mut(&addr) {
-            let data_len_vec = (data.len() as u16).to_be_bytes().to_vec();
-            let mut data_len_dequeue = VecDeque::from(data_len_vec);
-            conn_state.to_send.append(&mut data_len_dequeue);
-            let data_vec = data.to_vec();
-            let mut data_dequeue: VecDeque<u8> = VecDeque::from(data_vec);
-            conn_state.to_send.append(&mut data_dequeue);
+            //let data_len_vec = (data.len() as u16).to_be_bytes().to_vec();
+            //let mut data_len_dequeue = VecDeque::from(data_len_vec);
+            //conn_state.to_send.append(&mut data_len_dequeue);
+
+            //let data_vec = data.to_vec();
+            //let mut data_dequeue: VecDeque<u8> = VecDeque::from(data_vec);
+            //conn_state.to_send.append(&mut data_dequeue);
+
+            let mut data_len_vec = (data.len() as u16).to_be_bytes().to_vec();
+            conn_state.to_send.append(&mut data_len_vec);
+
+            conn_state.to_send.append(&mut data.to_vec());
+
             //conn_state.to_send.append(&mut new_queue);
             if !conn_state.conn.is_established() {
                 error!("Tried to send data over unestablished connection");
                 return;
             }
-            let to_send = conn_state.to_send.make_contiguous();
+            //let to_send = conn_state.to_send.make_contiguous();
+            //let to_send = conn_state.to_send;
             // this is needed because without this tests break because reasons
             let stream_id = 4 + (conn_state.is_server as u64);
-            trace!("{:?}", to_send);
+            //trace!("{:?}", to_send);
 //            let len = conn_state.to_send.len();
 //            error!("to_send size: {}", len);
-            let bytes_sent = conn_state.conn.stream_send(stream_id, &to_send, false).unwrap();
-            conn_state.to_send.drain(0..bytes_sent);
+            //let bytes_sent = conn_state.conn.stream_send(stream_id, &to_send, false).unwrap();
+            let bytes_sent = conn_state.conn.stream_send(stream_id, &conn_state.to_send, false).unwrap();
+            //conn_state.to_send.drain(0..bytes_sent);
+            let remaining_bytes = conn_state.to_send.split_off(bytes_sent);
+            conn_state.to_send = remaining_bytes;
         } else {
             self.connect(addr);
         }
