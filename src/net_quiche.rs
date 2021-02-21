@@ -223,13 +223,9 @@ impl Net {
     pub fn cycle(&mut self, sync_path: &Path) {
         trace!("quiche cycle");
         self.cycle_timeouts();
-        let mut action = true;
-        //while action{
-            action = false;
-            action = self.cycle_quic_send(sync_path) | action;
-            action = self.cycle_quic_stream_send() | action;
-            action = self.cycle_quic_recv() | action;
-        //}
+        self.cycle_quic_send(sync_path);
+        self.cycle_quic_stream_send();
+        self.cycle_quic_recv();
         self.cycle_remove_closed();
     }
 

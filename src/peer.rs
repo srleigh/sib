@@ -201,6 +201,7 @@ impl Peer {
             for (_k, account) in self.accounts.accounts.iter() {
                 info!("[{}] {}", self.log_id(), account.local_fs.status());
             }
+            info!("[{}] {:?}", self.log_id(), self.in_flight_chunk_requests);
         }
     }
 
