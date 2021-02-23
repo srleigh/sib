@@ -11,13 +11,8 @@ pub struct Chunker {
 impl Chunker {
     pub fn new(size: usize, path: &Path) -> Chunker {
         let mut chunk_path = PathBuf::from(path);
-        let blob_file_name = path
-            .file_name()
-            .expect(&format!("No file found at chunk path {:?}", path))
-            .to_str()
-            .expect(&format!("Can't extract blob file name {:?}", path));
         chunk_path.pop();
-        chunk_path.push(String::from(blob_file_name) + "_c");
+        chunk_path.push(Chunker::get_blob_file_name(path) + "_c");
         if chunk_path.exists() {
             Chunker::from_path(&chunk_path)
         } else {
@@ -27,6 +22,26 @@ impl Chunker {
                 path: PathBuf::from(chunk_path),
             }
         }
+    }
+
+    pub fn get_blob_file_name(path: &Path) -> String {
+        let blob_file_name = path
+            .file_name()
+            .expect(&format!("No file found at chunk path {:?}", path))
+            .to_str()
+            .expect(&format!("Can't extract blob file name {:?}", path));
+        let mut blob_file_name: String = blob_file_name.parse().expect("Could not convert blob name to string");
+        while blob_file_name.ends_with("_c"){
+            let _ = blob_file_name.split_off(blob_file_name.len()-2);
+        }
+        blob_file_name
+    }
+
+    pub fn chunk_file_exists(path: &Path) -> bool {
+        let mut chunk_path = PathBuf::from(path);
+        chunk_path.pop();
+        chunk_path.push(Chunker::get_blob_file_name(path) + "_c");
+        return chunk_path.exists();
     }
 
     pub fn from_path(path: &Path) -> Chunker {
@@ -90,7 +105,7 @@ mod test {
 
     #[test]
     fn get_set() -> Result<(), Box<dyn Error>> {
-        //setup_logger(log::LevelFilter::Trace);
+        init_logger();
         let p = Path::new("./temp_chunker_get_set/1234");
         let _ = remove_dir_all(p.parent().unwrap());
         let mut c = Chunker::new(5000, &p);

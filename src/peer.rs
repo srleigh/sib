@@ -319,9 +319,10 @@ impl Peer {
                     continue;
                 }
                 let peer_discovery_port = peer.addr.port() + 100;
-                self.net
-                    .broadcast(&broadcast_data, peer_discovery_port)
-                    .expect("Failed to send broadcast packet");
+                let broadcast_result = self.net.broadcast(&broadcast_data, peer_discovery_port);
+                if let Err(error) = broadcast_result{
+                    error!("[{}] Failed to send broadcast packet on port: {}\nError: {:?}", self.log_id(), peer_discovery_port, error);
+                }
             }
         }
     }

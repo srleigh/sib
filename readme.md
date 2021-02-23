@@ -66,13 +66,13 @@ $ heaptrack_gui
  A
 [ ] fix windows integration test
 [ ] integration tests
-    [ ] with 8 peers
     [ ] relay
     [ ] peer discovery
     [ ] non standard password
     [ ] sporadically connecting/missing peer
 [ ] setup real relay peer on holtzner vps? 
  B
+[ ] switch quic streams regularly so we can recover from corrupt streams
 [ ] authenticate more important payload commands
     [ ] clean
     [ ] verify
@@ -119,6 +119,8 @@ $ heaptrack_gui
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] integration tests
+    [x] with 8 peers
 [x] RAM on staging can get temporarily pretty big when staging large files.  Eg. try 2GB videos
 [x] RAM usage while uploading/downloading can be huge.
     Seems to only happen with very big files.  Eg. 0.4GB consumes almost no RAM, but 1.7GB takes up 2GB per peer

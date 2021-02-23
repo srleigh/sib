@@ -19,13 +19,19 @@ pub struct Shard {
 }
 
 impl Shard {
+    /// Set shard_size = 0 to read size from shard at path
     pub fn new(shard_size: u64, path: &Path) -> Shard {
         use std::fs::metadata;
         let mut chunker;
         if shard_size == 0 {
             let metadata = metadata(&path).expect(&format!("Tried to init new shard from file, but: {:?}", path));
+            let chunk_file_existed = Chunker::chunk_file_exists(path);
             chunker = Chunker::new(metadata.len() as usize, path);
-            chunker.set_all();
+            if !chunk_file_existed {
+                // Shard file existed without chunk file.
+                // Assume it didn't come over network and we have all chunks.
+                chunker.set_all();
+            }
         } else {
             chunker = Chunker::new(shard_size as usize, path);
         }

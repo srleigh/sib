@@ -1,4 +1,4 @@
-use log::{debug, error, info, trace};
+use log::{warn, debug, error, info, trace};
 use mio::net::UdpSocket;
 use quiche::{accept, connect, Config, ConnectionId};
 use std::collections::{HashMap, VecDeque};
@@ -167,7 +167,7 @@ impl Net {
                         //trace!("recv done");
                     }
                     Err(e) => {
-                        error!("recv error {}, {:?}", addr, e);
+                        warn!("recv error {}, {:?}", addr, e);
                     }
                 };
             } else {
@@ -244,9 +244,13 @@ impl Net {
                 // this is needed because without this tests break because reasons
                 let stream_id = 4 + (conn_state.is_server as u64);
                 trace!("{:?}", to_send);
-                let bytes_sent = conn_state.conn.stream_send(stream_id, &to_send, false).unwrap();
-                conn_state.to_send.drain(0..bytes_sent);
-                action = (bytes_sent>0) | action;
+                match conn_state.conn.stream_send(stream_id, &to_send, false){
+                    Ok(bytes_sent) => {
+                        conn_state.to_send.drain(0..bytes_sent);
+                        action = (bytes_sent>0) | action;
+                    }
+                    Err(e) => error!("Quic stream_send error: {:?}", e)
+                }
             }
         }
         action

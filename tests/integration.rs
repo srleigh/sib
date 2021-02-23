@@ -9,70 +9,46 @@ use std::sync::mpsc;
 use std::{thread, time};
 
 /// Wait for a specific number of mpsc messages
-fn wait_for_count(recv: &mpsc::Receiver<bool>, count: i32, max_wait_duration: time::Duration) {
-    let mut comsumed = 0;
+fn wait_for_count(recv: &mpsc::Receiver<bool>, count: u8, max_wait_duration: time::Duration) {
+    let mut consumed = 0;
     let max_wait_time = time::Instant::now() + max_wait_duration;
     while max_wait_time > time::Instant::now() {
         if let Ok(_) = recv.try_recv() {
-            comsumed += 1;
+            consumed += 1;
         }
         thread::sleep(time::Duration::from_millis(1));
     }
-    assert_eq!(comsumed, count);
+    assert_eq!(consumed, count);
 }
 
-struct TestBaseTwoPeer {
+struct TestBase {
+    pub num_peers: u8,
     pub test_path: PathBuf,
     pub rx: mpsc::Receiver<bool>,
     pub tx: mpsc::Sender<bool>,
     pub port: u16,
-    pub p1_thread: Option<thread::JoinHandle<()>>,
-    pub p2_thread: Option<thread::JoinHandle<()>>,
-    pub cli1: Cli,
-    pub cli2: Cli,
+    pub p_thread: Vec<Option<thread::JoinHandle<()>>>,
+    pub cli: Vec<Cli>,  // Use one cli per peer so we don't waste time opening/closing connections
 }
 
-impl TestBaseTwoPeer {
-    pub fn new(test_name: &str) -> TestBaseTwoPeer {
+impl TestBase {
+    pub fn new(test_name: &str, num_peers: u8) -> TestBase {
         let test_path = Path::new(&std::env::current_dir().unwrap()).join(test_name);
         let _ = remove_dir_all(&test_path);
         create_dir_all(&test_path).unwrap();
-
         let (tx, rx) = mpsc::channel();
-        let test_path_p1 = test_path.clone();
-        let test_path_p2 = test_path.clone();
-        let tx1 = mpsc::Sender::clone(&tx);
-        let tx2 = mpsc::Sender::clone(&tx);
         let port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
-        let p1_thread = thread::spawn(move || {
-            let mut peer1 = Peer::new_default_test(&test_path_p1, Crypto::new("0").pub_hex(), 2, port, 0);
-            tx1.send(true).unwrap();
-            peer1.loop_mio_poll();
-            tx1.send(true).unwrap();
-        });
-        let p2_thread = thread::spawn(move || {
-            let mut peer2 = Peer::new_default_test(&test_path_p2, Crypto::new("1").pub_hex(), 2, port, 1);
-            tx2.send(true).unwrap();
-            peer2.loop_mio_poll();
-            tx2.send(true).unwrap();
-        });
-
-        // wait for peers to start up
-        wait_for_count(&rx, 2, time::Duration::from_secs(10)); // long startup time to generate crypto keys
-
-        let cli1 = TestBaseTwoPeer::get_cli(port);
-        let cli2 = TestBaseTwoPeer::get_cli(port + 1);
-
-        TestBaseTwoPeer {
+        let mut base = TestBase {
+            num_peers,
             test_path: PathBuf::from(test_path),
             rx,
             tx,
             port,
-            p1_thread: Some(p1_thread),
-            p2_thread: Some(p2_thread),
-            cli1,
-            cli2,
-        }
+            p_thread: Vec::new(),
+            cli: Vec::new(),
+        };
+        base.start_peers();
+        base
     }
 
     pub fn get_cli(peer_port: u16) -> Cli {
@@ -83,49 +59,43 @@ impl TestBaseTwoPeer {
 
     /// Send exit command to all peers
     pub fn shutdown_peers(&mut self) {
-        self.cli1.exit().unwrap();
-        self.cli2.exit().unwrap();
-        wait_for_count(&self.rx, 2, time::Duration::from_secs(5));
+        for i in 0..self.num_peers {
+            self.cli[i as usize].exit().unwrap();
+            //self.cli[i as usize].close_quic().unwrap();  // breaks tests when enable. Maybe makes
+            //not that much sense to close connections on peers that have just exited.
+        }
 
-        let p1 = self.p1_thread.take();
-        p1.unwrap().join().unwrap();
-        let p2 = self.p2_thread.take();
-        p2.unwrap().join().unwrap();
+        wait_for_count(&self.rx, self.num_peers, time::Duration::from_secs(5));
+
+        for i in 0..self.num_peers {
+            let p1 = self.p_thread[i as usize].take();
+            p1.unwrap().join().unwrap();
+        }
     }
 
-    /// Shutdown and restart peers
-    pub fn restart_peers(&mut self) {
-        self.shutdown_peers();
-
-        let (tx, rx) = mpsc::channel::<bool>();
-        let test_path_p1 = Path::new(&self.test_path.clone()).join("sync0");
-        let test_path_p2 = Path::new(&self.test_path.clone()).join("sync1");
-        let tx1 = mpsc::Sender::clone(&tx);
-        let tx2 = mpsc::Sender::clone(&tx);
-        let p1_thread = thread::spawn(move || {
-            let mut peer1 = Peer::new(&test_path_p1, Crypto::new("0").pub_hex());
-            tx1.send(true).unwrap();
-            peer1.loop_mio_poll();
-            tx1.send(true).unwrap();
-        });
-        let p2_thread = thread::spawn(move || {
-            let mut peer2 = Peer::new(&test_path_p2, Crypto::new("1").pub_hex());
-            tx2.send(true).unwrap();
-            peer2.loop_mio_poll();
-            tx2.send(true).unwrap();
-        });
+    /// Start peers
+    pub fn start_peers(&mut self) {
+        for i in 0..self.num_peers {
+            let test_path_p = self.test_path.clone();
+            let tx = mpsc::Sender::clone(&self.tx);
+            let num_peers = self.num_peers;
+            let port  = self.port;
+            let p_thread = thread::spawn(move || {
+                let peer_key = Crypto::new(i.to_string()).pub_hex();
+                let mut peer = Peer::new_default_test(&test_path_p, peer_key, num_peers, port, i as i16);
+                tx.send(true).unwrap();
+                peer.loop_mio_poll();
+                tx.send(true).unwrap();
+            });
+            self.p_thread.push(Some(p_thread));
+        }
 
         // wait for peers to start up
-        wait_for_count(&rx, 2, time::Duration::from_secs(10)); // long startup time to generate crypto keys
+        wait_for_count(&self.rx, self.num_peers, time::Duration::from_secs(10)); // long startup time to generate crypto keys
 
-        self.p1_thread = Some(p1_thread);
-        self.p2_thread = Some(p2_thread);
-
-        let cli1 = TestBaseTwoPeer::get_cli(self.port);
-        let cli2 = TestBaseTwoPeer::get_cli(self.port + 1);
-        self.cli1 = cli1;
-        self.cli2 = cli2;
-        self.rx = rx;
+        for i in 0..self.num_peers {
+            self.cli.push(TestBase::get_cli(self.port+i as u16));
+        }
     }
 
     /// 1. Create random files in sync folder
@@ -133,13 +103,12 @@ impl TestBaseTwoPeer {
     /// 3. Other peer downloads
     /// 4. Sync folders should be same at end
     pub fn up_down(&mut self, num: i32) -> Result<(), Box<dyn Error>> {
-        init_logger();
         let fname = String::from(format!("sync0/f{}.txt", num));
         let p = Path::new(&self.test_path).join(&fname);
         write_random_file(p, 10.0);
-        self.cli1.upload().unwrap();
-        self.cli1.verify(10).unwrap();
-        let download_success = self.cli2.download().unwrap();
+        self.cli[0].upload().unwrap();
+        self.cli[0].verify(10).unwrap();
+        let download_success = self.cli[1].download().unwrap();
         assert!(download_success);
         let p1 = Path::new(&self.test_path).join("sync0");
         let p2 = Path::new(&self.test_path).join("sync1");
@@ -148,7 +117,7 @@ impl TestBaseTwoPeer {
     }
 }
 
-impl Drop for TestBaseTwoPeer {
+impl Drop for TestBase {
     fn drop(&mut self) {
         self.shutdown_peers();
         let _ = remove_dir_all(&self.test_path);
@@ -158,30 +127,53 @@ impl Drop for TestBaseTwoPeer {
 #[test]
 fn integration_smoke() -> Result<(), Box<dyn Error>> {
     init_logger();
-    let _base = TestBaseTwoPeer::new("integration_smoke");
+    let _base = TestBase::new("integration_smoke", 2);
+    Ok(())
+}
+
+#[test]
+fn integration_smoke_many_peer() -> Result<(), Box<dyn Error>> {
+    init_logger();
+    let _base = TestBase::new("integration_smoke_many_peer", 8);
     Ok(())
 }
 
 #[test]
 fn integration_ping() -> Result<(), Box<dyn Error>> {
     init_logger();
-    let mut base = TestBaseTwoPeer::new("integration_ping");
-    base.cli1.ping()?;
+    let mut base = TestBase::new("integration_ping", 2);
+    base.cli[0].ping()?;
+    Ok(())
+}
+
+#[test]
+fn integration_ping_many_peer() -> Result<(), Box<dyn Error>> {
+    init_logger();
+    let mut base = TestBase::new("integration_ping_many_peer", 8);
+    base.cli[0].ping()?;
     Ok(())
 }
 
 #[test]
 fn integration_upload_download_once() -> Result<(), Box<dyn Error>> {
     init_logger();
-    let mut base = TestBaseTwoPeer::new("integration_upload_download_once");
+    let mut base = TestBase::new("integration_upload_download_once", 2);
     base.up_down(1).unwrap();
     Ok(())
 }
 
 #[test]
-fn integration_upload_download_three() -> Result<(), Box<dyn Error>> {
+fn integration_upload_download_once_many_peer() -> Result<(), Box<dyn Error>> {
     init_logger();
-    let mut base = TestBaseTwoPeer::new("integration_upload_download_three");
+    let mut base = TestBase::new("integration_upload_download_once_many_peer", 8);
+    base.up_down(1).unwrap();
+    Ok(())
+}
+
+#[test]
+fn integration_upload_download_three_two_peer() -> Result<(), Box<dyn Error>> {
+    init_logger();
+    let mut base = TestBase::new("integration_upload_download_three_two_peer", 2);
     for i in 1..3 {
         base.up_down(i).unwrap();
     }
@@ -189,10 +181,31 @@ fn integration_upload_download_three() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
-#[ignore]
+fn integration_upload_download_three_many_peer() -> Result<(), Box<dyn Error>> {
+    init_logger();
+    let mut base = TestBase::new("integration_upload_download_three_many_peer", 8);
+    for i in 1..3 {
+        base.up_down(i).unwrap();
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore]  // very slow
 fn integration_upload_download_50_repeats() -> Result<(), Box<dyn Error>> {
     init_logger();
-    let mut base = TestBaseTwoPeer::new("integration_upload_download_50_repeats");
+    let mut base = TestBase::new("integration_upload_download_50_repeats", 2);
+    for i in 1..50 {
+        base.up_down(i).unwrap();
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore]  // very slow
+fn integration_upload_download_50_repeats_many_peer() -> Result<(), Box<dyn Error>> {
+    init_logger();
+    let mut base = TestBase::new("integration_upload_download_50_repeats_many_peer", 8);
     for i in 1..50 {
         base.up_down(i).unwrap();
     }
@@ -203,20 +216,32 @@ fn integration_upload_download_50_repeats() -> Result<(), Box<dyn Error>> {
 #[test]
 fn integration_self_download() -> Result<(), Box<dyn Error>> {
     init_logger();
-    let mut base = TestBaseTwoPeer::new("integration_self_download");
+    let mut base = TestBase::new("integration_self_download", 2);
     base.up_down(1).unwrap();
-    base.cli1.download().unwrap();
+    base.cli[0].download().unwrap();
     Ok(())
 }
 
 #[test]
 fn integration_clean() -> Result<(), Box<dyn Error>> {
     init_logger();
-    let mut base = TestBaseTwoPeer::new("integration_clean");
+    let mut base = TestBase::new("integration_clean", 2);
     base.up_down(1).unwrap();
-    base.cli1.clean().unwrap();
-    base.cli1.ping().unwrap();
-    base.cli1.verify(10).unwrap();
+    base.cli[0].clean().unwrap();
+    base.cli[0].ping().unwrap();
+    base.cli[0].verify(10).unwrap();
+    Ok(())
+}
+
+#[test]
+#[ignore]  // broken
+fn integration_clean_many_peer() -> Result<(), Box<dyn Error>> {
+    init_logger();
+    let mut base = TestBase::new("integration_clean_many_peer", 8);
+    base.up_down(1).unwrap();
+    base.cli[0].clean().unwrap();
+    base.cli[0].ping().unwrap();
+    base.cli[0].verify(10).unwrap();
     Ok(())
 }
 
@@ -228,12 +253,29 @@ fn integration_clean() -> Result<(), Box<dyn Error>> {
 #[test]
 fn integration_create_save_load() -> Result<(), Box<dyn Error>> {
     init_logger();
-    let mut base = TestBaseTwoPeer::new("integration_create_save_load");
+    let mut base = TestBase::new("integration_create_save_load", 2);
     base.up_down(1).unwrap();
-    base.restart_peers();
-    base.cli1.ping().unwrap();
-    base.cli2.ping().unwrap();
-    base.cli1.verify(10).unwrap();
+    base.shutdown_peers();
+    base.start_peers();
+    base.cli[0].ping().unwrap();
+    base.cli[1].ping().unwrap();
+    base.cli[0].verify(10).unwrap();
     base.up_down(2).unwrap();
     Ok(())
 }
+
+#[test]
+#[ignore]  // broken
+fn integration_create_save_load_many_peer() -> Result<(), Box<dyn Error>> {
+    init_logger();
+    let mut base = TestBase::new("integration_create_save_load_many_peer", 8);
+    base.up_down(1).unwrap();
+    base.shutdown_peers();
+    base.start_peers();
+    base.cli[0].ping().unwrap();
+    base.cli[1].ping().unwrap();
+    base.cli[0].verify(10).unwrap();
+    base.up_down(2).unwrap();
+    Ok(())
+}
+

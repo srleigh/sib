@@ -182,7 +182,9 @@ impl Cli {
     }
 
     /// Close Quic connection
-    fn close_quic(&mut self) -> Result<(), Box<dyn Error>> {
+    /// 
+    /// For more robustness call this before dropping peer because somewhere in here we can panic
+    pub fn close_quic(&mut self) -> Result<(), Box<dyn Error>> {
         info!("Closing connection");
         // try 20 times for 1 sec each.  TODO this is slow :(
         for _i in 0..20 {
