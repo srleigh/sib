@@ -186,6 +186,9 @@ impl Cli {
     /// For more robustness call this before dropping peer because somewhere in here we can panic
     pub fn close_quic(&mut self) -> Result<(), Box<dyn Error>> {
         info!("Closing connection");
+        if self.net.is_closed(self.peer_addr) {
+            return Ok(());
+        }
         // try 20 times for 1 sec each.  TODO this is slow :(
         for _i in 0..20 {
             self.net.close(self.peer_addr);

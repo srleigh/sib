@@ -7,6 +7,8 @@ use std::fs::*;
 use std::path::*;
 use std::sync::mpsc;
 use std::{thread, time};
+use log::*;
+use std::time::*;
 
 /// Wait for a specific number of mpsc messages
 fn wait_for_count(recv: &mpsc::Receiver<bool>, count: u8, max_wait_duration: time::Duration) {
@@ -15,6 +17,9 @@ fn wait_for_count(recv: &mpsc::Receiver<bool>, count: u8, max_wait_duration: tim
     while max_wait_time > time::Instant::now() {
         if let Ok(_) = recv.try_recv() {
             consumed += 1;
+            if consumed == count {
+                return;
+            }
         }
         thread::sleep(time::Duration::from_millis(1));
     }
@@ -29,6 +34,8 @@ struct TestBase {
     pub port: u16,
     pub p_thread: Vec<thread::JoinHandle<()>>,
     pub cli: Vec<Cli>,  // Use one cli per peer so we don't waste time opening/closing connections
+    pub start_time: Instant,
+    pub cli_garbage: Vec<Cli>,  // collect old CLI's in garbage to drop them all at once at end of test for faster tests
 }
 
 impl TestBase {
@@ -46,9 +53,18 @@ impl TestBase {
             port,
             p_thread: Vec::new(),
             cli: Vec::new(),
+            start_time: Instant::now(),
+            cli_garbage: Vec::new(),
         };
+        base.log_time("starting peers");
         base.start_peers();
+        base.log_time("peers started");
         base
+    }
+
+    pub fn log_time(&self, msg: &str) {
+        let time_from_start = Instant::now() - self.start_time;
+        //error!("{:?}, {}", time_from_start, msg);
     }
 
     pub fn get_cli(peer_port: u16) -> Cli {
@@ -59,11 +75,14 @@ impl TestBase {
 
     /// Send exit command to all peers
     pub fn shutdown_peers(&mut self) {
+        //self.log_time("sending exit commands");
         let running_peers = self.p_thread.len();
         for i in 0..running_peers{
             let mut cli = TestBase::get_cli(self.port + i as u16);
             cli.exit().unwrap();
+            self.cli_garbage.push(cli);
         }
+        //self.log_time("joining peers");
         wait_for_count(&self.rx, running_peers as u8, time::Duration::from_secs(20));
         for p in self.p_thread.drain(..) {
             p.join().unwrap();
@@ -87,9 +106,11 @@ impl TestBase {
             self.p_thread.push(p_thread);
         }
 
+        self.log_time("wait for startup");
         // Wait for peers to start up.  Long startup time to generate crypto keys.
         wait_for_count(&self.rx, self.num_peers, time::Duration::from_secs(10));
 
+        self.log_time("create clis");
         for i in 0..self.num_peers {
             self.cli.push(TestBase::get_cli(self.port+i as u16));
         }
@@ -103,9 +124,15 @@ impl TestBase {
         let fname = String::from(format!("sync0/f{}.txt", num));
         let p = Path::new(&self.test_path).join(&fname);
         write_random_file(p, 10.0);
-        TestBase::get_cli(self.port).upload().unwrap();
-        TestBase::get_cli(self.port).verify(10).unwrap();
-        let download_success = TestBase::get_cli(self.port+1).download().unwrap();
+        let mut cli = TestBase::get_cli(self.port);
+        cli.upload().unwrap();
+        self.cli_garbage.push(cli);
+        let mut cli = TestBase::get_cli(self.port);
+        cli.verify(10).unwrap();
+        self.cli_garbage.push(cli);
+        let mut cli = TestBase::get_cli(self.port+1);
+        let download_success =  cli.download().unwrap();
+        self.cli_garbage.push(cli);
         assert!(download_success);
         let p1 = Path::new(&self.test_path).join("sync0");
         let p2 = Path::new(&self.test_path).join("sync1");
@@ -117,6 +144,7 @@ impl TestBase {
 impl Drop for TestBase {
     fn drop(&mut self) {
         self.shutdown_peers();
+        self.log_time("peers shutdown");
         let _ = remove_dir_all(&self.test_path);
     }
 }
