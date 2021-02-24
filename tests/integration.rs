@@ -27,7 +27,7 @@ struct TestBase {
     pub rx: mpsc::Receiver<bool>,
     pub tx: mpsc::Sender<bool>,
     pub port: u16,
-    pub p_thread: Vec<Option<thread::JoinHandle<()>>>,
+    pub p_thread: Vec<thread::JoinHandle<()>>,
     pub cli: Vec<Cli>,  // Use one cli per peer so we don't waste time opening/closing connections
 }
 
@@ -59,17 +59,14 @@ impl TestBase {
 
     /// Send exit command to all peers
     pub fn shutdown_peers(&mut self) {
-        for i in 0..self.num_peers {
-            self.cli[i as usize].exit().unwrap();
-            //self.cli[i as usize].close_quic().unwrap();  // breaks tests when enable. Maybe makes
-            //not that much sense to close connections on peers that have just exited.
+        let running_peers = self.p_thread.len();
+        for i in 0..running_peers{
+            let mut cli = TestBase::get_cli(self.port + i as u16);
+            cli.exit().unwrap();
         }
-
-        wait_for_count(&self.rx, self.num_peers, time::Duration::from_secs(5));
-
-        for i in 0..self.num_peers {
-            let p1 = self.p_thread[i as usize].take();
-            p1.unwrap().join().unwrap();
+        wait_for_count(&self.rx, running_peers as u8, time::Duration::from_secs(20));
+        for p in self.p_thread.drain(..) {
+            p.join().unwrap();
         }
     }
 
@@ -87,11 +84,11 @@ impl TestBase {
                 peer.loop_mio_poll();
                 tx.send(true).unwrap();
             });
-            self.p_thread.push(Some(p_thread));
+            self.p_thread.push(p_thread);
         }
 
-        // wait for peers to start up
-        wait_for_count(&self.rx, self.num_peers, time::Duration::from_secs(10)); // long startup time to generate crypto keys
+        // Wait for peers to start up.  Long startup time to generate crypto keys.
+        wait_for_count(&self.rx, self.num_peers, time::Duration::from_secs(10));
 
         for i in 0..self.num_peers {
             self.cli.push(TestBase::get_cli(self.port+i as u16));
@@ -106,9 +103,9 @@ impl TestBase {
         let fname = String::from(format!("sync0/f{}.txt", num));
         let p = Path::new(&self.test_path).join(&fname);
         write_random_file(p, 10.0);
-        self.cli[0].upload().unwrap();
-        self.cli[0].verify(10).unwrap();
-        let download_success = self.cli[1].download().unwrap();
+        TestBase::get_cli(self.port).upload().unwrap();
+        TestBase::get_cli(self.port).verify(10).unwrap();
+        let download_success = TestBase::get_cli(self.port+1).download().unwrap();
         assert!(download_success);
         let p1 = Path::new(&self.test_path).join("sync0");
         let p2 = Path::new(&self.test_path).join("sync1");
@@ -257,9 +254,9 @@ fn integration_create_save_load() -> Result<(), Box<dyn Error>> {
     base.up_down(1).unwrap();
     base.shutdown_peers();
     base.start_peers();
-    base.cli[0].ping().unwrap();
-    base.cli[1].ping().unwrap();
-    base.cli[0].verify(10).unwrap();
+    TestBase::get_cli(base.port).ping().unwrap();
+    TestBase::get_cli(base.port+1).ping().unwrap();
+    TestBase::get_cli(base.port).verify(10).unwrap();
     base.up_down(2).unwrap();
     Ok(())
 }
