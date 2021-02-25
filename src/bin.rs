@@ -1,11 +1,12 @@
 use clap::App;
-use log::info;
+use log::{info, warn};
 use sib::accounts::Account;
 use sib::cli::Cli;
 use sib::crypto::Crypto;
 use sib::peer::Peer;
+use sib::peer_id::PeerIds;
 use sib::util::{setup_logger, write_random_file};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 fn main() {
     let mut app = App::new("sib")
@@ -20,13 +21,12 @@ fn main() {
    See help for more commands
 
 ## Server: Starts a sib server
-   Start basic server: $ sib --server --number=0
+   Start basic server: $ sib --server --pwd 0
 
 ## Account: Configure accounts of server
-   Create new account: $ sib --account --pwd=hunter2",
+   Create new account: $ sib --account --pwd hunter2",
         )
         .arg("-s, --server 'Start server'")
-        .arg("-n, --number=[NUMBER] 'Peer number'")
         .arg("-p, --port=[PORT] 'Server port'")
         .arg("--pwd=[PWD] 'Account password'")
         .arg("-e, --exit 'Exit command'")
@@ -70,28 +70,30 @@ fn main() {
 }
 
 fn server(matches: clap::ArgMatches) {
-    if !matches.is_present("number") {
-        info!("You need to specify a peer number (-n, --number)");
+    if !matches.is_present("pwd") {
+        warn!("You need to specify a peer pwd (--pwd)");
         return;
     }
-    let peer_num: i16 = matches.value_of_t("number").unwrap();
-    let peer_key = Crypto::new(peer_num.to_string()).pub_hex();
+    let pwd: String = matches.value_of_t("pwd").unwrap();
+    let peer_key = Crypto::new(pwd.clone()).pub_hex();
     let cwd = std::env::current_dir().unwrap();
     info!("cwd: {}", cwd.to_str().unwrap());
-    let mut peer;
-    let mut peer_ids = PathBuf::from(&cwd);
-    peer_ids.push(".sib/peers.json");
+    let peer_ids = Path::new(&cwd).join(".sib/peers.json");
     if peer_ids.exists() {
-        info!("Using config found at {}/.sib/peers.json", cwd.to_str().unwrap());
-        peer = Peer::new(&cwd, peer_key);
+        info!("Using config found at: {}/.sib/peers.json", cwd.to_str().unwrap());
     } else {
-        info!(
-            "Did not find config at {}/.sib/peers.json.  Using default test with two peers.",
-            cwd.to_str().unwrap()
-        );
-        peer = Peer::new_default_test(&cwd, peer_key, 2, 8888, peer_num);
+        info!("Did not find config at: {}/.sib/peers.json.", cwd.to_str().unwrap());
+        info!("Creating new peer.");
+        if !matches.is_present("port") {
+            warn!("You need to specify a peer port (-p, --port)");
+            return;
+        }
+        let port: u16 = matches.value_of_t("port").unwrap();
+        let pids = PeerIds::new_single_peer(pwd, port);
+        pids.save(&peer_ids);
     }
-    peer.loop_mio_poll();
+    info!("My PeerKey: {}", peer_key);
+    Peer::new(&cwd, peer_key).loop_mio_poll();
 }
 
 fn account(matches: clap::ArgMatches) {
@@ -105,12 +107,12 @@ fn account(matches: clap::ArgMatches) {
 fn playground() {
     let cwd = std::env::current_dir().unwrap();
     info!("Setting up playground at {:?}", cwd);
-    info!("Account priv_key: hunter2");
-    info!("Peer:0, port: 8888, folder: sync0, priv_key: 0");
+    info!("Account pwd: hunter2");
+    info!("Peer:0, port: 8888, folder: sync0, pwd: 0");
     let _ = std::fs::remove_dir_all(Path::new(&cwd).join("sync0"));
     let peer_key = Crypto::new("0").pub_hex();
     let _ = Peer::new_default_test(&cwd, peer_key, 2, 8888, 0);
-    info!("Peer:1, port: 8889, folder: sync1, priv_key: 1");
+    info!("Peer:1, port: 8889, folder: sync1, pwd: 1");
     let _ = std::fs::remove_dir_all(Path::new(&cwd).join("sync1"));
     let peer_key = Crypto::new("1").pub_hex();
     let _ = Peer::new_default_test(&cwd, peer_key, 2, 8888, 1);
@@ -121,8 +123,8 @@ fn playground() {
     write_random_file(med_file, 10_000.0);
     let large_file = Path::new(&cwd).join("large.txt");
     write_random_file(large_file, 100_000.0);
-    info!("Run server: $ cd sync0 && ./../sib --server -n 0");
-    info!("Run server: $ cd sync1 && ./../sib --server -n 1");
+    info!("Run server: $ cd sync0 && ./../sib --server --pwd 0");
+    info!("Run server: $ cd sync1 && ./../sib --server --pwd 1");
 }
 
 fn command(matches: clap::ArgMatches) {

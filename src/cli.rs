@@ -182,7 +182,7 @@ impl Cli {
     }
 
     /// Close Quic connection
-    /// 
+    ///
     /// For more robustness call this before dropping peer because somewhere in here we can panic
     pub fn close_quic(&mut self) -> Result<(), Box<dyn Error>> {
         info!("Closing connection");

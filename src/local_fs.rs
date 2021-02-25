@@ -1,8 +1,8 @@
-use crate::file_tree::{BlobEntry, FileTree, FileTreeShardIter, FileTreeChunkIter};
+use crate::file_tree::{BlobEntry, FileTree, FileTreeChunkIter, FileTreeShardIter};
 use crate::payloads::{Head, RequestChunk, SaveChunk};
 use crate::shard::{Shard, Shards};
 use crate::tune::NUM_SHARDS;
-use crate::util::{setup_logger, string_to_vec_bool, ShardHash, PeerKey};
+use crate::util::{setup_logger, string_to_vec_bool, PeerKey, ShardHash};
 use log::{debug, error, info, trace, warn};
 use std::collections::{HashMap, HashSet};
 use std::fs::{read, read_dir, read_to_string, write, File};
@@ -28,7 +28,7 @@ enum DownloadState {
     // File tree shard iterator, possible peer_num to download from
     ShardsChunk0((FileTreeShardIter, Option<PeerKey>)),
     // Hash of file tree, possible peer_num to download from, current chunk num to get
-    ShardsChunksAll((Vec<FileTreeChunkIter>, Option<PeerKey>)),  // TODO make array instead of vec?
+    ShardsChunksAll((Vec<FileTreeChunkIter>, Option<PeerKey>)), // TODO make array instead of vec?
     Checkout(FileTreeShardIter),
     Done,
 }
@@ -365,7 +365,7 @@ impl LocalFS {
             debug!("Finished requesting first chunk of all shards");
             let chunk_iter = FileTreeChunkIter::new(file_tree_shard_iterator.file_tree.clone());
             let mut chunk_iters = Vec::new();
-            for _ in 0..NUM_SHARDS{
+            for _ in 0..NUM_SHARDS {
                 chunk_iters.push(chunk_iter.clone());
             }
             self.download_state = DownloadState::ShardsChunksAll((chunk_iters, peer_num.clone()));
@@ -376,26 +376,30 @@ impl LocalFS {
     }
 
     /// Download all remaining chunks of all shards
-    fn next_download_chunk_all(&mut self, account: String, my_shards: &Vec<bool>, congested_peers: &Vec<PeerKey>, congested_shards: &Vec<bool>) -> Option<(RequestChunk, RequestBy)> {
-        if let DownloadState::ShardsChunksAll((ref mut chunk_iters, ref peer_num)) =
-            self.download_state
-        {
-            if let Some(uploading_peer) = peer_num{
-                for p in congested_peers.iter(){
-                    if p == uploading_peer{
+    fn next_download_chunk_all(
+        &mut self,
+        account: String,
+        my_shards: &Vec<bool>,
+        congested_peers: &Vec<PeerKey>,
+        congested_shards: &Vec<bool>,
+    ) -> Option<(RequestChunk, RequestBy)> {
+        if let DownloadState::ShardsChunksAll((ref mut chunk_iters, ref peer_num)) = self.download_state {
+            if let Some(uploading_peer) = peer_num {
+                for p in congested_peers.iter() {
+                    if p == uploading_peer {
                         // uploading peer is congested, so can't request anything
                         return None;
                     }
                 }
             }
             let mut all_requests_sent = true;
-            for (current_shard, chunk_iter) in chunk_iters.iter_mut().enumerate(){
+            for (current_shard, chunk_iter) in chunk_iters.iter_mut().enumerate() {
                 if congested_shards[current_shard] {
                     all_requests_sent = false;
                     continue;
                 }
                 while let Some((shard_idx, shard_hash, chunk_idx)) = chunk_iter.current() {
-                    if shard_idx != current_shard{
+                    if shard_idx != current_shard {
                         chunk_iter.next_shard();
                         continue;
                     }
@@ -436,10 +440,10 @@ impl LocalFS {
                     }
                 }
             }
-            if !all_requests_sent{
+            if !all_requests_sent {
                 // Can't make another request because of congestion,
                 // but we are not done downloading yet.
-                return None
+                return None;
             }
             debug!("Download done");
             if let Some(_) = peer_num {
@@ -460,13 +464,20 @@ impl LocalFS {
     ///
     /// * congested_shards:  Dont request shards from any in this list.  This is useful for peer
     /// connections that are currently congested.
-    pub fn get_next_download(&mut self, my_shards: &Vec<bool>, congested_peers: &Vec<PeerKey>, congested_shards: &Vec<bool>) -> Option<(RequestChunk, RequestBy)> {
-        let account_file_name = self .account_path.file_name().unwrap();
+    pub fn get_next_download(
+        &mut self,
+        my_shards: &Vec<bool>,
+        congested_peers: &Vec<PeerKey>,
+        congested_shards: &Vec<bool>,
+    ) -> Option<(RequestChunk, RequestBy)> {
+        let account_file_name = self.account_path.file_name().unwrap();
         let account: String = account_file_name.to_str().unwrap().parse().unwrap();
         match self.download_state {
             DownloadState::FileTree(_) => self.next_download_file_tree(account.clone()),
             DownloadState::ShardsChunk0(_) => self.next_download_chunk_0(account.clone(), my_shards),
-            DownloadState::ShardsChunksAll(_) => self.next_download_chunk_all(account.clone(), my_shards, congested_peers, congested_shards),
+            DownloadState::ShardsChunksAll(_) => {
+                self.next_download_chunk_all(account.clone(), my_shards, congested_peers, congested_shards)
+            }
             _ => None,
         }
     }

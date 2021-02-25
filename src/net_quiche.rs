@@ -1,4 +1,4 @@
-use log::{warn, debug, error, info, trace};
+use log::{debug, error, info, trace, warn};
 use mio::net::UdpSocket;
 use quiche::{accept, connect, Config, ConnectionId};
 use std::collections::{HashMap, VecDeque};
@@ -122,9 +122,7 @@ impl Net {
         for (addr, ref mut conn_state) in self.quic_connections.iter_mut() {
             loop {
                 let bytes_sent = match conn_state.conn.send(&mut data) {
-                    Ok(b) => {
-                        b
-                    }
+                    Ok(b) => b,
                     Err(quiche::Error::Done) => {
                         //trace!("send done");
                         break;
@@ -134,7 +132,7 @@ impl Net {
                         break;
                     }
                 };
-                action = (bytes_sent>0) | action;
+                action = (bytes_sent > 0) | action;
                 if let Some(ref s) = self.socket_quic {
                     s.send_to(&data[0..bytes_sent], *addr).unwrap();
                 } else {
@@ -152,7 +150,7 @@ impl Net {
         let mut action = false;
         while let Some((mut data, addr)) = self.recv_quic() {
             let len = data.len();
-            action = (len>0) | action;
+            action = (len > 0) | action;
             data.resize(1024 * 4, 0);
             if !self.quic_connections.contains_key(&addr) {
                 self.accept(addr, sync_path);
@@ -244,12 +242,12 @@ impl Net {
                 // this is needed because without this tests break because reasons
                 let stream_id = 4 + (conn_state.is_server as u64);
                 trace!("{:?}", to_send);
-                match conn_state.conn.stream_send(stream_id, &to_send, false){
+                match conn_state.conn.stream_send(stream_id, &to_send, false) {
                     Ok(bytes_sent) => {
                         conn_state.to_send.drain(0..bytes_sent);
-                        action = (bytes_sent>0) | action;
+                        action = (bytes_sent > 0) | action;
                     }
-                    Err(e) => error!("Quic stream_send error: {:?}", e)
+                    Err(e) => error!("Quic stream_send error: {:?}", e),
                 }
             }
         }

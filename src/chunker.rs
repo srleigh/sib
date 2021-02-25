@@ -31,8 +31,8 @@ impl Chunker {
             .to_str()
             .expect(&format!("Can't extract blob file name {:?}", path));
         let mut blob_file_name: String = blob_file_name.parse().expect("Could not convert blob name to string");
-        while blob_file_name.ends_with("_c"){
-            let _ = blob_file_name.split_off(blob_file_name.len()-2);
+        while blob_file_name.ends_with("_c") {
+            let _ = blob_file_name.split_off(blob_file_name.len() - 2);
         }
         blob_file_name
     }

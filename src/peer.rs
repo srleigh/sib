@@ -24,14 +24,14 @@ pub struct Peer {
     net: Net,
     peer_ids: PeerIds,
     accounts: Accounts,
-    peer_num: PeerKey,  // Public key of peer
-    key: Crypto,        // TODO use this instead of peer_num.  Then we can sign quiche der key proving tls is safe, etc.
+    peer_num: PeerKey, // Public key of peer
+    key: Crypto,       // TODO use this instead of peer_num.  Then we can sign quiche der key proving tls is safe, etc.
     sync_path: PathBuf,
-    ticks: u64,                             // Ticks of cycle since program start
-    last_discovery_time: Instant,           // Last time we sent out peer discovery messages
-    last_keep_alive_time: Instant,          // Last time we sent out keep alive messages
-    last_status_time: Instant,              // Last time we sent status to terminal
-    last_forward_connection_time: Instant,  // Last time we send connection info to other peers
+    ticks: u64,                            // Ticks of cycle since program start
+    last_discovery_time: Instant,          // Last time we sent out peer discovery messages
+    last_keep_alive_time: Instant,         // Last time we sent out keep alive messages
+    last_status_time: Instant,             // Last time we sent status to terminal
+    last_forward_connection_time: Instant, // Last time we send connection info to other peers
     // All peers and all of their active connections (to other peers).  Used for relaying.
     // TODO maybe this needs a timestamp
     peer_connections: HashMap<PeerKey, Vec<String>>,
@@ -264,14 +264,14 @@ impl Peer {
     }
 
     /// Get list of peers with more than NUM_REQUESTS_CONGESTED outstanding chunk requests
-    fn get_congested_peers(&self) -> Vec<PeerKey>{
+    fn get_congested_peers(&self) -> Vec<PeerKey> {
         let mut congested_peers = Vec::new();
-        for (peer, num_requests) in self.in_flight_chunk_requests.iter(){
+        for (peer, num_requests) in self.in_flight_chunk_requests.iter() {
             if *num_requests > crate::tune::NUM_REQUESTS_CONGESTED {
                 congested_peers.push(peer.clone());
             }
         }
-        congested_peers 
+        congested_peers
     }
 
     /// Request chunks for any shards we need
@@ -279,25 +279,26 @@ impl Peer {
     /// Keep sending requests until there are none left to send, or connections get congested.
     fn cycle_request_chunks(&mut self) {
         use crate::local_fs::RequestBy;
-        loop{
+        loop {
             let congested_peers = self.get_congested_peers();
-            if let Some((request_chunk, request_by, account)) = self.accounts.get_next_download(&self.peer_num, &congested_peers) {
+            if let Some((request_chunk, request_by, account)) =
+                self.accounts.get_next_download(&self.peer_num, &congested_peers)
+            {
                 let addr = match request_by {
                     RequestBy::Peer(p) => {
-                        *self.in_flight_chunk_requests.entry(p.clone()).or_insert(0)+=1;
+                        *self.in_flight_chunk_requests.entry(p.clone()).or_insert(0) += 1;
                         self.peer_ids.get_address(&p)
-                    },
+                    }
                     RequestBy::ShardIdx(shard_idx) => {
                         let peer_num = self.accounts.get_peer_num(&account, shard_idx);
-                        *self.in_flight_chunk_requests.entry(peer_num.clone()).or_insert(0)+=1;
+                        *self.in_flight_chunk_requests.entry(peer_num.clone()).or_insert(0) += 1;
                         self.peer_ids.get_address(&peer_num)
                     }
                 };
                 let mut request = request_chunk.clone();
                 request.requester_peer_num = self.peer_num.clone();
                 self.send(Payload::RequestChunk(request), addr);
-            }
-            else{
+            } else {
                 break;
             }
         }
@@ -320,8 +321,13 @@ impl Peer {
                 }
                 let peer_discovery_port = peer.addr.port() + 100;
                 let broadcast_result = self.net.broadcast(&broadcast_data, peer_discovery_port);
-                if let Err(error) = broadcast_result{
-                    error!("[{}] Failed to send broadcast packet on port: {}\nError: {:?}", self.log_id(), peer_discovery_port, error);
+                if let Err(error) = broadcast_result {
+                    error!(
+                        "[{}] Failed to send broadcast packet on port: {}\nError: {:?}",
+                        self.log_id(),
+                        peer_discovery_port,
+                        error
+                    );
                 }
             }
         }
@@ -336,7 +342,7 @@ impl Peer {
                 Payload::Ping => {
                     self.send(Payload::Pong, addr);
                 }
-                Payload::Pong => { }
+                Payload::Pong => {}
                 Payload::Verify(v) => {
                     self.process_verify(v, addr);
                 }
@@ -381,8 +387,8 @@ impl Peer {
     }
 
     fn process_save_chunk(&mut self, chunk: SaveChunk, addr: SocketAddr) {
-        if let Some(peer_num) = self.peer_ids.get_peer_num_by_addr(&addr){
-            *self.in_flight_chunk_requests.entry(peer_num).or_insert(1)-=1;
+        if let Some(peer_num) = self.peer_ids.get_peer_num_by_addr(&addr) {
+            *self.in_flight_chunk_requests.entry(peer_num).or_insert(1) -= 1;
         }
         self.accounts
             .accounts
@@ -498,8 +504,7 @@ impl Peer {
                 let payload;
                 if self.accounts.is_staging(&account_key) {
                     payload = Verify::OverallPending(account_key.clone());
-                }
-                else if self.accounts.verification_started(&account_key) {
+                } else if self.accounts.verification_started(&account_key) {
                     if self.accounts.all_verified(&account_key) {
                         payload = Verify::OverallSuccess(account_key.clone());
                     } else {
@@ -705,7 +710,8 @@ impl Peer {
             .collect();
         info!("[{}] Found {} accounts:", self.log_id(), account_dirs.len());
         for account_path in account_dirs {
-            info!("[{}] Account: {:?}", self.log_id(), account_path.file_name().unwrap());
+            let account_key = account_path.file_name().unwrap().to_string_lossy();
+            info!("[{}] AccountKey: {}", self.log_id(), account_key);
             self.accounts.load(&account_path);
         }
     }
@@ -1006,8 +1012,8 @@ mod test {
         swarm.peers[0].process_upload(accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
         swarm.peers[1].accounts.begin_download(&accnt("hunter2"));
-        swarm.cycle(10);  // let first chunk of all shards transfer
-        for _ in 0..50{
+        swarm.cycle(10); // let first chunk of all shards transfer
+        for _ in 0..50 {
             swarm.peers[1].cycle();
         }
         let first_in_flight_packets = {
@@ -1016,15 +1022,12 @@ mod test {
         };
         swarm.peers[1].cycle();
         let (_, second_in_flight_packets) = swarm.peers[1].in_flight_chunk_requests.iter().next().unwrap();
-        assert!(*second_in_flight_packets>10);
+        assert!(*second_in_flight_packets > 10);
         assert!(*second_in_flight_packets == first_in_flight_packets);
         swarm.cycle_until_download();
         let (_peer_num, in_flight_packets) = swarm.peers[1].in_flight_chunk_requests.iter().next().unwrap();
-        assert!(*in_flight_packets==0);
-        tree_compare(
-            "./test_peer_congestion/sync0",
-            "./test_peer_congestion/sync1",
-        );
+        assert!(*in_flight_packets == 0);
+        tree_compare("./test_peer_congestion/sync0", "./test_peer_congestion/sync1");
         Ok(())
     }
 }

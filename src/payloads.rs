@@ -191,7 +191,7 @@ pub struct SaveChunk {
     pub hash: ShardHash,
     pub shard_size: u64,
     pub chunk_idx: u64,
-    pub data: Vec<u8>,  // serde can't do arrays??
+    pub data: Vec<u8>, // serde can't do arrays??
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]

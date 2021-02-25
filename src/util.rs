@@ -48,7 +48,7 @@ pub fn string_to_vec_bool(s: &str) -> Vec<bool> {
 
 /// Or operation on two vec of bools
 pub fn vec_bool_or(in_out_vec: &mut Vec<bool>, in_vec: &Vec<bool>) {
-    for idx in 0..in_out_vec.len(){
+    for idx in 0..in_out_vec.len() {
         in_out_vec[idx] |= in_vec[idx];
     }
 }
@@ -143,9 +143,9 @@ pub fn init_logger() {
         .start(log::LevelFilter::Trace);
 }
 
-pub type ShardHash = String;   // hash of a shard
-pub type AccountKey = String;  // public key for an account
-pub type PeerKey = String;     // public key for a peer
+pub type ShardHash = String; // hash of a shard
+pub type AccountKey = String; // public key for an account
+pub type PeerKey = String; // public key for a peer
 
 // Global mutable ports
 //

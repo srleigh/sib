@@ -2,7 +2,7 @@ use crate::crypto::Crypto;
 use crate::payloads::PeerId;
 use crate::util::string_to_vec_bool;
 use serde::{Deserialize, Serialize};
-use std::fs::{read_to_string, write};
+use std::fs::{create_dir_all, read_to_string, write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::Path;
 
@@ -27,6 +27,14 @@ impl PeerIds {
         pids
     }
 
+    /// Create new peer IDs with a single peer at local host
+    pub fn new_single_peer(pwd: String, port: u16) -> PeerIds {
+        let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), port);
+        let mut pids = PeerIds { ids: vec![] };
+        pids.add(Crypto::new(pwd).pub_hex(), addr);
+        pids
+    }
+
     /// Add a new peer to the list
     pub fn add<S: AsRef<str>>(&mut self, peer_num: S, addr: SocketAddr) {
         self.ids.push(PeerId {
@@ -43,6 +51,7 @@ impl PeerIds {
     }
 
     pub fn save(&self, path: &Path) {
+        let _ = create_dir_all(path.parent().unwrap());
         let json_str = serde_json::to_string_pretty(&self).expect("Could not encode peer IDs to json format");
         write(&path, json_str).expect("Could not write peer IDs to json file");
     }
