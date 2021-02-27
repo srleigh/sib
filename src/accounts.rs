@@ -181,16 +181,7 @@ impl Accounts {
     }
 
     pub fn add_peer(&mut self, account_path: &Path, account_num: String, peer_num: String, shards: &str) {
-        let ps = PeerShardAssignment {
-            peer_num,
-            shards: string_to_vec_bool(shards),
-        };
-        self.accounts
-            .entry(account_num)
-            .or_insert(Account::new(account_path))
-            .config
-            .storage
-            .push(ps);
+        self.accounts.entry(account_num).or_insert(Account::new(account_path)).add_peer(peer_num, shards);
     }
 
     /// Load account info from json files
@@ -328,6 +319,14 @@ impl Account {
             account_path: PathBuf::from(account_path),
             verification: Account::empty_verification(),
         }
+    }
+
+    pub fn add_peer(&mut self, peer_num: String, shards: &str) {
+        let ps = PeerShardAssignment {
+            peer_num,
+            shards: string_to_vec_bool(shards),
+        };
+        self.config.storage.push(ps);
     }
 
     pub fn get_next_download(
@@ -498,6 +497,10 @@ impl Account {
         }
         account.config = AccountConfig::load(account_path);
         account
+    }
+
+    pub fn public_key(&self) -> String {
+        self.account_path.file_name().unwrap().to_string_lossy().to_string()
     }
 }
 

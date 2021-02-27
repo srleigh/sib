@@ -8,24 +8,38 @@ use sib::peer_id::PeerIds;
 use sib::util::{setup_logger, write_random_file};
 use std::path::Path;
 
+
 fn main() {
     let mut app = App::new("sib")
         .version("0.1.0")
         .author("author: me")
         .about(
-            "\nSib CLI has three main modes: Command, Server, Account
+            "\nSib CLI has two main modes: Command, Server
 
-## Command: Sends commands to a sib server
+## Basic Setup
+    1. Create new account. eg. $ sib --account --pwd BatteryHorseStaple
+         Record the AccountKey
+    2. Create new peer. eg. $ sib --server --port 12121 --pwd BatteryHorseStaple
+         Observe your new PeerKey in terminal (scroll up, or restart server if you missed it)
+    3. Close server
+    4. Get PeerKey, IP, port from peers you want to share with
+    5. Add this info to .sib/peers.json
+    6. Edit this file to configure which peers should store which shards for your account:
+         .sib/YourAccountKey/config.json
+    7. Create this folder for all peers you want to share with .sib/YourAccountKey/
+    8. Restart server as in step 2
+    9. Add files to your sync folder
+   10. Upload files to peers: $ sib --port 12121 --upload
+   11. Download files back from peers: $ sib --port 12121 --download
+
+## Commands
+   Sends commands to a sib server
    Send upload command: $ sib --port 8888 --upload
    Send verify command: $ sib --port 8888 --verify
    See help for more commands
 
 ## Server: Starts a sib server
-   Start basic server: $ sib --server --pwd 0
-
-## Account: Configure accounts of server
-   Create new account: $ sib --account --pwd hunter2",
-        )
+   Start basic server: $ sib --server --pwd 0",)
         .arg("-s, --server 'Start server'")
         .arg("-p, --port=[PORT] 'Server port'")
         .arg("--pwd=[PWD] 'Account password'")

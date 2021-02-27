@@ -3,11 +3,14 @@ use sib::cli::Cli;
 use sib::crypto::*;
 use sib::peer::*;
 use sib::util::*;
+use sib::peer_id::*;
+use sib::accounts::*;
 use std::error::Error;
 use std::fs::*;
 use std::path::*;
 use std::sync::mpsc;
 use std::time::*;
+use std::net::*;
 use std::{thread, time};
 
 /// Wait for a specific number of mpsc messages
@@ -339,3 +342,42 @@ fn integration_create_save_load_many_peer() -> Result<(), Box<dyn Error>> {
     base.up_down(2).unwrap();
     Ok(())
 }
+
+#[test]
+fn integration_from_scratch() -> Result<(), Box<dyn Error>> {
+    init_logger();
+    let test_name = String::from("integration_from_scratch");
+    let test_path = Path::new(&std::env::current_dir().unwrap()).join(test_name);
+    let _ = remove_dir_all(&test_path);
+    create_dir_all(&test_path).unwrap();
+
+    // create peer 0
+    let peer_ids = Path::new(&test_path).join("sync0/.sib/peers.json");
+    let pwd = String::from("000");
+    let port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
+    let pids = PeerIds::new_single_peer(pwd, port);
+    pids.save(&peer_ids);
+
+    // create peer 1
+    let peer_ids = Path::new(&test_path).join("sync1/.sib/peers.json");
+    let pwd = String::from("111");
+    let port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
+    let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), port);
+    let pids = PeerIds::new_single_peer(pwd, port);
+    let p1_key = pids.get_peer_num_by_addr(&addr);
+    pids.save(&peer_ids);
+
+    // Create account. Peer 0 is owner
+    let pwd = String::from("aaa");
+    let s0path = Path::new(&test_path).join("sync0");
+    let account = Account::generate_from_pass(&s0path, &pwd);
+    let account_key = account.public_key();
+    account.save();
+    // Create account folder at peer 1 so he will allow storing shards
+    let _ = create_dir_all(&Path::new(&test_path).join("sync1/.sib").join(account_key)).unwrap();
+
+    //let _ = remove_dir_all(&test_path);
+    Ok(())
+}
+
+
