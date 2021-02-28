@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+use std::sync::Arc;
 
 pub struct Accounts {
     pub accounts: HashMap<AccountKey, Account>,
@@ -16,7 +17,7 @@ pub struct Account {
     config: AccountConfig,
     pub local_fs: LocalFS,
     /// Private key of owner of account.  Used for signing and encrypt/decrypting.
-    master_key: Option<Crypto>,
+    master_key: Option<Arc<Crypto>>,
     account_path: PathBuf,
     /// PeerKey, bool:  Which peers have already verified
     /// Instant:        Last time verification request was sent
@@ -82,6 +83,21 @@ impl Accounts {
         Accounts {
             accounts: HashMap::new(),
         }
+    }
+
+    pub fn cycle(&mut self, ticks: u64) -> bool{
+        let mut download_finished = false;
+        for (_k, account) in self.accounts.iter_mut() {
+            // No need to cycle local_fs if no master key because cycle is only used for
+            // downloading which is impossible without master key.
+            if let Some(key) = account.master_key.clone(){
+                if account.local_fs.cycle(ticks, key) {
+                    info!("Checkout for account {} finished", account.public_key()[0..4].to_string());
+                    download_finished = true;
+                }
+            }
+        }
+        download_finished
     }
 
     pub fn add_account(&mut self, account_path: &Path) {
@@ -294,7 +310,7 @@ impl Accounts {
             account.local_fs.clean(&my_shards);
         }
         // TODO this error is hit a lot, but is not really harmful
-        //error!("Tried to clean shards but could not find account.\n Account: {}", account_id);
+        warn!("Tried to clean shards but could not find account.\n Account: {}", account_id);
     }
 
     pub fn is_staging(&self, account_id: &str) -> bool {
@@ -308,19 +324,21 @@ impl Accounts {
     ///
     /// Issues log error/warning on failure
     pub fn begin_stage(&mut self, account_id: &str, peer_num: String) {
+        let p_log = peer_num[0..4].to_string();
         if let Some(ref mut account) = self.accounts.get_mut(account_id) {
             if account.local_fs.is_staging() {
                 warn!("[{}] Already staging.  Ignoring new staging request", peer_num);
                 return;
             }
-            info!("[{}] Beginning staging", peer_num[0..4].to_string());
-            account.local_fs.begin_stage_parallel(peer_num);
+            if let Some(key) = account.master_key.clone() {
+                info!("[{}] Beginning staging", p_log);
+                account.local_fs.begin_stage_parallel(peer_num, key);
+            }
+            else{
+                error!("[{}] Tried to stage, but account does not have master key.\nAccount: {}", p_log, account_id);
+            }
         } else {
-            error!(
-                "[{}] Tried to stage to non-existing account.\nAccount: {}",
-                peer_num[0..4].to_string(),
-                account_id
-            );
+            error!( "[{}] Tried to stage to non-existing account.\nAccount: {}", p_log, account_id);
         }
     }
 
@@ -508,7 +526,7 @@ impl Account {
     pub fn set_master_key(&mut self, password: &str) {
         let master_key = Crypto::new(password);
         self.config.public_key = hex::encode(master_key.raw_public_key());
-        self.master_key = Some(master_key);
+        self.master_key = Some(Arc::new(master_key));
     }
 
     pub fn verify(&self, message: &[u8], sig: &[u8]) -> bool {
@@ -529,7 +547,7 @@ impl Account {
         let mut account = Account::new(account_path);
         let seed_path = Path::new(account_path).join("seed.json");
         if seed_path.exists() {
-            account.master_key = Some(Crypto::load(account_path));
+            account.master_key = Some(Arc::new(Crypto::load(account_path)));
         }
         account.config = AccountConfig::load(account_path);
         account
@@ -563,13 +581,19 @@ impl AccountConfig {
         std::fs::write(&config_path, json_str).expect("Could not write config.json file");
     }
 
+    /// Creates emtpy config if config files doesn't exist
     pub fn load(account_path: &Path) -> AccountConfig {
         use serde::Deserialize;
         let config_path = Path::new(account_path).join("config.json");
-        let json_str = std::fs::read_to_string(config_path.clone())
-            .expect(&format!("Could not open config.json file: {:?}", config_path));
-        let config: AccountConfig = serde_json::from_str(&json_str).expect("Could not parse config.json file");
-        config
+        if config_path.exists(){
+            let json_str = std::fs::read_to_string(config_path.clone())
+                .expect(&format!("Could not open config.json file: {:?}", config_path));
+            let config: AccountConfig = serde_json::from_str(&json_str).expect("Could not parse config.json file");
+            return config
+        }
+        else{
+            return AccountConfig::new()
+        }
     }
 }
 

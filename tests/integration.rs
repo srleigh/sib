@@ -29,6 +29,90 @@ fn wait_for_count(recv: &mpsc::Receiver<bool>, count: u8, max_wait_duration: tim
     assert_eq!(consumed, count);
 }
 
+/// Make CLI calls much faster and less verbose
+struct CliHelper {
+    // collect old CLI's in garbage to drop them all at once at end of test for faster tests
+    pub cli_garbage: Vec<Cli>, 
+}
+
+impl CliHelper {
+    pub fn new() -> CliHelper{
+        CliHelper{cli_garbage: Vec::new()}
+    }
+
+    pub fn exit(&mut self, peer_port: u16) -> Result<(), Box<dyn Error>> {
+        let mut cli = CliHelper::get_cli(peer_port, "hunter2");
+        cli.exit()?;
+        self.garbage(cli);
+        Ok(())
+    }
+
+    pub fn ping(&mut self, peer_port: u16) -> Result<(), Box<dyn Error>> {
+        let mut cli = CliHelper::get_cli(peer_port, "hunter2");
+        cli.ping()?;
+        self.garbage(cli);
+        Ok(())
+    }
+
+    pub fn download(&mut self, peer_port: u16, pwd: &str, timeout: u32) -> Result<bool, Box<dyn Error>> {
+        let mut cli = CliHelper::get_cli(peer_port, pwd); 
+        let success = cli.download(timeout)?;
+        self.garbage(cli);
+        Ok(success)
+    }
+
+    pub fn verify(&mut self, peer_port: u16, pwd: &str, timeout: u32) -> Result<(), Box<dyn Error>> {
+        let mut cli = CliHelper::get_cli(peer_port, pwd);
+        cli.verify(timeout)?;
+        self.garbage(cli);
+        Ok(())
+    }
+
+    pub fn upload(&mut self, peer_port: u16, pwd: &str) -> Result<(), Box<dyn Error>> {
+        let mut cli = CliHelper::get_cli(peer_port, pwd);
+        cli.upload()?;
+        self.garbage(cli);
+        Ok(())
+    }
+
+    pub fn clean(&mut self, peer_port: u16, pwd: &str) -> Result<(), Box<dyn Error>> {
+        let mut cli = CliHelper::get_cli(peer_port, pwd);
+        cli.clean()?;
+        self.garbage(cli);
+        Ok(())
+    }
+
+    pub fn get_cli(peer_port: u16, pwd: &str) -> Cli {
+        let port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
+        let pwd = pwd.to_string();
+        Cli::new_with_port(port, peer_port, pwd)
+    }
+
+    /// Close all CLIs in parallel to speed up tests
+    pub fn close_cli_parallel(&mut self) {
+        let mut cli_threads: Vec<thread::JoinHandle<()>> = Vec::new();
+        for mut p in self.cli_garbage.drain(..) {
+            let t = thread::spawn(move || {
+                p.close_quic().unwrap();
+            });
+            cli_threads.push(t);
+        }
+        for t in cli_threads.drain(..) {
+            t.join().unwrap();
+        }
+    }
+
+    pub fn garbage(&mut self, cli: Cli) {
+        self.cli_garbage.push(cli);
+    }
+}
+
+impl Drop for CliHelper {
+    fn drop(&mut self) {
+        self.close_cli_parallel();
+    }
+}
+
 struct TestBase {
     pub num_peers: u8,
     pub test_path: PathBuf,
@@ -36,9 +120,8 @@ struct TestBase {
     pub tx: mpsc::Sender<bool>,
     pub port: u16,
     pub p_thread: Vec<thread::JoinHandle<()>>,
-    pub cli: Vec<Cli>, // Use one cli per peer so we don't waste time opening/closing connections
     pub start_time: Instant,
-    pub cli_garbage: Vec<Cli>, // collect old CLI's in garbage to drop them all at once at end of test for faster tests
+    pub cli_helper: CliHelper,
 }
 
 impl TestBase {
@@ -55,9 +138,8 @@ impl TestBase {
             tx,
             port,
             p_thread: Vec::new(),
-            cli: Vec::new(),
             start_time: Instant::now(),
-            cli_garbage: Vec::new(),
+            cli_helper: CliHelper::new(),
         };
         base.start_peers();
         base
@@ -69,19 +151,11 @@ impl TestBase {
         error!("{:?}, {}", time_from_start, msg);
     }
 
-    pub fn get_cli(peer_port: u16) -> Cli {
-        let port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
-        let pwd = String::from("hunter2");
-        Cli::new_with_port(port, peer_port, pwd)
-    }
-
     /// Send exit command to all peers
     pub fn shutdown_peers(&mut self) {
         let running_peers = self.p_thread.len();
         for i in 0..running_peers {
-            let mut cli = TestBase::get_cli(self.port + i as u16);
-            cli.exit().unwrap();
-            self.garbage(cli);
+            self.cli_helper.exit(self.port + i as u16).unwrap();
         }
         wait_for_count(&self.rx, running_peers as u8, time::Duration::from_secs(20));
         for p in self.p_thread.drain(..) {
@@ -109,24 +183,6 @@ impl TestBase {
         wait_for_count(&self.rx, self.num_peers, time::Duration::from_secs(10));
     }
 
-    /// Close all CLIs in parallel to speed up tests
-    pub fn close_cli_parallel(&mut self) {
-        let mut cli_threads: Vec<thread::JoinHandle<()>> = Vec::new();
-        for mut p in self.cli_garbage.drain(..) {
-            let t = thread::spawn(move || {
-                p.close_quic().unwrap();
-            });
-            cli_threads.push(t);
-        }
-        for t in cli_threads.drain(..) {
-            t.join().unwrap();
-        }
-    }
-
-    pub fn garbage(&mut self, cli: Cli) {
-        self.cli_garbage.push(cli);
-    }
-
     /// 1. Create random files in sync folder
     /// 2. Upload them
     /// 3. Other peer downloads
@@ -135,15 +191,9 @@ impl TestBase {
         let fname = String::from(format!("sync0/f{}.txt", num));
         let p = Path::new(&self.test_path).join(&fname);
         write_random_file(p, 10.0);
-        let mut cli = TestBase::get_cli(self.port);
-        cli.upload().unwrap();
-        self.garbage(cli);
-        let mut cli = TestBase::get_cli(self.port);
-        cli.verify(10).unwrap();
-        self.garbage(cli);
-        let mut cli = TestBase::get_cli(self.port + 1);
-        let download_success = cli.download().unwrap();
-        self.garbage(cli);
+        self.cli_helper.upload(self.port, "hunter2").unwrap();
+        self.cli_helper.verify(self.port, "hunter2", 10).unwrap();
+        let download_success = self.cli_helper.download(self.port+1, "hunter2", 10).unwrap();
         assert!(download_success);
         let p1 = Path::new(&self.test_path).join("sync0");
         let p2 = Path::new(&self.test_path).join("sync1");
@@ -155,7 +205,6 @@ impl TestBase {
 impl Drop for TestBase {
     fn drop(&mut self) {
         self.shutdown_peers();
-        self.close_cli_parallel();
         let _ = remove_dir_all(&self.test_path);
     }
 }
@@ -178,9 +227,7 @@ fn integration_smoke_many_peer() -> Result<(), Box<dyn Error>> {
 fn integration_ping() -> Result<(), Box<dyn Error>> {
     init_logger();
     let mut base = TestBase::new("integration_ping", 2);
-    let mut cli = TestBase::get_cli(base.port);
-    cli.ping().unwrap();
-    base.garbage(cli);
+    base.cli_helper.ping(base.port).unwrap();
     Ok(())
 }
 
@@ -188,9 +235,7 @@ fn integration_ping() -> Result<(), Box<dyn Error>> {
 fn integration_ping_many_peer() -> Result<(), Box<dyn Error>> {
     init_logger();
     let mut base = TestBase::new("integration_ping_many_peer", 8);
-    let mut cli = TestBase::get_cli(base.port);
-    cli.ping().unwrap();
-    base.garbage(cli);
+    base.cli_helper.ping(base.port).unwrap();
     Ok(())
 }
 
@@ -258,9 +303,7 @@ fn integration_self_download() -> Result<(), Box<dyn Error>> {
     init_logger();
     let mut base = TestBase::new("integration_self_download", 2);
     base.up_down(1).unwrap();
-    let mut cli = TestBase::get_cli(base.port);
-    cli.download().unwrap();
-    base.garbage(cli);
+    assert!(base.cli_helper.download(base.port, "hunter2", 10).unwrap());
     Ok(())
 }
 
@@ -269,15 +312,9 @@ fn integration_clean() -> Result<(), Box<dyn Error>> {
     init_logger();
     let mut base = TestBase::new("integration_clean", 2);
     base.up_down(1).unwrap();
-    let mut cli = TestBase::get_cli(base.port);
-    cli.clean().unwrap();
-    base.garbage(cli);
-    let mut cli = TestBase::get_cli(base.port);
-    cli.ping().unwrap();
-    base.garbage(cli);
-    let mut cli = TestBase::get_cli(base.port);
-    cli.verify(10).unwrap();
-    base.garbage(cli);
+    base.cli_helper.clean(base.port, "hunter2").unwrap();
+    base.cli_helper.ping(base.port).unwrap();
+    base.cli_helper.verify(base.port, "hunter2", 10).unwrap();
     Ok(())
 }
 
@@ -286,15 +323,9 @@ fn integration_clean_many_peer() -> Result<(), Box<dyn Error>> {
     init_logger();
     let mut base = TestBase::new("integration_clean_many_peer", 8);
     base.up_down(1).unwrap();
-    let mut cli = TestBase::get_cli(base.port);
-    cli.clean().unwrap();
-    base.garbage(cli);
-    let mut cli = TestBase::get_cli(base.port);
-    cli.ping().unwrap();
-    base.garbage(cli);
-    let mut cli = TestBase::get_cli(base.port);
-    cli.verify(10).unwrap();
-    base.garbage(cli);
+    base.cli_helper.clean(base.port, "hunter2").unwrap();
+    base.cli_helper.ping(base.port).unwrap();
+    base.cli_helper.verify(base.port, "hunter2", 10).unwrap();
     Ok(())
 }
 
@@ -310,15 +341,9 @@ fn integration_create_save_load() -> Result<(), Box<dyn Error>> {
     base.up_down(1).unwrap();
     base.shutdown_peers();
     base.start_peers();
-    let mut cli = TestBase::get_cli(base.port);
-    cli.ping().unwrap();
-    base.garbage(cli);
-    let mut cli = TestBase::get_cli(base.port + 1);
-    cli.ping().unwrap();
-    base.garbage(cli);
-    let mut cli = TestBase::get_cli(base.port);
-    cli.verify(10).unwrap();
-    base.garbage(cli);
+    base.cli_helper.ping(base.port).unwrap();
+    base.cli_helper.ping(base.port+1).unwrap();
+    base.cli_helper.verify(base.port, "hunter2", 10).unwrap();
     base.up_down(2).unwrap();
     Ok(())
 }
@@ -330,15 +355,9 @@ fn integration_create_save_load_many_peer() -> Result<(), Box<dyn Error>> {
     base.up_down(1).unwrap();
     base.shutdown_peers();
     base.start_peers();
-    let mut cli = TestBase::get_cli(base.port);
-    cli.ping().unwrap();
-    base.garbage(cli);
-    let mut cli = TestBase::get_cli(base.port + 1);
-    cli.ping().unwrap();
-    base.garbage(cli);
-    let mut cli = TestBase::get_cli(base.port);
-    cli.verify(10).unwrap();
-    base.garbage(cli);
+    base.cli_helper.ping(base.port).unwrap();
+    base.cli_helper.ping(base.port+1).unwrap();
+    base.cli_helper.verify(base.port, "hunter2", 10).unwrap();
     base.up_down(2).unwrap();
     Ok(())
 }
@@ -354,17 +373,15 @@ fn integration_from_scratch() -> Result<(), Box<dyn Error>> {
 
     // create peer 0
     let p0_peer_ids = Path::new(&test_path).join("sync0/.sib/peers.json");
-    let pwd = String::from("000");
     let p0_port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
-    let mut p0_pids = PeerIds::new_single_peer(pwd, p0_port);
+    let mut p0_pids = PeerIds::new_single_peer(String::from("000"), p0_port);
     let p0_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), p0_port);
     let p0_key = p0_pids.get_peer_num_by_addr(&p0_addr).unwrap();
 
     // create peer 1
     let p1_peer_ids = Path::new(&test_path).join("sync1/.sib/peers.json");
-    let pwd = String::from("111");
     let p1_port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
-    let mut p1_pids = PeerIds::new_single_peer(pwd, p1_port);
+    let mut p1_pids = PeerIds::new_single_peer(String::from("111"), p1_port);
     let p1_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), p1_port);
     let p1_key = p1_pids.get_peer_num_by_addr(&p1_addr).unwrap();
 
@@ -376,29 +393,46 @@ fn integration_from_scratch() -> Result<(), Box<dyn Error>> {
 
     // Create account. Peer 0 is owner
     let pwd = String::from("aaa");
-    let s0path = Path::new(&test_path).join("sync0");
-    let mut account = Account::generate_from_pass(&s0path, &pwd);
-    let account_key = account.public_key();
-    account.add_peer(p0_key.clone(), "00001111");
-    account.add_peer(p1_key.clone(), "11110000");
-    account.save();
-    // Create account folder at peer 1 so he will allow storing shards
-    let _ = create_dir_all(&Path::new(&test_path).join("sync1/.sib").join(account_key)).unwrap();
+    {
+        let s0path = Path::new(&test_path).join("sync0");
+        let mut account = Account::generate_from_pass(&s0path, &pwd);
+        let account_key = account.public_key();
+        account.add_peer(p0_key.clone(), "00001111");
+        account.add_peer(p1_key.clone(), "11110000");
+        account.set_master_key(&pwd);
+        account.save();
+        // Create account folder at peer 1 so he will allow storing shards
+        let _ = create_dir_all(&Path::new(&test_path).join("sync1/.sib").join(account_key)).unwrap();
+    }
 
     // start peers
     let mut p0 = Peer::new(&Path::new(&test_path).join("sync0"), p0_key);
-    p0.cycle();  // cycle once in main thread for easier debugging
     let p0_thread = thread::spawn(move || { p0.loop_mio_poll(); });
     let mut p1 = Peer::new(&Path::new(&test_path).join("sync1"), p1_key);
-    p1.cycle();  // cycle once in main thread for easier debugging
     let p1_thread = thread::spawn(move || { p1.loop_mio_poll(); });
 
-    let port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
-    let pwd = String::from("hunter2");
-    let mut cli = Cli::new_with_port(port, p0_port, pwd);
-    cli.ping().unwrap();
+    // ping peers to make sure they are running
+    let mut cli = CliHelper::new();
+    cli.ping(p0_port).unwrap();
+    cli.ping(p1_port).unwrap();
 
-    //let _ = remove_dir_all(&test_path);
+    // create file and p0 uploads
+    let f = Path::new(&test_path).join("sync0/f.txt");
+    write_random_file(f, 10.0);
+    cli.upload(p0_port, &pwd).unwrap();
+    cli.verify(p0_port, &pwd, 10).unwrap();
+
+    // p1 downloads.  This should fail because p1 does not have decryption key
+    assert!(!cli.download(p1_port, &pwd, 10).is_ok());
+
+    // exit
+    cli.exit(p0_port).unwrap();
+    cli.exit(p1_port).unwrap();
+
+    p0_thread.join().unwrap();
+    p1_thread.join().unwrap();
+
+    let _ = remove_dir_all(&test_path);
     Ok(())
 }
 

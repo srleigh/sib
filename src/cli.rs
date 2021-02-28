@@ -55,10 +55,10 @@ impl Cli {
         info!("Sending ping command");
         // First ping is very slow because it includes connection setup time
         self.send(Payload::Ping)?;
-        let _ = self.wait_for_payload()?;
+        let _ = self.wait_for_payload("ping")?;
         let start = time::Instant::now();
         self.send(Payload::Ping)?;
-        let payload = self.wait_for_payload()?;
+        let payload = self.wait_for_payload("ping")?;
         match payload {
             Payload::Pong => {
                 info!("Latency {}ms", start.elapsed().as_millis());
@@ -71,16 +71,17 @@ impl Cli {
     }
 
     /// Send download command, and wait until finished
-    pub fn download(&mut self) -> Result<bool, Box<dyn Error>> {
+    pub fn download(&mut self, timeout_sec: u32) -> Result<bool, Box<dyn Error>> {
         let account = hex::encode(self.master_key.raw_public_key());
         let payload = Download::Init(account.clone());
         info!("Sending download command");
         self.send(Payload::Download(payload))?;
         let payload = Download::RequestStatus(account.clone());
+        let mut secs = 0;
         loop {
             info!("Sending request for download status");
             self.send(Payload::Download(payload.clone()))?;
-            let payload = self.wait_for_payload()?;
+            let payload = self.wait_for_payload("download")?;
             if let Payload::Download(download) = payload.clone() {
                 match download {
                     Download::StatusDone() => {
@@ -104,6 +105,11 @@ impl Cli {
                 }
             }
             thread::sleep(time::Duration::from_secs(2));
+            secs += 2;
+            if secs > timeout_sec {
+                error!("Download timeout");
+                Err("Download timeout")?
+            }
         }
     }
 
@@ -121,7 +127,7 @@ impl Cli {
         self.send(Payload::Verify(Verify::Init(key.clone())))?;
         let mut secs = 0;
         loop {
-            let payload = self.wait_for_payload()?;
+            let payload = self.wait_for_payload("verify")?;
             if let Payload::Verify(verify) = payload.clone() {
                 match verify {
                     Verify::OverallPending(_) => {
@@ -225,7 +231,7 @@ impl Cli {
     /// Waits for a payload for max 5 seconds
     ///
     /// Returns the first payload, error otherwise
-    fn wait_for_payload(&mut self) -> Result<Payload, Box<dyn Error>> {
+    fn wait_for_payload(&mut self, payload_name: &str) -> Result<Payload, Box<dyn Error>> {
         for _i in 0..5000 {
             for _j in 0..10 {
                 self.net.cycle(&Cli::cwd());
@@ -235,14 +241,16 @@ impl Cli {
                     info!("Got payload {}", payload_to_str(&payload));
                     return Ok(payload);
                 } else {
-                    error!("Quic packet decoding error.");
-                    Err("Quic packet decoding error.")?
+                    let error_msg = format!("Quic packet decoding error. Expecting payload: {}", payload_name);
+                    error!("{}", &error_msg);
+                    Err(error_msg)?
                 }
             }
             thread::sleep(time::Duration::from_millis(1));
         }
-        error!("Never got response from peer");
-        Err("Never got response from peer")?
+        let error_msg = format!("Never got response from peer. Expecting payload: {}", payload_name);
+        error!("{}", &error_msg);
+        Err(error_msg)?
     }
 }
 

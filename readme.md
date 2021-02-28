@@ -68,7 +68,6 @@ $ heaptrack_gui
 [ ] integration tests
     [ ] relay
     [ ] peer discovery
-    [ ] non standard password
     [ ] sporadically connecting/missing peer
 [ ] setup real relay peer on holtzner vps? 
  B
@@ -121,6 +120,7 @@ $ heaptrack_gui
 #### Done
 [x] integration tests
     [x] with 8 peers
+    [x] non standard password
 [x] RAM on staging can get temporarily pretty big when staging large files.  Eg. try 2GB videos
 [x] RAM usage while uploading/downloading can be huge.
     Seems to only happen with very big files.  Eg. 0.4GB consumes almost no RAM, but 1.7GB takes up 2GB per peer

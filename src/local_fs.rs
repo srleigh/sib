@@ -1,4 +1,5 @@
 use crate::file_tree::{BlobEntry, FileTree, FileTreeChunkIter, FileTreeShardIter};
+use crate::crypto::Crypto;
 use crate::payloads::{Head, RequestChunk, SaveChunk};
 use crate::shard::{Shard, Shards};
 use crate::tune::NUM_SHARDS;
@@ -8,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs::{read, read_dir, read_to_string, write, File};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
+use std::sync::Arc;
 
 pub struct LocalFS {
     shards: Shards,
@@ -71,7 +73,7 @@ impl LocalFS {
     /// Beging staging in parallel thread
     ///
     /// Fails if staging already in progress
-    pub fn begin_stage_parallel(&mut self, peer_num: String) {
+    pub fn begin_stage_parallel(&mut self, peer_num: String, key: Arc<Crypto>) {
         use std::sync::mpsc::channel;
         use std::thread;
 
@@ -85,7 +87,7 @@ impl LocalFS {
         let shards = self.shards.clone();
 
         thread::spawn(move || {
-            let head = LocalFS::stage(shards, &account_path, peer_num);
+            let head = LocalFS::stage(shards, &account_path, peer_num, key);
             sender.send(head).unwrap();
         });
 
@@ -95,9 +97,9 @@ impl LocalFS {
     /// Stage and block until finished
     ///
     /// Probably only useful for testing
-    fn stage_blocking(&mut self, peer_num: String) -> Head {
+    fn stage_blocking(&mut self, peer_num: String, key: Arc<Crypto>) -> Head {
         use std::{thread, time};
-        self.begin_stage_parallel(peer_num);
+        self.begin_stage_parallel(peer_num, key);
         loop {
             if let Some(head) = self.recv_staging_finished_head() {
                 return head;
@@ -133,7 +135,7 @@ impl LocalFS {
     /// Prepare all files in sib folder for uploading to peers
     ///
     /// Returns resulting head file
-    fn stage(mut shards: Shards, account_path: &Path, peer_num: String) -> Head {
+    fn stage(mut shards: Shards, account_path: &Path, peer_num: String, key: Arc<Crypto>) -> Head {
         let sync_path = account_path.parent().unwrap().parent().unwrap();
         let sib_path = Path::new(account_path.parent().unwrap());
         let store_path = Path::new(&account_path).join("store");
@@ -166,7 +168,7 @@ impl LocalFS {
         file_tree.blobs = all_hashes_no_dupe
             .drain()
             .map(|(hash, paths)| {
-                let (size, shard_hashes) = shards.stage(&paths[0]);
+                let (size, shard_hashes) = shards.stage(&paths[0], &key);
                 trace!("{:?}, {:?}", size, shard_hashes);
                 let relative_paths = paths
                     .iter()
@@ -203,7 +205,7 @@ impl LocalFS {
     }
 
     /// True when downloading and checkout just finished
-    pub fn cycle(&mut self, tick: u64) -> bool {
+    pub fn cycle(&mut self, tick: u64, key: Arc<Crypto>) -> bool {
         if tick % 20 != 0 {
             return false;
         }
@@ -217,7 +219,7 @@ impl LocalFS {
             }
             let head_hash = self.load_head().unwrap();
             info!("Downloads finished, doing checkout of file tree\n{}", head_hash);
-            self.begin_checkout_parallel(&head_hash);
+            self.begin_checkout_parallel(&head_hash, key);
         }
         false
     }
@@ -239,9 +241,9 @@ impl LocalFS {
             .count();
     }
 
-    fn checkout_blocking(&mut self, file_tree_hash: &str) {
+    fn checkout_blocking(&mut self, file_tree_hash: &str, key: Arc<Crypto>) {
         use std::{thread, time};
-        self.begin_checkout_parallel(file_tree_hash);
+        self.begin_checkout_parallel(file_tree_hash, key);
         loop {
             if let Some(_success) = self.checkout_just_succeeded() {
                 return;
@@ -286,7 +288,7 @@ impl LocalFS {
         }
     }
 
-    pub fn begin_checkout_parallel(&mut self, file_tree_hash: &str) -> bool {
+    pub fn begin_checkout_parallel(&mut self, file_tree_hash: &str, key: Arc<Crypto>) -> bool {
         use std::sync::mpsc::channel;
         use std::thread;
 
@@ -302,7 +304,7 @@ impl LocalFS {
         let shards = self.shards.clone();
 
         thread::spawn(move || {
-            LocalFS::checkout(shards, &account_path, &file_tree_hash_clone);
+            LocalFS::checkout(shards, &account_path, &file_tree_hash_clone, key);
             sender.send(true).unwrap();
         });
 
@@ -310,7 +312,7 @@ impl LocalFS {
         true
     }
 
-    pub fn checkout(mut shards: Shards, account_path: &Path, file_tree_hash: &str) {
+    pub fn checkout(mut shards: Shards, account_path: &Path, file_tree_hash: &str, key: Arc<Crypto>) {
         let file_tree_path = Path::new(account_path).join("store").join(file_tree_hash);
         let mut file_tree = FileTree::decode(&read_to_string(file_tree_path).expect("Failed reading file tree"));
         debug!("\nChecking out file tree: \n{}", file_tree.encode());
@@ -323,7 +325,7 @@ impl LocalFS {
             },
         ) in file_tree.blobs.drain()
         {
-            shards.checkout(hash, size as usize, shard_hashes, paths);
+            shards.checkout(hash, size as usize, shard_hashes, paths, &key);
         }
     }
 
@@ -639,10 +641,11 @@ mod test {
 
         let p_account = Path::new(&p_sync).join(".sib/0");
         let mut local_fs = LocalFS::new(&p_account);
-        let head_1 = local_fs.stage_blocking(String::from("7"));
+        let key = Arc::new(Crypto::new("hunter2"));
+        let head_1 = local_fs.stage_blocking(String::from("7"), key.clone());
         remove_file(&p_test_file)?;
-        local_fs.checkout_blocking(&head_1.file_tree_hash);
-        let head_2 = local_fs.stage_blocking(String::from("7"));
+        local_fs.checkout_blocking(&head_1.file_tree_hash, key.clone());
+        let head_2 = local_fs.stage_blocking(String::from("7"), key);
         assert_eq!(head_1.file_tree_hash, head_2.file_tree_hash);
 
         drop(local_fs);
@@ -664,12 +667,13 @@ mod test {
 
         let p_account = Path::new(&p_sync).join(".sib/0");
         let mut local_fs = LocalFS::new(&p_account);
-        let head_1 = local_fs.stage_blocking(String::from("7"));
+        let key = Arc::new(Crypto::new("hunter2"));
+        let head_1 = local_fs.stage_blocking(String::from("7"), key.clone());
         remove_file(&p_test_file)?;
         drop(local_fs);
         let mut local_fs = LocalFS::new(&p_account); // reload local_fs
-        local_fs.checkout_blocking(&head_1.file_tree_hash);
-        let head_2 = local_fs.stage_blocking(String::from("7"));
+        local_fs.checkout_blocking(&head_1.file_tree_hash, key.clone());
+        let head_2 = local_fs.stage_blocking(String::from("7"), key);
         assert_eq!(head_1.file_tree_hash, head_2.file_tree_hash);
 
         drop(local_fs);
@@ -707,10 +711,11 @@ mod test {
 
         let accout_path = Path::new(&p_sync).join(".sib/0");
         let mut local_fs = LocalFS::new(&accout_path);
-        let head_1 = local_fs.stage_blocking(String::from("7"));
+        let key = Arc::new(Crypto::new("hunter2"));
+        let head_1 = local_fs.stage_blocking(String::from("7"), key.clone());
         remove_file("./temp_local_fs_stage_checkout_folder/sync/b.txt")?;
         remove_dir_all("./temp_local_fs_stage_checkout_folder/sync/folder/")?;
-        local_fs.checkout_blocking(&head_1.file_tree_hash);
+        local_fs.checkout_blocking(&head_1.file_tree_hash, key.clone());
 
         tree_compare(&p_compare, &p_sync);
 
@@ -751,10 +756,11 @@ mod test {
 
         let p_account = Path::new(&p_sync).join(".sib/0");
         let mut local_fs = LocalFS::new(&p_account);
-        let head_1 = local_fs.stage_blocking(String::from("7"));
+        let key = Arc::new(Crypto::new("hunter2"));
+        let head_1 = local_fs.stage_blocking(String::from("7"), key.clone());
         remove_file("./temp_local_fs_duplicate/sync/b.txt")?;
         remove_file("./temp_local_fs_duplicate/sync/c.txt")?;
-        local_fs.checkout_blocking(&head_1.file_tree_hash);
+        local_fs.checkout_blocking(&head_1.file_tree_hash, key.clone());
 
         tree_compare(&p_compare, &p_sync);
 

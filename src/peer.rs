@@ -254,11 +254,8 @@ impl Peer {
         self.cycle_keep_alive();
         self.cycle_verify();
         self.cycle_status();
-        for (_k, account) in self.accounts.accounts.iter_mut() {
-            if account.local_fs.cycle(self.ticks) {
-                info!("Checkout finished");
-                cycle_event = CycleEvent::DownloadFinished;
-            }
+        if self.accounts.cycle(self.ticks){
+            cycle_event = CycleEvent::DownloadFinished;
         }
         cycle_event
     }

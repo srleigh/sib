@@ -168,7 +168,7 @@ fn command(matches: clap::ArgMatches) {
     } else if matches.is_present("clean") {
         cli.clean().unwrap();
     } else if matches.is_present("download") {
-        cli.download().unwrap();
+        cli.download(60 * 60).unwrap();  // 1hr
     } else if matches.is_present("upload") {
         cli.upload().unwrap();
         cli.verify(60 * 60).unwrap(); // 1hr timeout, just let user terminate command

@@ -1,10 +1,8 @@
 use crate::chunker::Chunker;
-use crate::compress::Compress;
 use crate::crypto::Crypto;
 use crate::payloads::SaveChunk;
-use crate::reed_solomon::RSEnoder;
 use crate::tune::CHUNK_SIZE;
-use crate::util::{random_string, sha256_file, ShardHash};
+use crate::util::ShardHash;
 use log::{debug, error, info, trace, warn};
 use std::collections::HashMap;
 use std::fs::{create_dir_all, read, remove_dir_all, remove_file, write, File, OpenOptions};
@@ -174,8 +172,6 @@ pub struct Shards {
     // Maybe use better concurrent hashmap impl here in future
     shards: Arc<RwLock<HashMap<ShardHash, Shard>>>,
     account_path: PathBuf,
-    // Can't clone key
-    key: Arc<Crypto>, // TODO why is this even here????
 }
 
 impl Shards {
@@ -183,7 +179,6 @@ impl Shards {
         let mut shards = Shards {
             shards: Arc::new(RwLock::new(HashMap::new())),
             account_path: PathBuf::from(account_path),
-            key: Arc::new(Crypto::new("hunter2")),
         };
         shards.load_all_from_store(account_path);
         shards
@@ -213,21 +208,21 @@ impl Shards {
     ///
     /// Return size of file before encoding.  This is necessary because file may be padded for
     /// encoding.
-    pub fn stage(&mut self, in_path: &Path) -> (usize, Vec<String>) {
+    pub fn stage(&mut self, in_path: &Path, key: &Crypto) -> (usize, Vec<String>) {
         let temp_folder = Path::new(&self.account_path).join("temp");
         create_dir_all(&temp_folder).unwrap();
 
         // Compress
-        let temp_file_name = random_string(0.02);
+        let temp_file_name = crate::util::random_string(0.02);
         let (temp_path_compressed, mut temp_file_compressed) =
             self.temp_io_file(&(temp_file_name.clone() + "_compressed"));
         let f_in = File::open(in_path).expect("Failed to open path while staging shard");
-        Compress::compress_file(&f_in, &mut temp_file_compressed);
+        crate::compress::Compress::compress_file(&f_in, &mut temp_file_compressed);
         temp_file_compressed.seek(SeekFrom::Start(0)).expect("Seek error");
 
         // Encrypt
         let (temp_path_encrypt, mut temp_file_encrypt) = self.temp_io_file(&(temp_file_name.clone() + "_encrypt"));
-        self.key.encrypt_file(&mut temp_file_compressed, &mut temp_file_encrypt);
+        key.encrypt_file(&mut temp_file_compressed, &mut temp_file_encrypt);
         let size = temp_file_encrypt.seek(SeekFrom::End(0)).expect("Seek error");
         temp_file_encrypt.seek(SeekFrom::Start(0)).expect("Seek error");
         temp_file_compressed.seek(SeekFrom::Start(0)).expect("Seek error");
@@ -243,7 +238,7 @@ impl Shards {
             temp_shard_paths.push(temp_shard_path);
             temp_shard_files.push(temp_shard_file);
         }
-        let rs_encoder = RSEnoder::new();
+        let rs_encoder = crate::reed_solomon::RSEnoder::new();
         rs_encoder.encode_file(&mut temp_file_encrypt, &mut temp_shard_files);
         temp_file_encrypt.seek(SeekFrom::Start(0)).expect("Seek error");
         temp_file_encrypt.set_len(0).unwrap(); // try to not actually write anything to disk
@@ -255,7 +250,7 @@ impl Shards {
             .enumerate()
             .map(|(idx, mut f)| {
                 f.seek(SeekFrom::Start(0)).expect("Seek error");
-                let hash = sha256_file(&f);
+                let hash = crate::util::sha256_file(&f);
                 drop(f);
                 self.delete(&hash);
                 let store_path = Path::new(&self.account_path).join("store/").join(hash.clone());
@@ -275,13 +270,13 @@ impl Shards {
     ///
     /// Decode shards, decrypt, decompres, and copy output to sync folder.
     /// All based on file streaming so should be able to checkout huge files.
-    pub fn checkout(&mut self, hash: String, size: usize, shard_hashes: Vec<String>, out_paths: Vec<PathBuf>) {
+    pub fn checkout(&mut self, hash: String, size: usize, shard_hashes: Vec<String>, out_paths: Vec<PathBuf>, key: &Crypto) {
         trace!("Checking out {}", hash);
         let temp_folder = Path::new(&self.account_path).join("temp");
         create_dir_all(&temp_folder).unwrap();
 
         // RS-decode
-        let rs_encoder = RSEnoder::new();
+        let rs_encoder = crate::reed_solomon::RSEnoder::new();
         let mut shard_files: Vec<Option<File>> = Vec::new();
         for shard_hash in shard_hashes {
             if !self.all_chunks_received(&shard_hash) {
@@ -301,7 +296,7 @@ impl Shards {
 
         // Decrypt
         let (temp_path_decrypt, mut temp_file_decrypt) = self.temp_io_file(&(hash.clone() + "_decrypt"));
-        self.key.decrypt_file(&mut temp_file_decoded, &mut temp_file_decrypt);
+        key.decrypt_file(&mut temp_file_decoded, &mut temp_file_decrypt);
         temp_file_decrypt.seek(SeekFrom::Start(0)).expect("Seek error");
         temp_file_decoded.seek(SeekFrom::Start(0)).expect("Seek error");
         temp_file_decoded.set_len(0).unwrap(); // try to not actually write anything to disk
@@ -309,13 +304,13 @@ impl Shards {
 
         // Decompress
         let (temp_path_decompressed, mut temp_file_decompressed) = self.temp_io_file(&(hash.clone() + "_decompressed"));
-        Compress::decompress_file(&temp_file_decrypt, &mut temp_file_decompressed);
+        crate::compress::Compress::decompress_file(&temp_file_decrypt, &mut temp_file_decompressed);
         temp_file_decompressed.seek(SeekFrom::Start(0)).expect("Seek error");
         temp_file_decrypt.seek(SeekFrom::Start(0)).expect("Seek error");
         temp_file_decrypt.set_len(0).unwrap(); // try to not actually write anything to disk
         let _ = remove_file(temp_path_decrypt);
 
-        assert!(sha256_file(&temp_file_decompressed) == hash);
+        assert!(crate::util::sha256_file(&temp_file_decompressed) == hash);
 
         // Copy to output path(s)
         let out_paths_len = out_paths.len();
@@ -516,7 +511,8 @@ mod test {
         create_dir_all(p_in.parent().ok_or("")?)?;
         create_dir_all(p_store)?;
         write(p_in, "testing123")?;
-        let hash = b.stage(p_in);
+        let key = Crypto::new("hunter2");
+        let hash = b.stage(p_in, &key);
         println!("hash: {:?}", hash);
         drop(b);
         remove_dir_all(p_in.parent().ok_or("")?)?;
