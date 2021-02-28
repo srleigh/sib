@@ -71,11 +71,34 @@ pub fn payload_to_str(payload: &Payload) -> String {
         Payload::AccountUpdate(_) => String::from("AccountUpdate"),
     }
 }
-/// List of peers we are connected with
+
+/// New configuration for an account
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct AccountUpdate {
+    pub account: AccountKey,
     pub config: AccountConfig,
     pub signature: Vec<u8>,
+}
+
+impl Signed for AccountUpdate {
+    fn msg(&self) -> Vec<u8> {
+        let mut my_clone = self.clone();
+        my_clone.signature.clear();
+        let msg = bincode::serialize(&my_clone).unwrap();
+        msg
+    }
+
+    fn set_sig(&mut self, sig: Vec<u8>) {
+        self.signature = sig;
+    }
+
+    fn sig(&self) -> &[u8] {
+        &self.signature[..]
+    }
+
+    fn account(&self) -> String {
+        self.account.clone()
+    }
 }
 
 /// List of peers we are connected with

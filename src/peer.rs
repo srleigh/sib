@@ -377,13 +377,19 @@ impl Peer {
                 Payload::Connections(c) => {
                     self.process_connections(c, addr);
                 }
-                Payload::AccountUpdate(_a) => {
-                    todo!();
+                Payload::AccountUpdate(a) => {
+                    self.process_account_update(a);
                 }
             }
             return CycleEvent::Some;
         }
         return CycleEvent::None;
+    }
+
+    fn process_account_update(&mut self, update: AccountUpdate) {
+        // Only updates config if account already exists.
+        // We don't want to allow new accounts remotely (yet?)
+        self.accounts.update_config(update);
     }
 
     fn process_save_chunk(&mut self, chunk: SaveChunk, addr: SocketAddr) {
@@ -591,6 +597,12 @@ impl Peer {
                     continue; // don't notify self
                 }
                 let addr = self.peer_ids.get_address(&p);
+                // send an account config update before every upload
+                if let Some(update) = self.accounts.get_update(&account_id){
+                    let payload = Payload::AccountUpdate(update);
+                    self.send(payload, addr);
+                }
+
                 let payload = Payload::Head(head.clone());
                 self.send(payload, addr);
             }

@@ -343,6 +343,7 @@ fn integration_create_save_load_many_peer() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+// How to setup two peer sib without default_test
 #[test]
 fn integration_from_scratch() -> Result<(), Box<dyn Error>> {
     init_logger();
@@ -352,29 +353,50 @@ fn integration_from_scratch() -> Result<(), Box<dyn Error>> {
     create_dir_all(&test_path).unwrap();
 
     // create peer 0
-    let peer_ids = Path::new(&test_path).join("sync0/.sib/peers.json");
+    let p0_peer_ids = Path::new(&test_path).join("sync0/.sib/peers.json");
     let pwd = String::from("000");
-    let port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
-    let pids = PeerIds::new_single_peer(pwd, port);
-    pids.save(&peer_ids);
+    let p0_port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
+    let mut p0_pids = PeerIds::new_single_peer(pwd, p0_port);
+    let p0_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), p0_port);
+    let p0_key = p0_pids.get_peer_num_by_addr(&p0_addr).unwrap();
 
     // create peer 1
-    let peer_ids = Path::new(&test_path).join("sync1/.sib/peers.json");
+    let p1_peer_ids = Path::new(&test_path).join("sync1/.sib/peers.json");
     let pwd = String::from("111");
-    let port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
-    let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), port);
-    let pids = PeerIds::new_single_peer(pwd, port);
-    let p1_key = pids.get_peer_num_by_addr(&addr);
-    pids.save(&peer_ids);
+    let p1_port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
+    let mut p1_pids = PeerIds::new_single_peer(pwd, p1_port);
+    let p1_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), p1_port);
+    let p1_key = p1_pids.get_peer_num_by_addr(&p1_addr).unwrap();
+
+    // exchange connection info
+    p0_pids.add(&p1_key, p1_addr);
+    p0_pids.save(&p0_peer_ids);
+    p1_pids.add(&p0_key, p0_addr);
+    p1_pids.save(&p1_peer_ids);
 
     // Create account. Peer 0 is owner
     let pwd = String::from("aaa");
     let s0path = Path::new(&test_path).join("sync0");
-    let account = Account::generate_from_pass(&s0path, &pwd);
+    let mut account = Account::generate_from_pass(&s0path, &pwd);
     let account_key = account.public_key();
+    account.add_peer(p0_key.clone(), "00001111");
+    account.add_peer(p1_key.clone(), "11110000");
     account.save();
     // Create account folder at peer 1 so he will allow storing shards
     let _ = create_dir_all(&Path::new(&test_path).join("sync1/.sib").join(account_key)).unwrap();
+
+    // start peers
+    let mut p0 = Peer::new(&Path::new(&test_path).join("sync0"), p0_key);
+    p0.cycle();  // cycle once in main thread for easier debugging
+    let p0_thread = thread::spawn(move || { p0.loop_mio_poll(); });
+    let mut p1 = Peer::new(&Path::new(&test_path).join("sync1"), p1_key);
+    p1.cycle();  // cycle once in main thread for easier debugging
+    let p1_thread = thread::spawn(move || { p1.loop_mio_poll(); });
+
+    let port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
+    let pwd = String::from("hunter2");
+    let mut cli = Cli::new_with_port(port, p0_port, pwd);
+    cli.ping().unwrap();
 
     //let _ = remove_dir_all(&test_path);
     Ok(())

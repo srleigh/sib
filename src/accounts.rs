@@ -1,6 +1,6 @@
 use crate::crypto::Crypto;
 use crate::local_fs::{LocalFS, RequestBy};
-use crate::payloads::{Download, Head, RequestChunk, SaveChunk, Signed};
+use crate::payloads::{Download, Head, RequestChunk, SaveChunk, Signed, AccountUpdate};
 use crate::util::{string_to_vec_bool, vec_bool_or, AccountKey, PeerKey, ShardHash};
 use log::{error, info, warn};
 use serde::{Deserialize, Serialize};
@@ -88,6 +88,42 @@ impl Accounts {
         let _ = std::fs::create_dir_all(&account_path);
         let account_num: String = account_path.file_name().unwrap().to_str().unwrap().parse().unwrap();
         self.accounts.insert(account_num.clone(), Account::new(account_path));
+    }
+
+    pub fn update_config(&mut self, update: AccountUpdate){
+        if !update.verify(){
+            warn!("Tried to update account config, but verification failed.  Ignoring.\nAccount: {}", update.account);
+            return;
+        }
+        if let Some(account) = self.accounts.get_mut(&update.account) {
+            account.set_config(update.config);
+        }
+        else{
+            warn!("Tried to update account config, but account does not exist.  Ignoring.\nAccount: {}", update.account);
+        }
+    }
+    
+    pub fn get_update(&self, account_key: &AccountKey) -> Option<AccountUpdate>{
+        if let Some(account) = self.accounts.get(account_key) {
+            let config = account.get_config();
+            let mut update = AccountUpdate{
+                account: account_key.clone(),
+                config,
+                signature: Vec::new(),
+            };
+            if let Some(ref master_key) = account.master_key {
+                update.sign(master_key);
+                return Some(update);
+            }
+            else{
+                warn!("Account does not have authority to sign account updates.\nAccount: {}", account_key);
+                return None;
+            }
+        }
+        else{
+            warn!("Tried to get account update, but account does not exist.  Ignoring.\nAccount: {}", account_key);
+        }
+        None
     }
 
     pub fn remove_account(&mut self, account: String) {
@@ -501,6 +537,14 @@ impl Account {
 
     pub fn public_key(&self) -> String {
         self.account_path.file_name().unwrap().to_string_lossy().to_string()
+    }
+
+    pub fn set_config(&mut self, config: AccountConfig) {
+        self.config = config;
+    }
+
+    pub fn get_config(& self) -> AccountConfig{
+        self.config.clone()
     }
 }
 
