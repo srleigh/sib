@@ -442,14 +442,14 @@ fn integration_from_scratch() -> Result<(), Box<dyn Error>> {
 fn integration_disconnected_peer() -> Result<(), Box<dyn Error>> {
     init_logger();
     let mut base = TestBase::new("integration_disconnected_peer", 8);
-    base.cli_helper.exit(base.port+1).unwrap();  // shutdown one peer
+    base.cli_helper.exit(base.port+2).unwrap();  // shutdown one peer
     let f = Path::new(&base.test_path).join("sync0/f.txt");
     write_random_file(f, 10.0);
     base.cli_helper.upload(base.port, "hunter2").unwrap();
-    // verify failes because one peer does not respond
+    // verify fails because one peer does not respond
     assert!(!base.cli_helper.verify(base.port, "hunter2", 5).is_ok());
     // download still succeeds because not all shards are needed
-    base.cli_helper.download(base.port+2, "hunter2", 10).unwrap();
+    base.cli_helper.download(base.port+1, "hunter2", 10).unwrap();
     Ok(())
 }
 

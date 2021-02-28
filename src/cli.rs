@@ -107,7 +107,7 @@ impl Cli {
             thread::sleep(time::Duration::from_secs(2));
             secs += 2;
             if secs > timeout_sec {
-                error!("Download timeout");
+                warn!("Download timeout");
                 Err("Download timeout")?
             }
         }
@@ -157,7 +157,7 @@ impl Cli {
             thread::sleep(time::Duration::from_secs(2));
             secs += 2;
             if secs > timeout_sec {
-                error!("Verification timeout");
+                warn!("Verification timeout");
                 Err("Verification timeout")?
             }
         }

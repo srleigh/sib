@@ -1034,8 +1034,6 @@ mod test {
         assert!(*second_in_flight_packets > 10);
         assert!(*second_in_flight_packets == first_in_flight_packets);
         swarm.cycle_until_download();
-        let (_peer_num, in_flight_packets) = swarm.peers[1].in_flight_chunk_requests.iter().next().unwrap();
-        assert!(*in_flight_packets == 0);
         tree_compare("./test_peer_congestion/sync0", "./test_peer_congestion/sync1");
         Ok(())
     }

@@ -213,14 +213,19 @@ impl LocalFS {
             self.download_state = DownloadState::Done;
             return success;
         }
-        if let DownloadState::Checkout(_ft) = &self.download_state {
-            if self.is_checkout_in_progress() || !self.enough_shards_for_checkout() {
-                return false;
-            }
-            let head_hash = self.load_head().unwrap();
-            info!("Downloads finished, doing checkout of file tree\n{}", head_hash);
-            self.begin_checkout_parallel(&head_hash, key);
+
+        let _try_checkout = match self.download_state{
+            DownloadState::Checkout(_) => true,
+            DownloadState::ShardsChunksAll(_) => true,
+            _ => return false,
+        };
+
+        if self.is_checkout_in_progress() || !self.enough_shards_for_checkout() {
+            return false;
         }
+        let head_hash = self.load_head().unwrap();
+        info!("Downloads finished, doing checkout of file tree\n{}", head_hash);
+        self.begin_checkout_parallel(&head_hash, key);
         false
     }
 
@@ -512,20 +517,22 @@ impl LocalFS {
 
     /// See if we have enough shards of every blob to do a checkout
     pub fn enough_shards_for_checkout(&mut self) -> bool {
-        if let DownloadState::Checkout(ref ft) = self.download_state {
-            for (_hash, entry) in ft.file_tree.blobs.iter() {
-                let received_shards = entry
-                    .shards
-                    .iter()
-                    .filter(|x| self.shards.all_chunks_received(x))
-                    .count();
-                if received_shards < crate::tune::DATA_SHARDS {
-                    return false;
-                }
+        let ft = match self.download_state{
+            DownloadState::Checkout(ref ft) => ft.file_tree.clone(),
+            DownloadState::ShardsChunksAll((ref chunk_iters, _)) => chunk_iters[0].shard_iter.file_tree.clone(),
+            _ => return false,
+        };
+        for (_hash, entry) in ft.blobs.iter() {
+            let received_shards = entry
+                .shards
+                .iter()
+                .filter(|x| self.shards.all_chunks_received(x))
+                .count();
+            if received_shards < crate::tune::DATA_SHARDS {
+                return false;
             }
-            return true;
         }
-        return false;
+        return true;
     }
 
     fn save_head(account_path: &Path, head: Head) {

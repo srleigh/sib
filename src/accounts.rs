@@ -90,8 +90,8 @@ impl Accounts {
         for (_k, account) in self.accounts.iter_mut() {
             // No need to cycle local_fs if no master key because cycle is only used for
             // downloading which is impossible without master key.
-            if let Some(key) = account.master_key.clone(){
-                if account.local_fs.cycle(ticks, key) {
+            if let Some(ref key) = account.master_key{
+                if account.local_fs.cycle(ticks, key.clone()) {
                     info!("Checkout for account {} finished", account.public_key()[0..4].to_string());
                     download_finished = true;
                 }
