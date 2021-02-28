@@ -160,7 +160,7 @@ fn command(matches: clap::ArgMatches) {
         }
     };
 
-    let mut cli = Cli::new(port, pwd);
+    let mut cli = Cli::new(port, pwd).unwrap();
     if matches.is_present("exit") {
         cli.exit().unwrap();
     } else if matches.is_present("verify") {

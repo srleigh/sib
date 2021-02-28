@@ -41,65 +41,72 @@ impl CliHelper {
     }
 
     pub fn exit(&mut self, peer_port: u16) -> Result<(), Box<dyn Error>> {
-        let mut cli = CliHelper::get_cli(peer_port, "hunter2");
+        let mut cli = CliHelper::get_cli(peer_port, "hunter2")?;
         cli.exit()?;
         self.garbage(cli);
         Ok(())
     }
 
     pub fn ping(&mut self, peer_port: u16) -> Result<(), Box<dyn Error>> {
-        let mut cli = CliHelper::get_cli(peer_port, "hunter2");
+        let mut cli = CliHelper::get_cli(peer_port, "hunter2")?;
         cli.ping()?;
         self.garbage(cli);
         Ok(())
     }
 
     pub fn download(&mut self, peer_port: u16, pwd: &str, timeout: u32) -> Result<bool, Box<dyn Error>> {
-        let mut cli = CliHelper::get_cli(peer_port, pwd); 
+        let mut cli = CliHelper::get_cli(peer_port, pwd)?;
         let success = cli.download(timeout)?;
         self.garbage(cli);
         Ok(success)
     }
 
     pub fn verify(&mut self, peer_port: u16, pwd: &str, timeout: u32) -> Result<(), Box<dyn Error>> {
-        let mut cli = CliHelper::get_cli(peer_port, pwd);
+        let mut cli = CliHelper::get_cli(peer_port, pwd)?;
         cli.verify(timeout)?;
         self.garbage(cli);
         Ok(())
     }
 
     pub fn upload(&mut self, peer_port: u16, pwd: &str) -> Result<(), Box<dyn Error>> {
-        let mut cli = CliHelper::get_cli(peer_port, pwd);
+        let mut cli = CliHelper::get_cli(peer_port, pwd)?;
         cli.upload()?;
         self.garbage(cli);
         Ok(())
     }
 
     pub fn clean(&mut self, peer_port: u16, pwd: &str) -> Result<(), Box<dyn Error>> {
-        let mut cli = CliHelper::get_cli(peer_port, pwd);
+        let mut cli = CliHelper::get_cli(peer_port, pwd)?;
         cli.clean()?;
         self.garbage(cli);
         Ok(())
     }
 
-    pub fn get_cli(peer_port: u16, pwd: &str) -> Cli {
+    pub fn get_cli(peer_port: u16, pwd: &str) -> Result<Cli, Box<dyn Error>> {
         let port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
         let pwd = pwd.to_string();
         Cli::new_with_port(port, peer_port, pwd)
     }
 
     /// Close all CLIs in parallel to speed up tests
-    pub fn close_cli_parallel(&mut self) {
+    ///
+    /// No panics because used in destructor
+    pub fn close_cli_parallel(&mut self) -> Result<(), Box<dyn Error>> {
         let mut cli_threads: Vec<thread::JoinHandle<()>> = Vec::new();
         for mut p in self.cli_garbage.drain(..) {
             let t = thread::spawn(move || {
-                p.close_quic().unwrap();
+                if !p.close_quic().is_ok(){
+                    error!("Failed to send quic close");
+                }
             });
             cli_threads.push(t);
         }
         for t in cli_threads.drain(..) {
-            t.join().unwrap();
+            if !t.join().is_ok(){
+                error!("Failed to join cli thread");
+            }
         }
+        Ok(())
     }
 
     pub fn garbage(&mut self, cli: Cli) {
@@ -109,7 +116,7 @@ impl CliHelper {
 
 impl Drop for CliHelper {
     fn drop(&mut self) {
-        self.close_cli_parallel();
+        let _ = self.close_cli_parallel();
     }
 }
 
@@ -152,15 +159,18 @@ impl TestBase {
     }
 
     /// Send exit command to all peers
-    pub fn shutdown_peers(&mut self) {
+    pub fn shutdown_peers(&mut self) -> Result<(), Box<dyn Error>>{
         let running_peers = self.p_thread.len();
         for i in 0..running_peers {
-            self.cli_helper.exit(self.port + i as u16).unwrap();
+            self.cli_helper.exit(self.port + i as u16)?;
         }
         wait_for_count(&self.rx, running_peers as u8, time::Duration::from_secs(20));
         for p in self.p_thread.drain(..) {
-            p.join().unwrap();
+            if let Err(_e) = p.join() {
+                Err("Peer thread failed to join")?;
+            }
         }
+        Ok(())
     }
 
     /// Start peers
@@ -194,7 +204,7 @@ impl TestBase {
         self.cli_helper.upload(self.port, "hunter2").unwrap();
         self.cli_helper.verify(self.port, "hunter2", 10).unwrap();
         let download_success = self.cli_helper.download(self.port+1, "hunter2", 10).unwrap();
-        assert!(download_success);
+        assert!(download_success, "up_down download not success");
         let p1 = Path::new(&self.test_path).join("sync0");
         let p2 = Path::new(&self.test_path).join("sync1");
         tree_compare(p1, p2);
@@ -204,7 +214,7 @@ impl TestBase {
 
 impl Drop for TestBase {
     fn drop(&mut self) {
-        self.shutdown_peers();
+        let _ = self.shutdown_peers();
         let _ = remove_dir_all(&self.test_path);
     }
 }
@@ -339,7 +349,7 @@ fn integration_create_save_load() -> Result<(), Box<dyn Error>> {
     init_logger();
     let mut base = TestBase::new("integration_create_save_load", 2);
     base.up_down(1).unwrap();
-    base.shutdown_peers();
+    base.shutdown_peers().unwrap();
     base.start_peers();
     base.cli_helper.ping(base.port).unwrap();
     base.cli_helper.ping(base.port+1).unwrap();
@@ -353,7 +363,7 @@ fn integration_create_save_load_many_peer() -> Result<(), Box<dyn Error>> {
     init_logger();
     let mut base = TestBase::new("integration_create_save_load_many_peer", 8);
     base.up_down(1).unwrap();
-    base.shutdown_peers();
+    base.shutdown_peers().unwrap();
     base.start_peers();
     base.cli_helper.ping(base.port).unwrap();
     base.cli_helper.ping(base.port+1).unwrap();
@@ -363,6 +373,7 @@ fn integration_create_save_load_many_peer() -> Result<(), Box<dyn Error>> {
 }
 
 // How to setup two peer sib without default_test
+// Also tests non-default keys
 #[test]
 fn integration_from_scratch() -> Result<(), Box<dyn Error>> {
     init_logger();
@@ -371,25 +382,18 @@ fn integration_from_scratch() -> Result<(), Box<dyn Error>> {
     let _ = remove_dir_all(&test_path);
     create_dir_all(&test_path).unwrap();
 
-    // create peer 0
-    let p0_peer_ids = Path::new(&test_path).join("sync0/.sib/peers.json");
+    // create peer config with both peers
+    let mut pids = PeerIds::new();
+    let p0_key = Crypto::new("000").pub_hex();
     let p0_port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
-    let mut p0_pids = PeerIds::new_single_peer(String::from("000"), p0_port);
     let p0_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), p0_port);
-    let p0_key = p0_pids.get_peer_num_by_addr(&p0_addr).unwrap();
-
-    // create peer 1
-    let p1_peer_ids = Path::new(&test_path).join("sync1/.sib/peers.json");
+    pids.add(p0_key.clone(), p0_addr);
+    let p1_key = Crypto::new("111").pub_hex();
     let p1_port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
-    let mut p1_pids = PeerIds::new_single_peer(String::from("111"), p1_port);
     let p1_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), p1_port);
-    let p1_key = p1_pids.get_peer_num_by_addr(&p1_addr).unwrap();
-
-    // exchange connection info
-    p0_pids.add(&p1_key, p1_addr);
-    p0_pids.save(&p0_peer_ids);
-    p1_pids.add(&p0_key, p0_addr);
-    p1_pids.save(&p1_peer_ids);
+    pids.add(p1_key.clone(), p1_addr);
+    pids.save(&Path::new(&test_path).join("sync0/.sib/peers.json"));
+    pids.save(&Path::new(&test_path).join("sync1/.sib/peers.json"));
 
     // Create account. Peer 0 is owner
     let pwd = String::from("aaa");
@@ -401,7 +405,7 @@ fn integration_from_scratch() -> Result<(), Box<dyn Error>> {
         account.add_peer(p1_key.clone(), "11110000");
         account.set_master_key(&pwd);
         account.save();
-        // Create account folder at peer 1 so he will allow storing shards
+        // Create account folder at peer 1 so he will allow storing shards of this account
         let _ = create_dir_all(&Path::new(&test_path).join("sync1/.sib").join(account_key)).unwrap();
     }
 
@@ -428,12 +432,24 @@ fn integration_from_scratch() -> Result<(), Box<dyn Error>> {
     // exit
     cli.exit(p0_port).unwrap();
     cli.exit(p1_port).unwrap();
-
     p0_thread.join().unwrap();
     p1_thread.join().unwrap();
-
     let _ = remove_dir_all(&test_path);
     Ok(())
 }
 
+#[test]
+fn integration_disconnected_peer() -> Result<(), Box<dyn Error>> {
+    init_logger();
+    let mut base = TestBase::new("integration_disconnected_peer", 8);
+    base.cli_helper.exit(base.port+1).unwrap();  // shutdown one peer
+    let f = Path::new(&base.test_path).join("sync0/f.txt");
+    write_random_file(f, 10.0);
+    base.cli_helper.upload(base.port, "hunter2").unwrap();
+    // verify failes because one peer does not respond
+    assert!(!base.cli_helper.verify(base.port, "hunter2", 5).is_ok());
+    // download still succeeds because not all shards are needed
+    base.cli_helper.download(base.port+2, "hunter2", 10).unwrap();
+    Ok(())
+}
 

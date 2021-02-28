@@ -15,7 +15,7 @@ pub struct Cli {
 
 impl Cli {
     /// Pick random CLI port near 9999
-    pub fn new(port: u16, pwd: String) -> Cli {
+    pub fn new(port: u16, pwd: String) ->  Result<Cli, Box<dyn Error>> {
         use rand::Rng;
         let mut rng = rand::thread_rng();
         let cli_port_offset: u8 = rng.gen();
@@ -23,7 +23,7 @@ impl Cli {
         Cli::new_with_port(cli_port, port, pwd)
     }
 
-    pub fn new_with_port(my_port: u16, peer_port: u16, pwd: String) -> Cli {
+    pub fn new_with_port(my_port: u16, peer_port: u16, pwd: String) -> Result<Cli, Box<dyn Error>>{
         let my_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), my_port);
         let peer_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), peer_port);
         let master_key = Crypto::new(&pwd);
@@ -32,8 +32,8 @@ impl Cli {
             peer_addr,
             master_key,
         };
-        cli.establish_quic().unwrap();
-        cli
+        cli.establish_quic()?;
+        Ok(cli)
     }
 
     /// Send exit command
