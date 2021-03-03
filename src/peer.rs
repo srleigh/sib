@@ -50,6 +50,7 @@ impl Peer {
         peer_num: String,
         accounts: Accounts,
     ) -> Peer {
+        info!("[[{}] Initializing peer", peer_num[0..4].to_string());
         let mut p = Peer {
             net: Net::new(my_addr),
             peer_ids: peer_ids,
@@ -201,7 +202,7 @@ impl Peer {
             for (_k, account) in self.accounts.accounts.iter() {
                 info!("[{}] {}", self.log_id(), account.local_fs.status());
             }
-            //info!("[{}] {:?}", self.log_id(), self.in_flight_chunk_requests);
+            //trace!("[{}] {:?}", self.log_id(), self.in_flight_chunk_requests);
         }
     }
 
@@ -210,6 +211,7 @@ impl Peer {
     /// Much more responsive than without Mio because it will cycle any
     /// time sockets have new events.
     pub fn loop_mio_poll(&mut self) {
+        info!("[[{}] Beginning main loop", self.log_id());
         let mut poll = Poll::new().unwrap();
         let mut events = Events::with_capacity(128);
         self.net.register_events(&mut poll);

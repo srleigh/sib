@@ -180,8 +180,8 @@ impl TestBase {
             let tx = mpsc::Sender::clone(&self.tx);
             let num_peers = self.num_peers;
             let port = self.port;
+            let peer_key = Crypto::new(i.to_string()).pub_hex();
             let p_thread = thread::spawn(move || {
-                let peer_key = Crypto::new(i.to_string()).pub_hex();
                 let mut peer = Peer::new_default_test(&test_path_p, peer_key, num_peers, port, i as i16);
                 tx.send(true).unwrap();
                 peer.loop_mio_poll();
@@ -191,6 +191,20 @@ impl TestBase {
         }
         // Wait for peers to start up
         wait_for_count(&self.rx, self.num_peers, time::Duration::from_secs(10));
+    }
+
+
+    /// Start one peer
+    pub fn start_one_peer(&mut self, peer_num: i32){
+        let tx = mpsc::Sender::clone(&self.tx);
+        let peer_key = Crypto::new(peer_num.to_string()).pub_hex();
+        let mut peer = Peer::new_default_test(&self.test_path, peer_key, self.num_peers, self.port, peer_num as i16);
+        let p_thread = thread::spawn(move || {
+            peer.loop_mio_poll();
+            tx.send(true).unwrap();
+        });
+        self.p_thread.push(p_thread);
+        self.cli_helper.ping(self.port+peer_num as u16).unwrap();
     }
 
     /// 1. Create random files in sync folder
@@ -223,21 +237,6 @@ impl Drop for TestBase {
 fn integration_smoke() -> Result<(), Box<dyn Error>> {
     init_logger();
     let _base = TestBase::new("integration_smoke", 2);
-    Ok(())
-}
-
-#[test]
-fn integration_smoke_many_peer() -> Result<(), Box<dyn Error>> {
-    init_logger();
-    let _base = TestBase::new("integration_smoke_many_peer", 8);
-    Ok(())
-}
-
-#[test]
-fn integration_ping() -> Result<(), Box<dyn Error>> {
-    init_logger();
-    let mut base = TestBase::new("integration_ping", 2);
-    base.cli_helper.ping(base.port).unwrap();
     Ok(())
 }
 
@@ -314,17 +313,6 @@ fn integration_self_download() -> Result<(), Box<dyn Error>> {
     let mut base = TestBase::new("integration_self_download", 2);
     base.up_down(1).unwrap();
     assert!(base.cli_helper.download(base.port, "hunter2", 10).unwrap());
-    Ok(())
-}
-
-#[test]
-fn integration_clean() -> Result<(), Box<dyn Error>> {
-    init_logger();
-    let mut base = TestBase::new("integration_clean", 2);
-    base.up_down(1).unwrap();
-    base.cli_helper.clean(base.port, "hunter2").unwrap();
-    base.cli_helper.ping(base.port).unwrap();
-    base.cli_helper.verify(base.port, "hunter2", 10).unwrap();
     Ok(())
 }
 
@@ -438,18 +426,33 @@ fn integration_from_scratch() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+// 1. One peer is missing before upload, and one peer goes missing during
+// 2. Downloading still works because not all shards are needed
+// 3. Peers start and uploading works again
 #[test]
-fn integration_disconnected_peer() -> Result<(), Box<dyn Error>> {
+fn integration_download_missing_peers() -> Result<(), Box<dyn Error>> {
     init_logger();
-    let mut base = TestBase::new("integration_disconnected_peer", 8);
-    base.cli_helper.exit(base.port+2).unwrap();  // shutdown one peer
+    let mut base = TestBase::new("integration_download_missing_peers", 8);
+    base.cli_helper.exit(base.port+2).unwrap();  // shutdown a peer
     let f = Path::new(&base.test_path).join("sync0/f.txt");
     write_random_file(f, 10.0);
     base.cli_helper.upload(base.port, "hunter2").unwrap();
-    // verify fails because one peer does not respond
+    base.cli_helper.exit(base.port+4).unwrap();  // shutdown another peer while uploading
+    // verify fails because at least one peer does not respond
     assert!(!base.cli_helper.verify(base.port, "hunter2", 5).is_ok());
     // download still succeeds because not all shards are needed
-    base.cli_helper.download(base.port+1, "hunter2", 10).unwrap();
+    let download_success = base.cli_helper.download(base.port+1, "hunter2", 10).unwrap();
+    assert!(download_success);
+    let p1 = Path::new(&base.test_path).join("sync0");
+    let p2 = Path::new(&base.test_path).join("sync1");
+    tree_compare(p1, p2);
+
+    // starts peer back up
+    base.start_one_peer(2);
+    base.start_one_peer(4);
+
+    // All peers are available so verify will work now
+    base.cli_helper.upload(base.port, "hunter2").unwrap();
+    assert!(base.cli_helper.verify(base.port, "hunter2", 5).is_ok());
     Ok(())
 }
-
