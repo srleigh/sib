@@ -70,8 +70,8 @@ $ heaptrack_gui
     [ ] peer discovery
     [ ] sporadically connecting/missing peer
 [ ] setup real relay peer on holtzner vps? 
+[ ] peers restart syncing an upload if server is reset
  B
-[ ] switch quic streams regularly so we can recover from corrupt streams
 [ ] authenticate more important payload commands
     [ ] clean
     [ ] verify
@@ -85,6 +85,7 @@ $ heaptrack_gui
 [ ] RAM usage for stagning spikes to approx larges staged file size
     Not that critical because only happens very shortly, but often we want to upload files larger than available RAM
  C
+[ ] switch quic streams regularly so we can recover from corrupt streams
 [ ] Auto restart server on crash (which I'm sure will never happen)
 [ ] fix 80 million todos I left behind
 [ ] can select how many parity shards for each account

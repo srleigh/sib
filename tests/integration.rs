@@ -5,6 +5,7 @@ use sib::peer::*;
 use sib::util::*;
 use sib::peer_id::*;
 use sib::accounts::*;
+use sib::payloads::*;
 use std::error::Error;
 use std::fs::*;
 use std::path::*;
@@ -207,6 +208,8 @@ impl TestBase {
         self.cli_helper.ping(self.port+peer_num as u16).unwrap();
     }
 
+    //pub fn resume_peers
+
     /// 1. Create random files in sync folder
     /// 2. Upload them
     /// 3. Other peer downloads
@@ -229,7 +232,7 @@ impl TestBase {
 impl Drop for TestBase {
     fn drop(&mut self) {
         let _ = self.shutdown_peers();
-        let _ = remove_dir_all(&self.test_path);
+        //let _ = remove_dir_all(&self.test_path);
     }
 }
 
@@ -426,9 +429,10 @@ fn integration_from_scratch() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-// 1. One peer is missing before upload, and one peer goes missing during
-// 2. Downloading still works because not all shards are needed
-// 3. Peers start and uploading works again
+// 1. One peer is missing before upload, and one peer goes missing during upload
+// 2. Verify fails
+// 3. Downloading still works because not all shards are needed
+// 4. Peers start and uploading works again
 #[test]
 fn integration_download_missing_peers() -> Result<(), Box<dyn Error>> {
     init_logger();
@@ -456,3 +460,39 @@ fn integration_download_missing_peers() -> Result<(), Box<dyn Error>> {
     assert!(base.cli_helper.verify(base.port, "hunter2", 5).is_ok());
     Ok(())
 }
+
+#[test]
+fn integration_relay() -> Result<(), Box<dyn Error>> {
+    init_logger();
+    let mut base = TestBase::new("integration_relay", 8);
+    base.shutdown_peers().unwrap();
+
+    {
+        // Set wrong port for peer 1 in peer 0's peers.json
+        let pid_path = Path::new(&base.test_path).join("sync0/.sib/peers.json");
+        let mut pids = PeerIds::load(&pid_path);
+        let pid = PeerId{
+            peer_num: Crypto::new("1").pub_hex(),
+            addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), base.port + 9),
+        };
+        pids.set(&pid);
+        pids.save(&pid_path);
+    }
+    {
+        // Set wrong port for peer 0 in peer 1's peers.json
+        let pid_path = Path::new(&base.test_path).join("sync1/.sib/peers.json");
+        let mut pids = PeerIds::load(&pid_path);
+        let pid = PeerId{
+            peer_num: Crypto::new("0").pub_hex(),
+            addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), base.port + 9),
+        };
+        pids.set(&pid);
+        pids.save(&pid_path);
+    }
+
+
+    Ok(())
+}
+
+
+
