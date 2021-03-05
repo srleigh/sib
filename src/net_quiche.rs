@@ -83,16 +83,15 @@ impl Net {
         let mut buf = [0_u8; 1024 * 2];
         match &self.socket_quic {
             Some(ref s) => match s.recv_from(&mut buf) {
-                // todo: this system call takes 50% of cycle time.  Use Mio?
                 Ok((len_bytes_received, addr)) => {
                     let mut buf_vec = buf.to_vec();
                     buf_vec.resize(len_bytes_received, 0);
                     Some((buf_vec, addr))
                 }
                 Err(ref e) if e.kind() == ErrorKind::WouldBlock => None,
-                Err(ref e) => panic!("Error receiveing from quic socket: {:?}", e),
+                Err(ref e) => {error!("Error receiveing from quic socket: {:?}", e); None}
             },
-            e => panic!("Tried to receive data over unconnected quic socket: {:?}", e),
+            e => {error!("Tried to receive data over unconnected quic socket: {:?}", e); None}
         }
     }
 
@@ -100,16 +99,15 @@ impl Net {
         let mut buf = [0_u8; 1024 * 2];
         match &self.socket_insecure {
             Some(ref s) => match s.recv_from(&mut buf) {
-                // todo: this system call takes 50% of cycle time.  Use Mio
                 Ok((len_bytes_received, addr)) => {
                     let mut buf_vec = buf.to_vec();
                     buf_vec.resize(len_bytes_received, 0);
                     Some((buf_vec, addr))
                 }
                 Err(ref e) if e.kind() == ErrorKind::WouldBlock => None,
-                Err(ref e) => panic!("Error receiveing from insecure socket: {:?}", e),
+                Err(ref e) => { error!("Error receiveing from insecure socket: {:?}", e); None}
             },
-            e => panic!("Tried to receive data over unconnected insecure socket: {:?}", e),
+            e => {error!("Tried to receive data over unconnected insecure socket: {:?}", e); None}
         }
     }
 
