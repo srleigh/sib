@@ -1,7 +1,7 @@
 use crate::file_tree::{BlobEntry, FileTree, FileTreeChunkIter, FileTreeShardIter};
 use crate::crypto::Crypto;
 use crate::payloads::{Head, RequestChunk, SaveChunk};
-use crate::shard::{Shard, Shards};
+use crate::shard::{DataChunk, Shard, Shards};
 use crate::tune::NUM_SHARDS;
 use crate::util::{setup_logger, string_to_vec_bool, PeerKey, ShardHash};
 use log::{debug, error, info, trace, warn};
@@ -614,8 +614,8 @@ impl LocalFS {
         self.shards.flush_all();
     }
 
-    pub fn get_chunk(&mut self, hash: ShardHash, chunk_idx: u64, account: String) -> Option<SaveChunk> {
-        self.shards.get_chunk(hash, chunk_idx, account)
+    pub fn get_chunk(&mut self, hash: ShardHash, chunk_idx: u64) -> Option<DataChunk> {
+        self.shards.get_chunk(hash, chunk_idx)
     }
 
     pub fn status(&self) -> String {

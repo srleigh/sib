@@ -1,5 +1,6 @@
 use crate::crypto::Crypto;
 use crate::local_fs::{LocalFS, RequestBy};
+use crate::shard::DataChunk;
 use crate::payloads::{Download, Head, RequestChunk, SaveChunk, Signed, AccountUpdate};
 use crate::util::{string_to_vec_bool, vec_bool_or, AccountKey, PeerKey, ShardHash};
 use log::{error, info, warn};
@@ -184,12 +185,12 @@ impl Accounts {
         error!("Tried to begin download, but could not find account");
     }
 
-    pub fn get_chunk(&mut self, account_num: &str, hash: ShardHash, chunk_idx: u64) -> Option<SaveChunk> {
+    pub fn get_chunk(&mut self, account_num: &str, hash: ShardHash, chunk_idx: u64) -> Option<DataChunk> {
         if let Some(account) = self.accounts.get_mut(account_num) {
-            return account.local_fs.get_chunk(hash, chunk_idx, String::from(account_num));
+            return account.local_fs.get_chunk(hash, chunk_idx);
         }
         error!(
-            "Tried to get chunk status, but could not find account\nAccount: {}",
+            "Tried to get chunk, but could not find account\nAccount: {}",
             account_num
         );
         None

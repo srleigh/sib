@@ -10,6 +10,14 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
+
+pub struct DataChunk {
+    pub hash: ShardHash,
+    pub shard_size: u64,
+    pub chunk_idx: u64,
+    pub data: Vec<u8>, // serde can't do arrays??
+}
+
 pub struct Shard {
     path: PathBuf,
     chunker: Chunker,
@@ -465,17 +473,23 @@ impl Shards {
     }
 
     /// Get one chunk of data from the shard
-    pub fn get_chunk(&mut self, hash: ShardHash, chunk_idx: u64, account: String) -> Option<SaveChunk> {
+    pub fn get_chunk(&mut self, hash: ShardHash, chunk_idx: u64) -> Option<DataChunk> {
         if let Some(shard) = self.shards.write().unwrap().get_mut(&hash) {
             let data: Vec<u8> = shard.get_chunk(chunk_idx);
             let shard_size = shard.get_size();
-            let chunk = SaveChunk {
-                account,
+            let chunk = DataChunk {
                 hash,
                 shard_size,
                 chunk_idx,
                 data,
             };
+//            let chunk = SaveChunk {
+//                account,
+//                hash,
+//                shard_size,
+//                chunk_idx,
+//                data,
+//            };
             return Some(chunk);
         }
         return None;

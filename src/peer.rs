@@ -117,11 +117,11 @@ impl Peer {
         if now.duration_since(self.last_forward_connection_time) < ten_sec {
             return;
         }
+        trace!("[{}] Forwarding connection info", self.log_id());
         self.last_forward_connection_time = now;
         let connected_peers: Vec<PeerKey> = self
             .peer_ids
             .ids
-            .clone()
             .iter()
             .filter(|peer| self.net.is_established(peer.addr))
             .map(|peer| peer.peer_num.clone())
@@ -211,7 +211,7 @@ impl Peer {
     /// Much more responsive than without Mio because it will cycle any
     /// time sockets have new events.
     pub fn loop_mio_poll(&mut self) {
-        info!("[[{}] Beginning main loop", self.log_id());
+        info!("[{}] Beginning main loop", self.log_id());
         let mut poll = Poll::new().unwrap();
         let mut events = Events::with_capacity(128);
         self.net.register_events(&mut poll);
@@ -236,7 +236,11 @@ impl Peer {
         if self.cycle_staging_finished() {
             cycle_event = CycleEvent::StagingFinished;
         }
-        self.net.cycle(&self.sync_path);
+        if self.net.cycle(&self.sync_path) {
+            // True when got new peer connection.  Send out new connection info to all peers.
+            let ten_sec = Duration::new(10, 0);
+            self.last_forward_connection_time = Instant::now() - ten_sec;
+        }
 
         // process as many incoming payloads as possible to keep buffers low
         loop {
@@ -365,7 +369,7 @@ impl Peer {
                     self.peer_ids.set(&peer_id);
                 }
                 Payload::SaveChunk(chunk) => {
-                    self.process_save_chunk(chunk, addr);
+                    self.process_save_chunk(chunk);
                 }
                 Payload::RequestChunk(s) => {
                     self.process_request_chunk(s);
@@ -391,10 +395,9 @@ impl Peer {
         self.accounts.update_config(update);
     }
 
-    fn process_save_chunk(&mut self, chunk: SaveChunk, addr: SocketAddr) {
-        if let Some(peer_num) = self.peer_ids.get_peer_num_by_addr(&addr) {
-            *self.in_flight_chunk_requests.entry(peer_num).or_insert(1) -= 1;
-        }
+    fn process_save_chunk(&mut self, chunk: SaveChunk) {
+        let entry = self.in_flight_chunk_requests.entry(chunk.sender_peer_num.clone()).or_insert(1);
+        *entry = entry.saturating_sub(1);
         self.accounts
             .accounts
             .get_mut(&chunk.account)
@@ -407,7 +410,7 @@ impl Peer {
     fn process_relay(&mut self, relay_payload: Relay) {
         if let Ok(payload) = Payload::decode(&relay_payload.payload[..]) {
             let addr = self.peer_ids.get_address(&relay_payload.peer_num);
-            trace!("[{}] Forwarding packet to {}", self.peer_num, relay_payload.peer_num);
+            trace!("[{}] Forwarding packet to {}\nPayload type: {}", self.log_id(), relay_payload.peer_num, payload_to_str(&payload));
             self.send(payload, addr);
         } else {
             error!("[{}] Relay packet decoding error.  Ignoring packet.", self.log_id());
@@ -566,11 +569,19 @@ impl Peer {
     /// Peer is asking me for a chunk of data.  Send it if I have it
     fn process_request_chunk(&mut self, request: RequestChunk) {
         let addr = self.peer_ids.get_address(&request.requester_peer_num);
-        if let Some(chunk) = self
+        if let Some(data_chunk) = self
             .accounts
             .get_chunk(&request.account, request.hash.clone(), request.chunk_idx)
         {
-            self.send(Payload::SaveChunk(chunk), addr);
+            let save_chunk = SaveChunk{
+                sender_peer_num: self.peer_num.clone(),
+                account:request.account,
+                hash:data_chunk.hash,
+                shard_size:data_chunk.shard_size, 
+                chunk_idx:data_chunk.chunk_idx,
+                data:data_chunk.data,
+            };
+            self.send(Payload::SaveChunk(save_chunk), addr);
         } else {
             warn!(
                 "[{}] Got request for chunk I don't have.\nRequest: {:?}\nFrom: {:?}",
@@ -601,7 +612,7 @@ impl Peer {
                     let payload = Payload::AccountUpdate(update);
                     self.send(payload, addr);
                 }
-
+                trace!("[{}] Sending new head to {}", self.log_id(), p[0..4].to_string());
                 let payload = Payload::Head(head.clone());
                 self.send(payload, addr);
             }
@@ -814,7 +825,6 @@ mod test {
         let mut swarm = Swarm::new("test_peer_relay", 3);
         let large_string = random_string(1.0);
         write("./test_peer_relay/sync0/test.txt", large_string)?;
-        let ten_sec = Duration::new(10, 0);
 
         // give peers 0,2 wrong address to eachother.  They will try to communicate through peer 1
         let wrong_addr: SocketAddr = "127.0.0.1:1000".parse().unwrap();
@@ -827,8 +837,6 @@ mod test {
             }
         }
 
-        // force peer 1 to already share current quic connections (to make fast test)
-        swarm.peers[1].last_forward_connection_time = Instant::now() - ten_sec;
         swarm.cycle(10);
         swarm.peers[0].process_upload(accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));

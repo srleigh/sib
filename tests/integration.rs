@@ -149,7 +149,7 @@ impl TestBase {
             start_time: Instant::now(),
             cli_helper: CliHelper::new(),
         };
-        base.start_peers();
+        base.start_peers_default();
         base
     }
 
@@ -174,8 +174,8 @@ impl TestBase {
         Ok(())
     }
 
-    /// Start peers
-    pub fn start_peers(&mut self) {
+    /// Start peers with default config
+    pub fn start_peers_default(&mut self) {
         for i in 0..self.num_peers {
             let test_path_p = self.test_path.clone();
             let tx = mpsc::Sender::clone(&self.tx);
@@ -195,8 +195,8 @@ impl TestBase {
     }
 
 
-    /// Start one peer
-    pub fn start_one_peer(&mut self, peer_num: i32){
+    /// Start one peer with default config
+    pub fn start_one_peer_default(&mut self, peer_num: i32){
         let tx = mpsc::Sender::clone(&self.tx);
         let peer_key = Crypto::new(peer_num.to_string()).pub_hex();
         let mut peer = Peer::new_default_test(&self.test_path, peer_key, self.num_peers, self.port, peer_num as i16);
@@ -208,7 +208,25 @@ impl TestBase {
         self.cli_helper.ping(self.port+peer_num as u16).unwrap();
     }
 
-    //pub fn resume_peers
+
+    /// Start peers using existing config files
+    pub fn start_peers_existing_config(&mut self) {
+        for i in 0..self.num_peers {
+            let sync_path = Path::new(&self.test_path).join(String::from("sync") + &i.to_string());
+            let tx = mpsc::Sender::clone(&self.tx);
+            let peer_key = Crypto::new(i.to_string()).pub_hex();
+            let p_thread = thread::spawn(move || {
+                let mut peer = Peer::new(&sync_path, peer_key);
+                tx.send(true).unwrap();
+                peer.loop_mio_poll();
+                tx.send(true).unwrap();
+            });
+            self.p_thread.push(p_thread);
+        }
+        // Wait for peers to start up
+        wait_for_count(&self.rx, self.num_peers, time::Duration::from_secs(10));
+    }
+
 
     /// 1. Create random files in sync folder
     /// 2. Upload them
@@ -232,7 +250,7 @@ impl TestBase {
 impl Drop for TestBase {
     fn drop(&mut self) {
         let _ = self.shutdown_peers();
-        //let _ = remove_dir_all(&self.test_path);
+        let _ = remove_dir_all(&self.test_path);
     }
 }
 
@@ -341,7 +359,7 @@ fn integration_create_save_load() -> Result<(), Box<dyn Error>> {
     let mut base = TestBase::new("integration_create_save_load", 2);
     base.up_down(1).unwrap();
     base.shutdown_peers().unwrap();
-    base.start_peers();
+    base.start_peers_default();
     base.cli_helper.ping(base.port).unwrap();
     base.cli_helper.ping(base.port+1).unwrap();
     base.cli_helper.verify(base.port, "hunter2", 10).unwrap();
@@ -355,7 +373,7 @@ fn integration_create_save_load_many_peer() -> Result<(), Box<dyn Error>> {
     let mut base = TestBase::new("integration_create_save_load_many_peer", 8);
     base.up_down(1).unwrap();
     base.shutdown_peers().unwrap();
-    base.start_peers();
+    base.start_peers_default();
     base.cli_helper.ping(base.port).unwrap();
     base.cli_helper.ping(base.port+1).unwrap();
     base.cli_helper.verify(base.port, "hunter2", 10).unwrap();
@@ -452,14 +470,15 @@ fn integration_download_missing_peers() -> Result<(), Box<dyn Error>> {
     tree_compare(p1, p2);
 
     // starts peer back up
-    base.start_one_peer(2);
-    base.start_one_peer(4);
+    base.start_one_peer_default(2);
+    base.start_one_peer_default(4);
 
     // All peers are available so verify will work now
     base.cli_helper.upload(base.port, "hunter2").unwrap();
     assert!(base.cli_helper.verify(base.port, "hunter2", 5).is_ok());
     Ok(())
 }
+
 
 #[test]
 fn integration_relay() -> Result<(), Box<dyn Error>> {
@@ -490,7 +509,12 @@ fn integration_relay() -> Result<(), Box<dyn Error>> {
         pids.save(&pid_path);
     }
 
-
+    // Now peer 0 and peer 1 don't have direct connection.  They must use a relay
+    // Verify should work.
+    base.start_peers_existing_config();
+    // Give time for peers to exchange connection info
+    thread::sleep(time::Duration::from_secs(12));
+    base.up_down(1).unwrap();
     Ok(())
 }
 

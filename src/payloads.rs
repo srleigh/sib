@@ -210,6 +210,7 @@ pub enum Verify {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct SaveChunk {
+    pub sender_peer_num: PeerKey,  // used for congestion control
     pub account: String,
     pub hash: ShardHash,
     pub shard_size: u64,

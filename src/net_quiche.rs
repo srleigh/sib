@@ -145,16 +145,16 @@ impl Net {
 
     /// Read all data from socket and forward to quic
     ///
-    /// Returns true if some data was transfered
+    /// Returns true if a new connection was made
     fn cycle_quic_send(&mut self, sync_path: &Path) -> bool {
-        let mut action = false;
+        let mut new_connection = false;
         while let Some((mut data, addr)) = self.recv_quic() {
             let len = data.len();
-            action = (len > 0) | action;
             data.resize(1024 * 4, 0);
             if !self.quic_connections.contains_key(&addr) {
                 self.accept(addr, sync_path);
                 debug!("Accepted new quic connection {:?}", addr);
+                new_connection = true;
             }
             if let Some(ref mut conn_state) = self.quic_connections.get_mut(&addr) {
                 let _read = match conn_state.conn.recv(&mut data[0..len]) {
@@ -172,7 +172,7 @@ impl Net {
                 error!("Can't find quic connection {:?}", addr);
             }
         }
-        action
+        new_connection
     }
 
     /// Read from quic stream and try to reconstruct packet
@@ -218,13 +218,16 @@ impl Net {
     }
 
     /// Read/write socket connections and cycle QUIC until no data left to transfer
-    pub fn cycle(&mut self, sync_path: &Path) {
+    ///
+    /// Returns true if a new connection was made
+    pub fn cycle(&mut self, sync_path: &Path) -> bool {
         trace!("quiche cycle");
         self.cycle_timeouts();
-        self.cycle_quic_send(sync_path);
+        let new_connection = self.cycle_quic_send(sync_path);
         self.cycle_quic_stream_send();
         self.cycle_quic_recv();
         self.cycle_remove_closed();
+        new_connection
     }
 
     /// Try to send and data in send stream buffer
@@ -291,7 +294,6 @@ impl Net {
             .set_application_protos(b"\x05hq-29\x05hq-28\x05hq-27\x08http/0.9")
             .unwrap();
         config.set_max_idle_timeout(20000); // 20 sec
-                                            //config.set_max_idle_timeout(5000);  // 5 sec  // TODO use above for release.  5 is for faster test
         config.set_max_recv_udp_payload_size(MAX_DATAGRAM_SIZE);
         config.set_max_send_udp_payload_size(MAX_DATAGRAM_SIZE);
         config.set_initial_max_data(10_000_000);
@@ -319,7 +321,7 @@ impl Net {
     /// Connect/accept Quic
     ///
     /// Quic is server/client with slightly asymetric connections, and we want p2p with
-    /// symmetric connections.  For consistency this will map the larger peer number to the server.
+    /// symmetric connections.  For consistency we will map the larger peer number to the server.
     pub fn quic_bind(&mut self, addr: SocketAddr, peer_num: &str, my_peer_num: &str, sync_path: &Path) {
         if my_peer_num < peer_num {
             self.connect(addr);
