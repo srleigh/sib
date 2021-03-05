@@ -66,11 +66,9 @@ $ heaptrack_gui
  A
 [ ] fix windows integration test
 [ ] integration tests
-    [ ] relay
     [ ] peer discovery
     [ ] sporadically connecting/missing peer
 [ ] setup real relay peer on holtzner vps? 
-[ ] peers restart syncing an upload if server is reset
  B
 [ ] authenticate more important payload commands
     [ ] clean
@@ -82,9 +80,10 @@ $ heaptrack_gui
 [ ] show upload status
     All peers should return a % for verification status.  Overall upload status is aggregate %.
 [ ] Checkout should not overwrite local changes (make copy with slightly different name)
-[ ] RAM usage for stagning spikes to approx larges staged file size
+[ ] RAM usage for staging spikes to approx larges staged file size
     Not that critical because only happens very shortly, but often we want to upload files larger than available RAM
  C
+[ ] peers restart syncing an upload if server is reset
 [ ] switch quic streams regularly so we can recover from corrupt streams
 [ ] Auto restart server on crash (which I'm sure will never happen)
 [ ] fix 80 million todos I left behind
@@ -122,6 +121,7 @@ $ heaptrack_gui
 [x] integration tests
     [x] with 8 peers
     [x] non standard password
+    [x] relay
 [x] RAM on staging can get temporarily pretty big when staging large files.  Eg. try 2GB videos
 [x] RAM usage while uploading/downloading can be huge.
     Seems to only happen with very big files.  Eg. 0.4GB consumes almost no RAM, but 1.7GB takes up 2GB per peer
