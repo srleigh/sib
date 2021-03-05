@@ -64,6 +64,7 @@ $ heaptrack_gui
 
 #### Todo
  A
+[ ] clean didn't work
 [ ] fix windows integration test
 [ ] integration tests
     [ ] peer discovery
@@ -80,7 +81,7 @@ $ heaptrack_gui
 [ ] show upload status
     All peers should return a % for verification status.  Overall upload status is aggregate %.
 [ ] Checkout should not overwrite local changes (make copy with slightly different name)
-[ ] RAM usage for staging spikes to approx larges staged file size
+[ ] RAM usage for staging spikes to approx largest staged file size
     Not that critical because only happens very shortly, but often we want to upload files larger than available RAM
  C
 [ ] peers restart syncing an upload if server is reset
@@ -94,7 +95,6 @@ $ heaptrack_gui
 [ ] sha256 calculations are expensive and it seems like we maybe do too many
 [ ] automatic download
 [ ] sync command that downloads any missing shards
-[ ] transfer files from all peers at once to maximize bandwidth
 [ ] gui
 [ ] small files are really space inefficient
 [ ] update program automatically
@@ -118,6 +118,7 @@ $ heaptrack_gui
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] transfer files from all peers at once to maximize bandwidth
 [x] integration tests
     [x] with 8 peers
     [x] non standard password

@@ -106,8 +106,7 @@ impl Peer {
             if peer.peer_num == self.peer_num {
                 continue;
             }
-            self.net
-                .quic_bind(peer.addr, &peer.peer_num, &self.peer_num, &self.sync_path);
+            self.net.quic_bind(peer.addr, &peer.peer_num, &self.peer_num);
         }
     }
 
@@ -119,6 +118,7 @@ impl Peer {
         }
         trace!("[{}] Forwarding connection info", self.log_id());
         self.last_forward_connection_time = now;
+        self.quic_connect();  // also periodically try to connect to any disconnected peers
         let connected_peers: Vec<PeerKey> = self
             .peer_ids
             .ids

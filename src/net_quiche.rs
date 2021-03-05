@@ -322,11 +322,9 @@ impl Net {
     ///
     /// Quic is server/client with slightly asymetric connections, and we want p2p with
     /// symmetric connections.  For consistency we will map the larger peer number to the server.
-    pub fn quic_bind(&mut self, addr: SocketAddr, peer_num: &str, my_peer_num: &str, sync_path: &Path) {
+    pub fn quic_bind(&mut self, addr: SocketAddr, peer_num: &str, my_peer_num: &str) {
         if my_peer_num < peer_num {
             self.connect(addr);
-        } else {
-            self.accept(addr, sync_path);
         }
     }
 
@@ -338,7 +336,12 @@ impl Net {
     }
 
     /// Quic connect
+    /// 
+    /// Wont reconnect if already connected
     pub fn connect(&mut self, addr: SocketAddr) {
+        if self.quic_connections.contains_key(&addr){
+            return;
+        }
         let mut config = Net::default_config();
         let scid = [0x0; 1];
         let server_name = String::from("testServer");
@@ -542,8 +545,8 @@ mod test {
         let addr2: SocketAddr = "127.0.0.1:7992".parse().unwrap();
         let mut quiche2 = Net::new(addr2);
         let sync_path = PathBuf::from(&std::env::current_dir().unwrap());
-        quiche1.quic_bind(addr2, &String::from("2"), &String::from("1"), &sync_path);
-        quiche2.quic_bind(addr1, &String::from("1"), &String::from("2"), &sync_path);
+        quiche1.quic_bind(addr2, &String::from("2"), &String::from("1"));
+        quiche2.quic_bind(addr1, &String::from("1"), &String::from("2"));
         for _i in 0..10 {
             quiche1.cycle(&sync_path);
             quiche2.cycle(&sync_path);
