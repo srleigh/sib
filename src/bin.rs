@@ -11,7 +11,7 @@ use std::path::Path;
 
 fn main() {
     let mut app = App::new("sib")
-        .version("0.1.0")
+        .version("0.1.1")
         .author("author: me")
         .about(
             "\nSib CLI has two main modes: Command, Server
