@@ -137,9 +137,11 @@ impl Net {
                 };
                 action = (bytes_sent > 0) | action;
                 if let Some(ref s) = self.socket_quic {
-                    s.send_to(&data[0..bytes_sent], *addr).unwrap();
+                    if let Err(e) = s.send_to(&data[0..bytes_sent], *addr){
+                        error!("Error sending data over quic socket to addr {}.\nError: {:?}", *addr, e);
+                    }
                 } else {
-                    panic!("Tried to send data over unconnected socket");
+                    error!("Tried to send data over unconnected socket to addr {}", *addr);
                 }
             }
         }
