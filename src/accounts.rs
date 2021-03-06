@@ -310,8 +310,10 @@ impl Accounts {
         if let Some(ref mut account) = self.accounts.get_mut(account_id) {
             account.local_fs.clean(&my_shards);
         }
-        // TODO this error is hit a lot, but is not really harmful
-        warn!("Tried to clean shards but could not find account.\n Account: {}", account_id);
+        else{
+            // TODO this error is hit a lot, but is not really harmful
+            warn!("Tried to clean shards but could not find account.\n Account: {}", account_id);
+        }
     }
 
     pub fn is_staging(&self, account_id: &str) -> bool {

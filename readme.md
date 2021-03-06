@@ -64,13 +64,12 @@ $ heaptrack_gui
 
 #### Todo
  A
-[ ] clean didn't work
-[ ] fix windows integration test
+[ ] setup real relay peer on holtzner vps? 
+[ ] show upload status
+    All peers should return a % for verification status.  Overall upload status is aggregate %.
+ B
 [ ] integration tests
     [ ] peer discovery
-    [ ] sporadically connecting/missing peer
-[ ] setup real relay peer on holtzner vps? 
- B
 [ ] authenticate more important payload commands
     [ ] clean
     [ ] verify
@@ -78,13 +77,12 @@ $ heaptrack_gui
 [ ] split file tree in to list of shards and encrypt the rest
 [ ] show download status
     Show number of files left to download out of total
-[ ] show upload status
-    All peers should return a % for verification status.  Overall upload status is aggregate %.
 [ ] Checkout should not overwrite local changes (make copy with slightly different name)
 [ ] RAM usage for staging spikes to approx largest staged file size
     Not that critical because only happens very shortly, but often we want to upload files larger than available RAM
  C
 [ ] peers restart syncing an upload if server is reset
+    [ ] sync command that downloads any missing shards
 [ ] switch quic streams regularly so we can recover from corrupt streams
 [ ] Auto restart server on crash (which I'm sure will never happen)
 [ ] fix 80 million todos I left behind
@@ -94,7 +92,6 @@ $ heaptrack_gui
 [ ] Checkout should only remove files that file tree says to remove instead of all files
 [ ] sha256 calculations are expensive and it seems like we maybe do too many
 [ ] automatic download
-[ ] sync command that downloads any missing shards
 [ ] gui
 [ ] small files are really space inefficient
 [ ] update program automatically
@@ -118,11 +115,14 @@ $ heaptrack_gui
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] clean didn't work
+[x] fix windows integration test
 [x] transfer files from all peers at once to maximize bandwidth
 [x] integration tests
     [x] with 8 peers
     [x] non standard password
     [x] relay
+    [x] sporadically connecting/missing peer
 [x] RAM on staging can get temporarily pretty big when staging large files.  Eg. try 2GB videos
 [x] RAM usage while uploading/downloading can be huge.
     Seems to only happen with very big files.  Eg. 0.4GB consumes almost no RAM, but 1.7GB takes up 2GB per peer
@@ -170,7 +170,7 @@ $ heaptrack_gui
 [x] upload should automatically send verification
 [x] only requesting first blob
 [x] test for uploading twice
-[x] clean delets chunk files
+[x] clean deletes chunk files
 [x] compress
 [x] uploading same file tree causes little file transfer
 [x] multiple peers store same shards
