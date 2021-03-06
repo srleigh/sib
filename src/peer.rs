@@ -32,8 +32,8 @@ pub struct Peer {
     next_keep_alive_time: Instant,         // Next time to send out keep alive messages
     next_status_time: Instant,             // Next time to send status to terminal
     next_forward_connection_time: Instant, // Next time to send connection info to other peers
-    next_exit_time: Instant,               // Next time to stop cycling and exit
     next_reconnect_time: Instant,          // Next time to try reconnecting to unconnected peers
+    next_exit_time: Instant,               // Next time to stop cycling and exit
     // All peers and all of their active connections (to other peers).  Used for relaying.
     // TODO maybe this needs a timestamp
     peer_connections: HashMap<PeerKey, Vec<String>>,
@@ -61,12 +61,12 @@ impl Peer {
             key: Crypto::new(&peer_num),
             sync_path: PathBuf::from(sync_path),
             ticks: 0,
-            next_discovery_time: Instant::now(),
-            next_keep_alive_time: Instant::now(),
-            next_status_time: Instant::now(),
-            next_forward_connection_time: Instant::now(),
-            next_exit_time: Instant::now() + Duration::new(60*60*24*365*10, 0),  // exit in 10 years
-            next_reconnect_time: Instant::now(),
+            next_discovery_time: Instant::now() + Duration::new(1,0),
+            next_keep_alive_time: Instant::now() + Duration::new(2,0),
+            next_status_time: Instant::now() + Duration::new(3,0),
+            next_forward_connection_time: Instant::now() + Duration::new(4,0),
+            next_reconnect_time: Instant::now() + Duration::new(5,0),
+            next_exit_time: Instant::now() + Duration::new(60*60*24*365*100, 0),  // exit in 100 years
             peer_connections: HashMap::new(),
             in_flight_chunk_requests: HashMap::new(),
         };
