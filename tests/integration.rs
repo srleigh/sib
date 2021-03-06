@@ -196,36 +196,10 @@ impl TestBase {
         }
         // Wait for peers to start up
         wait_for_count(&self.rx, self.num_peers, time::Duration::from_secs(10));
-        thread::sleep(time::Duration::from_secs(10));
         for i in 0..self.num_peers {
             self.cli_helper.ping(self.port + i as u16).unwrap();
         }
     }
-    /*
-test integration_smoke ... ok
-test integration_ping_many_peer ... ok
-test integration_upload_download_once ... ok
-test integration_from_scratch ... ok
-test integration_self_download ... ok
-test integration_upload_download_once_many_peer ... ok
-test integration_clean_many_peer ... ok
-
-
-test integration_smoke ... ok
-test integration_ping_many_peer ... ok
-test integration_upload_download_once ... ok
-test integration_from_scratch ... ok
-test integration_self_download ... ok
-test integration_upload_download_once_many_peer ... ok
-test integration_clean_many_peer ... ok
-test integration_upload_download_three_two_peer ... ok
-test integration_upload_download_three_many_peer ... ok
-test integration_create_save_load ... ok
-test integration_create_save_load_many_peer ... ok
-test integration_relay ... ok
-test integration_download_missing_peers ... ok
-
-*/
 
 
     /// Start one peer with default config
@@ -264,6 +238,9 @@ test integration_download_missing_peers ... ok
         }
         // Wait for peers to start up
         wait_for_count(&self.rx, self.num_peers, time::Duration::from_secs(10));
+        for i in 0..self.num_peers {
+            self.cli_helper.ping(self.port + i as u16).unwrap();
+        }
     }
 
 
@@ -511,6 +488,9 @@ fn integration_download_missing_peers() -> Result<(), Box<dyn Error>> {
     // starts peer back up
     base.start_one_peer_default(2);
     base.start_one_peer_default(4);
+    
+    // Give time for peers to exchange connection info
+    thread::sleep(time::Duration::from_secs(12));
 
     // All peers are available so verify will work now
     base.cli_helper.upload(base.port, "hunter2").unwrap();

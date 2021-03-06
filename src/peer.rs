@@ -337,7 +337,7 @@ impl Peer {
                 if peer.peer_num == self.peer_num {
                     continue;
                 }
-                let peer_discovery_port = peer.addr.port() + 100;
+                let peer_discovery_port = peer.addr.port() + 10;
                 let broadcast_result = self.net.broadcast(&broadcast_data, peer_discovery_port);
                 if let Err(error) = broadcast_result {
                     error!(
