@@ -89,7 +89,12 @@ impl Net {
                     Some((buf_vec, addr))
                 }
                 Err(ref e) if e.kind() == ErrorKind::WouldBlock => None,
-                Err(ref e) => {error!("Error receiveing from quic socket: {:?}", e); None}
+                Err(ref e) if e.kind() == ErrorKind::ConnectionReset => {
+                    // This error happens a lot on windows, but no information seems be get lost
+                    warn!("Error receiving from quic socket: {:?}", e);
+                    None
+                }
+                Err(ref e) => {error!("Error receiving from quic socket: {:?}", e); None}
             },
             e => {error!("Tried to receive data over unconnected quic socket: {:?}", e); None}
         }
@@ -105,7 +110,7 @@ impl Net {
                     Some((buf_vec, addr))
                 }
                 Err(ref e) if e.kind() == ErrorKind::WouldBlock => None,
-                Err(ref e) => { error!("Error receiveing from insecure socket: {:?}", e); None}
+                Err(ref e) => { error!("Error receiving from insecure socket: {:?}", e); None}
             },
             e => {error!("Tried to receive data over unconnected insecure socket: {:?}", e); None}
         }
