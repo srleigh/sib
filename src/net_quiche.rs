@@ -347,8 +347,9 @@ impl Net {
         }
         let mut config = Net::default_config();
         let scid = [0x0; 1];
+        let conn_id = ConnectionId::from_ref(&scid);
         let server_name = String::from("testServer");
-        let conn = connect(Some(&server_name), &scid, &mut config).unwrap();
+        let conn = connect(Some(&server_name), &conn_id, &mut config).unwrap();
         let next_timeout = Net::next_timeout(conn.timeout());
         let conn_state = ConnectionState::new(conn, false, next_timeout);
         self.quic_connections.insert(addr, conn_state);
@@ -392,7 +393,8 @@ impl Net {
         config.load_priv_key_from_pem_file(&key_path.to_str().unwrap()).unwrap();
 
         let scid = [0x0; 1];
-        let conn = accept(&scid, None, &mut config).unwrap();
+        let conn_id = ConnectionId::from_ref(&scid);
+        let conn = accept(&conn_id, None, &mut config).unwrap();
         let next_timeout = Net::next_timeout(conn.timeout());
         let conn_state = ConnectionState::new(conn, true, next_timeout);
         self.quic_connections.insert(addr, conn_state);
