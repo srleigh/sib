@@ -48,7 +48,7 @@ impl Net {
         };
         q.bind_quic(addr)
             .expect(&format!("Failed to bind quic socket {}", addr));
-        let addr_insecure = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), addr.port() + 100);
+        let addr_insecure = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), addr.port() + 10);
         q.bind_insecure(addr_insecure).expect("Failed to bind insecure socket");
         q
     }
@@ -59,7 +59,7 @@ impl Net {
         Ok(())
     }
 
-    /// An insecure UDP socket is opened 100 ports above normal Quic port
+    /// An insecure UDP socket is opened 10 ports above normal Quic port
     ///
     /// This is for eg. peer discovery broadcasts
     fn bind_insecure(&mut self, addr: SocketAddr) -> std::io::Result<()> {

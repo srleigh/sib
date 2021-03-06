@@ -149,8 +149,8 @@ pub type PeerKey = String; // public key for a peer
 
 // Global mutable ports
 //
-// Ensures ports aren't reused between tests.  Should fetch_add with more than 100 because peer
-// discovery uses current_port+100
+// Ensures ports aren't reused between tests.  Should fetch_add with more than 10 because peer
+// discovery uses current_port+10
 pub static TEST_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(20000);
 // Integration tests are run in separate process, so need separate port counter
 pub static TEST_PORT_INTEGRATION: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(40000);

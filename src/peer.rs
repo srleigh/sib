@@ -52,7 +52,7 @@ impl Peer {
         peer_num: String,
         accounts: Accounts,
     ) -> Peer {
-        info!("[[{}] Initializing peer", peer_num[0..4].to_string());
+        info!("[{}] Initializing peer", peer_num[0..4].to_string());
         let mut p = Peer {
             net: Net::new(my_addr),
             peer_ids: peer_ids,

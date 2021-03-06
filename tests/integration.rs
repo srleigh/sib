@@ -84,7 +84,7 @@ impl CliHelper {
     }
 
     pub fn get_cli(peer_port: u16, pwd: &str) -> Result<Cli, Box<dyn Error>> {
-        let port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
+        let port = TEST_PORT_INTEGRATION.fetch_add(11, std::sync::atomic::Ordering::SeqCst);
         let pwd = pwd.to_string();
         Cli::new_with_port(port, peer_port, pwd)
     }
@@ -138,7 +138,7 @@ impl TestBase {
         let _ = remove_dir_all(&test_path);
         create_dir_all(&test_path).unwrap();
         let (tx, rx) = mpsc::channel();
-        let port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
+        let port = TEST_PORT_INTEGRATION.fetch_add(21, std::sync::atomic::Ordering::SeqCst);
         let mut base = TestBase {
             num_peers,
             test_path: PathBuf::from(test_path),
@@ -184,15 +184,48 @@ impl TestBase {
             let peer_key = Crypto::new(i.to_string()).pub_hex();
             let p_thread = thread::spawn(move || {
                 let mut peer = Peer::new_default_test(&test_path_p, peer_key, num_peers, port, i as i16);
-                tx.send(true).unwrap();
+                if let Err(e) = tx.send(true){
+                    error!("tx error: {:?}", e);
+                }
                 peer.loop_mio_poll();
-                tx.send(true).unwrap();
+                if let Err(e) = tx.send(true){
+                    error!("tx error: {:?}", e);
+                }
             });
             self.p_thread.push(p_thread);
         }
         // Wait for peers to start up
         wait_for_count(&self.rx, self.num_peers, time::Duration::from_secs(10));
+        thread::sleep(time::Duration::from_secs(10));
+        for i in 0..self.num_peers {
+            self.cli_helper.ping(self.port + i as u16).unwrap();
+        }
     }
+    /*
+test integration_smoke ... ok
+test integration_ping_many_peer ... ok
+test integration_upload_download_once ... ok
+test integration_from_scratch ... ok
+test integration_self_download ... ok
+test integration_upload_download_once_many_peer ... ok
+test integration_clean_many_peer ... ok
+
+
+test integration_smoke ... ok
+test integration_ping_many_peer ... ok
+test integration_upload_download_once ... ok
+test integration_from_scratch ... ok
+test integration_self_download ... ok
+test integration_upload_download_once_many_peer ... ok
+test integration_clean_many_peer ... ok
+test integration_upload_download_three_two_peer ... ok
+test integration_upload_download_three_many_peer ... ok
+test integration_create_save_load ... ok
+test integration_create_save_load_many_peer ... ok
+test integration_relay ... ok
+test integration_download_missing_peers ... ok
+
+*/
 
 
     /// Start one peer with default config
@@ -202,7 +235,9 @@ impl TestBase {
         let mut peer = Peer::new_default_test(&self.test_path, peer_key, self.num_peers, self.port, peer_num as i16);
         let p_thread = thread::spawn(move || {
             peer.loop_mio_poll();
-            tx.send(true).unwrap();
+            if let Err(e) = tx.send(true){
+                error!("tx error: {:?}", e);
+            }
         });
         self.p_thread.push(p_thread);
         self.cli_helper.ping(self.port+peer_num as u16).unwrap();
@@ -217,9 +252,13 @@ impl TestBase {
             let peer_key = Crypto::new(i.to_string()).pub_hex();
             let p_thread = thread::spawn(move || {
                 let mut peer = Peer::new(&sync_path, peer_key);
-                tx.send(true).unwrap();
+                if let Err(e) = tx.send(true){
+                    error!("tx error: {:?}", e);
+                }
                 peer.loop_mio_poll();
-                tx.send(true).unwrap();
+                if let Err(e) = tx.send(true){
+                    error!("tx error: {:?}", e);
+                }
             });
             self.p_thread.push(p_thread);
         }
@@ -394,11 +433,11 @@ fn integration_from_scratch() -> Result<(), Box<dyn Error>> {
     // create peer config with both peers
     let mut pids = PeerIds::new();
     let p0_key = Crypto::new("000").pub_hex();
-    let p0_port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
+    let p0_port = TEST_PORT_INTEGRATION.fetch_add(11, std::sync::atomic::Ordering::SeqCst);
     let p0_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), p0_port);
     pids.add(p0_key.clone(), p0_addr);
     let p1_key = Crypto::new("111").pub_hex();
-    let p1_port = TEST_PORT_INTEGRATION.fetch_add(110, std::sync::atomic::Ordering::SeqCst);
+    let p1_port = TEST_PORT_INTEGRATION.fetch_add(11, std::sync::atomic::Ordering::SeqCst);
     let p1_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), p1_port);
     pids.add(p1_key.clone(), p1_addr);
     pids.save(&Path::new(&test_path).join("sync0/.sib/peers.json"));
@@ -490,9 +529,10 @@ fn integration_relay() -> Result<(), Box<dyn Error>> {
         // Set wrong port for peer 1 in peer 0's peers.json
         let pid_path = Path::new(&base.test_path).join("sync0/.sib/peers.json");
         let mut pids = PeerIds::load(&pid_path);
+        let useless_port = TEST_PORT_INTEGRATION.fetch_add(11, std::sync::atomic::Ordering::SeqCst);
         let pid = PeerId{
             peer_num: Crypto::new("1").pub_hex(),
-            addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), base.port + 9),
+            addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), useless_port),
         };
         pids.set(&pid);
         pids.save(&pid_path);
@@ -501,9 +541,10 @@ fn integration_relay() -> Result<(), Box<dyn Error>> {
         // Set wrong port for peer 0 in peer 1's peers.json
         let pid_path = Path::new(&base.test_path).join("sync1/.sib/peers.json");
         let mut pids = PeerIds::load(&pid_path);
+        let useless_port = TEST_PORT_INTEGRATION.fetch_add(11, std::sync::atomic::Ordering::SeqCst);
         let pid = PeerId{
             peer_num: Crypto::new("0").pub_hex(),
-            addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), base.port + 9),
+            addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), useless_port),
         };
         pids.set(&pid);
         pids.save(&pid_path);
