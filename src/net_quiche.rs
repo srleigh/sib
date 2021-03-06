@@ -444,8 +444,18 @@ impl Net {
         false
     }
 
-    pub fn close(&mut self, addr: SocketAddr) {
-        if let Some(ref mut conn_state) = self.quic_connections.get_mut(&addr) {
+    pub fn close(&mut self, addr: &SocketAddr) {
+        if let Some(ref mut conn_state) = self.quic_connections.get_mut(addr) {
+            let app = true;
+            let err = 0_u64;
+            let reason = [0_u8; 1];
+            let _ = conn_state.conn.close(app, err, &reason);
+        }
+    }
+
+    /// Close all connections
+    pub fn close_all(&mut self) {
+        for (_addr, conn_state) in self.quic_connections.iter_mut(){
             let app = true;
             let err = 0_u64;
             let reason = [0_u8; 1];

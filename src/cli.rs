@@ -197,7 +197,7 @@ impl Cli {
         }
         // try 20 times for 1 sec each.  TODO this is slow :(
         for _i in 0..20 {
-            self.net.close(self.peer_addr);
+            self.net.close(&self.peer_addr);
             for _j in 0..1000 {
                 for _k in 0..10 {
                     self.net.cycle(&Cli::cwd());

@@ -28,10 +28,12 @@ pub struct Peer {
     key: Crypto,       // TODO use this instead of peer_num.  Then we can sign quiche der key proving tls is safe, etc.
     sync_path: PathBuf,
     ticks: u64,                            // Ticks of cycle since program start
-    last_discovery_time: Instant,          // Last time we sent out peer discovery messages
-    last_keep_alive_time: Instant,         // Last time we sent out keep alive messages
-    last_status_time: Instant,             // Last time we sent status to terminal
-    last_forward_connection_time: Instant, // Last time we send connection info to other peers
+    next_discovery_time: Instant,          // Next time to send out peer discovery messages
+    next_keep_alive_time: Instant,         // Next time to send out keep alive messages
+    next_status_time: Instant,             // Next time to send status to terminal
+    next_forward_connection_time: Instant, // Next time to send connection info to other peers
+    next_exit_time: Instant,               // Next time to stop cycling and exit
+    next_reconnect_time: Instant,          // Next time to try reconnecting to unconnected peers
     // All peers and all of their active connections (to other peers).  Used for relaying.
     // TODO maybe this needs a timestamp
     peer_connections: HashMap<PeerKey, Vec<String>>,
@@ -59,10 +61,12 @@ impl Peer {
             key: Crypto::new(&peer_num),
             sync_path: PathBuf::from(sync_path),
             ticks: 0,
-            last_discovery_time: Instant::now(),
-            last_keep_alive_time: Instant::now(),
-            last_status_time: Instant::now() - Duration::new(60, 0),
-            last_forward_connection_time: Instant::now(),
+            next_discovery_time: Instant::now(),
+            next_keep_alive_time: Instant::now(),
+            next_status_time: Instant::now(),
+            next_forward_connection_time: Instant::now(),
+            next_exit_time: Instant::now() + Duration::new(60*60*24*365*10, 0),  // exit in 10 years
+            next_reconnect_time: Instant::now(),
             peer_connections: HashMap::new(),
             in_flight_chunk_requests: HashMap::new(),
         };
@@ -110,31 +114,30 @@ impl Peer {
         }
     }
 
-    fn cycle_forward_connections(&mut self) {
-        let ten_sec = Duration::new(10, 0);
-        let now = Instant::now();
-        if now.duration_since(self.last_forward_connection_time) < ten_sec {
-            return;
-        }
-        trace!("[{}] Forwarding connection info", self.log_id());
-        self.last_forward_connection_time = now;
-        self.quic_connect();  // also periodically try to connect to any disconnected peers
-        let connected_peers: Vec<PeerKey> = self
-            .peer_ids
-            .ids
-            .iter()
-            .filter(|peer| self.net.is_established(peer.addr))
-            .map(|peer| peer.peer_num.clone())
-            .collect();
-        let payload = Payload::Connections(Connections {
-            peer_nums: connected_peers,
-        });
-        for peer in self.peer_ids.ids.clone().iter() {
-            if peer.peer_num == self.peer_num {
-                continue;
-            }
-            if self.net.is_established(peer.addr) {
-                self.send(payload.clone(), peer.addr);
+    /// Forwards connections from this peer to all other connected peers
+    ///
+    /// This enables relaying
+    fn cycle_forward_connections(&mut self, now: &Instant) {
+        if self.next_forward_connection_time < *now {
+            trace!("[{}] Forwarding connection info", self.log_id());
+            self.next_forward_connection_time = *now + Duration::new(10, 0);
+            let connected_peers: Vec<PeerKey> = self
+                .peer_ids
+                .ids
+                .iter()
+                .filter(|peer| self.net.is_established(peer.addr))
+                .map(|peer| peer.peer_num.clone())
+                .collect();
+            let payload = Payload::Connections(Connections {
+                peer_nums: connected_peers,
+            });
+            for peer in self.peer_ids.ids.clone().iter() {
+                if peer.peer_num == self.peer_num {
+                    continue;
+                }
+                if self.net.is_established(peer.addr) {
+                    self.send(payload.clone(), peer.addr);
+                }
             }
         }
     }
@@ -143,20 +146,17 @@ impl Peer {
     ///
     /// Quic has the capability to restart connections with almost no overhead, but
     /// in this case it might have be difficult to establish the connection through NATs
-    /// again so better to try and keep it alive
-    fn cycle_keep_alive(&mut self) {
-        let ten_sec = Duration::new(10, 0);
-        let now = Instant::now();
-        if now.duration_since(self.last_keep_alive_time) < ten_sec {
-            return;
-        }
-        self.last_keep_alive_time = now;
-        for peer in self.peer_ids.ids.clone().iter() {
-            if peer.peer_num == self.peer_num {
-                continue;
-            }
-            if self.net.is_established(peer.addr) {
-                self.send(Payload::Ping, peer.addr);
+    /// again so better to try and keep it alive.
+    fn cycle_keep_alive(&mut self, now: &Instant) {
+        if self.next_keep_alive_time < *now {
+            self.next_keep_alive_time = *now + Duration::new(10,0);
+            for peer in self.peer_ids.ids.clone().iter() {
+                if peer.peer_num == self.peer_num {
+                    continue;
+                }
+                if self.net.is_established(peer.addr) {
+                    self.send(Payload::Ping, peer.addr);
+                }
             }
         }
     }
@@ -192,11 +192,9 @@ impl Peer {
     }
 
     /// Periodically log status info to terminal
-    fn cycle_status(&mut self) {
-        let ten_sec = Duration::new(10, 0);
-        let now = Instant::now();
-        if now.duration_since(self.last_status_time) > ten_sec {
-            self.last_status_time = now;
+    fn cycle_status(&mut self, now: &Instant) {
+        if self.next_status_time < *now {
+            self.next_status_time = *now + Duration::new(10,0);
             info!("[{}] Tick {:10}", self.log_id(), self.ticks);
             info!("[{}] {}", self.log_id(), &self.net.status());
             for (_k, account) in self.accounts.accounts.iter() {
@@ -232,38 +230,57 @@ impl Peer {
         let mut cycle_event = CycleEvent::None;
         trace!("[{}] tick {}", self.peer_num, self.ticks);
         self.ticks += 1;
+        let now = Instant::now();  // expensive call, so do once and share result throughout this cycle
 
         if self.cycle_staging_finished() {
             cycle_event = CycleEvent::StagingFinished;
         }
         if self.net.cycle(&self.sync_path) {
             // True when got new peer connection.  Send out new connection info to all peers.
-            let ten_sec = Duration::new(10, 0);
-            self.last_forward_connection_time = Instant::now() - ten_sec;
+            self.next_forward_connection_time = now.clone();
         }
-
-        // process as many incoming payloads as possible to keep buffers low
-        loop {
-            match self.process_payloads_in() {
-                CycleEvent::Exit => {
-                    info!("[{}] Exiting", self.log_id());
-                    return CycleEvent::Exit;
-                }
-                CycleEvent::None => break,
-                _ => {}
-            };
-        }
-
+        self.cycle_process_payloads_in();
         self.cycle_request_chunks();
-        self.cycle_forward_connections();
-        self.cycle_discovery();
-        self.cycle_keep_alive();
+        self.cycle_forward_connections(&now);
+        self.cycle_reconnect(&now);
+        self.cycle_discovery(&now);
+        self.cycle_keep_alive(&now);
+        self.cycle_status(&now);
         self.cycle_verify();
-        self.cycle_status();
         if self.accounts.cycle(self.ticks){
             cycle_event = CycleEvent::DownloadFinished;
         }
+        // Highest prio cycle event, so keep last
+        if self.cycle_exit(&now){
+            cycle_event = CycleEvent::Exit;
+        }
         cycle_event
+    }
+
+    /// Periodically try to connect to any disconnected peers
+    fn cycle_reconnect(&mut self, now: &Instant) {
+        if self.next_reconnect_time > *now {
+            return;
+        }
+        if self.next_exit_time < *now + Duration::new(1,0) {
+            // Don't try to reconnect when we are trying to shutdown
+            return;
+        }
+        self.next_reconnect_time = *now + Duration::new(10,0);
+        self.quic_connect();
+    }
+
+    /// Handle shutdown process
+    ///
+    /// True when we should stop cycling
+    fn cycle_exit(&mut self, now: &Instant) -> bool{
+        if self.next_exit_time < *now {
+            return true;
+        }
+        else if self.next_exit_time < *now + Duration::new(1,0) {
+            self.net.close_all();
+        }
+        false
     }
 
     /// Get list of peers with more than NUM_REQUESTS_CONGESTED outstanding chunk requests
@@ -309,12 +326,10 @@ impl Peer {
 
     /// Our peer id info is broadcast every 5 seconds in case LAN IPs change
     ///
-    /// It is currently assumed that ports don't change
-    fn cycle_discovery(&mut self) {
-        let five_seconds = Duration::new(5, 0);
-        let now = Instant::now();
-        if now.duration_since(self.last_discovery_time) > five_seconds {
-            self.last_discovery_time = now;
+    /// It is currently assumed that ports don't change but IP address may.
+    fn cycle_discovery(&mut self, now: &Instant) {
+        if self.next_discovery_time < *now {
+            self.next_discovery_time = *now + Duration::new(5,0);
             let my_peer_id = self.peer_ids.get_peer_id(&self.peer_num);
             let payload = Payload::PeerId(my_peer_id.clone());
             let broadcast_data = payload.encode().expect("Failed to encode broadcast packet");
@@ -337,8 +352,10 @@ impl Peer {
     }
 
     /// Route new QUIC packets for processing
-    fn process_payloads_in(&mut self) -> CycleEvent {
-        if let Some((payload, addr)) = self.recv() {
+    ///
+    /// Processes all new packets to keep buffers low
+    fn cycle_process_payloads_in(&mut self){
+        while let Some((payload, addr)) = self.recv() {
             debug!("[{}] Processing {}", self.peer_num, payload_to_str(&payload));
             trace!("[{}] Contents {:?}", self.peer_num, payload);
             match payload {
@@ -353,7 +370,8 @@ impl Peer {
                     self.process_clean(clean);
                 }
                 Payload::Exit => {
-                    return CycleEvent::Exit;
+                    info!("[{}] Exiting", self.log_id());
+                    self.next_exit_time = Instant::now() + Duration::new(1,0);  // give 1 sec to shutdown
                 }
                 Payload::Head(head) => {
                     info!("[{}] New head received.  Downloading new shards.", self.log_id());
@@ -384,9 +402,7 @@ impl Peer {
                     self.process_account_update(a);
                 }
             }
-            return CycleEvent::Some;
         }
-        return CycleEvent::None;
     }
 
     fn process_account_update(&mut self, update: AccountUpdate) {
