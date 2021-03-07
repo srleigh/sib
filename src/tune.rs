@@ -20,4 +20,4 @@ pub const MAX_ENCODING_SHARD_SIZE: usize = 1024 * 10;
 pub const MAX_ENCODING_SECTION_SIZE: usize = MAX_ENCODING_SHARD_SIZE * DATA_SHARDS;
 
 /// Number of chunk requests in flight before peer is considered congested
-pub const NUM_REQUESTS_CONGESTED: u32 = 500;
+pub const NUM_REQUESTS_CONGESTED: u32 = 50;

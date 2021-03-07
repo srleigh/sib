@@ -16,12 +16,12 @@ path = "src/bin.rs"
 
 [profile.release]
 # todo: turn lto on for real releases
-#lto = true
+lto = true
 
 [profile.bench]
 #debug = true
 # todo: turn lto on for real benchmarks
-#lto = true
+lto = true
 
 [profile.dev]
 debug = true

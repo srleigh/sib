@@ -64,6 +64,7 @@ $ heaptrack_gui
 
 #### Todo
  A
+[ ] uploads in real testing go way way slower than benchmarks and seem to be CPU limited
 [ ] setup real relay peer on holtzner vps? 
 [ ] show upload status
     All peers should return a % for verification status.  Overall upload status is aggregate %.
