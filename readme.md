@@ -64,6 +64,7 @@ $ heaptrack_gui
 
 #### Todo
  A
+[ ] user interface too awkward always specifying full addresses
 [ ] uploads in real testing go way way slower than benchmarks and seem to be CPU limited
 [ ] setup real relay peer on holtzner vps? 
 [ ] show upload status
