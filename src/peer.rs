@@ -356,8 +356,8 @@ impl Peer {
     /// Processes all new packets to keep buffers low
     fn cycle_process_payloads_in(&mut self){
         while let Some((payload, addr)) = self.recv() {
-            debug!("[{}] Processing {}", self.peer_num, payload_to_str(&payload));
-            trace!("[{}] Contents {:?}", self.peer_num, payload);
+            debug!("[{}] Processing {}", self.log_id(), payload_to_str(&payload));
+            trace!("[{}] Contents {:?}", self.log_id(), payload);
             match payload {
                 Payload::Ping => {
                     self.send(Payload::Pong, addr);
@@ -667,7 +667,7 @@ impl Peer {
     fn send(&mut self, pay: Payload, addr: SocketAddr) {
         debug!(
             "[{}] Send payload {} to peer {}",
-            self.peer_num,
+            self.log_id(),
             payload_to_str(&pay),
             addr
         );
