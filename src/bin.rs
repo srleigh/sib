@@ -53,7 +53,7 @@ fn main() {
         .arg("--ping 'Ping command'")
         .arg("--account 'Create new account at current directory.  Must also supply password.'")
         .arg("--playground 'Setup two peers with one account at current folder.  Used for testing.'")
-        .arg("-l, --log 'Set log level [error, warn, info, debug, trace].  Default: info'");
+        .arg("-l, --log[LOG_LEVEL] 'Set log level [error, warn, info, debug, trace].  Default: info'");
     let matches = app.get_matches_mut();
 
     let log_level_str: std::result::Result<String, clap::Error> = matches.value_of_t("log");
