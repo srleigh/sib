@@ -14,22 +14,36 @@ pub struct Cli {
 }
 
 impl Cli {
-    /// Pick random CLI port near 9999
+    /// New CLI with random port near 19999
+    ///
+    /// port:  Peer port
+    /// pwd:   Account master key for signing commands
     pub fn new(port: u16, pwd: String) ->  Result<Cli, Box<dyn Error>> {
         use rand::Rng;
         let mut rng = rand::thread_rng();
         let cli_port_offset: u8 = rng.gen();
-        let cli_port: u16 = 9999 + cli_port_offset as u16;
+        let cli_port: u16 = 19999 + cli_port_offset as u16;
         Cli::new_with_port(cli_port, port, pwd)
     }
 
     pub fn new_with_port(my_port: u16, peer_port: u16, pwd: String) -> Result<Cli, Box<dyn Error>>{
-        let my_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), my_port);
-        let peer_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), peer_port);
+        let peer_addr = String::from("127.0.0.1:") + &peer_port.to_string();
+        let my_addr = String::from("127.0.0.1:") + &my_port.to_string();
+        Cli::new_base(my_addr, peer_addr, pwd)
+    }
+
+    /// New CLI
+    ///
+    /// my_addr:    Addr of CLI [ip:port]
+    /// peer_addr:  Addr of peer [ip:port]
+    /// pwd:        Account master key for signing commands
+    pub fn new_base(my_addr: String, peer_addr: String, pwd: String) -> Result<Cli, Box<dyn Error>>{
+        let my_addr_parsed: SocketAddr = my_addr.parse().unwrap();
+        let peer_addr_parsed: SocketAddr = peer_addr.parse().unwrap();
         let master_key = Crypto::new(&pwd);
         let mut cli = Cli {
-            net: Net::new(my_addr),
-            peer_addr,
+            net: Net::new(my_addr_parsed),
+            peer_addr: peer_addr_parsed,
             master_key,
         };
         cli.establish_quic()?;

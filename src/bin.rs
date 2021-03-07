@@ -41,13 +41,15 @@ fn main() {
 ## Server: Starts a sib server
    Start basic server: $ sib --server --pwd 0",)
         .arg("-s, --server 'Start server'")
-        .arg("-p, --port=[PORT] 'Server port'")
+        .arg("-p, --port=[PORT] 'Peer port'")
+        .arg("--addr=[IP:PORT] 'Peer address (eg. 127.0.0.1:8888)'")
+        .arg("--cli-addr=[IP:PORT] 'CLI address (eg. 192.168.178.27:18888)'")
         .arg("--pwd=[PWD] 'Account password'")
-        .arg("-e, --exit 'Exit command'")
-        .arg("-u, --upload 'Upload command'")
-        .arg("-d, --download 'Download command'")
-        .arg("-v, --verify 'Verify command'")
-        .arg("-c, --clean 'Clean command'")
+        .arg("--exit 'Exit command'")
+        .arg("--upload 'Upload command'")
+        .arg("--download 'Download command'")
+        .arg("--verify 'Verify command'")
+        .arg("--clean 'Clean command'")
         .arg("--ping 'Ping command'")
         .arg("--account 'Create new account at current directory.  Must also supply password.'")
         .arg("--playground 'Setup two peers with one account at current folder.  Used for testing.'")
@@ -142,12 +144,33 @@ fn playground() {
 }
 
 fn command(matches: clap::ArgMatches) {
-    let port: u16 = {
-        if matches.is_present("port") {
-            matches.value_of_t("port").unwrap()
-        } else {
-            info!("No port specified.  Using default testing port: 8888");
-            8888
+    let peer_addr: String = {
+        if matches.is_present("addr") {
+            matches.value_of_t("addr").unwrap()
+        }
+        else if matches.is_present("port") {
+            info!("No addr port specified.  Using default testing ip 127.0.0.1");
+            let port: String = matches.value_of_t("port").unwrap();
+            let addr = String::from("127.0.0.1:") + &port;
+            addr
+        }
+        else {
+            info!("No addr or port specified.  Using default testing addr 127.0.0.1:8888");
+            let addr = String::from("127.0.0.1:8888");
+            addr
+        }
+    };
+
+    let cli_addr: String = {
+        if matches.is_present("cli-addr") {
+            matches.value_of_t("cli-addr").unwrap()
+        }
+        else {
+            use rand::Rng;
+            let mut rng = rand::thread_rng();
+            let cli_port_offset: u8 = rng.gen();
+            let cli_port: u16 = 19999 + cli_port_offset as u16;
+            String::from("127.0.0.1:") + &cli_port.to_string()
         }
     };
 
@@ -160,7 +183,7 @@ fn command(matches: clap::ArgMatches) {
         }
     };
 
-    let mut cli = Cli::new(port, pwd).unwrap();
+    let mut cli = Cli::new_base(cli_addr, peer_addr, pwd).unwrap();
     if matches.is_present("exit") {
         cli.exit().unwrap();
     } else if matches.is_present("verify") {
