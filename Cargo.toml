@@ -15,12 +15,10 @@ name = "sib"
 path = "src/bin.rs"
 
 [profile.release]
-# todo: turn lto on for real releases
 lto = true
 
 [profile.bench]
 #debug = true
-# todo: turn lto on for real benchmarks
 lto = true
 
 [profile.dev]
@@ -36,9 +34,7 @@ flate2 = "1.0.19"
 hex = "0.4.2"
 log = "0.4.11"
 mio = { version = "0.7.7", features = ["os-poll", "net"]}
-# latest crate is not working so use master
 quiche = "0.7.0"
-# quiche = {git = "https://github.com/cloudflare/quiche"}
 # Would like to use Quinn but documentation for core lib is null
 #quinn = "0.6.1"
 #quinn = { git = "https://github.com/quinn-rs/quinn", branch = "main"}
