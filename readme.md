@@ -62,6 +62,9 @@ Setup representative scenario and run sib with Heaptrack:
 $ heaptrack sib --server -n0
 $ heaptrack_gui
 
+#### Testing with Latency
+$ tc qdisc
+
 #### Todo
  A
 [ ] integration tests: two peers, delete all shards from uploader and re-download

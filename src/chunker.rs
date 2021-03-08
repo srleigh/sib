@@ -106,9 +106,9 @@ mod test {
     #[test]
     fn get_set() -> Result<(), Box<dyn Error>> {
         init_logger();
-        let p = Path::new("./temp_chunker_get_set/1234");
+        let p = Path::new("./test_chunker_get_set/1234");
         let _ = remove_dir_all(p.parent().unwrap());
-        let mut c = Chunker::new(5000, &p);
+        let mut c = Chunker::new(10*CHUNK_SIZE, &p);
         assert!(!c.get(3), "Chunk was received when it should not have been");
         c.set(3);
         assert!(c.get(3));

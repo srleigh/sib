@@ -1,7 +1,7 @@
 /// This file has the main tunable parameters of the whole program
 
 /// Size of chunks of data that will be transfered over network
-pub const CHUNK_SIZE: usize = 512;
+pub const CHUNK_SIZE: usize = 4096;
 
 /// Number of data shards for RS Encoding
 pub const DATA_SHARDS: usize = 4;
@@ -20,4 +20,4 @@ pub const MAX_ENCODING_SHARD_SIZE: usize = 1024 * 10;
 pub const MAX_ENCODING_SECTION_SIZE: usize = MAX_ENCODING_SHARD_SIZE * DATA_SHARDS;
 
 /// Number of chunk requests in flight before peer is considered congested
-pub const NUM_REQUESTS_CONGESTED: u32 = 50;
+pub const NUM_REQUESTS_CONGESTED: u32 = 500;
