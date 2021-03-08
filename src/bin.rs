@@ -124,14 +124,16 @@ fn playground() {
     let cwd = std::env::current_dir().unwrap();
     info!("Setting up playground at {:?}", cwd);
     info!("Account pwd: hunter2");
-    info!("Peer:0, port: 8888, folder: sync0, pwd: 0");
+    let local_ip = get_local_ip();
+    info!("Found local IP: {}", &local_ip);
+    info!("Peer:0, addr: {}:18888, folder: sync0, pwd: 0", &local_ip);
     let _ = std::fs::remove_dir_all(Path::new(&cwd).join("sync0"));
     let peer_key = Crypto::new("0").pub_hex();
-    let _ = Peer::new_default_test(&cwd, peer_key, 2, 8888, 0);
-    info!("Peer:1, port: 8889, folder: sync1, pwd: 1");
+    let _ = Peer::new_default_test(&cwd, peer_key, 2, 18888, 0, &local_ip);
+    info!("Peer:1, addr: {}:18889, folder: sync1, pwd: 1", &local_ip);
     let _ = std::fs::remove_dir_all(Path::new(&cwd).join("sync1"));
     let peer_key = Crypto::new("1").pub_hex();
-    let _ = Peer::new_default_test(&cwd, peer_key, 2, 8888, 1);
+    let _ = Peer::new_default_test(&cwd, peer_key, 2, 18888, 1, &local_ip);
     let small_file = Path::new(&cwd).join("small.txt");
     info!("Generating testing files: small.txt: 10KB, medium.txt: 10MB, large.txt: 100MB");
     write_random_file(small_file, 10.0);
@@ -139,24 +141,25 @@ fn playground() {
     write_random_file(med_file, 10_000.0);
     let large_file = Path::new(&cwd).join("large.txt");
     write_random_file(large_file, 100_000.0);
-    info!("Run server: $ cd sync0 && ./../sib --server --pwd 0");
-    info!("Run server: $ cd sync1 && ./../sib --server --pwd 1");
+    info!("Run server: $ cd sync0 && sib --server --pwd 0");
+    info!("Run server: $ cd sync1 && sib --server --pwd 1");
 }
 
 fn command(matches: clap::ArgMatches) {
+    let local_ip = get_local_ip();
     let peer_addr: String = {
         if matches.is_present("addr") {
             matches.value_of_t("addr").unwrap()
         }
         else if matches.is_present("port") {
-            info!("No addr port specified.  Using default testing ip 127.0.0.1");
+            info!("No addr specified.  Using testing ip {}", &local_ip);
             let port: String = matches.value_of_t("port").unwrap();
-            let addr = String::from("127.0.0.1:") + &port;
+            let addr = local_ip.clone() + &port;
             addr
         }
         else {
-            info!("No addr or port specified.  Using default testing addr 127.0.0.1:8888");
-            let addr = String::from("127.0.0.1:8888");
+            info!("No addr or port specified.  Using testing addr {}:18888", &local_ip);
+            let addr = local_ip.clone() + ":18888";
             addr
         }
     };
@@ -170,7 +173,7 @@ fn command(matches: clap::ArgMatches) {
             let mut rng = rand::thread_rng();
             let cli_port_offset: u8 = rng.gen();
             let cli_port: u16 = 19999 + cli_port_offset as u16;
-            String::from("127.0.0.1:") + &cli_port.to_string()
+            local_ip + ":" + &cli_port.to_string()
         }
     };
 
@@ -199,3 +202,14 @@ fn command(matches: clap::ArgMatches) {
         cli.ping().unwrap();
     }
 }
+
+/// Try to get local IP address, otherwise 127.0.0.1
+fn get_local_ip() -> String {
+    if let Ok(s) = std::net::UdpSocket::bind("0.0.0.0:0") {
+        if s.connect("8.8.8.8:80").is_ok(){
+            return s.local_addr().unwrap().ip().to_string();
+        }
+    }
+    return String::from("127.0.0.1");
+}
+

@@ -64,6 +64,7 @@ $ heaptrack_gui
 
 #### Todo
  A
+[ ] integration tests: two peers, delete all shards from uploader and re-download
 [ ] user interface too awkward always specifying full addresses
 [ ] uploads in real testing go way way slower than benchmarks and seem to be CPU limited
 [ ] setup real relay peer on holtzner vps? 
@@ -103,6 +104,7 @@ $ heaptrack_gui
 [ ] test on mac/pi?
 [ ] Create documentation in HTML with diagrams (in Mermaid?)
 [ ] Partial folder sync
+[ ] configurable upload/download bandwidth limits
 [ ] Handle multiple uploads and downloads (non-concurrent)
 [ ] Upload new PeerId json to all peers
 [ ] Handle two peers both uploading changes

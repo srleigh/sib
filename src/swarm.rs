@@ -28,6 +28,7 @@ impl Swarm {
                 num_peers,
                 port_offset,
                 pnum as i16,
+                "127.0.0.1",
             ));
         }
         let mut s = Swarm { peers, test_path };

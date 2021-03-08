@@ -82,8 +82,9 @@ impl Peer {
         num_peers: u8,
         port_offset: u16,
         peer_idx: i16,
+        ip: &str,
     ) -> Peer {
-        let peer_ids = PeerIds::new_default_test(num_peers, port_offset);
+        let peer_ids = PeerIds::new_default_test(num_peers, port_offset, ip);
         let my_addr = peer_ids.get_address(&peer_num);
         let sync_path = Path::new(test_path).join(String::from("sync") + &peer_idx.to_string());
         let accounts = Accounts::new_default_test(&sync_path, num_peers);

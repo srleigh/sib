@@ -15,14 +15,15 @@ impl PeerIds {
     /// Construct a default set of peers for testing purposes
     ///
     /// Use a port offset so tests don't interfere with eachother
-    pub fn new_default_test(num_peers: u8, port_offset: u16) -> PeerIds {
-        fn home_addr(port: u16) -> SocketAddr {
-            SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), port)
+    pub fn new_default_test(num_peers: u8, port_offset: u16, ip: &str) -> PeerIds {
+        fn home_addr(ip: &str, port: u16) -> SocketAddr {
+            (ip.to_string() + ":" + &port.to_string()).parse().unwrap()
+            //SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), port)
+            //SocketAddr::new(ip, port)
         }
         let mut pids = PeerIds { ids: vec![] };
-
         for i in 0..num_peers {
-            pids.add(Crypto::new(i.to_string()).pub_hex(), home_addr(port_offset + i as u16));
+            pids.add(Crypto::new(i.to_string()).pub_hex(), home_addr(ip, port_offset + i as u16));
         }
         pids
     }
@@ -99,7 +100,7 @@ mod test {
 
     #[test]
     fn save_load() -> Result<(), Box<dyn Error>> {
-        let pids_in = PeerIds::new_default_test(2, 9000);
+        let pids_in = PeerIds::new_default_test(2, 9000, "127.0.0.1");
         let p = Path::new("./temp_PeerIds/test.json");
         create_dir_all(p.parent().ok_or("")?)?;
         pids_in.save(p);
@@ -111,15 +112,15 @@ mod test {
 
     #[test]
     fn save_default_configs() -> Result<(), Box<dyn Error>> {
-        // this is not actually a test, but just writes some default
-        // config files so it is easier to setup a new sib system
-        let peer_ids = PeerIds::new_default_test(2, 20000);
+        // This is not actually a test, but just writes some default
+        // config files so it is easier to setup a new sib system.
+        let peer_ids = PeerIds::new_default_test(2, 20000, "127.0.0.1");
         let p = Path::new("./peers.json.2");
         peer_ids.save(&p);
-        let peer_ids = PeerIds::new_default_test(3, 20000);
+        let peer_ids = PeerIds::new_default_test(3, 20000, "127.0.0.1");
         let p = Path::new("./peers.json.3");
         peer_ids.save(&p);
-        let peer_ids = PeerIds::new_default_test(8, 20000);
+        let peer_ids = PeerIds::new_default_test(8, 20000, "127.0.0.1");
         let p = Path::new("./peers.json.8");
         peer_ids.save(&p);
         Ok(())

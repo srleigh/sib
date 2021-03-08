@@ -183,7 +183,7 @@ impl TestBase {
             let port = self.port;
             let peer_key = Crypto::new(i.to_string()).pub_hex();
             let p_thread = thread::spawn(move || {
-                let mut peer = Peer::new_default_test(&test_path_p, peer_key, num_peers, port, i as i16);
+                let mut peer = Peer::new_default_test(&test_path_p, peer_key, num_peers, port, i as i16,"127.0.0.1");
                 if let Err(e) = tx.send(true){
                     error!("tx error: {:?}", e);
                 }
@@ -206,7 +206,7 @@ impl TestBase {
     pub fn start_one_peer_default(&mut self, peer_num: i32){
         let tx = mpsc::Sender::clone(&self.tx);
         let peer_key = Crypto::new(peer_num.to_string()).pub_hex();
-        let mut peer = Peer::new_default_test(&self.test_path, peer_key, self.num_peers, self.port, peer_num as i16);
+        let mut peer = Peer::new_default_test(&self.test_path, peer_key, self.num_peers, self.port, peer_num as i16,"127.0.0.1");
         let p_thread = thread::spawn(move || {
             peer.loop_mio_poll();
             if let Err(e) = tx.send(true){
