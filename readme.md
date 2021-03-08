@@ -63,10 +63,14 @@ $ heaptrack sib --server -n0
 $ heaptrack_gui
 
 #### Testing with Latency
-$ tc qdisc
+// add 20 ms
+$ tc qdisc add dev enp0s3 root netem delay 20ms
+// set rules back to default
+$ tc qdisc del dev enp0s3 root netem
 
 #### Todo
  A
+[ ] verify fileTree sha before trying to read
 [ ] integration tests: two peers, delete all shards from uploader and re-download
 [ ] user interface too awkward always specifying full addresses
 [ ] uploads in real testing go way way slower than benchmarks and seem to be CPU limited
