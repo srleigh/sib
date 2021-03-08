@@ -154,7 +154,7 @@ fn command(matches: clap::ArgMatches) {
         else if matches.is_present("port") {
             info!("No addr specified.  Using testing ip {}", &local_ip);
             let port: String = matches.value_of_t("port").unwrap();
-            let addr = local_ip.clone() + &port;
+            let addr = local_ip.clone() + ":" + &port;
             addr
         }
         else {
