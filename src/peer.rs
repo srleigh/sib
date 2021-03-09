@@ -791,6 +791,7 @@ mod test {
         swarm.peers[2].add_master_account(account_id.clone(), &String::from("password12345"));
         for p in 0..3 {
             let account_path = Path::new(&std::env::current_dir().unwrap())
+                .join("test_peer_transfer_two_accounts")
                 .join(String::from("sync") + &p.to_string())
                 .join(".sib")
                 .join(account_id.clone());

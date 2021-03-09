@@ -152,14 +152,14 @@ fn command(matches: clap::ArgMatches) {
             matches.value_of_t("addr").unwrap()
         }
         else if matches.is_present("port") {
-            info!("No addr specified.  Using testing ip {}", &local_ip);
             let port: String = matches.value_of_t("port").unwrap();
             let addr = local_ip.clone() + ":" + &port;
+            info!("No peer addr specified [addr].  Using local ip {}", &addr);
             addr
         }
         else {
-            info!("No addr or port specified.  Using testing addr {}:18888", &local_ip);
             let addr = local_ip.clone() + ":18888";
+            info!("No peer addr or port specified [addr, port].  Using addr {}", &addr);
             addr
         }
     };
@@ -173,7 +173,9 @@ fn command(matches: clap::ArgMatches) {
             let mut rng = rand::thread_rng();
             let cli_port_offset: u8 = rng.gen();
             let cli_port: u16 = 19999 + cli_port_offset as u16;
-            local_ip + ":" + &cli_port.to_string()
+            let addr = local_ip + ":" + &cli_port.to_string();
+            info!("No cli addr specified [cli-addr].  Using addr {}", &addr);
+            addr
         }
     };
 
