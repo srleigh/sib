@@ -89,7 +89,7 @@ impl Accounts {
     }
 
     /// Cycles twice per second
-    pub fn cycle(&mut self, ticks: u64, now: &Instant) -> bool{
+    pub fn cycle(&mut self, now: &Instant) -> bool{
         if self.next_cycle_time > *now {
             return false;
         }
@@ -99,7 +99,7 @@ impl Accounts {
             // No need to cycle local_fs if no master key because cycle is only used for
             // downloading which is impossible without master key.
             if let Some(ref key) = account.master_key{
-                if account.local_fs.cycle(ticks, key.clone()) {
+                if account.local_fs.cycle(key.clone()) {
                     info!("Checkout for account {} finished", account.public_key()[0..4].to_string());
                     download_finished = true;
                 }

@@ -138,6 +138,7 @@ impl Net {
                 action = (bytes_sent > 0) | action;
                 if let Some(ref s) = self.socket_quic {
                     if let Err(e) = s.send_to(&data[0..bytes_sent], *addr){
+                        // TODO bug here.  Gets WouldBlock error a lot and we drop this data
                         error!("Error sending data over quic socket to addr {}.\nError: {:?}", *addr, e);
                     }
                 } else {

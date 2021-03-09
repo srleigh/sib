@@ -205,10 +205,7 @@ impl LocalFS {
     }
 
     /// True when downloading and checkout just finished
-    pub fn cycle(&mut self, tick: u64, key: Arc<Crypto>) -> bool {
-    //    if tick % 20 != 0 {
-    //        return false;
-    //    }
+    pub fn cycle(&mut self, key: Arc<Crypto>) -> bool {
         if let Some(success) = self.checkout_just_succeeded() {
             self.download_state = DownloadState::Done;
             return success;
@@ -535,24 +532,6 @@ impl LocalFS {
             DownloadState::ShardsChunksAll((ref chunk_iters, _)) => return enough_shards(&chunk_iters[0].shard_iter.file_tree),
             _ => return false,
         }
-
-
-        //let ft = match self.download_state{
-        //    DownloadState::Checkout(ref ft) => ft.file_tree.clone(),
-        //    DownloadState::ShardsChunksAll((ref chunk_iters, _)) => chunk_iters[0].shard_iter.file_tree.clone(),
-        //    _ => return false,
-        //};
-//        for (_hash, entry) in ft.blobs.iter() {
-//            let received_shards = entry
-//                .shards
-//                .iter()
-//                .filter(|x| self.shards.all_chunks_received(x))
-//                .count();
-//            if received_shards < crate::tune::DATA_SHARDS {
-//                return false;
-//            }
-//        }
-//        return true;
     }
 
     fn save_head(account_path: &Path, head: Head) {
