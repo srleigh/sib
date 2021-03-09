@@ -143,7 +143,7 @@ impl Head {
         if let Ok(head) = serde_json::from_str(&json_str){
             return head;
         }
-        panic!(format!("Could not parse head json file: {:?}", json_str));
+        panic!(format!("Could not parse head json file\n{:?}", json_str));
     }
 }
 

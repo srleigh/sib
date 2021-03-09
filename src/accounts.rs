@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 pub struct Accounts {
     pub accounts: HashMap<AccountKey, Account>,
+    next_cycle_time: Instant,  // Next time to cycle
 }
 
 pub struct Account {
@@ -83,10 +84,16 @@ impl Accounts {
     pub fn new() -> Accounts {
         Accounts {
             accounts: HashMap::new(),
+            next_cycle_time: Instant::now(),
         }
     }
 
-    pub fn cycle(&mut self, ticks: u64) -> bool{
+    /// Cycles twice per second
+    pub fn cycle(&mut self, ticks: u64, now: &Instant) -> bool{
+        if self.next_cycle_time > *now {
+            return false;
+        }
+        self.next_cycle_time = *now + Duration::from_millis(500);
         let mut download_finished = false;
         for (_k, account) in self.accounts.iter_mut() {
             // No need to cycle local_fs if no master key because cycle is only used for

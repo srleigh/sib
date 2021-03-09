@@ -248,7 +248,7 @@ impl Peer {
         self.cycle_keep_alive(&now);
         self.cycle_status(&now);
         self.cycle_verify();
-        if self.accounts.cycle(self.ticks){
+        if self.accounts.cycle(self.ticks, &now){
             cycle_event = CycleEvent::DownloadFinished;
         }
         // Highest prio cycle event, so keep last
