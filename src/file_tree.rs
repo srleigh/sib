@@ -34,12 +34,52 @@ impl FileTree {
     }
 
     pub fn decode(json_str: &str) -> FileTree {
-        let file_tree: FileTree =
-            serde_json::from_str(&json_str).expect(&format!("Could not parse fileTree json file\n {:?}", json_str));
-        file_tree
+        if let Ok(file_tree) = serde_json::from_str(&json_str){
+            return file_tree;
+        }
+        panic!(format!("Could not parse fileTree json file\n {:?}", json_str));
     }
 }
 
+/*
+ 
+Found 1 outliers among 10 measurements (10.00%)
+  1 (10.00%) high severe
+
+group_download_huge/download_huge                                                                          
+                        time:   [1.2264 s 1.2640 s 1.3203 s]
+                        thrpt:  [75.739 MiB/s 79.112 MiB/s 81.538 MiB/s]
+                 change:
+                        time:   [-4.4118% -0.6881% +3.8513%] (p = 0.79 > 0.05)
+                        thrpt:  [-3.7085% +0.6928% +4.6154%]
+                        No change in performance detected.
+Found 1 outliers among 10 measurements (10.00%)
+  1 (10.00%) high severe
+
+Benchmarking group_download_two_peers_many_files/download_two_peers_many_files: Warming up for 3.0000 s
+Warning: Unable to complete 10 samples in 20.0s. You may wish to increase target time to 33.7s.
+group_download_two_peers_many_files/download_two_peers_many_files                                                                          
+                        time:   [1.7348 s 1.7556 s 1.7759 s]
+                        thrpt:  [28.155 MiB/s 28.481 MiB/s 28.821 MiB/s]
+                 change:
+                        time:   [-5.5718% -4.1181% -2.7114%] (p = 0.00 < 0.05)
+                        thrpt:  [+2.7870% +4.2950% +5.9006%]
+                        Performance has improved.
+
+Benchmarking group_upload_two_peers_many_files/upload_two_peers_many_files: Warming up for 3.0000 s
+Warning: Unable to complete 10 samples in 20.0s. You may wish to increase target time to 53.7s.
+group_upload_two_peers_many_files/upload_two_peers_many_files                                                                          
+                        time:   [2.5415 s 2.7148 s 2.9125 s]
+                        thrpt:  [17.167 MiB/s 18.417 MiB/s 19.674 MiB/s]
+                 change:
+                        time:   [-16.832% -9.3477% -1.3587%] (p = 0.05 < 0.05)
+                        thrpt:  [+1.3774% +10.312% +20.239%]
+                        Performance has improved.
+Found 1 outliers among 10 measurements (10.00%)
+  1 (10.00%) high mild
+
+
+   */
 #[derive(Clone)]
 pub struct FileTreeShardIter {
     pub file_tree: FileTree,

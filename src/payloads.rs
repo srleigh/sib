@@ -140,8 +140,10 @@ impl Head {
     }
 
     pub fn decode_json(json_str: &str) -> Head {
-        let head: Head = serde_json::from_str(&json_str).expect("Could not parse head json file");
-        head
+        if let Ok(head) = serde_json::from_str(&json_str){
+            return head;
+        }
+        panic!(format!("Could not parse head json file: {:?}", json_str));
     }
 }
 
