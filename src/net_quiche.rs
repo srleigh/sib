@@ -1,5 +1,7 @@
 use log::{debug, error, info, trace, warn};
 use mio::net::UdpSocket;
+//use mio::io::ErrorKind;
+//use std::io::ErrorKind;
 use quiche::{accept, connect, Config, ConnectionId};
 use std::collections::{HashMap, VecDeque};
 use std::io::{Error, ErrorKind};
@@ -37,6 +39,7 @@ pub struct Net {
     socket_quic: Option<UdpSocket>,
     socket_insecure: Option<UdpSocket>,
     quic_connections: HashMap<SocketAddr, ConnectionState>,
+    quic_send_buffer: Vec<u8>,  // Buffer between quic and send socket incase send socket gets full
 }
 
 impl Net {
@@ -45,6 +48,7 @@ impl Net {
             socket_quic: None,
             socket_insecure: None,
             quic_connections: HashMap::new(),
+            quic_send_buffer: Vec::new(),
         };
         q.bind_quic(addr)
             .expect(&format!("Failed to bind quic socket {}", addr));
@@ -116,37 +120,52 @@ impl Net {
         }
     }
 
-    /// Send all data from quic out socket
-    ///
-    /// Returns true if data was transfered happened
-    fn cycle_quic_recv(&mut self) -> bool {
-        let mut action = false;
-        let mut data = [0_u8; 1024 * 4];
+    /// Try to send all data from quic out socket
+    fn cycle_quic_recv(&mut self) {
         for (addr, ref mut conn_state) in self.quic_connections.iter_mut() {
             loop {
-                let bytes_sent = match conn_state.conn.send(&mut data) {
+                // Try to send data out socket
+                if self.quic_send_buffer.len() > 0 {
+                    if let Some(ref s) = self.socket_quic {
+                        match s.send_to(&self.quic_send_buffer.as_slice(), *addr){
+                            Ok(bytes_sent) => {
+                                if bytes_sent == self.quic_send_buffer.len(){
+                                    self.quic_send_buffer.clear();
+                                }
+                                else{
+                                    // Not able to send all data in buffer.  Save it for next
+                                    // cycle.
+                                    self.quic_send_buffer = self.quic_send_buffer.split_off(bytes_sent);
+                                    return;
+                                }
+                            }
+                            Err(ref e) if e.kind() == ErrorKind::WouldBlock => { return;},
+                            Err(e) => {
+                                error!("Error sending data over quic socket to addr {}.\nError: {:?}", *addr, e);
+                                }
+                        }
+                    } else {
+                        error!("Tried to send data over unconnected socket to addr {}", *addr);
+                    }
+                }
+
+                // Get data to send from quic
+                self.quic_send_buffer.resize(4096, 0_u8);
+                let bytes_sent = match conn_state.conn.send(&mut self.quic_send_buffer.as_mut_slice()) {
                     Ok(b) => b,
                     Err(quiche::Error::Done) => {
-                        //trace!("send done");
+                        self.quic_send_buffer.clear();
                         break;
                     }
-                    Err(_e) => {
-                        error!("quic send error");
+                    Err(e) => {
+                        error!("Quic send error\n{:?}", e);
+                        self.quic_send_buffer.clear();
                         break;
                     }
                 };
-                action = (bytes_sent > 0) | action;
-                if let Some(ref s) = self.socket_quic {
-                    if let Err(e) = s.send_to(&data[0..bytes_sent], *addr){
-                        // TODO bug here.  Gets WouldBlock error a lot and we drop this data
-                        error!("Error sending data over quic socket to addr {}.\nError: {:?}", *addr, e);
-                    }
-                } else {
-                    error!("Tried to send data over unconnected socket to addr {}", *addr);
-                }
+                self.quic_send_buffer.resize(bytes_sent, 0_u8);
             }
         }
-        action
     }
 
     /// Read all data from socket and forward to quic
