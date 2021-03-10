@@ -494,7 +494,7 @@ fn integration_download_missing_peers() -> Result<(), Box<dyn Error>> {
 
     // All peers are available so verify will work now
     base.cli_helper.upload(base.port, "hunter2").unwrap();
-    assert!(base.cli_helper.verify(base.port, "hunter2", 5).is_ok());
+    assert!(base.cli_helper.verify(base.port, "hunter2", 10).is_ok());
     Ok(())
 }
 
