@@ -81,6 +81,7 @@ impl Net {
         }
     }
 
+    /// Read data from the quic socket
     fn recv_quic(&self) -> Option<(Vec<u8>, SocketAddr)> {
         let mut buf = [0_u8; 1024 * 2];
         match &self.socket_quic {
@@ -90,7 +91,7 @@ impl Net {
                     buf_vec.resize(len_bytes_received, 0);
                     Some((buf_vec, addr))
                 }
-                Err(ref e) if e.kind() == ErrorKind::WouldBlock => {warn!("WB1");None},  //DBG
+                Err(ref e) if e.kind() == ErrorKind::WouldBlock => None,
                 Err(ref e) if e.kind() == ErrorKind::ConnectionReset => {
                     // This error happens a lot on windows, but no information seems be get lost
                     warn!("Error receiving from quic socket: {:?}", e);
@@ -102,6 +103,7 @@ impl Net {
         }
     }
 
+    /// Read data from the discovery socket
     pub fn recv_insecure(&self) -> Option<(Vec<u8>, SocketAddr)> {
         let mut buf = [0_u8; 1024 * 2];
         match &self.socket_insecure {

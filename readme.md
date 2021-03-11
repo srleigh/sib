@@ -73,12 +73,7 @@ $ tc qdisc del dev lo root netem
 [ ] peer discovery does not work between laptop and PC
 [ ] verify fileTree sha before trying to read
 [ ] integration tests: two peers, delete all shards from uploader and re-download.  Should still work.
-    Slow transfer
-    [ ] Uploads in real testing go way way slower than benchmarks and seem to be CPU limited on crappy laptop.
-        Send/recv counts reset to 0 so maybe connection is resetting a lot.
-    [ ] Also partly attributed to latency because with 20ms latency it takes 45 sec to transfer 100MB on loopback.
-        This normally takes 2 seconds without latency.
-    [ ] when we process a new packet and have something to send then we should cycle again right away
+[ ] cpu usage on crappy laptop really sucks on windows when transfering
 [ ] setup real relay peer on holtzner vps? 
 [ ] show upload status
     All peers should return a % for verification status.  Overall upload status is aggregate %.
@@ -131,6 +126,12 @@ $ tc qdisc del dev lo root netem
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+Slow transfer
+[x] Uploads in real testing go way way slower than benchmarks and seem to be CPU limited on crappy laptop.
+    Send/recv counts reset to 0 so maybe connection is resetting a lot.
+[x] Also partly attributed to latency because with 20ms latency it takes 45 sec to transfer 100MB on loopback.
+    This normally takes 2 seconds without latency.
+[x] when we process a new packet and have something to send then we should cycle again right away
 [x] CPU at 100% just idling on shitty laptop
 [x] fix bug in cycle_quic_recv
 [x] user interface too awkward always specifying full addresses
