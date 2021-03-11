@@ -123,8 +123,7 @@ impl Peer {
     /// This enables relaying
     fn cycle_forward_connections(&mut self, now: &Instant) {
         if self.next_forward_connection_time < *now {
-            trace!("[{}] Forwarding connection info", self.log_id());
-            warn!("[{}] Forwarding begin", self.log_id());  //DBG
+            debug!("[{}] Cycle forward connections", self.log_id());
             self.next_forward_connection_time = *now + Duration::new(10, 0);
             let connected_peers: Vec<PeerKey> = self
                 .peer_ids
@@ -144,7 +143,6 @@ impl Peer {
                     self.send(payload.clone(), peer.addr);
                 }
             }
-            warn!("[{}] Forwarding end", self.log_id());  //DBG
         }
     }
 
@@ -155,7 +153,7 @@ impl Peer {
     /// again so better to try and keep it alive.
     fn cycle_keep_alive(&mut self, now: &Instant) {
         if self.next_keep_alive_time < *now {
-            warn!("[{}] Keep alive begin", self.log_id());  //DBG
+            debug!("[{}] Cycle keep-alive", self.log_id());
             self.next_keep_alive_time = *now + Duration::new(10,0);
             for peer in self.peer_ids.ids.clone().iter() {
                 if peer.peer_num == self.peer_num {
@@ -165,7 +163,6 @@ impl Peer {
                     self.send(Payload::Ping, peer.addr);
                 }
             }
-            warn!("[{}] Keep alive end", self.log_id());  //DBG
         }
     }
 
@@ -178,7 +175,6 @@ impl Peer {
         for account_key in accounts {
             if let Some(account) = self.accounts.accounts.get_mut(&account_key) {
                 if account.is_time_to_verify() {
-                    warn!("[{}] Verify begin", self.peer_num[0..4].to_string());  //DBG
                     account.tick_time_to_verify();
                     if account.all_verified() {
                         account.stop_verification_retries();
@@ -195,7 +191,6 @@ impl Peer {
                         );
                         self.verify_init(account_key);
                     }
-                    warn!("[{}] Verify end", self.peer_num[0..4].to_string());  //DBG
                 }
             }
         }
@@ -204,15 +199,13 @@ impl Peer {
     /// Periodically log status info to terminal
     fn cycle_status(&mut self, now: &Instant) {
         if self.next_status_time < *now {
-            warn!("[{}] status begin", self.peer_num[0..4].to_string());  //DBG
             self.next_status_time = *now + Duration::new(10,0);
             info!("[{}] Tick {:10}", self.log_id(), self.ticks);
             info!("[{}] {}", self.log_id(), &self.net.status());
             for (_k, account) in self.accounts.accounts.iter() {
                 info!("[{}] {}", self.log_id(), account.local_fs.status());
             }
-            //trace!("[{}] {:?}", self.log_id(), self.in_flight_chunk_requests);
-            warn!("[{}] status end", self.peer_num[0..4].to_string());  //DBG
+            debug!("[{}] {:?}", self.log_id(), self.in_flight_chunk_requests); //DBG
         }
     }
 
@@ -241,7 +234,7 @@ impl Peer {
     // TODO return list of events since multiple can occur at once?
     pub fn cycle(&mut self) -> CycleEvent {
         let mut cycle_event = CycleEvent::None;
-        trace!("[{}] tick {}", self.peer_num, self.ticks);
+        trace!("[{}] tick {}", self.log_id(), self.ticks);
         self.ticks += 1;
         let now = Instant::now();  // expensive call, so do once and share result throughout this cycle
 
@@ -279,10 +272,9 @@ impl Peer {
             // Don't try to reconnect when we are trying to shutdown
             return;
         }
-        warn!("[{}] reconnect begin", self.peer_num[0..4].to_string());  //DBG
+        debug!("[{}] Cycle reconnect", self.log_id());
         self.next_reconnect_time = *now + Duration::new(10,0);
         self.quic_connect();
-        warn!("[{}] reconnect end", self.peer_num[0..4].to_string());  //DBG
     }
 
     /// Handle shutdown process
@@ -373,7 +365,7 @@ impl Peer {
     /// Processes all new packets to keep buffers low
     fn cycle_process_payloads_in(&mut self){
         while let Some((payload, addr)) = self.recv() {
-            debug!("[{}] Processing {}", self.log_id(), payload_to_str(&payload));
+            debug!("[{}] Processing {} from {}", self.log_id(), payload_to_str(&payload), addr);
             trace!("[{}] Contents {:?}", self.log_id(), payload);
             match payload {
                 Payload::Ping => {

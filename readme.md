@@ -70,6 +70,7 @@ $ tc qdisc del dev lo root netem
 
 #### Todo
  A
+[ ] peer discovery does not work between laptop and PC
 [ ] verify fileTree sha before trying to read
 [ ] integration tests: two peers, delete all shards from uploader and re-download.  Should still work.
     Slow transfer

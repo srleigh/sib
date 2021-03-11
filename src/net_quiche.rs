@@ -1,7 +1,5 @@
 use log::{debug, error, info, trace, warn};
 use mio::net::UdpSocket;
-//use mio::io::ErrorKind;
-//use std::io::ErrorKind;
 use quiche::{accept, connect, Config, ConnectionId};
 use std::collections::{HashMap, VecDeque};
 use std::io::{Error, ErrorKind};
@@ -92,7 +90,7 @@ impl Net {
                     buf_vec.resize(len_bytes_received, 0);
                     Some((buf_vec, addr))
                 }
-                Err(ref e) if e.kind() == ErrorKind::WouldBlock => None,
+                Err(ref e) if e.kind() == ErrorKind::WouldBlock => {warn!("WB1");None},  //DBG
                 Err(ref e) if e.kind() == ErrorKind::ConnectionReset => {
                     // This error happens a lot on windows, but no information seems be get lost
                     warn!("Error receiving from quic socket: {:?}", e);
@@ -318,7 +316,8 @@ impl Net {
         config
             .set_application_protos(b"\x05hq-29\x05hq-28\x05hq-27\x08http/0.9")
             .unwrap();
-        config.set_max_idle_timeout(20000); // 20 sec
+        //config.set_max_idle_timeout(20000); // 20 sec
+        config.set_max_idle_timeout(0);
         config.set_max_recv_udp_payload_size(MAX_DATAGRAM_SIZE);
         config.set_max_send_udp_payload_size(MAX_DATAGRAM_SIZE);
         config.set_initial_max_data(10_000_000);
