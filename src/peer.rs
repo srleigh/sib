@@ -111,6 +111,9 @@ impl Peer {
             if peer.peer_num == self.peer_num {
                 continue;
             }
+            if self.net.is_established(peer.addr){
+                continue;
+            }
             self.net.quic_bind(peer.addr, &peer.peer_num, &self.peer_num);
         }
     }
@@ -485,7 +488,7 @@ impl Peer {
                     account.set_verified_peer(sender_peer_num.clone(), success);
                     debug!(
                         "[{}] Verification from peer {}: {}",
-                        self.peer_num, sender_peer_num, success
+                        self.peer_num[0..4].to_string(), sender_peer_num, success
                     );
                     if account.all_verified() {
                         info!(
