@@ -61,11 +61,11 @@ impl Peer {
             key: Crypto::new(&peer_num),
             sync_path: PathBuf::from(sync_path),
             ticks: 0,
-            next_discovery_time: Instant::now() + Duration::new(10000,0),
-            next_keep_alive_time: Instant::now() + Duration::new(200000,0),
+            next_discovery_time: Instant::now() + Duration::new(1,0),
+            next_keep_alive_time: Instant::now() + Duration::new(2,0),
             next_status_time: Instant::now() + Duration::new(3,0),
-            next_forward_connection_time: Instant::now() + Duration::new(4000000,0),
-            next_reconnect_time: Instant::now() + Duration::new(5000000,0),
+            next_forward_connection_time: Instant::now() + Duration::new(4,0),
+            next_reconnect_time: Instant::now() + Duration::new(5,0),
             next_exit_time: Instant::now() + Duration::new(60*60*24*365*100, 0),  // exit in 100 years
             peer_connections: HashMap::new(),
             in_flight_chunk_requests: HashMap::new(),
@@ -124,6 +124,7 @@ impl Peer {
     fn cycle_forward_connections(&mut self, now: &Instant) {
         if self.next_forward_connection_time < *now {
             trace!("[{}] Forwarding connection info", self.log_id());
+            warn!("[{}] Forwarding begin", self.log_id());  //DBG
             self.next_forward_connection_time = *now + Duration::new(10, 0);
             let connected_peers: Vec<PeerKey> = self
                 .peer_ids
@@ -143,6 +144,7 @@ impl Peer {
                     self.send(payload.clone(), peer.addr);
                 }
             }
+            warn!("[{}] Forwarding end", self.log_id());  //DBG
         }
     }
 
@@ -153,6 +155,7 @@ impl Peer {
     /// again so better to try and keep it alive.
     fn cycle_keep_alive(&mut self, now: &Instant) {
         if self.next_keep_alive_time < *now {
+            warn!("[{}] Keep alive begin", self.log_id());  //DBG
             self.next_keep_alive_time = *now + Duration::new(10,0);
             for peer in self.peer_ids.ids.clone().iter() {
                 if peer.peer_num == self.peer_num {
@@ -162,6 +165,7 @@ impl Peer {
                     self.send(Payload::Ping, peer.addr);
                 }
             }
+            warn!("[{}] Keep alive end", self.log_id());  //DBG
         }
     }
 
@@ -174,6 +178,7 @@ impl Peer {
         for account_key in accounts {
             if let Some(account) = self.accounts.accounts.get_mut(&account_key) {
                 if account.is_time_to_verify() {
+                    warn!("[{}] Verify begin", self.peer_num[0..4].to_string());  //DBG
                     account.tick_time_to_verify();
                     if account.all_verified() {
                         account.stop_verification_retries();
@@ -190,6 +195,7 @@ impl Peer {
                         );
                         self.verify_init(account_key);
                     }
+                    warn!("[{}] Verify end", self.peer_num[0..4].to_string());  //DBG
                 }
             }
         }
@@ -198,6 +204,7 @@ impl Peer {
     /// Periodically log status info to terminal
     fn cycle_status(&mut self, now: &Instant) {
         if self.next_status_time < *now {
+            warn!("[{}] status begin", self.peer_num[0..4].to_string());  //DBG
             self.next_status_time = *now + Duration::new(10,0);
             info!("[{}] Tick {:10}", self.log_id(), self.ticks);
             info!("[{}] {}", self.log_id(), &self.net.status());
@@ -205,6 +212,7 @@ impl Peer {
                 info!("[{}] {}", self.log_id(), account.local_fs.status());
             }
             //trace!("[{}] {:?}", self.log_id(), self.in_flight_chunk_requests);
+            warn!("[{}] status end", self.peer_num[0..4].to_string());  //DBG
         }
     }
 
@@ -271,8 +279,10 @@ impl Peer {
             // Don't try to reconnect when we are trying to shutdown
             return;
         }
+        warn!("[{}] reconnect begin", self.peer_num[0..4].to_string());  //DBG
         self.next_reconnect_time = *now + Duration::new(10,0);
         self.quic_connect();
+        warn!("[{}] reconnect end", self.peer_num[0..4].to_string());  //DBG
     }
 
     /// Handle shutdown process
@@ -334,6 +344,7 @@ impl Peer {
     /// It is currently assumed that ports don't change but IP address may.
     fn cycle_discovery(&mut self, now: &Instant) {
         if self.next_discovery_time < *now {
+            warn!("[{}] discovery begin", self.peer_num[0..4].to_string());  //DBG
             self.next_discovery_time = *now + Duration::new(5,0);
             let my_peer_id = self.peer_ids.get_peer_id(&self.peer_num);
             let payload = Payload::PeerId(my_peer_id.clone());
@@ -353,6 +364,7 @@ impl Peer {
                     );
                 }
             }
+            warn!("[{}] discovery end", self.peer_num[0..4].to_string());  //DBG
         }
     }
 
