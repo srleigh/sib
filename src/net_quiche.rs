@@ -91,7 +91,6 @@ impl Net {
     /// Return num bytes received and address.
     /// Return 0 bytes if nothing received.
     fn recv_quic(&self, buffer: &mut [u8]) -> (usize, SocketAddr) {
-        //let mut buf = [0_u8; 1024 * 2];
         match &self.socket_quic {
             Some(ref s) => match s.recv_from(buffer) {
                 Ok((len_bytes_received, addr)) => {
@@ -109,28 +108,6 @@ impl Net {
         let no_addr: std::net::SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0);
         (0, no_addr)
     }
-
-
-//    fn recv_quic(&self) -> Option<(Vec<u8>, SocketAddr)> {
-//        let mut buf = [0_u8; 1024 * 2];
-//        match &self.socket_quic {
-//            Some(ref s) => match s.recv_from(&mut buf) {
-//                Ok((len_bytes_received, addr)) => {
-//                    let mut buf_vec = buf.to_vec();
-//                    buf_vec.resize(len_bytes_received, 0);
-//                    Some((buf_vec, addr))
-//                }
-//                Err(ref e) if e.kind() == ErrorKind::WouldBlock => None,
-//                Err(ref e) if e.kind() == ErrorKind::ConnectionReset => {
-//                    // This error happens a lot on windows, but no information seems be get lost
-//                    warn!("Error receiving from quic socket: {:?}", e);
-//                    None
-//                }
-//                Err(ref e) => {error!("Error receiving from quic socket: {:?}", e); None}
-//            },
-//            e => {error!("Tried to receive data over unconnected quic socket: {:?}", e); None}
-//        }
-//    }
 
     /// Read data from the discovery socket
     pub fn recv_insecure(&self) -> Option<(Vec<u8>, SocketAddr)> {
@@ -230,35 +207,6 @@ impl Net {
             }
         }
     }
-
-    //fn cycle_quic_send(&mut self, sync_path: &Path) -> bool {
-    //    let mut new_connection = false;
-    //    while let Some((mut data, addr)) = self.recv_quic() {
-    //        let len = data.len();
-    //        data.resize(1024 * 4, 0);
-    //        if !self.quic_connections.contains_key(&addr) {
-    //            self.accept(addr, sync_path);
-    //            debug!("Accepted new quic connection {:?}", addr);
-    //            new_connection = true;
-    //        }
-    //        if let Some(ref mut conn_state) = self.quic_connections.get_mut(&addr) {
-    //            let _read = match conn_state.conn.recv(&mut data[0..len]) {
-    //                Ok(_v) => {
-    //                    //trace!("recv from {}", addr);
-    //                }
-    //                Err(quiche::Error::Done) => {
-    //                    //trace!("recv done");
-    //                }
-    //                Err(e) => {
-    //                    warn!("recv error {}, {:?}", addr, e);
-    //                }
-    //            };
-    //        } else {
-    //            error!("Can't find quic connection {:?}", addr);
-    //        }
-    //    }
-    //    new_connection
-    //}
 
     /// Read from quic stream and try to reconstruct packet
     ///
