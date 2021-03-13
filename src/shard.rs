@@ -356,25 +356,25 @@ impl Shards {
         (PathBuf::from(temp_path), temp_file)
     }
 
-    fn init_shard_if_not_exist(&mut self, shard_size: u64, hash: ShardHash) {
+    fn init_shard_if_not_exist(&mut self, shard_size: u64, hash: &ShardHash) {
         if self.exists(&hash) {
             return;
         }
-        self.init_shard(shard_size, hash);
+        self.init_shard(shard_size, hash.clone());
     }
 
     /// Initialize a new shard
     ///
     /// If file in store is found with same hash that will be used
     pub fn init_shard(&mut self, shard_size: u64, hash: ShardHash) {
-        let shard_path = Path::new(&self.account_path).join("store").join(hash.clone());
+        let shard_path = Path::new(&self.account_path).join("store").join(&hash);
         let shard = Shard::new(shard_size, &shard_path);
         self.shards.write().unwrap().insert(hash, shard);
     }
 
     /// Write whole vector into shard file
     pub fn write_all(&mut self, hash: ShardHash, data: &Vec<u8>, offset: u64) {
-        self.init_shard_if_not_exist(data.len() as u64, hash.clone());
+        self.init_shard_if_not_exist(data.len() as u64, &hash);
         if let Some(shard) = self.shards.write().unwrap().get_mut(&hash) {
             shard.write_all(data, offset);
         }
@@ -382,7 +382,7 @@ impl Shards {
 
     /// Save a chunk of data to shard file
     pub fn save_chunk(&mut self, chunk: SaveChunk) {
-        self.init_shard_if_not_exist(chunk.shard_size, chunk.hash.clone());
+        self.init_shard_if_not_exist(chunk.shard_size, &chunk.hash);
         if let Some(shard) = self.shards.write().unwrap().get_mut(&chunk.hash) {
             shard.save_chunk(chunk.shard_size, chunk.data, chunk.chunk_idx);
         }

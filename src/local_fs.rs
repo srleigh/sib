@@ -562,11 +562,13 @@ impl LocalFS {
 
     pub fn save_chunk(&mut self, chunk: SaveChunk) {
         use crate::tune::CHUNK_SIZE;
-        self.shards.save_chunk(chunk.clone());
+        let shard_size = chunk.shard_size;
+        let chunk_idx = chunk.chunk_idx;
+        self.shards.save_chunk(chunk);
         match self.download_state {
             DownloadState::FileTree(ref mut file_tree_state) => {
-                let total_chunks = (chunk.shard_size + CHUNK_SIZE as u64 - 1) / CHUNK_SIZE as u64;
-                if chunk.chunk_idx == (total_chunks - 1) {
+                let total_chunks = (shard_size + CHUNK_SIZE as u64 - 1) / CHUNK_SIZE as u64;
+                if chunk_idx == (total_chunks - 1) {
                     // last chunk of file tree received
                     let file_tree_str = self.shards.read_to_string(&file_tree_state.hash);
                     let file_tree = FileTree::decode(&file_tree_str);
