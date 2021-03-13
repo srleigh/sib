@@ -714,13 +714,22 @@ impl Peer {
     }
 
     fn recv(&mut self) -> Option<(Payload, SocketAddr)> {
-        if let Some((raw_payload, addr)) = self.net.recv_any_quic_packet() {
-            if let Ok(payload) = Payload::decode(&raw_payload[..]) {
+        let mut buffer = [0_u8; 1024 * 8];
+        let (len, addr) = self.net.recv_any_quic_packet(&mut buffer);
+        if len > 0 {
+            if let Ok(payload) = Payload::decode(&buffer[0..len]) {
                 return Some((payload, addr));
             } else {
                 error!("[{}] Quic packet decoding error.  Ignoring packet.", self.log_id());
                 return None;
             }
+//        if let Some((raw_payload, addr)) = self.net.recv_any_quic_packet() {
+//            if let Ok(payload) = Payload::decode(&raw_payload[..]) {
+//                return Some((payload, addr));
+//            } else {
+//                error!("[{}] Quic packet decoding error.  Ignoring packet.", self.log_id());
+//                return None;
+//            }
         } else if let Some((raw_payload, addr)) = self.net.recv_insecure() {
             if let Ok(payload) = Payload::decode(&raw_payload[..]) {
                 return Some((payload, addr));
