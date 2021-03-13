@@ -331,12 +331,12 @@ impl Peer {
         }
     }
 
-    /// Our peer id info is broadcast every 5 seconds in case LAN IPs change
+    /// Our peer id info is broadcast periodically in case LAN IPs change
     ///
     /// It is currently assumed that ports don't change but IP address may.
     fn cycle_discovery(&mut self, now: &Instant) {
         if self.next_discovery_time < *now {
-            warn!("[{}] discovery begin", self.peer_num[0..4].to_string());  //DBG
+            debug!("[{}] Cycle discovery", self.peer_num[0..4].to_string());
             self.next_discovery_time = *now + Duration::new(5,0);
             let my_peer_id = self.peer_ids.get_peer_id(&self.peer_num);
             let payload = Payload::PeerId(my_peer_id.clone());
@@ -356,7 +356,6 @@ impl Peer {
                     );
                 }
             }
-            warn!("[{}] discovery end", self.peer_num[0..4].to_string());  //DBG
         }
     }
 
