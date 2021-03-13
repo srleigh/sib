@@ -13,7 +13,12 @@ struct ConnectionState {
     conn: std::pin::Pin<Box<quiche::Connection>>,
     is_server: bool,
     to_send: VecDeque<u8>,
-    received: Vec<u8>,
+    // This is naturally a VecDeque because it is FIFO.
+    // But I could not figure out how to make this work with quiche
+    // without causing a lot of system calls for allocations.
+    // This receive buffer can be bottle-neck for transfer heavy task.
+    // Current solution with Vec does well in profiling and benchmarks.
+    received: Vec<u8>,  
     next_timeout: Option<Instant>,
 }
 
@@ -202,38 +207,9 @@ impl Net {
 
     /// Read from quic stream and try to reconstruct packet
     ///
-    /// Can/should be called repeatedly until None is returned
-//    pub fn recv_quic_packet(&mut self, addr: SocketAddr) -> Option<(Vec<u8>, SocketAddr)> {
-//        if let Some(ref mut conn_state) = &mut self.quic_connections.get_mut(&addr) {
-//            let mut data = [0_u8; 1024 * 2];
-//            for s in conn_state.conn.readable() {
-//                while let Ok((read, _fin)) = conn_state.conn.stream_recv(s, &mut data) {
-//                    //trace!("received stream data from {:?}", addr);
-//                    let mut d: VecDeque<u8> = VecDeque::from(data[0..read].to_vec());
-//                    conn_state.received.append(&mut d);
-//                }
-//            }
-//            if conn_state.received.len() < 2 {
-//                return None;
-//            }
-//            let packet_len = u16::from_be_bytes([conn_state.received[0], conn_state.received[1]]) as usize;
-//            if conn_state.received.len() < 2 + packet_len {
-//                return None;
-//            }
-//            // pop two bytes at front which are size of payload
-//            conn_state.received.pop_front();
-//            conn_state.received.pop_front();
-//            let temp = conn_state.received.split_off(packet_len);
-//            let data_out: Vec<u8> = Vec::from(conn_state.received.clone());
-//            conn_state.received = temp;
-//            trace!("Full packet received\n{:?}", data_out);
-//            return Some((data_out, addr));
-//        } else {
-//            error!("Connection doesn't exists!");
-//            None
-//        }
-//    }
-
+    /// Returns number of bytes in packet and address it came from.
+    /// Returns len 0 if not packet, or only a partial packet is ready.
+    /// Should likely be called repeatedly until None is returned
     pub fn recv_quic_packet(&mut self, addr: SocketAddr, buffer: &mut [u8]) -> (usize, SocketAddr) {
         let no_addr: std::net::SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0);
         if let Some(ref mut conn_state) = &mut self.quic_connections.get_mut(&addr) {
@@ -251,12 +227,6 @@ impl Net {
             if conn_state.received.len() < 2 + packet_len {
                 return (0, no_addr);
             }
-            // pop two bytes at front which are size of payload
-            //conn_state.received.pop_front();
-            //conn_state.received.pop_front();
-            //let temp = conn_state.received.split_off(packet_len);
-            //let data_out: Vec<u8> = Vec::from(conn_state.received.clone());
-            //conn_state.received = temp;
             if buffer.len() < packet_len
             {
                 error!("Recieved packet larger than allowable buffer size.  Ignoring.");
@@ -264,10 +234,11 @@ impl Net {
                 return (0, no_addr);
             }
             for i in 0..packet_len{
+                // two bytes at beginning are lenth of packet
                 buffer[i] = conn_state.received[i+2];
             }
             conn_state.received = conn_state.received.split_off(packet_len + 2);
-            //trace!("Full packet received\n{:?}", data_out);
+            trace!("Full packet received\n{:?}", buffer[0..packet_len].to_vec());
             return (packet_len, addr);
         } else {
             error!("Connection doesn't exists!");
@@ -286,17 +257,6 @@ impl Net {
         let no_addr: std::net::SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0);
         (0, no_addr)
     }
-
-//    pub fn recv_any_quic_packet(&mut self) -> Option<(Vec<u8>, SocketAddr)> {
-//        let addrs: Vec<SocketAddr> = self.quic_connections.keys().map(|key| key.clone()).collect();
-//        for addr in addrs {
-//            let packet = self.recv_quic_packet(addr);
-//            if packet.is_some() {
-//                return packet;
-//            }
-//        }
-//        None
-//    }
 
     /// Read/write socket connections and cycle QUIC until no data left to transfer
     ///
@@ -676,9 +636,6 @@ mod test {
         for i in 0..len2{
             assert_eq!(buffer2[i], data_in2[i]);
         }
-        //assert_eq!(data_in1, data_out1);
-        //assert_eq!(data_in2, data_out2);
-
         Ok(())
     }
 }

@@ -723,13 +723,6 @@ impl Peer {
                 error!("[{}] Quic packet decoding error.  Ignoring packet.", self.log_id());
                 return None;
             }
-//        if let Some((raw_payload, addr)) = self.net.recv_any_quic_packet() {
-//            if let Ok(payload) = Payload::decode(&raw_payload[..]) {
-//                return Some((payload, addr));
-//            } else {
-//                error!("[{}] Quic packet decoding error.  Ignoring packet.", self.log_id());
-//                return None;
-//            }
         } else if let Some((raw_payload, addr)) = self.net.recv_insecure() {
             if let Ok(payload) = Payload::decode(&raw_payload[..]) {
                 return Some((payload, addr));

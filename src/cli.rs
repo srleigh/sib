@@ -253,7 +253,6 @@ impl Cli {
             let mut buffer = [0_u8; 1024 * 8];
             let (len, _addr) = self.net.recv_any_quic_packet(&mut buffer);
             if len > 0 {
-            //if let Some((raw_payload, _addr)) = self.net.recv_any_quic_packet() {
                 if let Ok(payload) = Payload::decode(&buffer[0..len]) {
                     info!("Got payload {}", payload_to_str(&payload));
                     return Ok(payload);
