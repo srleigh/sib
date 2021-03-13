@@ -77,6 +77,7 @@ $ tc qdisc del dev lo root netem
 [ ] setup real relay peer on holtzner vps? 
 [ ] show upload status
     All peers should return a % for verification status.  Overall upload status is aggregate %.
+[ ] release with GPL-3
  B
 [ ] integration tests
     [ ] peer discovery

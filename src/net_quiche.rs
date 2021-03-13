@@ -221,10 +221,15 @@ impl Net {
                 return None;
             }
             //debug!("Full packet received");
-            conn_state.received.drain(0..2);
-            let data: Vec<u8> = conn_state.received.drain(0..packet_len).collect();
+            //conn_state.received.drain(0..2);
+            //let data: Vec<u8> = conn_state.received.drain(0..packet_len).collect();
+            conn_state.received.pop_front();
+            conn_state.received.pop_front();
+            let temp = conn_state.received.split_off(packet_len);
+            let data_out: Vec<u8> = Vec::from(conn_state.received.clone());
+            conn_state.received = temp;
             //trace!("{:?}", data);
-            return Some((data, addr));
+            return Some((data_out, addr));
         } else {
             error!("Connection doesn't exists!");
             None
