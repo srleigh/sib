@@ -585,7 +585,7 @@ impl Net {
         if let Some(ref mut s) = self.socket_quic {
             poll.registry()
                 // Would be nice to get notifications on writable, but would have to only trigger
-                // on edge.  I think new mio version can do this...
+                // on edge.  I think an older mio version can do this???
                 //.register(s, mio::Token(0), mio::Interest::READABLE | mio::Interest::WRITABLE)
                 .register(s, mio::Token(0), mio::Interest::READABLE)
                 .expect("Failed to register udp socket event");

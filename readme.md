@@ -63,21 +63,19 @@ $ heaptrack sib --server -n0
 $ heaptrack_gui
 
 #### Testing with Latency
-// add 20 ms to loopback
-$ tc qdisc add dev lo root netem delay 20ms
+// add 10 ms to loopback
+$ tc qdisc add dev lo root netem delay 10ms
 // set rules back to default
 $ tc qdisc del dev lo root netem
 
 #### Todo
  A
-[ ] periodic reconnect attempts should come from both higher and lower peer_num
 [ ] setup real relay peer on holtzner vps? 
 [ ] show upload status
     All peers should return a % for verification status.  Overall upload status is aggregate %.
 [ ] release with GPL-3
-[ ] transfer is slow with even a little latency
  B
-[ ] closing server with ctrl-c tries to save shards and config before shutdown
+[ ] closing server with by pressing "q" save shards and config before shutdown
 [ ] cli searches for local peers if no ip/port provided
     [ ] save found peers somewhere so next time is fast
 [ ] integration tests
@@ -128,6 +126,8 @@ $ tc qdisc del dev lo root netem
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] periodic reconnect attempts should come from both higher and lower peer_num
+[x] transfer is slow with even a little latency
 [x] peer discovery does not work between laptop and PC
 [x] integration tests: two peers, delete all shards from uploader and re-download.  Should still work.
 [x] verify fileTree sha before trying to read
