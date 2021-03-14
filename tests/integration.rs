@@ -540,4 +540,31 @@ fn integration_relay() -> Result<(), Box<dyn Error>> {
 }
 
 
+/// Can still recover if half of shards are missing
+///
+/// P0 and P1 each share half the shards.
+/// Upload some file.
+/// Remove whole store folder from P0 and try to re-download.
+#[test]
+fn integration_recover_half_shards() -> Result<(), Box<dyn Error>> {
+    init_logger();
+    let mut base = TestBase::new("integration_recover_half_shards", 2);
+    base.up_down(1).unwrap();
+    // p1 downloads so we can easily compare trees
+    assert!(base.cli_helper.download(base.port+1, "hunter2", 10).unwrap());
+
+    // remove all shars from p0
+    base.shutdown_peers().unwrap();
+    let account_key = hex::encode(Crypto::new(String::from("0")).raw_public_key());
+    let p0_store = Path::new(&base.test_path).join("sync0/.sib").join(account_key).join("store");
+    let _ = remove_dir_all(&p0_store);
+    let _ = create_dir_all(&p0_store);
+    base.start_peers_existing_config();
+
+    assert!(base.cli_helper.download(base.port, "hunter2", 10).unwrap());
+    let p0 = Path::new(&base.test_path).join("sync0");
+    let p1 = Path::new(&base.test_path).join("sync1");
+    tree_compare(p0, p1);
+    Ok(())
+}
 

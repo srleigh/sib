@@ -71,11 +71,11 @@ $ tc qdisc del dev lo root netem
 #### Todo
  A
 [ ] peer discovery does not work between laptop and PC
-[ ] integration tests: two peers, delete all shards from uploader and re-download.  Should still work.
 [ ] setup real relay peer on holtzner vps? 
 [ ] show upload status
     All peers should return a % for verification status.  Overall upload status is aggregate %.
 [ ] release with GPL-3
+[ ] transfer is slow with latency
  B
 [ ] integration tests
     [ ] peer discovery
@@ -125,6 +125,7 @@ $ tc qdisc del dev lo root netem
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] integration tests: two peers, delete all shards from uploader and re-download.  Should still work.
 [x] verify fileTree sha before trying to read
 [x] cpu usage on crappy laptop really sucks on windows when transfering
 Slow transfer
