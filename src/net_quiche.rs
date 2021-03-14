@@ -42,7 +42,7 @@ pub struct Net {
     socket_quic: Option<UdpSocket>,
     socket_insecure: Option<UdpSocket>,
     quic_connections: HashMap<SocketAddr, ConnectionState>,
-    quic_send_buffer: Vec<u8>,  // Buffer between quic and send socket incase send socket gets full
+    quic_send_buffer: Vec<u8>,  // Buffer between quic and send socket in case send socket gets full
 }
 
 impl Net {
@@ -55,7 +55,7 @@ impl Net {
         };
         q.bind_quic(addr)
             .expect(&format!("Failed to bind quic socket {}", addr));
-        let addr_insecure = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), addr.port() + 10);
+        let addr_insecure = SocketAddr::new(addr.ip(), addr.port() + 10);
         q.bind_insecure(addr_insecure).expect("Failed to bind insecure socket");
         q
     }

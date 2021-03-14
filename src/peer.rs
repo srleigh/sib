@@ -346,6 +346,7 @@ impl Peer {
                     continue;
                 }
                 let peer_discovery_port = peer.addr.port() + 10;
+                warn!("Discovery message {:?}", broadcast_data.clone());  // DBG
                 let broadcast_result = self.net.broadcast(&broadcast_data, peer_discovery_port);
                 if let Err(error) = broadcast_result {
                     error!(
@@ -392,6 +393,7 @@ impl Peer {
                     self.process_download(download, addr);
                 }
                 Payload::PeerId(peer_id) => {
+                    warn!("New PeerId payload {:?}", peer_id.clone()); //DBG
                     self.peer_ids.set(&peer_id);
                 }
                 Payload::SaveChunk(chunk) => {

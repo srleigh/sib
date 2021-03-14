@@ -75,8 +75,11 @@ $ tc qdisc del dev lo root netem
 [ ] show upload status
     All peers should return a % for verification status.  Overall upload status is aggregate %.
 [ ] release with GPL-3
-[ ] transfer is slow with latency
+[ ] transfer is slow with even a little latency
  B
+[ ] closing server with ctrl-c tries to save shards and config before shutdown
+[ ] cli searches for local peers if no ip/port provided
+    [ ] save found peers somewhere so next time is fast
 [ ] integration tests
     [ ] peer discovery
 [ ] authenticate more important payload commands
