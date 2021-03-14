@@ -72,6 +72,7 @@ impl PeerIds {
         Some(self.get_peer_id(peer_num).addr)
     }
 
+    // TODO propogate Option instead of the expect
     pub fn get_peer_id(&self, peer_num: &str) -> PeerId {
         let peer = self
             .ids
