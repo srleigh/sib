@@ -52,7 +52,7 @@ fn main() {
         .arg("--clean 'Clean command'")
         .arg("--ping 'Ping command'")
         .arg("--account 'Create new account at current directory.  Must also supply password.'")
-        .arg("--playground 'Setup two peers with one account at current folder.  Used for testing.'")
+        .arg("--playground[NUM_PEERS] 'Setup peers with one account at current folder.  Used for testing.'")
         .arg("-l, --log[LOG_LEVEL] 'Set log level [error, warn, info, debug, trace].  Default: info'");
     let matches = app.get_matches_mut();
 
@@ -71,7 +71,8 @@ fn main() {
     } else if matches.is_present("account") {
         account(matches);
     } else if matches.is_present("playground") {
-        playground();
+        let num_peers: u8 = matches.value_of_t("playground").unwrap();
+        playground(num_peers);
     } else if matches.is_present("exit")
         || matches.is_present("verify")
         || matches.is_present("clean")
@@ -119,21 +120,30 @@ fn account(matches: clap::ArgMatches) {
     Account::generate_from_pass(&cwd, &pwd).save();
 }
 
-/// Create basic setup with two peers and one account
-fn playground() {
+/// Create basic setup with a given number of peers and one account
+fn playground(num_peers: u8) {
     let cwd = std::env::current_dir().unwrap();
     info!("Setting up playground at {:?}", cwd);
     info!("Account pwd: hunter2");
     let local_ip = get_local_ip();
     info!("Found local IP: {}", &local_ip);
-    info!("Peer:0, addr: {}:18888, folder: sync0, pwd: 0", &local_ip);
-    let _ = std::fs::remove_dir_all(Path::new(&cwd).join("sync0"));
-    let peer_key = Crypto::new("0").pub_hex();
-    let _ = Peer::new_default_test(&cwd, peer_key, 2, 18888, 0, &local_ip);
-    info!("Peer:1, addr: {}:18889, folder: sync1, pwd: 1", &local_ip);
-    let _ = std::fs::remove_dir_all(Path::new(&cwd).join("sync1"));
-    let peer_key = Crypto::new("1").pub_hex();
-    let _ = Peer::new_default_test(&cwd, peer_key, 2, 18888, 1, &local_ip);
+    for i in 0..num_peers {
+        let port: u16 = 18880 + i as u16;
+        let folder = Path::new(&cwd).join(i.to_string());
+        let pwd = i.to_string();
+        info!("Peer: {}, addr: {}:{}, folder: {}, pwd: {}", i, &local_ip, port, folder.to_string_lossy(), pwd);
+        let _ = std::fs::remove_dir_all(folder);
+        let peer_key = Crypto::new(pwd).pub_hex();
+        let _ = Peer::new_default_test(&cwd, peer_key, num_peers as u8, 18880, i as i16, &local_ip);
+        //info!("Peer:0, addr: {}:18888, folder: sync0, pwd: 0", &local_ip);
+        //let _ = std::fs::remove_dir_all(Path::new(&cwd).join("sync0"));
+        //let peer_key = Crypto::new("0").pub_hex();
+        //let _ = Peer::new_default_test(&cwd, peer_key, 2, 18888, i, &local_ip);
+        //info!("Peer:1, addr: {}:18889, folder: sync1, pwd: 1", &local_ip);
+        //let _ = std::fs::remove_dir_all(Path::new(&cwd).join("sync1"));
+        //let peer_key = Crypto::new("1").pub_hex();
+        //let _ = Peer::new_default_test(&cwd, peer_key, 2, 18888, 1, &local_ip);
+    }
     let small_file = Path::new(&cwd).join("small.txt");
     info!("Generating testing files: small.txt: 10KB, medium.txt: 10MB, large.txt: 100MB");
     write_random_file(small_file, 10.0);

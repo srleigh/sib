@@ -18,8 +18,6 @@ impl PeerIds {
     pub fn new_default_test(num_peers: u8, port_offset: u16, ip: &str) -> PeerIds {
         fn home_addr(ip: &str, port: u16) -> SocketAddr {
             (ip.to_string() + ":" + &port.to_string()).parse().unwrap()
-            //SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), port)
-            //SocketAddr::new(ip, port)
         }
         let mut pids = PeerIds { ids: vec![] };
         for i in 0..num_peers {
@@ -108,22 +106,6 @@ mod test {
         let pids_out = PeerIds::load(p);
         assert_eq!(pids_in, pids_out);
         remove_dir_all(p.parent().ok_or("")?)?;
-        Ok(())
-    }
-
-    #[test]
-    fn save_default_configs() -> Result<(), Box<dyn Error>> {
-        // This is not actually a test, but just writes some default
-        // config files so it is easier to setup a new sib system.
-        let peer_ids = PeerIds::new_default_test(2, 20000, "127.0.0.1");
-        let p = Path::new("./peers.json.2");
-        peer_ids.save(&p);
-        let peer_ids = PeerIds::new_default_test(3, 20000, "127.0.0.1");
-        let p = Path::new("./peers.json.3");
-        peer_ids.save(&p);
-        let peer_ids = PeerIds::new_default_test(8, 20000, "127.0.0.1");
-        let p = Path::new("./peers.json.8");
-        peer_ids.save(&p);
         Ok(())
     }
 }

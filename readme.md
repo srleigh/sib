@@ -70,6 +70,7 @@ $ tc qdisc del dev lo root netem
 
 #### Todo
  A
+[ ] periodic reconnect attempts should come from both higher and lower peer_num
 [ ] setup real relay peer on holtzner vps? 
 [ ] show upload status
     All peers should return a % for verification status.  Overall upload status is aggregate %.
