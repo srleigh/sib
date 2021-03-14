@@ -235,8 +235,8 @@ impl Peer {
         self.net.register_events(&mut poll);
 
         loop {
-            // cycle again in 10ms even with no events
-            poll.poll(&mut events, Some(Duration::from_millis(10))).unwrap();
+            // cycle again in 5ms even with no events
+            poll.poll(&mut events, Some(Duration::from_millis(5))).unwrap();
             if self.cycle() == CycleEvent::Exit {
                 return;
             }
