@@ -43,7 +43,7 @@ fn main() {
         .arg("-s, --server 'Start server'")
         .arg("-p, --port=[PORT] 'Peer port'")
         .arg("--addr=[IP:PORT] 'Peer address (eg. 127.0.0.1:8888)'")
-        .arg("--cli-addr=[IP:PORT] 'CLI address (eg. 192.168.178.27:18888)'")
+        .arg("--cli-addr=[IP:PORT] 'CLI address (eg. 192.168.178.27:18880)'")
         .arg("--pwd=[PWD] 'Account password'")
         .arg("--exit 'Exit command'")
         .arg("--upload 'Upload command'")
@@ -160,7 +160,7 @@ fn command(matches: clap::ArgMatches) {
             addr
         }
         else {
-            let addr = local_ip.clone() + ":18888";
+            let addr = local_ip.clone() + ":18880";
             info!("No peer addr or port specified [addr, port].  Using addr {}", &addr);
             addr
         }
