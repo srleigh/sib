@@ -70,9 +70,9 @@ impl Peer {
             peer_connections: HashMap::new(),
             in_flight_chunk_requests: HashMap::new(),
         };
-        p.quic_connect();
-        debug!("{:?}", p.peer_num);
-        debug!("{:?}", p.peer_ids);
+        p.quic_connect(false);
+        debug!("p.peer_num: {:?}", p.peer_num);
+        debug!("p.peer_ids: {:?}", p.peer_ids);
         p
     }
 
@@ -106,7 +106,11 @@ impl Peer {
         self.peer_num[0..4].to_string()
     }
 
-    pub fn quic_connect(&mut self) {
+    /// Try to establish quic connections
+    ///
+    /// @symmetric:  Means either peer will try to connection.  Non-symmetric means only one peer
+    /// will try to connect, and the other will only accept.
+    pub fn quic_connect(&mut self, symmetric: bool) {
         for peer in self.peer_ids.ids.iter() {
             if peer.peer_num == self.peer_num {
                 continue;
@@ -114,7 +118,12 @@ impl Peer {
             if self.net.is_established(peer.addr){
                 continue;
             }
-            self.net.quic_bind(peer.addr, &peer.peer_num, &self.peer_num);
+            if symmetric{
+                self.net.quic_bind_symmetric(peer.addr);
+            }
+            else{
+                self.net.quic_bind(peer.addr, &peer.peer_num, &self.peer_num);
+            }
         }
     }
 
@@ -205,7 +214,13 @@ impl Peer {
             for (_k, account) in self.accounts.accounts.iter() {
                 info!("[{}] {}", self.log_id(), account.local_fs.status());
             }
-            debug!("[{}] {:?}", self.log_id(), self.in_flight_chunk_requests); //DBG
+            {
+                let mut request_string = String::from("");
+                for (peer_num, requests) in self.in_flight_chunk_requests.iter(){
+                    request_string += format!("[{}]: {:6}\n", peer_num[0..4].to_string(), requests);
+                }
+                debug!("[{}] In-flight chunk requests:\n{}", self.log_id(), request_string);
+            }
         }
     }
 
@@ -274,7 +289,7 @@ impl Peer {
         }
         debug!("[{}] Cycle reconnect", self.log_id());
         self.next_reconnect_time = *now + Duration::new(10,0);
-        self.quic_connect();
+        self.quic_connect(true);
     }
 
     /// Handle shutdown process
@@ -312,12 +327,14 @@ impl Peer {
             if let Some((request_chunk, request_by, account)) = next {
                 let addr = match request_by {
                     RequestBy::Peer(p) => {
-                        *self.in_flight_chunk_requests.entry(p.clone()).or_insert(0) += 1;
+                        let entry = self.in_flight_chunk_requests.entry(p.clone()).or_insert(0);
+                        *entry += 1;
                         self.peer_ids.get_address(&p)
                     }
                     RequestBy::ShardIdx(shard_idx) => {
                         let peer_num = self.accounts.get_peer_num(&account, shard_idx);
-                        *self.in_flight_chunk_requests.entry(peer_num.clone()).or_insert(0) += 1;
+                        let entry = self.in_flight_chunk_requests.entry(peer_num.clone()).or_insert(0);
+                        *entry += 1;
                         self.peer_ids.get_address(&peer_num)
                     }
                 };
@@ -428,6 +445,7 @@ impl Peer {
         let peer_id_msg = format!("PeerNum: {}, Addr: {}",  &peer_id.peer_num[0..4].to_string(), &peer_id.addr);
         info!("[{}] Updating peer connection info.\n{}", self.log_id(), peer_id_msg);
         self.peer_ids.set(&peer_id);
+        self.next_reconnect_time = Instant::now(); // update peer connections asap
     }
 
     fn process_account_update(&mut self, update: AccountUpdate) {

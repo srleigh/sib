@@ -337,8 +337,8 @@ impl Net {
         config
             .set_application_protos(b"\x05hq-29\x05hq-28\x05hq-27\x08http/0.9")
             .unwrap();
-        //config.set_max_idle_timeout(20000); // 20 sec
-        config.set_max_idle_timeout(0);
+        config.set_max_idle_timeout(20000); // 20 sec
+        //config.set_max_idle_timeout(0);
         config.set_max_recv_udp_payload_size(MAX_DATAGRAM_SIZE);
         config.set_max_send_udp_payload_size(MAX_DATAGRAM_SIZE);
         config.set_initial_max_data(10_000_000);
@@ -363,7 +363,7 @@ impl Net {
         }
     }
 
-    /// Connect/accept Quic
+    /// Connect Quic
     ///
     /// Quic is server/client with slightly asymetric connections, and we want p2p with
     /// symmetric connections.  For consistency we will map the larger peer number to the server.
@@ -371,6 +371,11 @@ impl Net {
         if my_peer_num < peer_num {
             self.connect(addr);
         }
+    }
+
+    /// Connect Quic
+    pub fn quic_bind_symmetric(&mut self, addr: SocketAddr) {
+        self.connect(addr);
     }
 
     fn next_timeout(maybe_dur: Option<Duration>) -> Option<Instant> {
@@ -581,8 +586,8 @@ impl Net {
             poll.registry()
                 // Would be nice to get notifications on writable, but would have to only trigger
                 // on edge.  I think new mio version can do this...
-                //.register(s, mio::Token(0), mio::Interest::READABLE | mio::Interest::WRITABLE)
-                .register(s, mio::Token(0), mio::Interest::READABLE)
+                .register(s, mio::Token(0), mio::Interest::READABLE | mio::Interest::WRITABLE)
+                //.register(s, mio::Token(0), mio::Interest::READABLE)
                 .expect("Failed to register udp socket event");
         }
     }
