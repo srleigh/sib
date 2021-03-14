@@ -129,27 +129,19 @@ fn playground(num_peers: u8) {
     info!("Found local IP: {}", &local_ip);
     for i in 0..num_peers {
         let port: u16 = 18880 + i as u16;
-        let folder = Path::new(&cwd).join(i.to_string());
+        let folder = Path::new(&cwd).join(String::from("sync") + &i.to_string());
         let pwd = i.to_string();
         info!("Peer: {}, addr: {}:{}, folder: {}, pwd: {}", i, &local_ip, port, folder.to_string_lossy(), pwd);
         let _ = std::fs::remove_dir_all(folder);
         let peer_key = Crypto::new(pwd).pub_hex();
         let _ = Peer::new_default_test(&cwd, peer_key, num_peers as u8, 18880, i as i16, &local_ip);
-        //info!("Peer:0, addr: {}:18888, folder: sync0, pwd: 0", &local_ip);
-        //let _ = std::fs::remove_dir_all(Path::new(&cwd).join("sync0"));
-        //let peer_key = Crypto::new("0").pub_hex();
-        //let _ = Peer::new_default_test(&cwd, peer_key, 2, 18888, i, &local_ip);
-        //info!("Peer:1, addr: {}:18889, folder: sync1, pwd: 1", &local_ip);
-        //let _ = std::fs::remove_dir_all(Path::new(&cwd).join("sync1"));
-        //let peer_key = Crypto::new("1").pub_hex();
-        //let _ = Peer::new_default_test(&cwd, peer_key, 2, 18888, 1, &local_ip);
     }
-    let small_file = Path::new(&cwd).join("small.txt");
-    info!("Generating testing files: small.txt: 10KB, medium.txt: 10MB, large.txt: 100MB");
+    let small_file = Path::new(&cwd).join("s.txt");
+    info!("Generating testing files: s.txt: 10KB, m.txt: 10MB, l.txt: 100MB");
     write_random_file(small_file, 10.0);
-    let med_file = Path::new(&cwd).join("medium.txt");
+    let med_file = Path::new(&cwd).join("m.txt");
     write_random_file(med_file, 10_000.0);
-    let large_file = Path::new(&cwd).join("large.txt");
+    let large_file = Path::new(&cwd).join("l.txt");
     write_random_file(large_file, 100_000.0);
     info!("Run server: $ cd sync0 && sib --server --pwd 0");
     info!("Run server: $ cd sync1 && sib --server --pwd 1");
