@@ -68,8 +68,8 @@ impl PeerIds {
         self.ids.push(peer_id.clone());
     }
 
-    pub fn get_address(&self, peer_num: &str) -> SocketAddr {
-        self.get_peer_id(peer_num).addr
+    pub fn get_address(&self, peer_num: &str) -> Option<SocketAddr> {
+        Some(self.get_peer_id(peer_num).addr)
     }
 
     pub fn get_peer_id(&self, peer_num: &str) -> PeerId {
