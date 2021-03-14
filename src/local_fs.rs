@@ -561,24 +561,16 @@ impl LocalFS {
     }
 
     pub fn save_chunk(&mut self, chunk: SaveChunk) {
-        use crate::tune::CHUNK_SIZE;
-        let shard_size = chunk.shard_size;
-        let chunk_idx = chunk.chunk_idx;
         self.shards.save_chunk(chunk);
-        match self.download_state {
-            DownloadState::FileTree(ref mut file_tree_state) => {
-                let total_chunks = (shard_size + CHUNK_SIZE as u64 - 1) / CHUNK_SIZE as u64;
-                if chunk_idx == (total_chunks - 1) {
-                    // last chunk of file tree received
-                    let file_tree_str = self.shards.read_to_string(&file_tree_state.hash);
-                    let file_tree = FileTree::decode(&file_tree_str);
-                    let file_tree_shard_iterator = FileTreeShardIter::new(file_tree);
-                    let shard_chunk_0_state = (file_tree_shard_iterator, Some(file_tree_state.peer_num.clone()));
-                    self.download_state = DownloadState::ShardsChunk0(shard_chunk_0_state);
-                    debug!("Got whole file tree");
-                }
+        if let DownloadState::FileTree(ref mut file_tree_state) = self.download_state {
+            if self.shards.all_chunks_received(&file_tree_state.hash){
+                debug!("Downloaded whole file tree");
+                let file_tree_str = self.shards.read_to_string(&file_tree_state.hash);
+                let file_tree = FileTree::decode(&file_tree_str);
+                let file_tree_shard_iterator = FileTreeShardIter::new(file_tree);
+                let shard_chunk_0_state = (file_tree_shard_iterator, Some(file_tree_state.peer_num.clone()));
+                self.download_state = DownloadState::ShardsChunk0(shard_chunk_0_state);
             }
-            _ => {}
         }
     }
 
