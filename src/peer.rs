@@ -217,7 +217,7 @@ impl Peer {
             {
                 let mut request_string = String::from("");
                 for (peer_num, requests) in self.in_flight_chunk_requests.iter(){
-                    request_string += format!("[{}]: {:6}\n", peer_num[0..4].to_string(), requests);
+                    request_string += &format!("[{}]: {:6}\n", peer_num[0..4].to_string(), requests);
                 }
                 debug!("[{}] In-flight chunk requests:\n{}", self.log_id(), request_string);
             }
