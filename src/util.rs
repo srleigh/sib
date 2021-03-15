@@ -1,11 +1,8 @@
-use rand::distributions::Alphanumeric;
-use rand::Rng;
 use sha2::{Digest, Sha256};
 use std::convert::TryInto;
 use std::fs::{create_dir_all, read_dir, write, File};
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
-use walkdir::WalkDir;
 
 /// Compute a sha256 hex digest of a file
 ///
@@ -57,6 +54,8 @@ pub fn vec_bool_or(in_out_vec: &mut Vec<bool>, in_vec: &Vec<bool>) {
 ///
 /// 100 characters per line
 pub fn random_string(kilo_bytes: f32) -> String {
+    use rand::Rng;
+    use rand::distributions::Alphanumeric;
     let mut large_string = String::new();
     let mut rng = rand::thread_rng();
     let bytes = (kilo_bytes * 1024.0) as u64;
@@ -73,6 +72,7 @@ pub fn random_string(kilo_bytes: f32) -> String {
 ///
 /// Ignores .sib folder
 pub fn tree_compare<P: AsRef<Path>>(path1: P, path2: P) {
+    use walkdir::WalkDir;
     let all_file_paths = |path: P| -> Vec<String> {
         let mut sib_path = PathBuf::from(path.as_ref());
         sib_path.push(".sib");

@@ -35,8 +35,10 @@ pub struct Peer {
     next_reconnect_time: Instant,          // Next time to try reconnecting to unconnected peers
     next_exit_time: Instant,               // Next time to stop cycling and exit
     // All peers and all of their active connections (to other peers).  Used for relaying.
-    // TODO maybe this needs a timestamp
-    peer_connections: HashMap<PeerKey, Vec<String>>,
+    // Key:           Peer we can contact
+    // i32:           Timeout.  When reaches 0 we should consider data to be expired.
+    // Vec<PeerKey>:  Peers the other peer can contact.
+    peer_connections: HashMap<PeerKey, (i32, Vec<PeerKey>)>,
     // Keep track of chunk requests sent to each peer.
     // We don't want too many requests out at once clogging buffers.
     // Not really important which chunks were requested,
@@ -129,11 +131,20 @@ impl Peer {
 
     /// Forwards connections from this peer to all other connected peers
     ///
-    /// This enables relaying
+    /// This information is used for relaying.
+    /// Also ticks connection timeouts incase relay information gets too old.
     fn cycle_forward_connections(&mut self, now: &Instant) {
         if self.next_forward_connection_time < *now {
             debug!("[{}] Cycle forward connections", self.log_id());
             self.next_forward_connection_time = *now + Duration::new(10, 0);
+            
+            for (_peer, (ref mut timeout, _peers)) in self.peer_connections.iter_mut() {
+                if *timeout >= 0 {
+                    *timeout -= 1;
+                }
+            }
+            self.peer_connections.retain(|_,(timeout,_)| *timeout > 0);
+
             let connected_peers: Vec<PeerKey> = self
                 .peer_ids
                 .ids
@@ -178,30 +189,12 @@ impl Peer {
     /// Request a shard verification from peers until success
     ///
     /// Used to determine when an upload is finished
-    // TODO move logic to account class since all logic operates on accounts
-    fn cycle_verify(&mut self) {
-        let accounts: Vec<String> = self.accounts.accounts.keys().map(|x| x.clone()).collect();
-        for account_key in accounts {
-            if let Some(account) = self.accounts.accounts.get_mut(&account_key) {
-                if account.is_time_to_verify() {
-                    account.tick_time_to_verify();
-                    if account.all_verified() {
-                        account.stop_verification_retries();
-                        info!(
-                            "[{}] All peers verified for account {}",
-                            self.log_id(),
-                            account_key[0..4].to_string()
-                        );
-                    } else {
-                        info!(
-                            "[{}] Retrying verification for account {}",
-                            self.log_id(),
-                            account_key[0..4].to_string()
-                        );
-                        self.verify_init(account_key);
-                    }
-                }
-            }
+    fn cycle_verify(&mut self, now: &Instant) {
+        let to_verify = self.accounts.cycle_verify(now);
+        for account_key in to_verify {
+            let a_str = account_key[0..4].to_string();
+            info!( "[{}] Retrying verification for account {}", self.log_id(), a_str);
+            self.verify_init(account_key);
         }
     }
 
@@ -267,7 +260,7 @@ impl Peer {
         self.cycle_discovery(&now);
         self.cycle_keep_alive(&now);
         self.cycle_status(&now);
-        self.cycle_verify();
+        self.cycle_verify(&now);
         if self.accounts.cycle(&now){
             cycle_event = CycleEvent::DownloadFinished;
         }
@@ -506,7 +499,7 @@ impl Peer {
     pub fn process_connections(&mut self, connections: Connections, addr: SocketAddr) {
         let maybe_peer_num = self.peer_ids.get_peer_num_by_addr(&addr);
         if let Some(peer_num) = maybe_peer_num {
-            self.peer_connections.insert(peer_num, connections.peer_nums);
+            self.peer_connections.insert(peer_num, (10, connections.peer_nums));
         } else {
             warn!(
                 "[{}] Tried to add relay connection but could not find relay peer by address {:?}",
@@ -757,7 +750,7 @@ impl Peer {
     }
 
     fn find_relay(&self, peer_num: &str) -> Option<SocketAddr> {
-        for (relay_peer_num, peers) in self.peer_connections.iter() {
+        for (relay_peer_num, (_, peers)) in self.peer_connections.iter() {
             for p in peers.iter() {
                 if *p != peer_num {
                     continue;

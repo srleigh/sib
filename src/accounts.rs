@@ -169,6 +169,27 @@ impl Accounts {
         }
     }
 
+    /// Request a shard verification from peers until success
+    ///
+    /// Used to determine when an upload is finished.
+    /// Return any accounts we should try to verify again.
+    pub fn cycle_verify(&mut self, now: &Instant) -> Vec<AccountKey>{
+        let mut to_verify: Vec<AccountKey> = Vec::new();
+        for (account_key, account) in &mut self.accounts {
+            if !account.is_time_to_verify(now) {
+                continue;
+            }
+            account.tick_time_to_verify(now);
+            if account.all_verified() {
+                account.stop_verification_retries();
+                info!( "All peers verified for account {}", account_key[0..4].to_string());
+            } else {
+                to_verify.push(account_key.clone());
+            }
+        }
+        to_verify
+    }
+
     pub fn download_status(&self, account_num: &str) -> Download {
         if let Some(account) = self.accounts.get(account_num) {
             if account.local_fs.is_done() {
@@ -411,17 +432,15 @@ impl Account {
             .get_next_download(&my_shards, congested_peers, &congested_shards)
     }
 
-    pub fn is_time_to_verify(&self) -> bool {
+    pub fn is_time_to_verify(&self, now: &Instant) -> bool {
         let (_verified_peers, next_verification_time, _hash) = &self.verification;
-        let now = Instant::now();
-        return *next_verification_time < now;
+        return *next_verification_time < *now;
     }
 
-    pub fn tick_time_to_verify(&mut self) {
+    pub fn tick_time_to_verify(&mut self, now: &Instant) {
         let (_verified_peers, next_verification_time, _hash) = &mut self.verification;
         let two_sec = Duration::new(2, 0);
-        let now = Instant::now();
-        *next_verification_time = now + two_sec
+        *next_verification_time = *now + two_sec
     }
 
     pub fn stop_verification_retries(&mut self) {
@@ -466,7 +485,8 @@ impl Account {
             }
             let (_, _, hash) = &mut self.verification;
             *hash = head_hash.clone();
-            self.tick_time_to_verify();
+            let now = Instant::now();
+            self.tick_time_to_verify(&now);
             return (head_hash, peers_to_verify);
         } else {
             warn!(

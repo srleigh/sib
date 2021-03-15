@@ -88,12 +88,12 @@ impl Cli {
     pub fn download(&mut self, timeout_sec: u32) -> Result<bool, Box<dyn Error>> {
         let account = hex::encode(self.master_key.raw_public_key());
         let payload = Download::Init(account.clone());
-        info!("Sending download command");
         self.send(Payload::Download(payload))?;
+        info!("Sent download command");
         let payload = Download::RequestStatus(account.clone());
         let mut secs = 0;
         loop {
-            info!("Sending request for download status");
+            debug!("Sending request for download status");
             self.send(Payload::Download(payload.clone()))?;
             let payload = self.wait_for_payload("download")?;
             if let Payload::Download(download) = payload.clone() {
@@ -103,13 +103,14 @@ impl Cli {
                         return Ok(true);
                     }
                     Download::StatusPending() => {
-                        info!("Download pending");
+                        print!(".");
+                        //info!("Download pending");
                     }
                     Download::StatusNotStarted() => {
                         info!("Download not started");
                     }
                     Download::StatusFailed() => {
-                        info!("Download failed");
+                        error!("Download failed");
                         return Ok(false);
                     }
                     _ => {
@@ -139,13 +140,15 @@ impl Cli {
     pub fn verify(&mut self, timeout_sec: u32) -> Result<(), Box<dyn Error>> {
         let key = hex::encode(self.master_key.raw_public_key());
         self.send(Payload::Verify(Verify::Init(key.clone())))?;
+        info!("Sent verify command");
         let mut secs = 0;
         loop {
             let payload = self.wait_for_payload("verify")?;
             if let Payload::Verify(verify) = payload.clone() {
                 match verify {
                     Verify::OverallPending(_) => {
-                        info!("Verification pending");
+                        print!(".");
+                        //info!("Verification pending");
                     }
                     Verify::OverallSuccess(_) => {
                         info!("Verification success");
@@ -166,7 +169,7 @@ impl Cli {
             } else {
                 warn!("Unexpected payload: {:?}", payload);
             }
-            info!("Sending request for verification status");
+            debug!("Sending request for verification status");
             self.send(Payload::Verify(Verify::OverallStatusRequest(key.clone())))?;
             thread::sleep(time::Duration::from_secs(2));
             secs += 2;
@@ -254,7 +257,7 @@ impl Cli {
             let (len, _addr) = self.net.recv_any_quic_packet(&mut buffer);
             if len > 0 {
                 if let Ok(payload) = Payload::decode(&buffer[0..len]) {
-                    info!("Got payload {}", payload_to_str(&payload));
+                    debug!("Got payload {}", payload_to_str(&payload));
                     return Ok(payload);
                 } else {
                     let error_msg = format!("Quic packet decoding error. Expecting payload: {}", payload_name);

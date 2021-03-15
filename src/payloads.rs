@@ -4,6 +4,7 @@ use crate::util::{AccountKey, PeerKey, ShardHash};
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 
+/// Allows payloads to be signed and verified
 pub trait Signed {
     /// Message to sign as bytes
     ///
@@ -50,7 +51,7 @@ pub enum Payload {
     Head(Head),
     Relay(Relay),
     Connections(Connections),
-    AccountUpdate(AccountUpdate), // TODO this
+    AccountUpdate(AccountUpdate),
 }
 
 pub fn payload_to_str(payload: &Payload) -> String {
