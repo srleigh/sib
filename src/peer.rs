@@ -194,7 +194,7 @@ impl Peer {
         for account_key in to_verify {
             let a_str = account_key[0..4].to_string();
             info!( "[{}] Retrying verification for account {}", self.log_id(), a_str);
-            self.verify_init(account_key);
+            self.verify_init(account_key, false);
         }
     }
 
@@ -531,7 +531,7 @@ impl Peer {
                     account.set_verified_peer(sender_peer_num.clone(), success);
                     let pnum = self.peer_num[0..4].to_string();
                     let sendnum = sender_peer_num[0..4].to_string();
-                    debug!( "[{}] Verification from peer {}: {}%", pnum , sendnum, success);
+                    warn!( "[{}] Verification from peer {}: {}%", pnum , sendnum, success);
                     if account.verified_percent() == 100 {
                         let act = account_key[0..4].to_string();
                         info!( "[{}] All peers verified for account {}", self.log_id(), act);
@@ -551,7 +551,7 @@ impl Peer {
                     status = Verify::OverallStatus(account_key.clone(), 0);
                     info!("[{}] Got verification init while staging for account {}.\nVerification will begin once staging is done.",
                           self.log_id(), a_str);
-                } else if self.verify_init(account_key.clone()) {
+                } else if self.verify_init(account_key.clone(), true) {
                     status = Verify::OverallStatus(account_key.clone(), 0);
                     info!( "[{}] Verification process started for account {}", self.log_id(), a_str);
                 } else {
@@ -583,9 +583,9 @@ impl Peer {
     ///
     /// Send verification requests to all peers of this account.
     /// Returns true if verification has started.
-    fn verify_init(&mut self, account_key: String) -> bool {
+    fn verify_init(&mut self, account_key: String, reset: bool) -> bool {
         if let Some(account) = &mut self.accounts.accounts.get_mut(&account_key) {
-            let (head_hash, peers_to_verify) = account.verify_init(self.peer_num.clone());
+            let (head_hash, peers_to_verify) = account.verify_init(self.peer_num.clone(), reset);
             if head_hash == String::new() {
                 warn!(
                     "[{}] Tried to send verification, but head not found.\nAccount: {}",
@@ -683,7 +683,7 @@ impl Peer {
                 self.send(payload, addr);
             }
             info!("[{}] Staging finished.  Notification sent to peers.", self.log_id());
-            self.verify_init(account_id);
+            self.verify_init(account_id, true);
         }
         return true;
     }

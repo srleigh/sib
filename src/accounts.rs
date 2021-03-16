@@ -465,36 +465,46 @@ impl Account {
 
     /// Get head hash and all peers to verify
     ///
-    /// Also verifies local shards
-    pub fn verify_init(&mut self, peer_num: PeerKey) -> (ShardHash, Vec<PeerKey>) {
-        self.verification = Account::empty_verification();
-        if let Some(head_hash) = self.load_head() {
-            let peers_to_verify: Vec<PeerKey> = self
-                .config
-                .storage
-                .iter()
-                .filter(|val| val.peer_num != peer_num)
-                .map(|val| val.peer_num.clone())
-                .collect();
-            let my_shards = self.get_shards(&peer_num);
-            // Verify shards
-            let self_verified = self.local_fs.verify_percent(head_hash.clone(), &my_shards);
-            self.set_verified_peer(peer_num, self_verified);
+    /// Also verifies local shards.
+    /// reset: If we should reset last peer verification statuses.
+    /// Good to reset if we have a new head, but not if we are doing
+    /// retires of the same head.
+    pub fn verify_init(&mut self, peer_num: PeerKey, reset: bool) -> (ShardHash, Vec<PeerKey>) {
+        if reset {
+            self.verification = Account::empty_verification();
+        }
+        let head_hash = match self.load_head() {
+            Some(x) => x,
+            None => {
+                warn!(
+                    "[{}] Tried to send verification, but head file was not found",
+                    peer_num[0..4].to_string()
+                );
+                return (String::new(), Vec::new());
+            },
+        };
+
+        let peers_to_verify: Vec<PeerKey> = self
+            .config
+            .storage
+            .iter()
+            .filter(|val| val.peer_num != peer_num)
+            .map(|val| val.peer_num.clone())
+            .collect();
+        let my_shards = self.get_shards(&peer_num);
+        // Verify shards
+        let self_verified = self.local_fs.verify_percent(head_hash.clone(), &my_shards);
+        self.set_verified_peer(peer_num, self_verified);
+        if reset {
             for peer in peers_to_verify.clone() {
                 self.set_verified_peer(peer, 0);
             }
-            let (_, _, hash) = &mut self.verification;
-            *hash = head_hash.clone();
-            let now = Instant::now();
-            self.tick_time_to_verify(&now);
-            return (head_hash, peers_to_verify);
-        } else {
-            warn!(
-                "[{}] Tried to send verification, but head file was not found",
-                peer_num[0..4].to_string()
-            );
-            return (String::new(), Vec::new());
         }
+        let (_, _, hash) = &mut self.verification;
+        *hash = head_hash.clone();
+        let now = Instant::now();
+        self.tick_time_to_verify(&now);
+        (head_hash, peers_to_verify)
     }
 
     /// Has verification process been started

@@ -139,7 +139,6 @@ impl Cli {
 
     /// Ok on success, Err if failed
     pub fn verify(&mut self, timeout_sec: u32) -> Result<(), Box<dyn Error>> {
-
         let key = hex::encode(self.master_key.raw_public_key());
         self.send(Payload::Verify(Verify::Init(key.clone())))?;
         info!("Sent verify command");
@@ -153,9 +152,11 @@ impl Cli {
                             error!("Verification failed");
                             Err("Verification failed")?
                         }
-                        print!(", {}", percent);
+                        print!(" {}", percent);
                         let _ = std::io::stdout().flush();
                         if percent == 100{
+                            print!("\n");
+                            info!("Verification success");
                             return Ok(());
                         }
                     }
@@ -166,10 +167,11 @@ impl Cli {
             } else {
                 warn!("Unexpected payload: {:?}", payload);
             }
+            // TODO cycle faster and update terminal whenever status changes, or every 5 sec
             debug!("Sending request for verification status");
             self.send(Payload::Verify(Verify::OverallStatusRequest(key.clone())))?;
-            thread::sleep(time::Duration::from_secs(2));
-            secs += 2;
+            thread::sleep(time::Duration::from_secs(5));
+            secs += 5;
             if secs > timeout_sec {
                 warn!("Verification timeout");
                 Err("Verification timeout")?

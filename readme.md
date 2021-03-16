@@ -71,10 +71,10 @@ $ tc qdisc del dev lo root netem
 #### Todo
  A
 [ ] setup real relay peer on holtzner vps? 
-[ ] show upload status
-    All peers should return a % for verification status.  Overall upload status is aggregate %.
 [ ] release with GPL-3
  B
+[ ] show verification status as decimal percent for long uploads
+[ ] show verification of each peer/shard so we know when to switch peers or enough shards are saved to be safe
 [ ] closing server with by pressing "q" save shards and config before shutdown
 [ ] cli searches for local peers if no ip/port provided
     [ ] save found peers somewhere so next time is fast
@@ -126,6 +126,8 @@ $ tc qdisc del dev lo root netem
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] show upload status
+    All peers should return a % for verification status.  Overall upload status is aggregate %.
 [x] periodic reconnect attempts should come from both higher and lower peer_num
 [x] transfer is slow with even a little latency
 [x] peer discovery does not work between laptop and PC
