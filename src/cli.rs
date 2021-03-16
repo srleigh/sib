@@ -6,6 +6,7 @@ use std::error::Error;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::{thread, time};
+use std::io::Write;
 
 pub struct Cli {
     net: Net,
@@ -104,7 +105,7 @@ impl Cli {
                     }
                     Download::StatusPending() => {
                         print!(".");
-                        //info!("Download pending");
+                        let _ = std::io::stdout().flush();
                     }
                     Download::StatusNotStarted() => {
                         info!("Download not started");
@@ -136,8 +137,9 @@ impl Cli {
         Ok(())
     }
 
-    /// Ok on success, Err if failed, not started
+    /// Ok on success, Err if failed
     pub fn verify(&mut self, timeout_sec: u32) -> Result<(), Box<dyn Error>> {
+
         let key = hex::encode(self.master_key.raw_public_key());
         self.send(Payload::Verify(Verify::Init(key.clone())))?;
         info!("Sent verify command");
@@ -146,21 +148,16 @@ impl Cli {
             let payload = self.wait_for_payload("verify")?;
             if let Payload::Verify(verify) = payload.clone() {
                 match verify {
-                    Verify::OverallPending(_) => {
-                        print!(".");
-                        //info!("Verification pending");
-                    }
-                    Verify::OverallSuccess(_) => {
-                        info!("Verification success");
-                        return Ok(());
-                    }
-                    Verify::OverallFailed(_) => {
-                        error!("Verification failed");
-                        Err("Verification failed")?
-                    }
-                    Verify::OverallNotStarted(_) => {
-                        error!("Verification not started");
-                        Err("Verification not started")?
+                    Verify::OverallStatus(_, percent) => {
+                        if percent == 255{
+                            error!("Verification failed");
+                            Err("Verification failed")?
+                        }
+                        print!(", {}", percent);
+                        let _ = std::io::stdout().flush();
+                        if percent == 100{
+                            return Ok(());
+                        }
                     }
                     _ => {
                         warn!("Unexpected payload: {:?}", payload);

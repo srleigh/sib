@@ -76,6 +76,12 @@ impl Chunker {
         self.chunks.iter().filter(|x| (**x == 0)).count() == 0
     }
 
+    pub fn fraction_chunks_received(&self) -> (u64, u64) {
+        let received = self.chunks.iter().filter(|x| (**x != 0)).count() as u64;
+        let total = self.get_size();
+        (received, total)
+    }
+
     pub fn get_size(&self) -> u64 {
         self.chunks.len() as u64
     }

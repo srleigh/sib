@@ -67,17 +67,21 @@ impl PeerIds {
     }
 
     pub fn get_address(&self, peer_num: &str) -> Option<SocketAddr> {
-        Some(self.get_peer_id(peer_num).addr)
+        if let Some(peer) = self.get_peer_id(peer_num) {
+            return Some(peer.addr);
+        }
+        None
     }
 
     // TODO propogate Option instead of the expect
-    pub fn get_peer_id(&self, peer_num: &str) -> PeerId {
-        let peer = self
-            .ids
-            .iter()
-            .find(|x| x.peer_num == peer_num)
-            .expect("Tried to get peer address by peer num, but peer num not found");
-        peer.clone()
+    pub fn get_peer_id(&self, peer_num: &str) -> Option<PeerId> {
+        if let Some(peer) = self.ids.iter().find(|x| x.peer_num == peer_num){
+            return Some(peer.clone());
+        }
+        None
+
+//            .expect("Tried to get peer address by peer num, but peer num not found");
+//        peer.clone()
     }
 
     pub fn get_peer_num_by_addr(&self, addr: &SocketAddr) -> Option<String> {

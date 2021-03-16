@@ -491,25 +491,30 @@ impl LocalFS {
         self.download_state = DownloadState::ShardsChunk0((tree_iter, None));
     }
 
-    pub fn verify(&mut self, hash: ShardHash, shards: &Vec<bool>) -> bool {
+    pub fn verify_percent(&mut self, hash: ShardHash, shards: &Vec<bool>) -> u8 {
         if !self.shards.all_chunks_received(&hash) {
-            return false;
+            return 0; // no file tree yet
         }
         let tree_iter = self.make_file_tree_iter(&hash);
-        self.verify_tree(tree_iter, shards)
+        self.verify_tree_percent(tree_iter, shards)
     }
 
-    fn verify_tree(&mut self, tree: FileTreeShardIter, shards: &Vec<bool>) -> bool {
-        tree.filter(|(_shard_idx, _shard_hash)| shards[*_shard_idx])
-            .filter(|(_shard_idx, shard_hash)| {
-                let is_received = self.shards.all_chunks_received(shard_hash);
-                if !is_received {
-                    debug!("Verification failed.  This shard is not fully received: {}", shard_hash);
-                }
-                !is_received
-            })
-            .count()
-            == 0
+    fn verify_tree_percent(&mut self, tree: FileTreeShardIter, shards: &Vec<bool>) -> u8 {
+        use std::convert::TryFrom;
+        let mut overall_received = 0_u64;
+        let mut overall_total = 0_u64;
+        for (_, ref shard_hash) in tree.filter(|(shard_idx, _)| shards[*shard_idx]){
+            let (received, total) = self.shards.fraction_chunks_received(shard_hash);
+            overall_received += received;
+            overall_total += total;
+        }
+        if overall_total == 0 {
+            return 100;  // this peer doesn't need to store any shards
+        }
+        if let Ok(percent) = u8::try_from(100 * overall_received / overall_total){
+            return percent;
+        }
+        0
     }
 
     /// See if we have enough shards of every blob to do a checkout

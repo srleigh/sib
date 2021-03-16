@@ -173,6 +173,11 @@ impl Shard {
     pub fn all_chunks_received(&self) -> bool {
         self.chunker.all_received()
     }
+
+    pub fn fraction_chunks_received(&self) -> (u64, u64) {
+        self.chunker.fraction_chunks_received()
+    }
+
 }
 
 #[derive(Clone)]
@@ -472,6 +477,16 @@ impl Shards {
         }
     }
 
+    /// What fraction of all chunks are recieved
+    /// 
+    /// (received, total)
+    pub fn fraction_chunks_received(&self, hash: &ShardHash) -> (u64, u64) {
+        match self.shards.read().unwrap().get(hash) {
+            Some(s) => s.fraction_chunks_received(),
+            None => (0,1_000_000),  // not sure how big this chunk could be so be very conservative
+        }
+    }
+
     /// Get one chunk of data from the shard
     pub fn get_chunk(&mut self, hash: ShardHash, chunk_idx: u64) -> Option<DataChunk> {
         if let Some(shard) = self.shards.write().unwrap().get_mut(&hash) {
@@ -483,13 +498,6 @@ impl Shards {
                 chunk_idx,
                 data,
             };
-//            let chunk = SaveChunk {
-//                account,
-//                hash,
-//                shard_size,
-//                chunk_idx,
-//                data,
-//            };
             return Some(chunk);
         }
         return None;

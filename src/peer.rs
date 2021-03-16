@@ -350,26 +350,30 @@ impl Peer {
     ///
     /// It is currently assumed that ports don't change but IP address may.
     fn cycle_discovery(&mut self, now: &Instant) {
-        if self.next_discovery_time < *now {
-            debug!("[{}] Cycle discovery", self.peer_num[0..4].to_string());
-            self.next_discovery_time = *now + Duration::new(5,0);
-            let my_peer_id = self.peer_ids.get_peer_id(&self.peer_num);
-            let payload = Payload::PeerId(my_peer_id.clone());
-            let broadcast_data = payload.encode().expect("Failed to encode broadcast packet");
-            for peer in self.peer_ids.ids.iter() {
-                if peer.peer_num == self.peer_num {
-                    continue;
-                }
-                let peer_discovery_port = peer.addr.port() + 10;
-                let broadcast_result = self.net.broadcast(&broadcast_data, peer_discovery_port);
-                if let Err(error) = broadcast_result {
-                    error!(
-                        "[{}] Failed to send broadcast packet on port: {}\nError: {:?}",
-                        self.log_id(),
-                        peer_discovery_port,
-                        error
-                    );
-                }
+        if self.next_discovery_time > *now {
+            return;
+        }
+        debug!("[{}] Cycle discovery", self.peer_num[0..4].to_string());
+        self.next_discovery_time = *now + Duration::new(5,0);
+        let my_peer_id = match self.peer_ids.get_peer_id(&self.peer_num){
+            Some(x) => x,
+            None => {error!("Could not find my own peer id.  Is it in peers.json?"); return;},
+        };
+        let payload = Payload::PeerId(my_peer_id);
+        let broadcast_data = payload.encode().expect("Failed to encode broadcast packet");
+        for peer in self.peer_ids.ids.iter() {
+            if peer.peer_num == self.peer_num {
+                continue;
+            }
+            let peer_discovery_port = peer.addr.port() + 10;
+            let broadcast_result = self.net.broadcast(&broadcast_data, peer_discovery_port);
+            if let Err(error) = broadcast_result {
+                error!(
+                    "[{}] Failed to send broadcast packet on port: {}\nError: {:?}",
+                    self.log_id(),
+                    peer_discovery_port,
+                    error
+                );
             }
         }
     }
@@ -513,7 +517,7 @@ impl Peer {
     pub fn process_verify(&mut self, verify_type: Verify, addr: SocketAddr) {
         match verify_type {
             Verify::Request(requester_peer_num, account_num, hash) => {
-                let success = self.accounts.verify(&account_num, &self.peer_num, hash);
+                let success = self.accounts.verify_percent(&account_num, &self.peer_num, hash);
                 let verify_response = Verify::Success(self.peer_num.clone(), account_num, success);
                 if let Some(addr) = self.peer_ids.get_address(&requester_peer_num){
                     self.send(Payload::Verify(verify_response), addr);
@@ -525,16 +529,12 @@ impl Peer {
             Verify::Success(sender_peer_num, account_key, success) => {
                 if let Some(account) = self.accounts.accounts.get_mut(&account_key) {
                     account.set_verified_peer(sender_peer_num.clone(), success);
-                    debug!(
-                        "[{}] Verification from peer {}: {}",
-                        self.peer_num[0..4].to_string(), sender_peer_num, success
-                    );
-                    if account.all_verified() {
-                        info!(
-                            "[{}] All peers verified for account {}",
-                            self.log_id(),
-                            account_key[0..4].to_string()
-                        );
+                    let pnum = self.peer_num[0..4].to_string();
+                    let sendnum = sender_peer_num[0..4].to_string();
+                    debug!( "[{}] Verification from peer {}: {}%", pnum , sendnum, success);
+                    if account.verified_percent() == 100 {
+                        let act = account_key[0..4].to_string();
+                        info!( "[{}] All peers verified for account {}", self.log_id(), act);
                     }
                 } else {
                     warn!(
@@ -545,41 +545,30 @@ impl Peer {
                 }
             }
             Verify::Init(account_key) => {
+                let status;
+                let a_str = account_key[0..4].to_string();
                 if self.accounts.is_staging(&account_key) {
-                    let pending = Verify::OverallPending(account_key.clone());
-                    self.send(Payload::Verify(pending), addr);
+                    status = Verify::OverallStatus(account_key.clone(), 0);
                     info!("[{}] Got verification init while staging for account {}.\nVerification will begin once staging is done.",
-                          self.log_id(), account_key[0..4].to_string());
+                          self.log_id(), a_str);
                 } else if self.verify_init(account_key.clone()) {
-                    let pending = Verify::OverallPending(account_key.clone());
-                    self.send(Payload::Verify(pending), addr);
-                    info!(
-                        "[{}] Verification process started for account {}",
-                        self.log_id(),
-                        account_key[0..4].to_string()
-                    );
+                    status = Verify::OverallStatus(account_key.clone(), 0);
+                    info!( "[{}] Verification process started for account {}", self.log_id(), a_str);
                 } else {
-                    let failed = Verify::OverallFailed(account_key.clone());
-                    self.send(Payload::Verify(failed), addr);
-                    warn!(
-                        "[{}] Verification process failed to start for account {}",
-                        self.log_id(),
-                        account_key[0..4].to_string()
-                    );
+                    status = Verify::OverallStatus(account_key.clone(), 255);  // 255 == failed
+                    warn!( "[{}] Verification process failed to start for account {}", self.log_id(), a_str);
                 }
+                self.send(Payload::Verify(status), addr);
             }
             Verify::OverallStatusRequest(account_key) => {
                 let payload;
                 if self.accounts.is_staging(&account_key) {
-                    payload = Verify::OverallPending(account_key.clone());
+                    payload = Verify::OverallStatus(account_key.clone(), 0);
                 } else if self.accounts.verification_started(&account_key) {
-                    if self.accounts.all_verified(&account_key) {
-                        payload = Verify::OverallSuccess(account_key.clone());
-                    } else {
-                        payload = Verify::OverallPending(account_key.clone());
-                    }
+                    let percent = self.accounts.verified_percent(&account_key);
+                    payload = Verify::OverallStatus(account_key.clone(), percent);
                 } else {
-                    payload = Verify::OverallNotStarted(account_key.clone());
+                    payload = Verify::OverallStatus(account_key.clone(), 0);
                 }
                 // TODO never send fail?
                 self.send(Payload::Verify(payload), addr);
@@ -628,7 +617,7 @@ impl Peer {
 
     /// Have all peers returned successfull verification
     pub fn all_verified(&self, account_key: &str) -> bool {
-        self.accounts.all_verified(account_key)
+        self.accounts.verified_percent(account_key) == 100
     }
 
     /// Peer is asking me for a chunk of data.  Send it if I have it
