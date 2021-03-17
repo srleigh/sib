@@ -538,7 +538,7 @@ impl Peer {
                     account.set_verified_peer(sender_peer_num.clone(), success);
                     let pnum = self.peer_num[0..4].to_string();
                     let sendnum = sender_peer_num[0..4].to_string();
-                    warn!( "[{}] Verification from peer {}: {}/{}", pnum , sendnum, success.0, success.1);
+                    debug!( "[{}] Verification from peer {}: {}/{}", pnum , sendnum, success.0, success.1);
                     let (ver, tot) = account.verified_percent();
                     if ver > 0 && ver == tot {
                         let act = account_key[0..4].to_string();

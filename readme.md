@@ -71,14 +71,16 @@ $ tc qdisc del dev lo root netem
 #### Todo
  A
 [ ] setup real relay peer on holtzner vps? 
-[ ] release with GPL-3
+[ ] release with GPL-3/MIT?
+[ ] handle corrupted shards
+[ ] fix ignored tests
  B
 [ ] show verification of each peer/shard so we know when to switch peers or enough shards are saved to be safe
-[ ] closing server with by pressing "q" save shards and config before shutdown
 [ ] cli searches for local peers if no ip/port provided
     [ ] save found peers somewhere so next time is fast
 [ ] integration tests
     [ ] peer discovery
+[ ] robustness tests.  Upload/download/clean/verify/exit/restart/latency many many times
 [ ] authenticate more important payload commands
     [ ] clean
     [ ] verify
@@ -95,7 +97,7 @@ $ tc qdisc del dev lo root netem
 [ ] switch quic streams regularly so we can recover from corrupt streams
 [ ] Auto restart server on crash (which I'm sure will never happen)
 [ ] fix 80 million todos I left behind
-[ ] can select how many parity shards for each account
+[ ] can select how many parity/data shards for each account
 [ ] broadcast channel safer
 [ ] Quic protocol encryption
 [ ] Checkout should only remove files that file tree says to remove instead of all files
@@ -117,7 +119,7 @@ $ tc qdisc del dev lo root netem
 [ ] Add chaos monkey for testing
 [ ] Over 128 peers (>8 bit RS codes)
 [ ] Watch for file changes
-[ ] Version control
+[ ] Version control.  Each file tree points to the previous
 [ ] Diff file changes to save space
 [ ] Code coverage
 [ ] Run unit tests and coverage on github
@@ -125,6 +127,7 @@ $ tc qdisc del dev lo root netem
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] closing server with by pressing "q" save shards and config before shutdown
 [x] show verification status as decimal percent for long uploads
 [x] show upload status
     All peers should return a % for verification status.  Overall upload status is aggregate %.
