@@ -531,8 +531,9 @@ impl Peer {
                     account.set_verified_peer(sender_peer_num.clone(), success);
                     let pnum = self.peer_num[0..4].to_string();
                     let sendnum = sender_peer_num[0..4].to_string();
-                    warn!( "[{}] Verification from peer {}: {}%", pnum , sendnum, success);
-                    if account.verified_percent() == 100 {
+                    warn!( "[{}] Verification from peer {}: {}/{}", pnum , sendnum, success.0, success.1);
+                    let (ver, tot) = account.verified_percent();
+                    if ver > 0 && ver == tot {
                         let act = account_key[0..4].to_string();
                         info!( "[{}] All peers verified for account {}", self.log_id(), act);
                     }
@@ -548,14 +549,14 @@ impl Peer {
                 let status;
                 let a_str = account_key[0..4].to_string();
                 if self.accounts.is_staging(&account_key) {
-                    status = Verify::OverallStatus(account_key.clone(), 0);
+                    status = Verify::OverallStatusStaging(account_key.clone());
                     info!("[{}] Got verification init while staging for account {}.\nVerification will begin once staging is done.",
                           self.log_id(), a_str);
                 } else if self.verify_init(account_key.clone(), true) {
-                    status = Verify::OverallStatus(account_key.clone(), 0);
+                    status = Verify::OverallStatusTransfering(account_key.clone(), (0, -1));
                     info!( "[{}] Verification process started for account {}", self.log_id(), a_str);
                 } else {
-                    status = Verify::OverallStatus(account_key.clone(), 255);  // 255 == failed
+                    status = Verify::OverallStatusFailed(account_key.clone());
                     warn!( "[{}] Verification process failed to start for account {}", self.log_id(), a_str);
                 }
                 self.send(Payload::Verify(status), addr);
@@ -563,12 +564,12 @@ impl Peer {
             Verify::OverallStatusRequest(account_key) => {
                 let payload;
                 if self.accounts.is_staging(&account_key) {
-                    payload = Verify::OverallStatus(account_key.clone(), 0);
+                    payload = Verify::OverallStatusStaging(account_key.clone());
                 } else if self.accounts.verification_started(&account_key) {
                     let percent = self.accounts.verified_percent(&account_key);
-                    payload = Verify::OverallStatus(account_key.clone(), percent);
+                    payload = Verify::OverallStatusTransfering(account_key.clone(), percent);
                 } else {
-                    payload = Verify::OverallStatus(account_key.clone(), 0);
+                    payload = Verify::OverallStatusNotStarted(account_key.clone());
                 }
                 // TODO never send fail?
                 self.send(Payload::Verify(payload), addr);
@@ -617,7 +618,11 @@ impl Peer {
 
     /// Have all peers returned successfull verification
     pub fn all_verified(&self, account_key: &str) -> bool {
-        self.accounts.verified_percent(account_key) == 100
+        let (ver, tot) = self.accounts.verified_percent(account_key);
+        if ver > 0 && ver == tot {
+            return true;
+        }
+        false
     }
 
     /// Peer is asking me for a chunk of data.  Send it if I have it

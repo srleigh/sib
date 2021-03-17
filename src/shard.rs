@@ -480,10 +480,14 @@ impl Shards {
     /// What fraction of all chunks are recieved
     /// 
     /// (received, total)
-    pub fn fraction_chunks_received(&self, hash: &ShardHash) -> (u64, u64) {
+    /// -1 total if shard size not known
+    pub fn fraction_chunks_received(&self, hash: &ShardHash) -> (i64, i64) {
         match self.shards.read().unwrap().get(hash) {
-            Some(s) => s.fraction_chunks_received(),
-            None => (0,1_000_000),  // not sure how big this chunk could be so be very conservative
+            Some(s) => {
+                let (r, t) = s.fraction_chunks_received();
+                (r as i64, t as i64)
+            },
+            None => (0,-1),
         }
     }
 

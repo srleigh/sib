@@ -21,10 +21,10 @@ pub struct Account {
     /// Private key of owner of account.  Used for signing and encrypt/decrypting.
     master_key: Option<Arc<Crypto>>,
     account_path: PathBuf,
-    /// PeerKey, u8:    Which percent each peer has verified
-    /// Instant:        Last time verification request was sent
-    /// ShardHash:      Head hash
-    verification: (HashMap<PeerKey, u8>, Instant, ShardHash),
+    /// PeerKey, (i64,i64):  Which percent each peer has verified (verified, total)
+    /// Instant:             Last time verification request was sent
+    /// ShardHash:           Head hash
+    verification: (HashMap<PeerKey, (i64,i64)>, Instant, ShardHash),
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
@@ -156,7 +156,7 @@ impl Accounts {
         let _ = std::fs::remove_dir_all(account_path);
     }
 
-    pub fn verify_percent(&mut self, account_num: &str, peer_num: &str, hash: ShardHash) -> u8 {
+    pub fn verify_percent(&mut self, account_num: &str, peer_num: &str, hash: ShardHash) -> (i64, i64) {
         let my_shards = self.get_shards(account_num, peer_num);
         if let Some(account) = self.accounts.get_mut(account_num) {
             return account.local_fs.verify_percent(hash, &my_shards);
@@ -165,7 +165,7 @@ impl Accounts {
                 "Tried to verify non-existent account\naccount: {:?}\nhash: {:?}",
                 account_num, hash
             );
-            return 0;
+            return (0,-1);
         }
     }
 
@@ -180,7 +180,8 @@ impl Accounts {
                 continue;
             }
             account.tick_time_to_verify(now);
-            if account.verified_percent() == 100 {
+            let (ver, tot) = account.verified_percent();
+            if ver != -1 && tot != -1 && ver == tot {
                 account.stop_verification_retries();
                 info!( "All peers verified for account {}", account_key[0..4].to_string());
             } else {
@@ -387,11 +388,11 @@ impl Accounts {
         false
     }
 
-    pub fn verified_percent(&self, account_key: &str) -> u8 {
+    pub fn verified_percent(&self, account_key: &str) -> (i64, i64) {
         if let Some(account) = &self.accounts.get(account_key) {
             return account.verified_percent();
         }
-        0
+        (-1,-1)
     }
 }
 
@@ -449,12 +450,12 @@ impl Account {
         *next_verification_time = Instant::now() + Duration::from_secs(hundred_years);
     }
 
-    pub fn set_verified_peer(&mut self, peer_num: PeerKey, verified: u8) {
+    pub fn set_verified_peer(&mut self, peer_num: PeerKey, verified: (i64,i64)) {
         let (verified_peers, _next_verification_time, _hash) = &mut self.verification;
         verified_peers.insert(peer_num, verified);
     }
 
-    fn empty_verification() -> (HashMap<PeerKey, u8>, Instant, ShardHash) {
+    fn empty_verification() -> (HashMap<PeerKey, (i64,i64)>, Instant, ShardHash) {
         let hundred_years = 60 * 60 * 24 * 365 * 100;
         (
             HashMap::new(),
@@ -497,7 +498,7 @@ impl Account {
         self.set_verified_peer(peer_num, self_verified);
         if reset {
             for peer in peers_to_verify.clone() {
-                self.set_verified_peer(peer, 0);
+                self.set_verified_peer(peer, (0,-1));
             }
         }
         let (_, _, hash) = &mut self.verification;
@@ -525,25 +526,30 @@ impl Account {
     }
 
     /// Have all peers verified that they store are required shards of this account?
-    pub fn verified_percent(&self) -> u8 {
+    pub fn verified_percent(&self) -> (i64,i64) {
         use std::convert::TryFrom;
         let local_head = match self.load_head() {
             Some(x) => x,
-            _ => {return 0},
+            _ => {return (0,-1)},
         };
         let (verified_peers, _instant, hash) = &self.verification;
         if *hash != local_head {
-            return 0; // Verification doesn't match current head, or was never started
+            return (0,-1); // Verification doesn't match current head, or was never started
         }
-        let total_verified_peers = verified_peers.values().count();
-        let total_verified_percent: usize = verified_peers.values().map(|val| *val as usize).sum();
-        if total_verified_peers == 0 {
-            return 0;
+        let mut total_verified_chunks = 0_i64;
+        let mut total_chunks = 0_i64;
+        let mut unknown_total = false;
+        for (v, t) in verified_peers.values(){
+            if *t < 0 {
+                unknown_total = true;
+            }
+            total_verified_chunks += *v;
+            total_chunks += *t;
         }
-        if let Ok(avg) = u8::try_from(total_verified_percent / total_verified_peers){
-            return avg;
+        if unknown_total {
+            total_chunks = -1;
         }
-        0
+        (total_verified_chunks, total_chunks)
     }
 
     pub fn load_head(&self) -> Option<ShardHash> {

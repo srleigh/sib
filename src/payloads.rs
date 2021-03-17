@@ -200,13 +200,16 @@ pub enum Verify {
     /// Respond to a request whether local shards have been verified or not
     /// PeerKey:     Sender peer_num
     /// AccountKey:  Account to verify
-    /// u8:          Percent of chunks verified [0,100]
-    Success(PeerKey, AccountKey, u8),
+    /// (i64, i64):  (Number of chunks verified, Total number of chunks)
+    Success(PeerKey, AccountKey, (i64, i64)),
     /// Request overall verification status
     OverallStatusRequest(AccountKey),
-    /// Sent back to CLI if verification is still in progress (or was just started)
-    /// 255 == failed
-    OverallStatus(AccountKey, u8),
+    /// Sent back to CLI if verification is still in progress
+    /// (i64, i64):  (Number of chunks verified, Total number of chunks)
+    OverallStatusTransfering(AccountKey, (i64, i64)),
+    OverallStatusStaging(AccountKey),
+    OverallStatusFailed(AccountKey),
+    OverallStatusNotStarted(AccountKey),
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]

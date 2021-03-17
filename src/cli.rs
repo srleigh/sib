@@ -142,23 +142,34 @@ impl Cli {
         let key = hex::encode(self.master_key.raw_public_key());
         self.send(Payload::Verify(Verify::Init(key.clone())))?;
         info!("Sent verify command");
+        let mut percent_header = false;
         let mut secs = 0;
         loop {
             let payload = self.wait_for_payload("verify")?;
             if let Payload::Verify(verify) = payload.clone() {
                 match verify {
-                    Verify::OverallStatus(_, percent) => {
-                        if percent == 255{
-                            error!("Verification failed");
-                            Err("Verification failed")?
+                    Verify::OverallStatusTransfering(_, (ver,tot)) => {
+                        if !percent_header{
+                            info!(" percnt% [   verified chunks   /     total chunks    ]");
+                            percent_header = true;
                         }
-                        print!(" {}", percent);
-                        let _ = std::io::stdout().flush();
-                        if percent == 100{
-                            print!("\n");
+                        let per = 100_f64 * ver as f64 / tot as f64;
+                        info!(" {:6.2}% [{:20} /{:20} ]", per, ver, tot);
+                        if ver > 0 && ver == tot{
                             info!("Verification success");
                             return Ok(());
                         }
+                    }
+                    Verify::OverallStatusStaging(_) => {
+                        info!("Staging...");
+                    }
+                    Verify::OverallStatusNotStarted(_) => {
+                        error!("Not Started");
+                        Err("Not Started")?
+                    }
+                    Verify::OverallStatusFailed(_) => {
+                            error!("Verification failed");
+                            Err("Verification failed")?
                     }
                     _ => {
                         warn!("Unexpected payload: {:?}", payload);
