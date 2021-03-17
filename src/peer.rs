@@ -4,6 +4,7 @@ use crate::net_quiche::Net;
 use crate::payloads::*;
 use crate::peer_id::PeerIds;
 use crate::util::{AccountKey, PeerKey, ShardHash};
+use crate::non_block_term::NonBlockingTerm;
 use log::{debug, error, info, trace, warn};
 use mio::{Events, Interest, Poll, Token};
 use std::collections::HashMap;
@@ -44,6 +45,7 @@ pub struct Peer {
     // Not really important which chunks were requested,
     // only approx number of inflight requests.
     in_flight_chunk_requests: HashMap<PeerKey, u32>,
+    term: NonBlockingTerm,
 }
 
 impl Peer {
@@ -71,6 +73,7 @@ impl Peer {
             next_exit_time: Instant::now() + Duration::new(60*60*24*365*100, 0),  // exit in 100 years
             peer_connections: HashMap::new(),
             in_flight_chunk_requests: HashMap::new(),
+            term: NonBlockingTerm::new(),
         };
         p.quic_connect(false);
         debug!("p.peer_num: {:?}", p.peer_num);
@@ -264,7 +267,11 @@ impl Peer {
         if self.accounts.cycle(&now){
             cycle_event = CycleEvent::DownloadFinished;
         }
-        // Highest prio cycle event, so keep last
+        if self.term.cycle(&now) {
+            info!("[{}] Got user quit command from terminal.  Exiting.", self.log_id());
+            self.next_exit_time = Instant::now() + Duration::new(1,0);  // give 1 sec to shutdown
+        }
+        // Highest prio cycle event is exit, so keep last
         if self.cycle_exit(&now){
             cycle_event = CycleEvent::Exit;
         }

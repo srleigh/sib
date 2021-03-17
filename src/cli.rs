@@ -153,7 +153,10 @@ impl Cli {
                             info!(" percnt% [   verified chunks   /     total chunks    ]");
                             percent_header = true;
                         }
-                        let per = 100_f64 * ver as f64 / tot as f64;
+                        let mut per = 100_f64 * ver as f64 / tot as f64;
+                        if per < 0_f64 {
+                            per = 0_f64;
+                        }
                         info!(" {:6.2}% [{:20} /{:20} ]", per, ver, tot);
                         if ver > 0 && ver == tot{
                             info!("Verification success");
