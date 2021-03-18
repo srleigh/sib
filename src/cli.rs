@@ -93,6 +93,7 @@ impl Cli {
         info!("Sent download command");
         let payload = Download::RequestStatus(account.clone());
         let mut secs = 0;
+        let mut percent_header = false;
         loop {
             debug!("Sending request for download status");
             self.send(Payload::Download(payload.clone()))?;
@@ -103,8 +104,16 @@ impl Cli {
                         info!("Download finished");
                         return Ok(true);
                     }
-                    Download::StatusPending() => {
-                        print!(".");
+                    Download::StatusPending(ver, tot) => {
+                        if !percent_header{
+                            info!("[ verified chunks /    total chunks ]  percnt%");
+                            percent_header = true;
+                        }
+                        let mut per = 100_f64 * ver as f64 / tot as f64;
+                        if per < 0_f64 {
+                            per = 0_f64;
+                        }
+                        info!("[{:16} /{:16} ]  {:6.2}%", ver, tot, per);
                         let _ = std::io::stdout().flush();
                     }
                     Download::StatusNotStarted() => {
@@ -120,8 +129,8 @@ impl Cli {
                     }
                 }
             }
-            thread::sleep(time::Duration::from_secs(2));
-            secs += 2;
+            thread::sleep(time::Duration::from_secs(4));
+            secs += 4;
             if secs > timeout_sec {
                 warn!("Download timeout");
                 Err("Download timeout")?
@@ -150,14 +159,14 @@ impl Cli {
                 match verify {
                     Verify::OverallStatusTransfering(_, (ver,tot)) => {
                         if !percent_header{
-                            info!(" percnt% [   verified chunks   /     total chunks    ]");
+                            info!("[ verified chunks /    total chunks ]  percnt%");
                             percent_header = true;
                         }
                         let mut per = 100_f64 * ver as f64 / tot as f64;
                         if per < 0_f64 {
                             per = 0_f64;
                         }
-                        info!(" {:6.2}% [{:20} /{:20} ]", per, ver, tot);
+                        info!("[{:16} /{:16} ]  {:6.2}%", ver, tot, per);
                         if ver > 0 && ver == tot{
                             info!("Verification success");
                             return Ok(());

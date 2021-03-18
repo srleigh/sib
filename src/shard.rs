@@ -18,6 +18,11 @@ pub struct DataChunk {
     pub data: Vec<u8>, // serde can't do arrays??
 }
 
+/// One ReedSolomon shard that a peer will store
+///
+/// Has a Chunker to keep track of which parts of the shard
+/// are available because it is transfered between peers in
+/// pieces.
 pub struct Shard {
     path: PathBuf,
     chunker: Chunker,
@@ -92,6 +97,7 @@ impl Shard {
         }
     }
 
+    /// Write data to shard starting from given offset
     pub fn write_all(&mut self, data: &Vec<u8>, offset: u64) {
         self.ensure_open();
         match self.file {
@@ -106,6 +112,7 @@ impl Shard {
         }
     }
 
+    /// Get a single chunk
     pub fn get_chunk(&mut self, chunk_idx: u64) -> Vec<u8> {
         self.ensure_open();
         match self.file {
@@ -122,6 +129,7 @@ impl Shard {
         }
     }
 
+    /// Read whole shard into a string
     pub fn read_to_string(&mut self) -> String {
         self.ensure_open();
         match self.file {
@@ -137,6 +145,7 @@ impl Shard {
         }
     }
 
+    /// Read whole shard into a Vec<u8>
     pub fn read_to_end(&mut self) -> Vec<u8> {
         self.ensure_open();
         match self.file {
@@ -152,6 +161,7 @@ impl Shard {
         }
     }
 
+    /// How many bytes is the shard currently
     pub fn get_size(&mut self) -> u64 {
         self.ensure_open();
         match self.file {
@@ -162,6 +172,20 @@ impl Shard {
         }
     }
 
+    pub fn verify_hash(&mut self) -> bool {
+        self.ensure_open();
+        let ref mut f = match &self.file {
+            Some(f) => f,
+            None => {return false;},
+        };
+        if let Some(fname) = self.path.file_name() {
+            let filename_hash: ShardHash = fname.to_string_lossy().to_string();
+            let content_hash = crate::util::sha256_file(f);
+            return content_hash == filename_hash;
+        }
+        false
+    }
+
     pub fn get_num_chunks(&mut self) -> u64 {
         self.chunker.get_size()
     }
@@ -170,6 +194,10 @@ impl Shard {
         self.chunker.get(chunk_idx)
     }
 
+    /// Check that we have all chunks of this shard
+    ///
+    /// This is a very fast check and does verify the data
+    /// in the shards is actually correct.
     pub fn all_chunks_received(&self) -> bool {
         self.chunker.all_received()
     }
@@ -180,6 +208,10 @@ impl Shard {
 
 }
 
+/// A collection of shards of an account
+///
+/// Stored in a (crude) concurrent hashmap so accesses are relatively fast
+/// and threadsafe.
 #[derive(Clone)]
 pub struct Shards {
     // Maybe use better concurrent hashmap impl here in future
@@ -221,6 +253,7 @@ impl Shards {
     ///
     /// Return size of file before encoding.  This is necessary because file may be padded for
     /// encoding.
+    /// Return hashes of all shards
     pub fn stage(&mut self, in_path: &Path, key: &Crypto) -> (usize, Vec<String>) {
         let temp_folder = Path::new(&self.account_path).join("temp");
         create_dir_all(&temp_folder).unwrap();
@@ -295,6 +328,11 @@ impl Shards {
             if !self.all_chunks_received(&shard_hash) {
                 shard_files.push(None);
                 continue;
+            }
+            if !self.verify_hash(&shard_hash){
+                error!("checkout with corrupt shard");
+                //shard_files.push(None);
+                //continue;
             }
             // TODO This circumvents the shard management kinda.  Eg. someone could delete this shard in
             // the mean time.  Possible to get file reference from shard?
@@ -477,6 +515,14 @@ impl Shards {
         }
     }
 
+    /// Verifies contexts of shard match its hash (filename)
+    pub fn verify_hash(&mut self, hash: &ShardHash) -> bool {
+        match self.shards.write().unwrap().get_mut(hash) {
+            Some(s) => s.verify_hash(),
+            None => false,
+        }
+    }
+
     /// What fraction of all chunks are recieved
     /// 
     /// (received, total)
@@ -514,9 +560,11 @@ mod test {
     use std::error::Error;
     use std::fs::*;
     use std::result::Result;
+    use crate::util::*;
 
     #[test]
     fn open_close() -> Result<(), Box<dyn Error>> {
+        init_logger();
         let p = Path::new("./temp_shard_open_close/test.txt");
         create_dir_all(p.parent().ok_or("")?)?;
         File::create(p).expect("");
@@ -528,20 +576,35 @@ mod test {
         Ok(())
     }
 
+    // TODO test verify_hash here
     #[test]
-    fn stage() -> Result<(), Box<dyn Error>> {
-        let p_in = Path::new("./temp_shards_stage/test.txt");
-        let p_account = Path::new("./temp_shards_stage/.sib/0");
-        let p_store = Path::new("./temp_shards_stage/.sib/0/store");
+    fn stage_checkout() -> Result<(), Box<dyn Error>> {
+        init_logger();
+        let p = Path::new("./temp_shards_stage");
+        remove_dir_all(p).unwrap();
+        let p_in = Path::new(&p).join("sync/test.txt");
+        let p_in_compare = Path::new(&p).join("compare/test.txt");
+        let p_account = Path::new(&p).join("sync/.sib/0");
+        let p_store = Path::new(&p).join("sync/.sib/0/store");
         let mut b = Shards::new(&p_account);
-        create_dir_all(p_in.parent().ok_or("")?)?;
-        create_dir_all(p_store)?;
-        write(p_in, "testing123")?;
+        create_dir_all(&p_store)?;
+        write_random_file(&p_in, 10.0);
+        create_dir_all(&p_in_compare.parent().unwrap())?;
+        copy(&p_in, &p_in_compare).unwrap();
         let key = Crypto::new("hunter2");
-        let hash = b.stage(p_in, &key);
-        println!("hash: {:?}", hash);
+
+        let (f_size, shard_hashes) = b.stage(&p_in, &key);
+
+        let mut out_paths :Vec<PathBuf> = Vec::new();
+        out_paths.push(PathBuf::from("test.txt"));
+        let hash = sha256_file(&File::open(&p_in).unwrap());
+        remove_file(&p_in).unwrap();
+
+        b.checkout(hash, f_size, shard_hashes, out_paths, &key);
+
         drop(b);
-        remove_dir_all(p_in.parent().ok_or("")?)?;
+        tree_compare(p_in.parent().unwrap(), p_in_compare.parent().unwrap());
+        remove_dir_all(p).unwrap();
         Ok(())
     }
 }

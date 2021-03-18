@@ -182,7 +182,8 @@ pub enum Download {
     RequestStatus(AccountKey),
     /// CLI requests status of download
     StatusNotStarted(),
-    StatusPending(),
+    /// (i64, i64):  (Number of chunks verified, Total number of chunks)
+    StatusPending(i64, i64),
     StatusDone(),
     StatusFailed(),
 }

@@ -191,14 +191,20 @@ impl Accounts {
         to_verify
     }
 
-    pub fn download_status(&self, account_num: &str) -> Download {
-        if let Some(account) = self.accounts.get(account_num) {
+    pub fn download_status(&mut self, account_num: &str) -> Download {
+        if let Some(account) = self.accounts.get_mut(account_num) {
             if account.local_fs.is_done() {
                 return Download::StatusDone();
             } else if account.local_fs.is_not_started() {
                 return Download::StatusNotStarted();
             }
-            return Download::StatusPending();
+
+            let all_shards = string_to_vec_bool("11111111");
+            if let Some(head) = account.load_head(){
+                let (ver, tot) = account.local_fs.verify_percent(head, &all_shards);
+                return Download::StatusPending(ver, tot);
+            }
+            return Download::StatusPending(0, -1);
         }
         error!(
             "Tried to get download status, but could not find account\nAccount: {}",

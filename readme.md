@@ -86,8 +86,6 @@ $ tc qdisc del dev lo root netem
     [ ] verify
 [ ] STUN server.  (Use irc channel as backup STUN signal server?)
 [ ] split file tree in to list of shards and encrypt the rest
-[ ] show download status
-    Show number of files left to download out of total
 [ ] Checkout should not overwrite local changes (make copy with slightly different name)
 [ ] RAM usage for staging spikes to approx largest staged file size
     Not that critical because only happens very shortly, but often we want to upload files larger than available RAM
@@ -127,6 +125,8 @@ $ tc qdisc del dev lo root netem
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] show download status
+    Show number of files left to download out of total
 [x] closing server with by pressing "q" save shards and config before shutdown
 [x] show verification status as decimal percent for long uploads
 [x] show upload status

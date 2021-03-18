@@ -15,7 +15,7 @@ name = "sib"
 path = "src/bin.rs"
 
 [profile.release]
-lto = true
+#lto = true
 debug = true
 
 [profile.bench]
