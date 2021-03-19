@@ -329,14 +329,14 @@ impl Shards {
                 shard_files.push(None);
                 continue;
             }
-            if !self.verify_hash(&shard_hash){
-                error!("checkout with corrupt shard");
-                //shard_files.push(None);
-                //continue;
-            }
             // TODO This circumvents the shard management kinda.  Eg. someone could delete this shard in
             // the mean time.  Possible to get file reference from shard?
             self.flush(&shard_hash);
+            if !self.verify_hash(&shard_hash){
+                error!("Checkout with corrupt shard\nBlob: {}\nShard: {}", hash, shard_hash);
+                shard_files.push(None);
+                continue;
+            }
             let shard_path = Path::new(&self.account_path).join(String::from("store/") + &shard_hash);
             shard_files.push(Some(File::open(shard_path).unwrap()));
         }
@@ -581,30 +581,31 @@ mod test {
     fn stage_checkout() -> Result<(), Box<dyn Error>> {
         init_logger();
         let p = Path::new("./temp_shards_stage");
-        remove_dir_all(p).unwrap();
+        let _ = remove_dir_all(p);
         let p_in = Path::new(&p).join("sync/test.txt");
         let p_in_compare = Path::new(&p).join("compare/test.txt");
         let p_account = Path::new(&p).join("sync/.sib/0");
         let p_store = Path::new(&p).join("sync/.sib/0/store");
-        let mut b = Shards::new(&p_account);
+        let mut shards = Shards::new(&p_account);
         create_dir_all(&p_store)?;
         write_random_file(&p_in, 10.0);
         create_dir_all(&p_in_compare.parent().unwrap())?;
         copy(&p_in, &p_in_compare).unwrap();
         let key = Crypto::new("hunter2");
 
-        let (f_size, shard_hashes) = b.stage(&p_in, &key);
+        let (f_size, shard_hashes) = shards.stage(&p_in, &key);
 
         let mut out_paths :Vec<PathBuf> = Vec::new();
         out_paths.push(PathBuf::from("test.txt"));
         let hash = sha256_file(&File::open(&p_in).unwrap());
         remove_file(&p_in).unwrap();
 
-        b.checkout(hash, f_size, shard_hashes, out_paths, &key);
+        shards.checkout(hash, f_size, shard_hashes, out_paths, &key);
 
-        drop(b);
+        drop(shards);
         tree_compare(p_in.parent().unwrap(), p_in_compare.parent().unwrap());
         remove_dir_all(p).unwrap();
         Ok(())
     }
 }
+
