@@ -217,7 +217,11 @@ impl LocalFS {
             _ => return false,
         };
 
-        if self.is_checkout_in_progress() || !self.enough_shards_for_checkout() {
+        if self.is_checkout_in_progress() {
+            return false;
+        }
+        self.reset_shards_failing_verification();
+        if !self.enough_shards_for_checkout() {
             return false;
         }
         let head_hash = self.load_head().unwrap();
@@ -290,6 +294,11 @@ impl LocalFS {
         }
     }
 
+    /// Does checkout in a parallel thread to not block main thread
+    ///
+    /// Would be fairly easy to spawn multiple threads for faster checkout.
+    /// Currently single thread is still very fast, and also very simple to develop/debug.
+    /// Likely later when we start optimizing more this will use more threads.
     pub fn begin_checkout_parallel(&mut self, file_tree_hash: &str, key: Arc<Crypto>) -> bool {
         use std::sync::mpsc::channel;
         use std::thread;
@@ -495,6 +504,10 @@ impl LocalFS {
         if !self.shards.all_chunks_received(&hash) {
             return (0, -1); // no file tree yet
         }
+        if !self.shards.verify_hash(&hash) {
+            warn!("File tree hash verification failed. \nFiletree hash {}", &hash);
+            return (-1, -1);
+        }
         let tree_iter = self.make_file_tree_iter(&hash);
         self.verify_tree_percent(tree_iter, shards)
     }
@@ -508,13 +521,44 @@ impl LocalFS {
             if total < 0 {
                 unknown_total = true;
             }
-            overall_received += received;
+            let fully_received = received > 0 && received == total;
+            if fully_received && !self.shards.verify_hash(shard_hash){
+                warn!("hash verification fail. \nShard: {}", shard_hash);
+            }
+            else {
+                overall_received += received;
+            }
             overall_total += total;
         }
         if unknown_total {
             overall_total = -1;
         }
         (overall_received, overall_total)
+    }
+
+    pub fn reset_shards_failing_verification(&mut self) {
+        let file_tree = match self.download_state{
+            DownloadState::Checkout(ref ft) => &ft.file_tree,
+            DownloadState::ShardsChunksAll((ref chunk_iters, _)) => &chunk_iters[0].shard_iter.file_tree,
+            _ => {return;},
+        };
+
+        let mut fully_received_shards: Vec<ShardHash> = Vec::new();
+        for (_hash, entry) in file_tree.blobs.iter() {
+            let mut failed_verify: Vec<ShardHash> = entry
+                .shards
+                .iter()
+                .filter(|x| self.shards.all_chunks_received(x))
+                .map(|x| x.clone())
+                .collect();
+            fully_received_shards.append(&mut failed_verify);
+        }
+        for shard_hash in fully_received_shards {
+            if !self.shards.verify_hash(&shard_hash){
+                warn!("Shard failed verification.  Deleting.\nShard: {}", &shard_hash);
+                self.shards.delete(&shard_hash);
+            }
+        }
     }
 
     /// See if we have enough shards of every blob to do a checkout

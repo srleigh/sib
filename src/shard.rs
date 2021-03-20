@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
 
+/// Part of a shard that can be sent to another peer
 pub struct DataChunk {
     pub hash: ShardHash,
     pub shard_size: u64,
@@ -172,12 +173,14 @@ impl Shard {
         }
     }
 
+    /// Does the shard content match its hash
     pub fn verify_hash(&mut self) -> bool {
         self.ensure_open();
         let ref mut f = match &self.file {
             Some(f) => f,
             None => {return false;},
         };
+        f.seek(SeekFrom::Start(0)).expect("Seek error");
         if let Some(fname) = self.path.file_name() {
             let filename_hash: ShardHash = fname.to_string_lossy().to_string();
             let content_hash = crate::util::sha256_file(f);
@@ -333,7 +336,7 @@ impl Shards {
             // the mean time.  Possible to get file reference from shard?
             self.flush(&shard_hash);
             if !self.verify_hash(&shard_hash){
-                error!("Checkout with corrupt shard\nBlob: {}\nShard: {}", hash, shard_hash);
+                warn!("Checkout with corrupt shard\nBlob: {}\nShard: {}", hash, shard_hash);
                 shard_files.push(None);
                 continue;
             }
@@ -576,35 +579,97 @@ mod test {
         Ok(())
     }
 
-    // TODO test verify_hash here
+    struct Fixture {
+        pub p: PathBuf,
+        pub p_in: PathBuf,
+        pub p_in_compare: PathBuf,
+        pub p_account: PathBuf,
+        pub key: Crypto,
+        pub shards: Shards,
+    }
+
+    impl Fixture {
+        pub fn new(test_folder: &str) -> Fixture {
+            init_logger();
+            let p = Path::new("./").join(test_folder);
+            let _ = remove_dir_all(&p);
+            let p_in = Path::new(&p).join("sync/test.txt");
+            let p_in_compare = Path::new(&p).join("compare/test.txt");
+            let p_account = Path::new(&p).join("sync/.sib/0");
+            let p_store = Path::new(&p).join("sync/.sib/0/store");
+            let shards = Shards::new(&p_account);
+            create_dir_all(&p_store).unwrap();
+            write_random_file(&p_in, 10.0);
+            create_dir_all(&p_in_compare.parent().unwrap()).unwrap();
+            copy(&p_in, &p_in_compare).unwrap();
+            let key = Crypto::new("hunter2");
+
+            Fixture{
+                p: PathBuf::from(p),
+                p_in: PathBuf::from(p_in),
+                p_in_compare: PathBuf::from(p_in_compare),
+                p_account: PathBuf::from(p_account),
+                key,
+                shards,
+
+            }
+        }
+
+        /// Check file back out and compare that it is same with original
+        pub fn checkout_compare(&mut self, f_size: usize, shard_hashes: Vec<ShardHash>) {
+            let mut out_paths :Vec<PathBuf> = Vec::new();
+            out_paths.push(PathBuf::from("test.txt"));
+            let hash = sha256_file(&File::open(&self.p_in).unwrap());
+            remove_file(&self.p_in).unwrap();
+
+            self.shards.checkout(hash, f_size, shard_hashes, out_paths, &self.key);
+
+            self.shards.flush_all();
+            tree_compare(self.p_in.parent().unwrap(), self.p_in_compare.parent().unwrap());
+        }
+    }
+
     #[test]
-    fn stage_checkout() -> Result<(), Box<dyn Error>> {
-        init_logger();
-        let p = Path::new("./temp_shards_stage");
-        let _ = remove_dir_all(p);
-        let p_in = Path::new(&p).join("sync/test.txt");
-        let p_in_compare = Path::new(&p).join("compare/test.txt");
-        let p_account = Path::new(&p).join("sync/.sib/0");
-        let p_store = Path::new(&p).join("sync/.sib/0/store");
-        let mut shards = Shards::new(&p_account);
-        create_dir_all(&p_store)?;
-        write_random_file(&p_in, 10.0);
-        create_dir_all(&p_in_compare.parent().unwrap())?;
-        copy(&p_in, &p_in_compare).unwrap();
-        let key = Crypto::new("hunter2");
+    fn stage_checkout_normal() -> Result<(), Box<dyn Error>> {
+        let mut base = Fixture::new("stage_checkout_normal");
+        let (f_size, shard_hashes) = base.shards.stage(&base.p_in, &base.key);
+        base.checkout_compare(f_size, shard_hashes);
+        let p = base.p.clone();
+        drop(base);
+        remove_dir_all(&p).unwrap();
+        Ok(())
+    }
 
-        let (f_size, shard_hashes) = shards.stage(&p_in, &key);
+    #[test]
+    fn stage_checkout_missing_shard() -> Result<(), Box<dyn Error>> {
+        let mut base = Fixture::new("stage_checkout_missing_shard");
+        let (f_size, mut shard_hashes) = base.shards.stage(&base.p_in, &base.key);
 
-        let mut out_paths :Vec<PathBuf> = Vec::new();
-        out_paths.push(PathBuf::from("test.txt"));
-        let hash = sha256_file(&File::open(&p_in).unwrap());
-        remove_file(&p_in).unwrap();
+        // incorrect shard hash that doesn't exist
+        shard_hashes[0] = String::from("1234");
 
-        shards.checkout(hash, f_size, shard_hashes, out_paths, &key);
+        base.checkout_compare(f_size, shard_hashes);
+        let p = base.p.clone();
+        drop(base);
+        remove_dir_all(&p).unwrap();
+        Ok(())
+    }
 
-        drop(shards);
-        tree_compare(p_in.parent().unwrap(), p_in_compare.parent().unwrap());
-        remove_dir_all(p).unwrap();
+    #[test]
+    fn stage_checkout_corrupt_shard() -> Result<(), Box<dyn Error>> {
+        let mut base = Fixture::new("stage_checkout_corrupt_shard");
+        let (f_size, shard_hashes) = base.shards.stage(&base.p_in, &base.key);
+
+        // write incorrect contents to shard
+        base.shards.flush_all();
+        let p_shard = Path::new(&base.p_account).join("store").join(&shard_hashes[0]);
+        info!("{:?}", &p_shard);
+        write(p_shard, "incorrect_contents_oasdsdkjf").unwrap();
+
+        base.checkout_compare(f_size, shard_hashes);
+        let p = base.p.clone();
+        drop(base);
+        remove_dir_all(&p).unwrap();
         Ok(())
     }
 }

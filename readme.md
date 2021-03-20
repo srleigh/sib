@@ -72,7 +72,6 @@ $ tc qdisc del dev lo root netem
  A
 [ ] setup real relay peer on holtzner vps? 
 [ ] release with GPL-3/MIT?
-[ ] handle corrupted shards
 [ ] fix ignored tests
  B
 [ ] show verification of each peer/shard so we know when to switch peers or enough shards are saved to be safe
@@ -125,6 +124,7 @@ $ tc qdisc del dev lo root netem
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] handle corrupted shards
 [x] show download status
     Show number of files left to download out of total
 [x] closing server with by pressing "q" save shards and config before shutdown
