@@ -1,6 +1,6 @@
 use crate::crypto::Crypto;
 use crate::net_quiche::Net;
-use crate::payloads::{payload_to_str, Clean, Download, Payload, Verify};
+use crate::payloads::{payload_to_str, Clean, Download, Payload, VerifyOverall, VerifyOverallStatusTransfering};
 use log::{debug, error, info, trace, warn};
 use std::error::Error;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
@@ -149,37 +149,38 @@ impl Cli {
     /// Ok on success, Err if failed
     pub fn verify(&mut self, timeout_sec: u32) -> Result<(), Box<dyn Error>> {
         let key = hex::encode(self.master_key.raw_public_key());
-        self.send(Payload::Verify(Verify::Init(key.clone())))?;
+        self.send(Payload::VerifyOverall(VerifyOverall::Init(key.clone())))?;
+        self.send(Payload::VerifyOverall(VerifyOverall::StatusRequest(key.clone())))?;
         info!("Sent verify command");
         let mut percent_header = false;
         let mut secs = 0;
         loop {
             let payload = self.wait_for_payload("verify")?;
-            if let Payload::Verify(verify) = payload.clone() {
+            if let Payload::VerifyOverall(verify) = payload.clone() {
                 match verify {
-                    Verify::OverallStatusTransfering(_, (ver,tot)) => {
+                    VerifyOverall::StatusTransfering(stat) => {
                         if !percent_header{
                             info!("[ verified chunks /    total chunks ]  percnt%");
                             percent_header = true;
                         }
-                        let mut per = 100_f64 * ver as f64 / tot as f64;
+                        let mut per = 100_f64 * stat.verified_chunks as f64 / stat.total_chunks as f64;
                         if per < 0_f64 {
                             per = 0_f64;
                         }
-                        info!("[{:16} /{:16} ]  {:6.2}%", ver, tot, per);
-                        if ver > 0 && ver == tot{
+                        info!("[{:16} /{:16} ]  {:6.2}%", stat.verified_chunks, stat.total_chunks, per);
+                        if stat.verified_chunks > 0 && stat.verified_chunks == stat.total_chunks{
                             info!("Verification success");
                             return Ok(());
                         }
                     }
-                    Verify::OverallStatusStaging(_) => {
+                    VerifyOverall::StatusStaging(_) => {
                         info!("Staging...");
                     }
-                    Verify::OverallStatusNotStarted(_) => {
+                    VerifyOverall::StatusNotStarted(_) => {
                         error!("Not Started");
                         Err("Not Started")?
                     }
-                    Verify::OverallStatusFailed(_) => {
+                    VerifyOverall::StatusFailed(_) => {
                             error!("Verification failed");
                             Err("Verification failed")?
                     }
@@ -192,7 +193,7 @@ impl Cli {
             }
             // TODO cycle faster and update terminal whenever status changes, or every 5 sec
             debug!("Sending request for verification status");
-            self.send(Payload::Verify(Verify::OverallStatusRequest(key.clone())))?;
+            self.send(Payload::VerifyOverall(VerifyOverall::StatusRequest(key.clone())))?;
             thread::sleep(time::Duration::from_secs(5));
             secs += 5;
             if secs > timeout_sec {

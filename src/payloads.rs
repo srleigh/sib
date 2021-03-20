@@ -3,6 +3,7 @@ use crate::crypto::Crypto;
 use crate::util::{AccountKey, PeerKey, ShardHash};
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use std::collections::HashMap;
 
 /// Allows payloads to be signed and verified
 pub trait Signed {
@@ -43,7 +44,8 @@ pub enum Payload {
     Exit,
     Upload(AccountKey),
     Download(Download),
-    Verify(Verify),
+    VerifyPeer(VerifyPeer),
+    VerifyOverall(VerifyOverall),
     Clean(Clean),
     PeerId(PeerId),
     SaveChunk(SaveChunk),
@@ -61,7 +63,8 @@ pub fn payload_to_str(payload: &Payload) -> String {
         Payload::Exit => String::from("Exit"),
         Payload::Upload(_) => String::from("Upload"),
         Payload::Download(_) => String::from("Download"),
-        Payload::Verify(_) => String::from("Verify"),
+        Payload::VerifyPeer(_) => String::from("VerifyPeer"),
+        Payload::VerifyOverall(_) => String::from("VerifyOverall"),
         Payload::Clean(_) => String::from("Clean"),
         Payload::PeerId(_) => String::from("PeerId"),
         Payload::SaveChunk(_) => String::from("SaveChunk"),
@@ -188,11 +191,9 @@ pub enum Download {
     StatusFailed(),
 }
 
+/// Verify shards for one peer
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
-pub enum Verify {
-    /// Start verification process
-    /// Normally sent from CLI to local peer
-    Init(AccountKey),
+pub enum VerifyPeer {
     /// Request a peer to verify local shards
     /// PeerKey:     Requester peer_num
     /// AccountKey:  Account to verify
@@ -202,15 +203,46 @@ pub enum Verify {
     /// PeerKey:     Sender peer_num
     /// AccountKey:  Account to verify
     /// (i64, i64):  (Number of chunks verified, Total number of chunks)
-    Success(PeerKey, AccountKey, (i64, i64)),
+    Status(PeerKey, AccountKey, (i64, i64)),
+}
+
+/// Overall verification for all peers in an account
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub enum VerifyOverall {
+    /// Start verification process
+    /// Normally sent from CLI to local peer
+    Init(AccountKey),
     /// Request overall verification status
-    OverallStatusRequest(AccountKey),
+    StatusRequest(AccountKey),
     /// Sent back to CLI if verification is still in progress
     /// (i64, i64):  (Number of chunks verified, Total number of chunks)
-    OverallStatusTransfering(AccountKey, (i64, i64)),
-    OverallStatusStaging(AccountKey),
-    OverallStatusFailed(AccountKey),
-    OverallStatusNotStarted(AccountKey),
+    StatusTransfering(VerifyOverallStatusTransfering),
+    StatusStaging(AccountKey),
+    StatusFailed(AccountKey),
+    StatusNotStarted(AccountKey),
+}
+
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub struct VerifyOverallStatusTransfering {
+    pub account: AccountKey,
+    pub verified_chunks: i64,
+    pub total_chunks: i64,
+    pub peer_stats: HashMap<PeerKey, i16>,  // Percentage stored for each peer
+    // Percentage of each shard stored (highest percentage if multiple peers store it)
+    pub shard_stats: Vec<i16>,              
+}
+
+impl VerifyOverallStatusTransfering {
+    /// Status to return when insufficient data is available to calculate
+    pub fn insufficient_data(account: AccountKey) -> VerifyOverallStatusTransfering {
+        VerifyOverallStatusTransfering {
+            account,
+            verified_chunks: 0,
+            total_chunks: -1,
+            peer_stats: HashMap::new(),
+            shard_stats: Vec::new(),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]

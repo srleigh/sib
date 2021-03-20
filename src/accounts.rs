@@ -1,7 +1,7 @@
 use crate::crypto::Crypto;
 use crate::local_fs::{LocalFS, RequestBy};
 use crate::shard::DataChunk;
-use crate::payloads::{Download, Head, RequestChunk, SaveChunk, Signed, AccountUpdate};
+use crate::payloads::{Download, Head, RequestChunk, SaveChunk, Signed, AccountUpdate, VerifyOverallStatusTransfering};
 use crate::util::{string_to_vec_bool, vec_bool_or, AccountKey, PeerKey, ShardHash};
 use log::{error, info, warn};
 use serde::{Deserialize, Serialize};
@@ -394,6 +394,13 @@ impl Accounts {
         false
     }
 
+    pub fn verify_stats(&self, account_key: &str) -> VerifyOverallStatusTransfering{
+        if let Some(account) = &self.accounts.get(account_key) {
+            return account.verify_stats();
+        }
+        VerifyOverallStatusTransfering::insufficient_data(account_key.to_string())
+    }
+
     pub fn verified_percent(&self, account_key: &str) -> (i64, i64) {
         if let Some(account) = &self.accounts.get(account_key) {
             return account.verified_percent();
@@ -531,9 +538,85 @@ impl Account {
         return false;
     }
 
+    pub fn verify_stats(&self) -> VerifyOverallStatusTransfering{
+        use std::convert::TryFrom;
+        let account = self.config.public_key.clone();
+        let local_head = match self.load_head() {
+            Some(x) => x,
+            _ => {return VerifyOverallStatusTransfering::insufficient_data(account);},
+        };
+        let (verified_peers, _instant, hash) = &self.verification;
+        if *hash != local_head {
+            // Verification doesn't match current head, or was never started
+            return VerifyOverallStatusTransfering::insufficient_data(account);
+        }
+
+        let (verified_chunks, total_chunks) = {
+            let mut verified_chunks = 0_i64;
+            let mut total_chunks = 0_i64;
+            let mut unknown_total = false;
+            for (v, t) in verified_peers.values(){
+                if *t < 0 {
+                    unknown_total = true;
+                }
+                verified_chunks += *v;
+                total_chunks += *t;
+            }
+            if unknown_total {
+                total_chunks = -1;
+            }
+            (verified_chunks, total_chunks)
+        };
+        let peer_stats: HashMap<PeerKey, i16> = {
+            let mut peer_stats = HashMap::new();
+            for (peer_key, (ver, tot)) in verified_peers.iter(){
+                if *tot <= 0 {
+                    peer_stats.insert(peer_key.clone(), -1);
+                    continue;
+                }
+                if let Ok(per) = i16::try_from(10_000 * ver / tot){
+                    peer_stats.insert(peer_key.clone(), per);
+                }
+                else{
+                    peer_stats.insert(peer_key.clone(), -1);
+                }
+            }
+            peer_stats
+        };
+        let shard_stats: Vec<i16> = {
+            let num_shards = self.config.storage[0].shards.len();
+            let mut shard_stats: Vec<i16> = vec![-1; num_shards];
+            for peer_shard_assignment in self.config.storage.iter(){
+                let peer_key = peer_shard_assignment.peer_num.clone();
+                let perc = match peer_stats.get(&peer_key){
+                    Some(p) => p,
+                    None => {continue},
+                };
+                for (idx, shall_store) in peer_shard_assignment.shards.iter().enumerate(){
+                    if !*shall_store{
+                        continue;
+                    }
+                    if shard_stats[idx] < *perc{
+                        shard_stats[idx] = *perc;
+                    }
+                }
+            }
+            shard_stats
+        };
+
+
+        let stats = VerifyOverallStatusTransfering{
+            account,
+            verified_chunks,
+            total_chunks,
+            peer_stats,
+            shard_stats,
+        };
+        return stats;
+    }
+
     /// Have all peers verified that they store are required shards of this account?
     pub fn verified_percent(&self) -> (i64,i64) {
-        use std::convert::TryFrom;
         let local_head = match self.load_head() {
             Some(x) => x,
             _ => {return (0,-1)},

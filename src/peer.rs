@@ -397,8 +397,11 @@ impl Peer {
                     self.send(Payload::Pong, addr);
                 }
                 Payload::Pong => {}
-                Payload::Verify(v) => {
-                    self.process_verify(v, addr);
+                Payload::VerifyPeer(v) => {
+                    self.process_verify_peer(v);
+                }
+                Payload::VerifyOverall(v) => {
+                    self.process_verify_overall(v, addr);
                 }
                 Payload::Clean(clean) => {
                     self.process_clean(clean);
@@ -520,26 +523,63 @@ impl Peer {
         }
     }
 
-    /// Verify each peer has all the shards it should
-    pub fn process_verify(&mut self, verify_type: Verify, addr: SocketAddr) {
+    /// Verification for all peers in an account
+    pub fn process_verify_overall(&mut self, verify_type: VerifyOverall, addr: SocketAddr) {
         match verify_type {
-            Verify::Request(requester_peer_num, account_num, hash) => {
+            VerifyOverall::Init(account_key) => {
+                let a_str = account_key[0..4].to_string();
+                if self.accounts.is_staging(&account_key) {
+                    info!("[{}] Got verification init while staging for account {}.\nVerification will begin once staging is done.",
+                          self.log_id(), a_str);
+                } else if self.verify_init(account_key.clone(), true) {
+                    info!( "[{}] Verification process started for account {}", self.log_id(), a_str);
+                } else {
+                    warn!( "[{}] Verification process failed to start for account {}", self.log_id(), a_str);
+                    let status = VerifyOverall::StatusFailed(account_key.clone());
+                    self.send(Payload::VerifyOverall(status), addr);
+                }
+            }
+            VerifyOverall::StatusRequest(account_key) => {
+                let payload;
+                if self.accounts.is_staging(&account_key) {
+                    payload = VerifyOverall::StatusStaging(account_key.clone());
+                } else if self.accounts.verification_started(&account_key) {
+                    let stats = self.accounts.verify_stats(&account_key);
+                    payload = VerifyOverall::StatusTransfering(stats);
+                } else {
+                    payload = VerifyOverall::StatusNotStarted(account_key.clone());
+                }
+                // TODO never send fail?
+                self.send(Payload::VerifyOverall(payload), addr);
+            }
+            _ => {
+                warn!("[{}] Got Verify payload that a peer can't handle.", self.log_id());
+            }
+        }
+    }
+
+    /// Verify each peer has all the shards it should
+    pub fn process_verify_peer(&mut self, verify_type: VerifyPeer) {
+        match verify_type {
+            VerifyPeer::Request(requester_peer_num, account_num, hash) => {
                 let success = self.accounts.verify_percent(&account_num, &self.peer_num, hash);
-                let verify_response = Verify::Success(self.peer_num.clone(), account_num, success);
+                let verify_response = VerifyPeer::Status(self.peer_num.clone(), account_num, success);
                 if let Some(addr) = self.peer_ids.get_address(&requester_peer_num){
-                    self.send(Payload::Verify(verify_response), addr);
+                    self.send(Payload::VerifyPeer(verify_response), addr);
                 }
                 else {
                     error!("[{}] Tried to send verification request, but could not find peer addr.  Ignoring packet.", self.log_id());
                 }
             }
-            Verify::Success(sender_peer_num, account_key, success) => {
+            VerifyPeer::Status(sender_peer_num, account_key, success) => {
                 if let Some(account) = self.accounts.accounts.get_mut(&account_key) {
                     account.set_verified_peer(sender_peer_num.clone(), success);
                     let pnum = self.peer_num[0..4].to_string();
                     let sendnum = sender_peer_num[0..4].to_string();
                     debug!( "[{}] Verification from peer {}: {}/{}", pnum , sendnum, success.0, success.1);
-                    let (ver, tot) = account.verified_percent();
+                    let stats = account.verify_stats();
+                    let ver = stats.verified_chunks;
+                    let tot = stats.total_chunks;
                     if ver > 0 && ver == tot {
                         let act = account_key[0..4].to_string();
                         info!( "[{}] All peers verified for account {}", self.log_id(), act);
@@ -551,38 +591,6 @@ impl Peer {
                         account_key
                     );
                 }
-            }
-            Verify::Init(account_key) => {
-                let status;
-                let a_str = account_key[0..4].to_string();
-                if self.accounts.is_staging(&account_key) {
-                    status = Verify::OverallStatusStaging(account_key.clone());
-                    info!("[{}] Got verification init while staging for account {}.\nVerification will begin once staging is done.",
-                          self.log_id(), a_str);
-                } else if self.verify_init(account_key.clone(), true) {
-                    status = Verify::OverallStatusTransfering(account_key.clone(), (0, -1));
-                    info!( "[{}] Verification process started for account {}", self.log_id(), a_str);
-                } else {
-                    status = Verify::OverallStatusFailed(account_key.clone());
-                    warn!( "[{}] Verification process failed to start for account {}", self.log_id(), a_str);
-                }
-                self.send(Payload::Verify(status), addr);
-            }
-            Verify::OverallStatusRequest(account_key) => {
-                let payload;
-                if self.accounts.is_staging(&account_key) {
-                    payload = Verify::OverallStatusStaging(account_key.clone());
-                } else if self.accounts.verification_started(&account_key) {
-                    let percent = self.accounts.verified_percent(&account_key);
-                    payload = Verify::OverallStatusTransfering(account_key.clone(), percent);
-                } else {
-                    payload = Verify::OverallStatusNotStarted(account_key.clone());
-                }
-                // TODO never send fail?
-                self.send(Payload::Verify(payload), addr);
-            }
-            _ => {
-                warn!("[{}] Got Verify payload that a peer can't handle.", self.log_id());
             }
         }
     }
@@ -604,8 +612,8 @@ impl Peer {
             }
             for peer in peers_to_verify {
                 if let Some(addr) = self.peer_ids.get_address(&peer){
-                    let request = Verify::Request(self.peer_num.clone(), account_key.clone(), head_hash.clone());
-                    self.send(Payload::Verify(request), addr);
+                    let request = VerifyPeer::Request(self.peer_num.clone(), account_key.clone(), head_hash.clone());
+                    self.send(Payload::VerifyPeer(request), addr);
                 }
                 else {
                     error!("[{}] Tried to send verification init, but could not find peer addr.  Ignoring packet.", self.log_id());
@@ -625,7 +633,9 @@ impl Peer {
 
     /// Have all peers returned successfull verification
     pub fn all_verified(&self, account_key: &str) -> bool {
-        let (ver, tot) = self.accounts.verified_percent(account_key);
+        let stats = self.accounts.verify_stats(account_key);
+        let ver = stats.verified_chunks;
+        let tot = stats.total_chunks;
         if ver > 0 && ver == tot {
             return true;
         }

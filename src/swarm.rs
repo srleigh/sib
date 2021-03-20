@@ -69,7 +69,7 @@ impl Swarm {
         self.cycle(10);
         let unused_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 32123);
         loop {
-            self.peers[0].process_verify(Verify::Init(account.clone()), unused_addr);
+            self.peers[0].process_verify_overall(VerifyOverall::Init(account.clone()), unused_addr);
             self.cycle(100);
             if self.peers[0].all_verified(&account.clone()) {
                 break;

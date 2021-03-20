@@ -79,7 +79,7 @@ $ tc qdisc del dev lo root netem
     [ ] save found peers somewhere so next time is fast
 [ ] integration tests
     [ ] peer discovery
-[ ] robustness tests.  Upload/download/clean/verify/exit/restart/latency many many times
+[ ] robustness tests.  Upload/download/clean/verify/exit/restart/latency many many times.  Also lot of files.
 [ ] authenticate more important payload commands
     [ ] clean
     [ ] verify
