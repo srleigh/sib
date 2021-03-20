@@ -5,6 +5,9 @@ use std::path::{Path, PathBuf};
 
 pub struct Chunker {
     chunks: Vec<u8>,
+    // Keep track of whether this shard's contents has been verified to match its hash.
+    // Store this because it is expensive to compute.
+    hash_verified: bool,
     path: PathBuf,
 }
 
@@ -19,6 +22,7 @@ impl Chunker {
             let _ = create_dir_all(path.parent().unwrap());
             Chunker {
                 chunks: vec![0; Chunker::bytes_to_chunks(size)],
+                hash_verified: false,
                 path: PathBuf::from(chunk_path),
             }
         }
@@ -45,9 +49,17 @@ impl Chunker {
     }
 
     pub fn from_path(path: &Path) -> Chunker {
-        let chunks: Vec<u8> = read(&path).expect("Could not read chunk file");
+        let mut chunks: Vec<u8> = read(&path).expect("Could not read chunk file");
+        let hash_verified;
+        if let Some(last_byte) = chunks.pop(){
+            hash_verified =  last_byte > 0;
+        } else{
+            error!("Tried to load chunk file, but data was too short");
+            hash_verified = false;
+        }
         Chunker {
             chunks,
+            hash_verified,
             path: PathBuf::from(path),
         }
     }
@@ -72,6 +84,14 @@ impl Chunker {
         self.chunks[chunk_idx as usize] == 1
     }
 
+    pub fn is_hash_verified(&self) -> bool {
+        return self.hash_verified;
+    }
+
+    pub fn set_hash_verified(&mut self) {
+        self.hash_verified = true;
+    }
+
     pub fn all_received(&self) -> bool {
         self.chunks.iter().filter(|x| (**x == 0)).count() == 0
     }
@@ -87,11 +107,14 @@ impl Chunker {
     }
 
     pub fn flush(&self) {
-        match write(&self.path, &self.chunks) {
-            Err(e) => {
-                error!("{:?}Could not write chunk file {:?}", e, self.path)
-            }
-            _ => {}
+        let mut data_to_write = self.chunks.clone();
+        if self.hash_verified{
+            data_to_write.push(1_u8);
+        }else{
+            data_to_write.push(0_u8);
+        }
+        if let Err(e) = write(&self.path, data_to_write) {
+            error!("{:?}Could not write chunk file {:?}", e, self.path)
         }
     }
 }

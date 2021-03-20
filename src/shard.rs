@@ -175,6 +175,9 @@ impl Shard {
 
     /// Does the shard content match its hash
     pub fn verify_hash(&mut self) -> bool {
+        if self.chunker.is_hash_verified(){
+            return true;
+        }
         self.ensure_open();
         let ref mut f = match &self.file {
             Some(f) => f,
@@ -184,7 +187,10 @@ impl Shard {
         if let Some(fname) = self.path.file_name() {
             let filename_hash: ShardHash = fname.to_string_lossy().to_string();
             let content_hash = crate::util::sha256_file(f);
-            return content_hash == filename_hash;
+            if content_hash == filename_hash{
+                self.chunker.set_hash_verified();
+                return true;
+            }
         }
         false
     }
