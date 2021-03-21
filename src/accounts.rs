@@ -604,7 +604,6 @@ impl Account {
             shard_stats
         };
 
-
         let stats = VerifyOverallStatusTransfering{
             account,
             verified_chunks,

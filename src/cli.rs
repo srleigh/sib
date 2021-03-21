@@ -8,6 +8,12 @@ use std::path::{Path, PathBuf};
 use std::{thread, time};
 use std::io::Write;
 
+/// Show simple, or detailed info for CLI verification feedback
+pub enum VerifyInfo{
+    Simple,
+    Detailed,
+}
+
 pub struct Cli {
     net: Net,
     peer_addr: SocketAddr,
@@ -146,28 +152,73 @@ impl Cli {
         Ok(())
     }
 
+    fn print_verify_stats_detailed_header() {
+    }
+
+    fn print_verify_stats_detailed(stats: &VerifyOverallStatusTransfering) {
+        Cli::print_verify_stats_simple_header();
+        Cli::print_verify_stats_simple(stats);
+        info!("peer: percnt%");
+        for (peer_key, percent) in stats.peer_stats.iter(){
+            let percent: f32 = *percent as f32 / 100_f32;
+            if percent < 0_f32 {
+                info!("{:4}:   ??? %", peer_key[0..4].to_string());
+            }
+            else {
+                info!("{:4}: {:6.2}%", peer_key[0..4].to_string(), percent);
+            }
+        }
+        info!("shrd: percnt%");
+        for (idx, percent) in stats.shard_stats.iter().enumerate() {
+            let percent: f32 = *percent as f32 / 100_f32;
+            if percent < 0_f32 {
+                info!("{:4}:   ??? %", idx);
+            }else{
+                info!("{:4}: {:6.2}%", idx, percent);
+            }
+        }
+    }
+
+    fn print_verify_stats_simple_header() {
+        info!("[ verified chunks /    total chunks ]  percnt%");
+    }
+
+    fn print_verify_stats_simple(stat: &VerifyOverallStatusTransfering) {
+        let mut per = 100_f64 * stat.verified_chunks as f64 / stat.total_chunks as f64;
+        if per < 0_f64 {
+            per = 0_f64;
+        }
+        info!("[{:16} /{:16} ]  {:6.2}%", stat.verified_chunks, stat.total_chunks, per);
+    }
+
+    fn print_header(detail: &VerifyInfo){
+        match *detail {
+            VerifyInfo::Simple => Cli::print_verify_stats_simple_header(),
+            VerifyInfo::Detailed => Cli::print_verify_stats_detailed_header(),
+        };
+    }
+
+    fn print_stats(detail: &VerifyInfo, stats: &VerifyOverallStatusTransfering){
+        match *detail {
+            VerifyInfo::Simple => Cli::print_verify_stats_simple(stats),
+            VerifyInfo::Detailed => Cli::print_verify_stats_detailed(stats),
+        };
+    }
+
     /// Ok on success, Err if failed
-    pub fn verify(&mut self, timeout_sec: u32) -> Result<(), Box<dyn Error>> {
+    pub fn verify(&mut self, timeout_sec: u32, detail: VerifyInfo) -> Result<(), Box<dyn Error>> {
         let key = hex::encode(self.master_key.raw_public_key());
         self.send(Payload::VerifyOverall(VerifyOverall::Init(key.clone())))?;
         self.send(Payload::VerifyOverall(VerifyOverall::StatusRequest(key.clone())))?;
         info!("Sent verify command");
-        let mut percent_header = false;
+        Cli::print_header(&detail);
         let mut secs = 0;
         loop {
             let payload = self.wait_for_payload("verify")?;
             if let Payload::VerifyOverall(verify) = payload.clone() {
                 match verify {
                     VerifyOverall::StatusTransfering(stat) => {
-                        if !percent_header{
-                            info!("[ verified chunks /    total chunks ]  percnt%");
-                            percent_header = true;
-                        }
-                        let mut per = 100_f64 * stat.verified_chunks as f64 / stat.total_chunks as f64;
-                        if per < 0_f64 {
-                            per = 0_f64;
-                        }
-                        info!("[{:16} /{:16} ]  {:6.2}%", stat.verified_chunks, stat.total_chunks, per);
+                        Cli::print_stats(&detail, &stat);
                         if stat.verified_chunks > 0 && stat.verified_chunks == stat.total_chunks{
                             info!("Verification success");
                             return Ok(());

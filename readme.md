@@ -74,7 +74,6 @@ $ tc qdisc del dev lo root netem
 [ ] release with GPL-3/MIT?
 [ ] fix ignored tests
  B
-[ ] show verification of each peer/shard so we know when to switch peers or enough shards are saved to be safe
 [ ] cli searches for local peers if no ip/port provided
     [ ] save found peers somewhere so next time is fast
 [ ] integration tests
@@ -124,6 +123,7 @@ $ tc qdisc del dev lo root netem
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] show verification of each peer/shard so we know when to switch peers or enough shards are saved to be safe
 [x] handle corrupted shards
 [x] show download status
     Show number of files left to download out of total

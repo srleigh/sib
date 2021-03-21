@@ -1,7 +1,7 @@
 use clap::App;
 use log::{info, warn};
 use sib::accounts::Account;
-use sib::cli::Cli;
+use sib::cli::{Cli, VerifyInfo};
 use sib::crypto::Crypto;
 use sib::peer::Peer;
 use sib::peer_id::PeerIds;
@@ -194,14 +194,14 @@ fn command(matches: clap::ArgMatches) {
     if matches.is_present("exit") {
         cli.exit().unwrap();
     } else if matches.is_present("verify") {
-        cli.verify(60 * 60).unwrap(); // 1hr timeout, just let user terminate command
+        cli.verify(60 * 60, VerifyInfo::Detailed).unwrap(); // 1hr timeout, just let user terminate command
     } else if matches.is_present("clean") {
         cli.clean().unwrap();
     } else if matches.is_present("download") {
         cli.download(60 * 60).unwrap();  // 1hr
     } else if matches.is_present("upload") {
         cli.upload().unwrap();
-        cli.verify(60 * 60).unwrap(); // 1hr timeout, just let user terminate command
+        cli.verify(60 * 60, VerifyInfo::Detailed).unwrap(); // 1hr timeout, just let user terminate command
     } else if matches.is_present("ping") {
         cli.ping().unwrap();
     }

@@ -1,5 +1,5 @@
 use log::*;
-use sib::cli::Cli;
+use sib::cli::{Cli, VerifyInfo};
 use sib::crypto::*;
 use sib::peer::*;
 use sib::util::*;
@@ -64,7 +64,7 @@ impl CliHelper {
 
     pub fn verify(&mut self, peer_port: u16, pwd: &str, timeout: u32) -> Result<(), Box<dyn Error>> {
         let mut cli = CliHelper::get_cli(peer_port, pwd)?;
-        cli.verify(timeout)?;
+        cli.verify(timeout, VerifyInfo::Simple)?;
         self.garbage(cli);
         Ok(())
     }
