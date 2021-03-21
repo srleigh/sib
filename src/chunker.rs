@@ -114,7 +114,7 @@ impl Chunker {
             data_to_write.push(0_u8);
         }
         if let Err(e) = write(&self.path, data_to_write) {
-            error!("{:?}Could not write chunk file {:?}", e, self.path)
+            error!("Could not write chunk file.\nPath: {:?}\nError: {:?}", self.path, e)
         }
     }
 }

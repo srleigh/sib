@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::fs::{create_dir_all, read_to_string, write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::Path;
+use log::{debug, error, info, trace, warn};
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub struct PeerIds {
@@ -55,8 +56,13 @@ impl PeerIds {
 
     pub fn save(&self, path: &Path) {
         let _ = create_dir_all(path.parent().unwrap());
-        let json_str = serde_json::to_string_pretty(&self).expect("Could not encode peer IDs to json format");
-        write(&path, json_str).expect("Could not write peer IDs to json file");
+        let json_str = match serde_json::to_string_pretty(&self){
+            Ok(s) => s,
+            Err(e) => {error!("Could not encode peer IDs to json format.\nError: {:?}", e); return;},
+        };
+        if let Err(e) = write(&path, json_str){
+            error!("Could not write peer IDs to json file.\nError: {:?}", e);
+        }
     }
 
     pub fn set(&mut self, peer_id: &PeerId) {

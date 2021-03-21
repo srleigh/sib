@@ -66,6 +66,10 @@ impl Shard {
         }
     }
 
+    pub fn is_open(&self) -> bool {
+        self.file.is_some()
+    }
+
     fn ensure_open(&mut self) {
         match self.file {
             None => self.open(),
@@ -434,6 +438,7 @@ impl Shards {
 
     /// Save a chunk of data to shard file
     pub fn save_chunk(&mut self, chunk: SaveChunk) {
+        self.flush_all_if_too_many_files();
         self.init_shard_if_not_exist(chunk.shard_size, &chunk.hash);
         if let Some(shard) = self.shards.write().unwrap().get_mut(&chunk.hash) {
             shard.save_chunk(chunk.shard_size, chunk.data, chunk.chunk_idx);
@@ -560,6 +565,13 @@ impl Shards {
             return Some(chunk);
         }
         return None;
+    }
+
+    pub fn flush_all_if_too_many_files(&mut self) {
+        let num_files_open = self.shards.read().unwrap().iter().filter(|(_k, shard)| {shard.is_open()}).count();
+        if num_files_open > 100 {
+            self.flush_all();
+        }
     }
 }
 

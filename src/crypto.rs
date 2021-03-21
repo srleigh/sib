@@ -4,6 +4,7 @@ use ring::signature::{KeyPair, Signature};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::Path;
+use log::{debug, error, info, trace, warn};
 
 /// Maintains two keys
 ///
@@ -99,8 +100,13 @@ impl Crypto {
         use serde::Serialize;
         let seed_path = Path::new(account_path).join("seed.json");
         let seed_string = hex::encode(&self.seed);
-        let json_str = serde_json::to_string_pretty(&seed_string).expect("Could not encode seed to json format");
-        std::fs::write(&seed_path, json_str).expect("Could not write seed.json file");
+        let json_str = match serde_json::to_string_pretty(&seed_string){
+            Ok(s) => s,
+            Err(e) => {error!("Could not encode seed to json format.\n Error: {:?}", e); return;},
+        };
+        if let Err(e) = std::fs::write(&seed_path, json_str){
+            error!("Could not write seed.json file.\nError: {:?}",e);
+        }
     }
 
     pub fn load(account_path: &Path) -> Crypto {

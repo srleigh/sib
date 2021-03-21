@@ -70,6 +70,8 @@ $ tc qdisc del dev lo root netem
 
 #### Todo
  A
+[ ] fix broken test (probably broken only on WSL)
+[ ] bug: flushing chunker is broken because if shard is re-opened chunker will not be
 [ ] setup real relay peer on holtzner vps? 
 [ ] release with GPL-3/MIT?
 [ ] fix ignored tests

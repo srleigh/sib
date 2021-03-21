@@ -207,7 +207,7 @@ impl Peer {
     fn cycle_status(&mut self, now: &Instant) {
         if self.next_status_time < *now {
             self.next_status_time = *now + Duration::new(10,0);
-            info!("[{}] Tick {:10}", self.log_id(), self.ticks);
+            info!("[{}] Tick: {:10}", self.log_id(), self.ticks);
             info!("[{}] {}", self.log_id(), &self.net.status());
             for (_k, account) in self.accounts.accounts.iter() {
                 info!("[{}] {}", self.log_id(), account.local_fs.status());
@@ -1038,11 +1038,9 @@ mod test {
     fn transfer_a_lot_of_files() -> Result<(), Box<dyn Error>> {
         init_logger();
         let mut swarm = Swarm::new("transfer_a_lot_of_files", 2);
-        for i in 0..5 {
-            write_random_file(
-                String::from("./transfer_a_lot_of_files/sync0/test") + &i.to_string() + ".txt",
-                10.0,
-            );
+        for i in 0..110 {
+            let fname = String::from("./transfer_a_lot_of_files/sync0/test") + &i.to_string() + ".txt" ;
+            write_random_file(fname, 1.0);
         }
         swarm.peers[0].process_upload(accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));

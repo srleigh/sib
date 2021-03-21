@@ -16,6 +16,7 @@ path = "src/bin.rs"
 
 [profile.release]
 #lto = true
+opt-level = 3
 debug = true
 
 [profile.bench]
@@ -24,7 +25,7 @@ lto = true
 
 [profile.dev]
 debug = true
-opt-level = 3
+#opt-level = 3
 
 [dependencies]
 async-log = "2.0.0"

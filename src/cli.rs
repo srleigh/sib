@@ -1,6 +1,7 @@
 use crate::crypto::Crypto;
 use crate::net_quiche::Net;
 use crate::payloads::{payload_to_str, Clean, Download, Payload, VerifyOverall, VerifyOverallStatusTransfering};
+use crate::util::PeerKey;
 use log::{debug, error, info, trace, warn};
 use std::error::Error;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
@@ -159,8 +160,10 @@ impl Cli {
         info!("");
         Cli::print_verify_stats_simple_header();
         Cli::print_verify_stats_simple(stats);
-        info!("   Peer: ------");
-        for (peer_key, percent) in stats.peer_stats.iter(){
+        info!("  Peers: ------");
+        let mut peer_stats_sorted: Vec<(PeerKey, i16)> = stats.peer_stats.iter().map(|(k,v)|{(k.clone(), v.clone())}).collect();
+        peer_stats_sorted.sort_by(|a,b|{a.0.cmp(&b.0)});  // sort by peer key
+        for (peer_key, percent) in peer_stats_sorted.iter(){
             let percent: f32 = *percent as f32 / 100_f32;
             if percent < 0_f32 {
                 info!("   {:4}:   ??? %", peer_key[0..4].to_string());
@@ -169,7 +172,7 @@ impl Cli {
                 info!("   {:4}: {:6.2}%", peer_key[0..4].to_string(), percent);
             }
         }
-        info!("  Shard: ------");
+        info!(" Shards: ------");
         for (idx, percent) in stats.shard_stats.iter().enumerate() {
             let percent: f32 = *percent as f32 / 100_f32;
             if percent < 0_f32 {
@@ -181,7 +184,7 @@ impl Cli {
     }
 
     fn print_verify_stats_simple_header() {
-        info!("Percent:       %  [ Verified Chunks /   Total Chunks   ]");
+        info!("-------:       %  [ Verified Chunks /   Total Chunks   ]");
     }
 
     fn print_verify_stats_simple(stat: &VerifyOverallStatusTransfering) {
