@@ -156,39 +156,41 @@ impl Cli {
     }
 
     fn print_verify_stats_detailed(stats: &VerifyOverallStatusTransfering) {
+        info!("");
         Cli::print_verify_stats_simple_header();
         Cli::print_verify_stats_simple(stats);
-        info!("peer: percnt%");
+        info!("   Peer: ------");
         for (peer_key, percent) in stats.peer_stats.iter(){
             let percent: f32 = *percent as f32 / 100_f32;
             if percent < 0_f32 {
-                info!("{:4}:   ??? %", peer_key[0..4].to_string());
+                info!("   {:4}:   ??? %", peer_key[0..4].to_string());
             }
             else {
-                info!("{:4}: {:6.2}%", peer_key[0..4].to_string(), percent);
+                info!("   {:4}: {:6.2}%", peer_key[0..4].to_string(), percent);
             }
         }
-        info!("shrd: percnt%");
+        info!("  Shard: ------");
         for (idx, percent) in stats.shard_stats.iter().enumerate() {
             let percent: f32 = *percent as f32 / 100_f32;
             if percent < 0_f32 {
-                info!("{:4}:   ??? %", idx);
+                info!("   {:4}:   ??? %", idx);
             }else{
-                info!("{:4}: {:6.2}%", idx, percent);
+                info!("   {:4}: {:6.2}%", idx, percent);
             }
         }
     }
 
     fn print_verify_stats_simple_header() {
-        info!("[ verified chunks /    total chunks ]  percnt%");
+        info!("Percent:       %  [ Verified Chunks /   Total Chunks   ]");
     }
 
     fn print_verify_stats_simple(stat: &VerifyOverallStatusTransfering) {
-        let mut per = 100_f64 * stat.verified_chunks as f64 / stat.total_chunks as f64;
-        if per < 0_f64 {
-            per = 0_f64;
+        let per = 100_f64 * stat.verified_chunks as f64 / stat.total_chunks as f64;
+        if per < 0_f64 || stat.total_chunks < 0{
+            info!("Overall:   ??? %  [{:16} / {:16} ]", stat.verified_chunks, "???");
+        } else {
+            info!("Overall: {:6.2}%  [{:16} / {:16} ] ", per, stat.verified_chunks, stat.total_chunks);
         }
-        info!("[{:16} /{:16} ]  {:6.2}%", stat.verified_chunks, stat.total_chunks, per);
     }
 
     fn print_header(detail: &VerifyInfo){

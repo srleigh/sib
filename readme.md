@@ -70,8 +70,6 @@ $ tc qdisc del dev lo root netem
 
 #### Todo
  A
-[ ] bug: upload doesn't work with shitty laptop
-[ ] bug: sometimes peer verify response to cli has timeout
 [ ] setup real relay peer on holtzner vps? 
 [ ] release with GPL-3/MIT?
 [ ] fix ignored tests
@@ -125,6 +123,8 @@ $ tc qdisc del dev lo root netem
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] bug: upload doesn't work with shitty laptop
+[x] bug: sometimes peer verify response to cli has timeout
 [x] show verification of each peer/shard so we know when to switch peers or enough shards are saved to be safe
 [x] handle corrupted shards
 [x] show download status
