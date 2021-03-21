@@ -35,6 +35,7 @@ pub struct Peer {
     next_forward_connection_time: Instant, // Next time to send connection info to other peers
     next_reconnect_time: Instant,          // Next time to try reconnecting to unconnected peers
     next_exit_time: Instant,               // Next time to stop cycling and exit
+    next_congestion_time: Instant,         // Next time to reduce congestion packet counts
     // All peers and all of their active connections (to other peers).  Used for relaying.
     // Key:           Peer we can contact
     // i32:           Timeout.  When reaches 0 we should consider data to be expired.
@@ -71,6 +72,7 @@ impl Peer {
             next_forward_connection_time: Instant::now() + Duration::new(4,0),
             next_reconnect_time: Instant::now() + Duration::new(5,0),
             next_exit_time: Instant::now() + Duration::new(60*60*24*365*100, 0),  // exit in 100 years
+            next_congestion_time: Instant::now() + Duration::new(6,0),
             peer_connections: HashMap::new(),
             in_flight_chunk_requests: HashMap::new(),
             term: NonBlockingTerm::new(),
@@ -258,6 +260,7 @@ impl Peer {
         }
         self.cycle_process_payloads_in();
         self.cycle_request_chunks();
+        self.cycle_congestion(&now);
         self.cycle_forward_connections(&now);
         self.cycle_reconnect(&now);
         self.cycle_discovery(&now);
@@ -276,6 +279,22 @@ impl Peer {
             cycle_event = CycleEvent::Exit;
         }
         cycle_event
+    }
+
+    /// Slowly reduce in flight packet counts periodically in case of lost packets
+    ///
+    /// Otherwise if too many packets get lots then we stop making requests
+    /// all together.
+    fn cycle_congestion(&mut self, now: &Instant) {
+        if self.next_congestion_time > *now {
+            return;
+        }
+        self.next_congestion_time = *now + Duration::new(1,0);
+        for (_peer, num_requests) in self.in_flight_chunk_requests.iter_mut() {
+            if *num_requests > 10 {
+                *num_requests -= 10;
+            }
+        }
     }
 
     /// Periodically try to connect to any disconnected peers

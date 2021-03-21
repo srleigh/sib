@@ -70,6 +70,8 @@ $ tc qdisc del dev lo root netem
 
 #### Todo
  A
+[ ] bug: upload doesn't work with shitty laptop
+[ ] bug: sometimes peer verify response to cli has timeout
 [ ] setup real relay peer on holtzner vps? 
 [ ] release with GPL-3/MIT?
 [ ] fix ignored tests
