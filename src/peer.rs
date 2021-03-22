@@ -1038,9 +1038,9 @@ mod test {
     fn transfer_a_lot_of_files() -> Result<(), Box<dyn Error>> {
         init_logger();
         let mut swarm = Swarm::new("transfer_a_lot_of_files", 2);
-        for i in 0..110 {
+        for i in 0..310 {
             let fname = String::from("./transfer_a_lot_of_files/sync0/test") + &i.to_string() + ".txt" ;
-            write_random_file(fname, 1.0);
+            write_random_file(fname, 0.1);
         }
         swarm.peers[0].process_upload(accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));

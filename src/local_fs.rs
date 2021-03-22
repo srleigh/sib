@@ -563,24 +563,23 @@ impl LocalFS {
 
     /// See if we have enough shards of every blob to do a checkout
     pub fn enough_shards_for_checkout(&mut self) -> bool {
-        let enough_shards = |ft: &FileTree| -> bool {
-            for (_hash, entry) in ft.blobs.iter() {
-                let received_shards = entry
-                    .shards
-                    .iter()
-                    .filter(|x| self.shards.all_chunks_received(x))
-                    .count();
-                if received_shards < crate::tune::DATA_SHARDS {
-                    return false;
-                }
-            }
-            return true;
-        };
-        match self.download_state{
-            DownloadState::Checkout(ref ft) => return enough_shards(&ft.file_tree),
-            DownloadState::ShardsChunksAll((ref chunk_iters, _)) => return enough_shards(&chunk_iters[0].shard_iter.file_tree),
+        let file_tree = match self.download_state{
+            DownloadState::Checkout(ref ft) => &ft.file_tree,
+            DownloadState::ShardsChunksAll((ref chunk_iters, _)) => &chunk_iters[0].shard_iter.file_tree,
             _ => return false,
+        };
+
+        for (_hash, entry) in file_tree.blobs.iter() {
+            let received_shards = entry
+                .shards
+                .iter()
+                .filter(|x| self.shards.all_chunks_received(x))
+                .count();
+            if received_shards < crate::tune::DATA_SHARDS {
+                return false;
+            }
         }
+        return true;
     }
 
     fn save_head(account_path: &Path, head: Head) {

@@ -64,7 +64,7 @@ impl CliHelper {
 
     pub fn verify(&mut self, peer_port: u16, pwd: &str, timeout: u32) -> Result<(), Box<dyn Error>> {
         let mut cli = CliHelper::get_cli(peer_port, pwd)?;
-        cli.verify(timeout, VerifyInfo::Simple)?;
+        cli.verify(timeout, VerifyInfo::Detailed)?;
         self.garbage(cli);
         Ok(())
     }
@@ -490,7 +490,7 @@ fn integration_download_missing_peers() -> Result<(), Box<dyn Error>> {
     base.start_one_peer_default(4);
     
     // Give time for peers to exchange connection info
-    thread::sleep(time::Duration::from_secs(12));
+    thread::sleep(time::Duration::from_secs(32));
 
     // All peers are available so verify will work now
     base.cli_helper.upload(base.port, "hunter2").unwrap();

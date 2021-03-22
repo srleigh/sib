@@ -70,8 +70,7 @@ $ tc qdisc del dev lo root netem
 
 #### Todo
  A
-[ ] fix broken test (probably broken only on WSL)
-[ ] bug: flushing chunker is broken because if shard is re-opened chunker will not be
+[ ] no shard verification repeats from server, only repeats from cli
 [ ] setup real relay peer on holtzner vps? 
 [ ] release with GPL-3/MIT?
 [ ] fix ignored tests
@@ -125,6 +124,8 @@ $ tc qdisc del dev lo root netem
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] fix broken test (probably broken only on WSL)
+[x] bug: flushing chunker is broken because if shard is re-opened chunker will not be
 [x] bug: upload doesn't work with shitty laptop
 [x] bug: sometimes peer verify response to cli has timeout
 [x] show verification of each peer/shard so we know when to switch peers or enough shards are saved to be safe

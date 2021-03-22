@@ -574,10 +574,11 @@ impl Shards {
         return None;
     }
 
-    /// If too many shards have files open OS gets angry
+    /// If too many shards have files open WSL gets angry
     ///
-    /// Periodically close all shards if too many are open.
+    /// Close all shards if too many are open.
     /// An LRU cache is probably a lot smarter here, but also quite a lot more complex.
+    /// Current strategy doesn't seem to impact benchmarks.
     fn flush_all_if_too_many_files(&mut self) {
         let num_files_open = self.shards.read().unwrap().iter().filter(|(_k, shard)| {shard.is_open()}).count();
         if num_files_open > 100 {
