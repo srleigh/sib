@@ -461,6 +461,7 @@ impl Shards {
 
     /// Read shard contents into a string
     pub fn read_to_string(&mut self, hash: &ShardHash) -> String {
+        self.flush_all_if_too_many_files();
         if let Some(shard) = self.shards.write().unwrap().get_mut(hash) {
             return shard.read_to_string();
         }
@@ -469,6 +470,7 @@ impl Shards {
 
     /// Read all of shard contents into vec
     pub fn read_to_end(&mut self, hash: &ShardHash) -> Vec<u8> {
+        self.flush_all_if_too_many_files();
         if let Some(shard) = self.shards.write().unwrap().get_mut(hash) {
             return shard.read_to_end();
         }
@@ -477,6 +479,7 @@ impl Shards {
 
     /// Get size of shard in bytes
     pub fn get_size(&mut self, hash: &ShardHash) -> u64 {
+        self.flush_all_if_too_many_files();
         if let Some(shard) = self.shards.write().unwrap().get_mut(hash) {
             return shard.get_size();
         }
@@ -498,6 +501,7 @@ impl Shards {
 
     /// Get total number of chunks that makeup this shard
     pub fn get_num_chunks(&mut self, hash: &ShardHash) -> u64 {
+        self.flush_all_if_too_many_files();
         if let Some(shard) = self.shards.write().unwrap().get_mut(hash) {
             return shard.get_num_chunks();
         }
@@ -506,6 +510,7 @@ impl Shards {
 
     /// Was this chunk received over the network yet?
     pub fn is_chunk_received(&mut self, hash: ShardHash, chunk_idx: u64) -> bool {
+        self.flush_all_if_too_many_files();
         match self.shards.write().unwrap().get_mut(&hash.clone()) {
             Some(s) => s.is_chunk_received(chunk_idx),
             None => false,
@@ -531,6 +536,7 @@ impl Shards {
 
     /// Verifies contexts of shard match its hash (filename)
     pub fn verify_hash(&mut self, hash: &ShardHash) -> bool {
+        self.flush_all_if_too_many_files();
         match self.shards.write().unwrap().get_mut(hash) {
             Some(s) => s.verify_hash(),
             None => false,
@@ -541,7 +547,7 @@ impl Shards {
     /// 
     /// (received, total)
     /// -1 total if shard size not known
-    pub fn fraction_chunks_received(&self, hash: &ShardHash) -> (i64, i64) {
+    pub fn fraction_chunks_received(&mut self, hash: &ShardHash) -> (i64, i64) {
         match self.shards.read().unwrap().get(hash) {
             Some(s) => {
                 let (r, t) = s.fraction_chunks_received();
@@ -553,6 +559,7 @@ impl Shards {
 
     /// Get one chunk of data from the shard
     pub fn get_chunk(&mut self, hash: ShardHash, chunk_idx: u64) -> Option<DataChunk> {
+        self.flush_all_if_too_many_files();
         if let Some(shard) = self.shards.write().unwrap().get_mut(&hash) {
             let data: Vec<u8> = shard.get_chunk(chunk_idx);
             let shard_size = shard.get_size();
@@ -567,7 +574,11 @@ impl Shards {
         return None;
     }
 
-    pub fn flush_all_if_too_many_files(&mut self) {
+    /// If too many shards have files open OS gets angry
+    ///
+    /// Periodically close all shards if too many are open.
+    /// An LRU cache is probably a lot smarter here, but also quite a lot more complex.
+    fn flush_all_if_too_many_files(&mut self) {
         let num_files_open = self.shards.read().unwrap().iter().filter(|(_k, shard)| {shard.is_open()}).count();
         if num_files_open > 100 {
             self.flush_all();
