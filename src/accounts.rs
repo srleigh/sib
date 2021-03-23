@@ -22,9 +22,8 @@ pub struct Account {
     master_key: Option<Arc<Crypto>>,
     account_path: PathBuf,
     /// PeerKey, (i64,i64):  Which percent each peer has verified (verified, total)
-    /// Instant:             Last time verification request was sent
     /// ShardHash:           Head hash
-    verification: (HashMap<PeerKey, (i64,i64)>, Instant, ShardHash),
+    verification: (HashMap<PeerKey, (i64,i64)>, ShardHash),
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
@@ -89,6 +88,8 @@ impl Accounts {
     }
 
     /// Cycles twice per second
+    ///
+    /// Cycles all local_fs and does checkout if download is finished
     pub fn cycle(&mut self, now: &Instant) -> bool{
         if self.next_cycle_time > *now {
             return false;
@@ -167,28 +168,6 @@ impl Accounts {
             );
             return (0,-1);
         }
-    }
-
-    /// Request a shard verification from peers until success
-    ///
-    /// Used to determine when an upload is finished.
-    /// Return any accounts we should try to verify again.
-    pub fn cycle_verify(&mut self, now: &Instant) -> Vec<AccountKey>{
-        let mut to_verify: Vec<AccountKey> = Vec::new();
-        for (account_key, account) in &mut self.accounts {
-            if !account.is_time_to_verify(now) {
-                continue;
-            }
-            account.tick_time_to_verify(now);
-            let (ver, tot) = account.verified_percent();
-            if ver != -1 && tot != -1 && ver == tot {
-                account.stop_verification_retries();
-                info!( "All peers verified for account {}", account_key[0..4].to_string());
-            } else {
-                to_verify.push(account_key.clone());
-            }
-        }
-        to_verify
     }
 
     pub fn download_status(&mut self, account_num: &str) -> Download {
@@ -401,6 +380,17 @@ impl Accounts {
         VerifyOverallStatusTransfering::insufficient_data(account_key.to_string())
     }
 
+    /// Start verification process
+    ///
+    /// Get head hash, and list of peers to send verification requests to.
+    /// Returns empty hash on fail.
+    pub fn verify_init(&mut self, account_key: &str, peer_num: PeerKey, reset: bool) -> (ShardHash, Vec<PeerKey>) {
+        if let Some(account) = &mut self.accounts.get_mut(account_key) {
+            return account.verify_init(peer_num, reset);
+        }
+        (String::new(), Vec::new())
+    }
+
     pub fn verified_percent(&self, account_key: &str) -> (i64, i64) {
         if let Some(account) = &self.accounts.get(account_key) {
             return account.verified_percent();
@@ -446,35 +436,13 @@ impl Account {
             .get_next_download(&my_shards, congested_peers, &congested_shards)
     }
 
-    pub fn is_time_to_verify(&self, now: &Instant) -> bool {
-        let (_verified_peers, next_verification_time, _hash) = &self.verification;
-        return *next_verification_time < *now;
-    }
-
-    pub fn tick_time_to_verify(&mut self, now: &Instant) {
-        let (_verified_peers, next_verification_time, _hash) = &mut self.verification;
-        let two_sec = Duration::new(2, 0);
-        *next_verification_time = *now + two_sec
-    }
-
-    pub fn stop_verification_retries(&mut self) {
-        let (_verified_peers, next_verification_time, _hash) = &mut self.verification;
-        let hundred_years = 60 * 60 * 24 * 365 * 100;
-        *next_verification_time = Instant::now() + Duration::from_secs(hundred_years);
-    }
-
     pub fn set_verified_peer(&mut self, peer_num: PeerKey, verified: (i64,i64)) {
-        let (verified_peers, _next_verification_time, _hash) = &mut self.verification;
+        let (verified_peers, _hash) = &mut self.verification;
         verified_peers.insert(peer_num, verified);
     }
 
-    fn empty_verification() -> (HashMap<PeerKey, (i64,i64)>, Instant, ShardHash) {
-        let hundred_years = 60 * 60 * 24 * 365 * 100;
-        (
-            HashMap::new(),
-            Instant::now() + Duration::from_secs(hundred_years),
-            String::new(),
-        )
+    fn empty_verification() -> (HashMap<PeerKey, (i64,i64)>, ShardHash) {
+        (HashMap::new(), String::new())
     }
 
     /// Get head hash and all peers to verify
@@ -490,10 +458,8 @@ impl Account {
         let head_hash = match self.load_head() {
             Some(x) => x,
             None => {
-                warn!(
-                    "[{}] Tried to send verification, but head file was not found",
-                    peer_num[0..4].to_string()
-                );
+                let p = peer_num[0..4].to_string();
+                warn!( "[{}] Tried to send verification, but head file was not found", p);
                 return (String::new(), Vec::new());
             },
         };
@@ -514,10 +480,8 @@ impl Account {
                 self.set_verified_peer(peer, (0,-1));
             }
         }
-        let (_, _, hash) = &mut self.verification;
+        let (_, hash) = &mut self.verification;
         *hash = head_hash.clone();
-        let now = Instant::now();
-        self.tick_time_to_verify(&now);
         (head_hash, peers_to_verify)
     }
 
@@ -529,7 +493,7 @@ impl Account {
             return true;
         }
         if let Some(local_head) = self.load_head() {
-            let (_verified_peers, _instant, hash) = &self.verification;
+            let (_verified_peers, hash) = &self.verification;
             if *hash != local_head {
                 return false; // Verification doesn't match current head, or was never started
             }
@@ -545,7 +509,7 @@ impl Account {
             Some(x) => x,
             _ => {return VerifyOverallStatusTransfering::insufficient_data(account);},
         };
-        let (verified_peers, _instant, hash) = &self.verification;
+        let (verified_peers, hash) = &self.verification;
         if *hash != local_head {
             // Verification doesn't match current head, or was never started
             return VerifyOverallStatusTransfering::insufficient_data(account);
@@ -620,7 +584,7 @@ impl Account {
             Some(x) => x,
             _ => {return (0,-1)},
         };
-        let (verified_peers, _instant, hash) = &self.verification;
+        let (verified_peers, hash) = &self.verification;
         if *hash != local_head {
             return (0,-1); // Verification doesn't match current head, or was never started
         }

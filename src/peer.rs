@@ -191,18 +191,6 @@ impl Peer {
         }
     }
 
-    /// Request a shard verification from peers until success
-    ///
-    /// Used to determine when an upload is finished
-    fn cycle_verify(&mut self, now: &Instant) {
-        let to_verify = self.accounts.cycle_verify(now);
-        for account_key in to_verify {
-            let a_str = account_key[0..4].to_string();
-            info!( "[{}] Retrying verification for account {}", self.log_id(), a_str);
-            self.verify_init(account_key, false);
-        }
-    }
-
     /// Periodically log status info to terminal
     fn cycle_status(&mut self, now: &Instant) {
         if self.next_status_time < *now {
@@ -266,7 +254,6 @@ impl Peer {
         self.cycle_discovery(&now);
         self.cycle_keep_alive(&now);
         self.cycle_status(&now);
-        self.cycle_verify(&now);
         if self.accounts.cycle(&now){
             cycle_event = CycleEvent::DownloadFinished;
         }
@@ -565,6 +552,9 @@ impl Peer {
                 } else if self.accounts.verification_started(&account_key) {
                     let stats = self.accounts.verify_stats(&account_key);
                     payload = VerifyOverall::StatusTransfering(stats);
+                    // Send verify requests to peers.  New verification status info will be
+                    // available next StatusRequest from CLI.
+                    self.verify_init(account_key.clone(), false);
                 } else {
                     payload = VerifyOverall::StatusNotStarted(account_key.clone());
                 }
@@ -619,35 +609,23 @@ impl Peer {
     /// Send verification requests to all peers of this account.
     /// Returns true if verification has started.
     fn verify_init(&mut self, account_key: String, reset: bool) -> bool {
-        if let Some(account) = &mut self.accounts.accounts.get_mut(&account_key) {
-            let (head_hash, peers_to_verify) = account.verify_init(self.peer_num.clone(), reset);
-            if head_hash == String::new() {
-                warn!(
-                    "[{}] Tried to send verification, but head not found.\nAccount: {}",
-                    self.log_id(),
-                    account_key
-                );
-                return false;
-            }
-            for peer in peers_to_verify {
-                if let Some(addr) = self.peer_ids.get_address(&peer){
-                    let request = VerifyPeer::Request(self.peer_num.clone(), account_key.clone(), head_hash.clone());
-                    self.send(Payload::VerifyPeer(request), addr);
-                }
-                else {
-                    error!("[{}] Tried to send verification init, but could not find peer addr.  Ignoring packet.", self.log_id());
-                    return false;
-                }
-            }
-            return true;
-        } else {
-            warn!(
-                "[{}] Tried to send verification, but account not found.\nAccount: {}",
-                self.log_id(),
-                account_key
-            );
+        let (head_hash, peers_to_verify) = self.accounts.verify_init(&account_key, self.peer_num.clone(), reset);
+        if head_hash == String::new() {
+            warn!( "[{}] Failed to start verification.\nAccount: {}", self.log_id(), account_key);
+            return false;
         }
-        return false;
+        let mut success = true;
+        for peer in peers_to_verify {
+            if let Some(addr) = self.peer_ids.get_address(&peer){
+                let request = VerifyPeer::Request(self.peer_num.clone(), account_key.clone(), head_hash.clone());
+                self.send(Payload::VerifyPeer(request), addr);
+            }
+            else {
+                error!("[{}] Tried to send verification init, but could not find peer addr.  Skipping packet.", self.log_id());
+                success = false;
+            }
+        }
+        success
     }
 
     /// Have all peers returned successfull verification

@@ -253,7 +253,7 @@ impl TestBase {
         let p = Path::new(&self.test_path).join(&fname);
         write_random_file(p, 10.0);
         self.cli_helper.upload(self.port, "hunter2").unwrap();
-        self.cli_helper.verify(self.port, "hunter2", 10).unwrap();
+        self.cli_helper.verify(self.port, "hunter2", 20).unwrap();
         let download_success = self.cli_helper.download(self.port+1, "hunter2", 10).unwrap();
         assert!(download_success, "up_down download not success");
         let p1 = Path::new(&self.test_path).join("sync0");
@@ -449,7 +449,7 @@ fn integration_from_scratch() -> Result<(), Box<dyn Error>> {
     let f = Path::new(&test_path).join("sync0/f.txt");
     write_random_file(f, 10.0);
     cli.upload(p0_port, &pwd).unwrap();
-    cli.verify(p0_port, &pwd, 10).unwrap();
+    cli.verify(p0_port, &pwd, 20).unwrap();
 
     // p1 downloads.  This should fail because p1 does not have decryption key
     assert!(!cli.download(p1_port, &pwd, 10).is_ok());
@@ -534,7 +534,7 @@ fn integration_relay() -> Result<(), Box<dyn Error>> {
     // Verify should work.
     base.start_peers_existing_config();
     // Give time for peers to exchange connection info
-    thread::sleep(time::Duration::from_secs(12));
+    thread::sleep(time::Duration::from_secs(32));
     base.up_down(1).unwrap();
     Ok(())
 }
