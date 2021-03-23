@@ -74,6 +74,10 @@ $ tc qdisc del dev lo root netem
 [ ] release with GPL-3/MIT?
 [ ] fix ignored tests
  B
+[ ] collect stats on peers (eg. uptime)
+[ ] auto-switch peers if low uptime
+[ ] verify outputs redundancy calculation to cli
+[ ] upload/download cli output chunks in MB, not chunks
 [ ] cli searches for local peers if no ip/port provided
     [ ] save found peers somewhere so next time is fast
 [ ] integration tests
