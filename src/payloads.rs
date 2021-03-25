@@ -39,6 +39,7 @@ pub trait Signed {
 /// These are all the messages peers can send to eachother
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum Payload {
+    None,
     Ping,
     Pong,
     Exit,
@@ -58,6 +59,7 @@ pub enum Payload {
 
 pub fn payload_to_str(payload: &Payload) -> String {
     match payload {
+        Payload::None => String::from("None"),
         Payload::Ping => String::from("Ping"),
         Payload::Pong => String::from("Pong"),
         Payload::Exit => String::from("Exit"),

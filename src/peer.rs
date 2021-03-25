@@ -399,6 +399,9 @@ impl Peer {
             debug!("[{}] Processing {} from {}", self.log_id(), payload_to_str(&payload), addr);
             trace!("[{}] Contents {:?}", self.log_id(), payload);
             match payload {
+                Payload::None => {
+                    warn!("Got None payload???");
+                }
                 Payload::Ping => {
                     self.send(Payload::Pong, addr);
                 }
