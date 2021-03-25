@@ -100,8 +100,8 @@ impl Cli {
         self.send(Payload::Download(payload))?;
         info!("Sent download command");
         let payload = Download::RequestStatus(account.clone());
-        let mut secs = 0;
-        let mut percent_header = false;
+        let mut secs = 0;              // time spent verifying
+        let mut last_report_secs = 0;  // last time message was printed
         loop {
             debug!("Sending request for download status");
             self.send(Payload::Download(payload.clone()))?;
@@ -113,16 +113,20 @@ impl Cli {
                         return Ok(true);
                     }
                     Download::StatusPending(ver, tot) => {
-                        if !percent_header{
-                            info!("[ verified chunks /    total chunks ]  percnt%");
-                            percent_header = true;
+                        if last_report_secs > 5 {
+                            info!(" {}", Cli::format_chunks(ver, tot));
+                            last_report_secs = 0;
                         }
-                        let mut per = 100_f64 * ver as f64 / tot as f64;
-                        if per < 0_f64 {
-                            per = 0_f64;
-                        }
-                        info!("[{:16} /{:16} ]  {:6.2}%", ver, tot, per);
-                        let _ = std::io::stdout().flush();
+        //                if !percent_header{
+        //                    info!("[ verified chunks /    total chunks ]  percnt%");
+        //                    percent_header = true;
+        //                }
+        //                let mut per = 100_f64 * ver as f64 / tot as f64;
+        //                if per < 0_f64 {
+        //                    per = 0_f64;
+        //                }
+        //                info!("[{:16} /{:16} ]  {:6.2}%", ver, tot, per);
+        //                let _ = std::io::stdout().flush();
                     }
                     Download::StatusNotStarted() => {
                         info!("Download not started");
@@ -137,8 +141,9 @@ impl Cli {
                     }
                 }
             }
-            thread::sleep(time::Duration::from_secs(4));
-            secs += 4;
+            last_report_secs += 1;
+            thread::sleep(time::Duration::from_secs(1));
+            secs += 1;
             if secs > timeout_sec {
                 warn!("Download timeout");
                 Err("Download timeout")?
@@ -221,7 +226,6 @@ impl Cli {
     pub fn verify(&mut self, timeout_sec: u32, detail: VerifyInfo) -> Result<(), Box<dyn Error>> {
         let key = hex::encode(self.master_key.raw_public_key());
         self.send(Payload::VerifyOverall(VerifyOverall::Init(key.clone())))?;
-        //self.send(Payload::VerifyOverall(VerifyOverall::StatusRequest(key.clone())))?;
         info!("Sent verify command");
         let mut secs = 0;                      // time spent verifying
         let mut last_report_secs = 0;          // last time message was printed

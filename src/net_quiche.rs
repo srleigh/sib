@@ -99,7 +99,7 @@ impl Net {
                 Err(ref e) if e.kind() == ErrorKind::WouldBlock => {},
                 Err(ref e) if e.kind() == ErrorKind::ConnectionReset => {
                     // This error happens a lot on windows, but no information seems be get lost
-                    warn!("Error receiving from quic socket: {:?}", e);
+                    debug!("Error receiving from quic socket: {:?}", e);
                 },
                 Err(ref e) => {error!("Error receiving from quic socket: {:?}", e)}
             },
