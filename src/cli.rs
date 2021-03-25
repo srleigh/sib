@@ -101,7 +101,7 @@ impl Cli {
         info!("Sent download command");
         let payload = Download::RequestStatus(account.clone());
         let mut secs = 0;              // time spent verifying
-        let mut last_report_secs = 0;  // last time message was printed
+        let mut last_report_secs = 6;  // last time message was printed
         loop {
             debug!("Sending request for download status");
             self.send(Payload::Download(payload.clone()))?;
@@ -114,22 +114,19 @@ impl Cli {
                     }
                     Download::StatusPending(ver, tot) => {
                         if last_report_secs > 5 {
-                            info!(" {}", Cli::format_chunks(ver, tot));
+                            if ver>0 && ver==tot{
+                                info!("Data transfer finished.  Doing checkout...");
+                            }else{
+                                info!(" {}", Cli::format_chunks(ver, tot));
+                            }
                             last_report_secs = 0;
                         }
-        //                if !percent_header{
-        //                    info!("[ verified chunks /    total chunks ]  percnt%");
-        //                    percent_header = true;
-        //                }
-        //                let mut per = 100_f64 * ver as f64 / tot as f64;
-        //                if per < 0_f64 {
-        //                    per = 0_f64;
-        //                }
-        //                info!("[{:16} /{:16} ]  {:6.2}%", ver, tot, per);
-        //                let _ = std::io::stdout().flush();
                     }
                     Download::StatusNotStarted() => {
-                        info!("Download not started");
+                        if last_report_secs > 5 {
+                            info!("Download not started");
+                            last_report_secs = 0;
+                        }
                     }
                     Download::StatusFailed() => {
                         error!("Download failed");

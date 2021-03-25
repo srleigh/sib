@@ -77,7 +77,6 @@ $ tc qdisc del dev lo root netem
 [ ] collect stats on peers (eg. uptime)
 [ ] auto-switch peers if low uptime
 [ ] verify outputs redundancy calculation to cli
-[ ] upload/download cli output chunks in MB, not chunks
 [ ] cli searches for local peers if no ip/port provided
     [ ] save found peers somewhere so next time is fast
 [ ] integration tests
@@ -127,6 +126,7 @@ $ tc qdisc del dev lo root netem
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] upload/download cli output chunks in MB, not chunks
 [x] no shard verification repeats from server, only repeats from cli
 [x] fix broken test (probably broken only on WSL)
 [x] bug: flushing chunker is broken because if shard is re-opened chunker will not be
