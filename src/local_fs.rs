@@ -174,12 +174,13 @@ impl LocalFS {
                     .iter()
                     .map(|p| PathBuf::from(p.strip_prefix(sync_path).expect("Failed to find root source path")))
                     .collect();
+                let mut size_paths: Vec<(u64, Vec<PathBuf>)> = Vec::new();
+                size_paths.push((size as u64, relative_paths));
                 (
                     hash,
                     BlobEntry {
-                        size: size as u64,
                         shards: shard_hashes,
-                        size_paths: relative_paths,
+                        size_paths,
                     },
                 )
             })
@@ -330,13 +331,12 @@ impl LocalFS {
         for (
             hash,
             BlobEntry {
-                size,
                 shards: shard_hashes,
                 size_paths,
             },
         ) in file_tree.blobs.drain()
         {
-            shards.checkout(hash, size as usize, shard_hashes, size_paths, &key);
+            shards.checkout(hash, shard_hashes, size_paths, &key);
         }
     }
 

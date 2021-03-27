@@ -15,14 +15,7 @@ pub struct FileTree {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct BlobEntry {
-    pub size: u64,              // Size of decomressed file
-    pub shards: Vec<ShardHash>, // All shards that makup this file
-    pub size_paths: Vec<PathBuf>,    // All paths in sync folder with this same file's contents
-}
-
-#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
-pub struct BlobEntryMulti {
-    pub shards: Vec<ShardHash>,               // All shards that makup this file
+    pub shards: Vec<ShardHash>,               // All shards that make up this file
     pub size_paths: Vec<(u64, Vec<PathBuf>)>, // All paths in sync folder with this same file's contents
 }
 
@@ -188,12 +181,13 @@ mod test {
         ft_in.peer_num = String::from("2");
         let mut path = PathBuf::new();
         path.push("testing");
+        let mut size_paths: Vec<(u64, Vec<PathBuf>)> = Vec::new();
+        size_paths.push((99, vec![path]));
         ft_in.blobs.insert(
             String::from("123"),
             BlobEntry {
-                size: 99,
                 shards: vec![String::from("456")],
-                size_paths: vec![path],
+                size_paths,
             },
         );
         let json_str = ft_in.encode();

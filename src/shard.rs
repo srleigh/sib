@@ -329,7 +329,10 @@ impl Shards {
     ///
     /// Decode shards, decrypt, decompres, and copy output to sync folder.
     /// All based on file streaming so should be able to checkout huge files.
-    pub fn checkout(&mut self, hash: String, size: usize, shard_hashes: Vec<String>, out_paths: Vec<PathBuf>, key: &Crypto) {
+    pub fn checkout(&mut self, hash: String, shard_hashes: Vec<String>, size_paths: Vec<(u64, Vec<PathBuf>)>, key: &Crypto) {
+        //let size = size_paths[0].0;
+        let total_size: u64 = size_paths.iter().map(|(s,_)| s).sum();
+        let out_paths = &size_paths[0].1;
         trace!("Checking out {}", hash);
         let temp_folder = Path::new(&self.account_path).join("temp");
         create_dir_all(&temp_folder).unwrap();
@@ -355,7 +358,7 @@ impl Shards {
         }
         let (temp_path_decoded, mut temp_file_decoded) = self.temp_io_file(&(hash.clone() + "_decoded"));
         rs_encoder.decode_file(&mut shard_files, &mut temp_file_decoded);
-        temp_file_decoded.set_len(size as u64).unwrap();
+        temp_file_decoded.set_len(total_size as u64).unwrap();
         temp_file_decoded.seek(SeekFrom::Start(0)).expect("Seek error");
 
         // Decrypt
@@ -376,7 +379,16 @@ impl Shards {
 
         assert!(crate::util::sha256_file(&temp_file_decompressed) == hash);
 
-        // Copy to output path(s)
+        if size_paths.len() == 1 {
+            self.checkout_copy_to_outpaths(&temp_path_decompressed, out_paths, &hash);
+        }
+        else {
+
+        }
+    }
+
+    /// Copy/Move reconstructed blob to output path(s)
+    fn checkout_copy_to_outpaths(&self, from_path: &Path, out_paths: &Vec<PathBuf>, hash: &String) {
         let out_paths_len = out_paths.len();
         for (idx, p) in out_paths.iter().enumerate() {
             let real_account_path = self.account_path.parent().unwrap().parent().unwrap();
@@ -385,15 +397,15 @@ impl Shards {
             if idx == out_paths_len - 1 {
                 // Last file will not be copied, but moved.  This case is hit a lot when no
                 // duplicates exist
-                std::fs::rename(&temp_path_decompressed, &out_path_absolute).expect(&format!(
-                    "Failed to rename decoded file {:?}, blob: {:?}",
-                    out_path_absolute, hash
-                ));
+                if let Err(e) = std::fs::rename(from_path, &out_path_absolute){
+                    error!("Failed to rename decoded file {:?}, blob: {:?}.\nError: {:?}",
+                    out_path_absolute, hash, e);
+                }
             } else {
-                std::fs::copy(&temp_path_decompressed, &out_path_absolute).expect(&format!(
-                    "Failed to copy decoded file {:?}, blob: {:?}",
-                    out_path_absolute, hash
-                ));
+                if let Err(e) = std::fs::copy(from_path, &out_path_absolute){
+                    error!("Failed to copy decoded file {:?}, blob: {:?}.\nError: {:?}",
+                    out_path_absolute, hash, e);
+                }
             }
         }
     }
@@ -652,7 +664,9 @@ mod test {
             let hash = sha256_file(&File::open(&self.p_in).unwrap());
             remove_file(&self.p_in).unwrap();
 
-            self.shards.checkout(hash, f_size, shard_hashes, out_paths, &self.key);
+            let mut size_paths: Vec<(u64, Vec<PathBuf>)> = Vec::new();
+            size_paths.push((f_size as u64, out_paths));
+            self.shards.checkout(hash, shard_hashes, size_paths, &self.key);
 
             self.shards.flush_all();
             tree_compare(self.p_in.parent().unwrap(), self.p_in_compare.parent().unwrap());
