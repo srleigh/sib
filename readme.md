@@ -1,10 +1,4 @@
 #### Scratch
-- every new or lost connection send Connection payload to all peers
-- every peer stores connections of connected peers
-- when peer wants to send packet to another peer he asks net if there is a connection
-    - if no connection he looks for a relay connection
-    - if relay is found then peer encodes payload into Relay payload and sends to relay peer
-    - relay peer will forward inner payload
 
 #### Basic User Startup Guide
 ## First Setup Config
@@ -73,6 +67,7 @@ $ tc qdisc del dev lo root netem
 [ ] setup real relay peer on holtzner vps? 
 [ ] release with GPL-3/MIT?
 [ ] fix ignored tests
+[ ] split file tree in to list of shards and encrypt the rest
  B
 [ ] collect stats on peers (eg. uptime)
 [ ] auto-switch peers if low uptime
@@ -86,7 +81,6 @@ $ tc qdisc del dev lo root netem
     [ ] clean
     [ ] verify
 [ ] STUN server.  (Use irc channel as backup STUN signal server?)
-[ ] split file tree in to list of shards and encrypt the rest
 [ ] Checkout should not overwrite local changes (make copy with slightly different name)
 [ ] RAM usage for staging spikes to approx largest staged file size
     Not that critical because only happens very shortly, but often we want to upload files larger than available RAM
