@@ -1,8 +1,9 @@
 use sha2::{Digest, Sha256};
 use std::convert::TryInto;
 use std::fs::{create_dir_all, read_dir, write, File};
-use std::io::{BufReader, Read};
+use std::io::{BufReader, Read, Seek, SeekFrom, Write, Error, ErrorKind};
 use std::path::{Path, PathBuf};
+use log::error;
 
 /// Compute a sha256 hex digest of a file
 ///
@@ -107,6 +108,30 @@ pub fn tree_compare<P: AsRef<Path>>(path1: P, path2: P) {
         out
     };
     assert_eq!(all_file_paths(path1), all_file_paths(path2));
+}
+
+/// Copy part of a file to another
+pub fn copy_file_section(from: &mut File, to: &mut File, offset_from: u64, offset_to: u64, size: u64) -> std::io::Result<()> {
+    from.seek(SeekFrom::Start(offset_from))?;
+    to.seek(SeekFrom::Start(offset_to))?;
+    let mut buf = [0_u8;1024];
+    let mut total_bytes_written = 0_u64;
+    loop {
+        let bytes_read = from.read(&mut buf)?;
+        let bytes_written = to.write(&buf[0..bytes_read])?;
+        if bytes_written != bytes_read{
+            return Err(Error::new(ErrorKind::Other, "Bytes written not equal to bytes read"));
+        }
+        total_bytes_written += bytes_read as u64;
+        if total_bytes_written == size {
+            return Ok(());
+        }else if total_bytes_written > size {
+            to.set_len(size)?;
+            return Ok(());
+        } else if bytes_read == 0 {
+            return Err(Error::new(ErrorKind::Other, "Could not read enough bytes from source file"));
+        }
+    }
 }
 
 pub fn write_random_file<P: AsRef<Path>>(path: P, kilo_bytes: f32) {

@@ -168,7 +168,9 @@ impl LocalFS {
         file_tree.blobs = all_hashes_no_dupe
             .drain()
             .map(|(hash, paths)| {
-                let (size, shard_hashes) = shards.stage(&paths[0], &key);
+                let mut in_paths: Vec<PathBuf> = Vec::new();
+                in_paths.push(paths[0].clone());
+                let (size, shard_hashes) = shards.stage(&in_paths, &key);
                 trace!("{:?}, {:?}", size, shard_hashes);
                 let relative_paths = paths
                     .iter()

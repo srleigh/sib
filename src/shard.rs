@@ -267,7 +267,7 @@ impl Shards {
     /// Return size of file before encoding.  This is necessary because file may be padded for
     /// encoding.
     /// Return hashes of all shards
-    pub fn stage(&mut self, in_path: &Path, key: &Crypto) -> (usize, Vec<String>) {
+    pub fn stage(&mut self, in_paths: &Vec<PathBuf>, key: &Crypto) -> (usize, Vec<String>) {
         let temp_folder = Path::new(&self.account_path).join("temp");
         create_dir_all(&temp_folder).unwrap();
 
@@ -275,7 +275,7 @@ impl Shards {
         let temp_file_name = crate::util::random_string(0.02);
         let (temp_path_compressed, mut temp_file_compressed) =
             self.temp_io_file(&(temp_file_name.clone() + "_compressed"));
-        let f_in = File::open(in_path).expect("Failed to open path while staging shard");
+        let f_in = File::open(&in_paths[0]).expect("Failed to open path while staging shard");
         crate::compress::Compress::compress_file(&f_in, &mut temp_file_compressed);
         temp_file_compressed.seek(SeekFrom::Start(0)).expect("Seek error");
 
@@ -315,7 +315,7 @@ impl Shards {
                 let store_path = Path::new(&self.account_path).join("store/").join(hash.clone());
                 std::fs::rename(&temp_shard_paths[idx], &store_path).expect(&format!(
                     "Failed to move staging shard file.  From {:?} \nTo: {:?}\nSync file{:?}",
-                    temp_shard_paths[idx], store_path, in_path
+                    temp_shard_paths[idx], store_path, in_paths
                 ));
                 self.init_shard(0, hash.clone());
                 hash
@@ -330,9 +330,7 @@ impl Shards {
     /// Decode shards, decrypt, decompres, and copy output to sync folder.
     /// All based on file streaming so should be able to checkout huge files.
     pub fn checkout(&mut self, hash: String, shard_hashes: Vec<String>, size_paths: Vec<(u64, Vec<PathBuf>)>, key: &Crypto) {
-        //let size = size_paths[0].0;
         let total_size: u64 = size_paths.iter().map(|(s,_)| s).sum();
-        let out_paths = &size_paths[0].1;
         trace!("Checking out {}", hash);
         let temp_folder = Path::new(&self.account_path).join("temp");
         create_dir_all(&temp_folder).unwrap();
@@ -380,10 +378,22 @@ impl Shards {
         assert!(crate::util::sha256_file(&temp_file_decompressed) == hash);
 
         if size_paths.len() == 1 {
-            self.checkout_copy_to_outpaths(&temp_path_decompressed, out_paths, &hash);
+            self.checkout_copy_to_outpaths(&temp_path_decompressed, &size_paths[0].1, &hash);
         }
         else {
-
+            let mut offset_from_start = 0;
+            for (idx, (size, out_paths)) in size_paths.iter().enumerate(){
+                let temp_fname = format!("{}_{}", hash, idx);
+                let (temp_path, mut temp_file) = self.temp_io_file(&temp_fname);
+                if let Err(e) = crate::util::copy_file_section(&mut temp_file_decompressed, &mut temp_file, offset_from_start, 0, *size){
+                    error!("Error checking out files. Error: {:?}\nBlob: {:?}\nFiles: {:?}", e, hash, out_paths);
+                    offset_from_start += size;
+                    continue;
+                }
+                drop(temp_file);
+                self.checkout_copy_to_outpaths(&temp_path, out_paths, &hash);
+                offset_from_start += size;
+            }
         }
     }
 
@@ -676,7 +686,9 @@ mod test {
     #[test]
     fn stage_checkout_normal() -> Result<(), Box<dyn Error>> {
         let mut base = Fixture::new("stage_checkout_normal");
-        let (f_size, shard_hashes) = base.shards.stage(&base.p_in, &base.key);
+        let mut in_paths: Vec<PathBuf> = Vec::new();
+        in_paths.push(base.p_in.clone());
+        let (f_size, shard_hashes) = base.shards.stage(&in_paths, &base.key);
         base.checkout_compare(f_size, shard_hashes);
         let p = base.p.clone();
         drop(base);
@@ -687,7 +699,9 @@ mod test {
     #[test]
     fn stage_checkout_missing_shard() -> Result<(), Box<dyn Error>> {
         let mut base = Fixture::new("stage_checkout_missing_shard");
-        let (f_size, mut shard_hashes) = base.shards.stage(&base.p_in, &base.key);
+        let mut in_paths: Vec<PathBuf> = Vec::new();
+        in_paths.push(base.p_in.clone());
+        let (f_size, mut shard_hashes) = base.shards.stage(&in_paths, &base.key);
 
         // incorrect shard hash that doesn't exist
         shard_hashes[0] = String::from("1234");
@@ -702,7 +716,9 @@ mod test {
     #[test]
     fn stage_checkout_corrupt_shard() -> Result<(), Box<dyn Error>> {
         let mut base = Fixture::new("stage_checkout_corrupt_shard");
-        let (f_size, shard_hashes) = base.shards.stage(&base.p_in, &base.key);
+        let mut in_paths: Vec<PathBuf> = Vec::new();
+        in_paths.push(base.p_in.clone());
+        let (f_size, shard_hashes) = base.shards.stage(&in_paths, &base.key);
 
         // write incorrect contents to shard
         base.shards.flush_all();
