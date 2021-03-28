@@ -165,28 +165,20 @@ impl LocalFS {
 
         // Stage one file of each hash (compress, encrypt, encode)
         let mut file_tree = FileTree::new();
-        file_tree.blobs = all_hashes_no_dupe
-            .drain()
-            .map(|(hash, paths)| {
-                let mut in_paths: Vec<PathBuf> = Vec::new();
-                in_paths.push(paths[0].clone());
-                let (size, shard_hashes) = shards.stage(&in_paths, &key);
-                trace!("{:?}, {:?}", size, shard_hashes);
-                let relative_paths = paths
-                    .iter()
-                    .map(|p| PathBuf::from(p.strip_prefix(sync_path).expect("Failed to find root source path")))
-                    .collect();
-                let mut size_paths: Vec<(u64, Vec<PathBuf>)> = Vec::new();
-                size_paths.push((size as u64, relative_paths));
-                (
-                    hash,
-                    BlobEntry {
-                        shards: shard_hashes,
-                        size_paths,
-                    },
-                )
-            })
-            .collect();
+        for (hash, paths) in all_hashes_no_dupe.drain() {
+            let mut in_paths: Vec<PathBuf> = Vec::new();
+            in_paths.push(paths[0].clone());
+            let (sizes, shard_hashes) = shards.stage(&in_paths, &key);
+            trace!("{:?}, {:?}", sizes, shard_hashes);
+            let relative_paths = paths
+                .iter()
+                .map(|p| PathBuf::from(p.strip_prefix(sync_path).expect("Failed to find root source path")))
+                .collect();
+            let mut size_paths: Vec<(u64, Vec<PathBuf>)> = Vec::new();
+            size_paths.push((sizes[0] as u64, relative_paths));
+            let entry = BlobEntry { shards: shard_hashes, size_paths};
+            file_tree.blobs.insert(hash, entry);
+        }
 
         file_tree.peer_num = peer_num.clone();
         debug!("\nStaged file tree: \n{}", file_tree.encode());

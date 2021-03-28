@@ -264,47 +264,35 @@ impl Shards {
 
     /// Compress, encrypt, encode, and move to store folder
     ///
-    /// Return size of file before encoding.  This is necessary because file may be padded for
-    /// encoding.
-    /// Return hashes of all shards
-    pub fn stage(&mut self, in_paths: &Vec<PathBuf>, key: &Crypto) -> (usize, Vec<String>) {
-        let temp_folder = Path::new(&self.account_path).join("temp");
-        create_dir_all(&temp_folder).unwrap();
+    /// Return sizes of files before encoding.
+    /// This is necessary because file may be padded for encoding.
+    /// Return hashes of all shards.
+    pub fn stage(&mut self, in_paths: &Vec<PathBuf>, key: &Crypto) -> (Vec<usize>, Vec<ShardHash>) {
+        create_dir_all(&Path::new(&self.account_path).join("temp")).unwrap();
 
-        // Compress
-        let temp_file_name = crate::util::random_string(0.02);
-        let (temp_path_compressed, mut temp_file_compressed) =
-            self.temp_io_file(&(temp_file_name.clone() + "_compressed"));
-        let f_in = File::open(&in_paths[0]).expect("Failed to open path while staging shard");
-        crate::compress::Compress::compress_file(&f_in, &mut temp_file_compressed);
-        temp_file_compressed.seek(SeekFrom::Start(0)).expect("Seek error");
-
-        // Encrypt
-        let (temp_path_encrypt, mut temp_file_encrypt) = self.temp_io_file(&(temp_file_name.clone() + "_encrypt"));
-        key.encrypt_file(&mut temp_file_compressed, &mut temp_file_encrypt);
-        let size = temp_file_encrypt.seek(SeekFrom::End(0)).expect("Seek error");
-        temp_file_encrypt.seek(SeekFrom::Start(0)).expect("Seek error");
-        temp_file_compressed.seek(SeekFrom::Start(0)).expect("Seek error");
-        temp_file_compressed.set_len(0).unwrap(); // try to not actually write anything to disk
-        let _ = remove_file(temp_path_compressed);
-
-        // RS-encode
-        let mut temp_shard_paths: Vec<PathBuf> = Vec::new();
-        let mut temp_shard_files: Vec<File> = Vec::new();
-        for i in 0..(crate::tune::DATA_SHARDS + crate::tune::PARITY_SHARDS) {
-            let temp_shard_f_name = temp_file_name.clone() + "_" + &i.to_string();
-            let (temp_shard_path, temp_shard_file) = self.temp_io_file(&temp_shard_f_name);
-            temp_shard_paths.push(temp_shard_path);
-            temp_shard_files.push(temp_shard_file);
+        let temp_fname = crate::util::random_string(0.02);
+        let (p_compressed, mut f_compressed) = self.temp_io_file(&(temp_fname.clone() + "_compressed"));
+        let (p_encrypted, mut f_encrypted) = self.temp_io_file(&(temp_fname.clone() + "_encrypted"));
+        let (p_encrypted_combined, mut f_encrypted_combined) = self.temp_io_file(&(temp_fname.clone() + "_encrypted_combined"));
+        let mut sizes: Vec<usize> = Vec::new();
+        let mut offset_from_start = 0;
+        for in_path in in_paths.iter(){
+            Shards::stage_compress(in_path, &mut f_compressed);
+            let size = Shards::stage_encrypt(key, &mut f_compressed, &mut f_encrypted);
+            sizes.push(size as usize);
+            crate::util::copy_file_section(&mut f_encrypted, &mut f_encrypted_combined, 0, offset_from_start, size).unwrap();
+            offset_from_start += size;
         }
-        let rs_encoder = crate::reed_solomon::RSEnoder::new();
-        rs_encoder.encode_file(&mut temp_file_encrypt, &mut temp_shard_files);
-        temp_file_encrypt.seek(SeekFrom::Start(0)).expect("Seek error");
-        temp_file_encrypt.set_len(0).unwrap(); // try to not actually write anything to disk
-        let _ = remove_file(temp_path_encrypt);
+        let _ = remove_file(p_compressed);
+        let _ = remove_file(p_encrypted);
+
+        let mut p_shards: Vec<PathBuf> = Vec::new();
+        let mut f_shards: Vec<File> = Vec::new();
+        self.stage_encode(&mut f_encrypted_combined, &temp_fname, &mut p_shards, &mut f_shards);
+        let _ = remove_file(p_encrypted_combined);
 
         // Move to store folder
-        let shard_hashes = temp_shard_files
+        let shard_hashes = f_shards
             .drain(..)
             .enumerate()
             .map(|(idx, mut f)| {
@@ -313,29 +301,85 @@ impl Shards {
                 drop(f);
                 self.delete(&hash);
                 let store_path = Path::new(&self.account_path).join("store/").join(hash.clone());
-                std::fs::rename(&temp_shard_paths[idx], &store_path).expect(&format!(
+                std::fs::rename(&p_shards[idx], &store_path).expect(&format!(
                     "Failed to move staging shard file.  From {:?} \nTo: {:?}\nSync file{:?}",
-                    temp_shard_paths[idx], store_path, in_paths
+                    p_shards[idx], store_path, in_paths
                 ));
                 self.init_shard(0, hash.clone());
                 hash
             })
             .collect();
 
-        (size as usize, shard_hashes)
+        (sizes, shard_hashes)
+    }
+    
+    /// Stage compress
+    fn stage_compress(from: &PathBuf, to: &mut File) {
+        let f_in = File::open(from).expect("Failed to open path while staging shard");
+        crate::compress::Compress::compress_file(&f_in, to);
+    }
+
+    /// Stage encrypt
+    ///
+    /// Return size of resulting file
+    fn stage_encrypt(key: &Crypto, from: &mut File, to: &mut File) -> u64 {
+        from.seek(SeekFrom::Start(0)).expect("Seek error");
+        key.encrypt_file(from, to);
+        let size = to.seek(SeekFrom::End(0)).expect("Seek error");
+        to.seek(SeekFrom::Start(0)).expect("Seek error");
+        from.seek(SeekFrom::Start(0)).expect("Seek error");
+        from.set_len(0).unwrap(); // try to not actually write anything to disk
+        size
+    }
+
+    /// Stage RS encode
+    fn stage_encode(&self, from: &mut File, temp_fname: &String, shard_paths: &mut Vec<PathBuf>, shard_files: &mut Vec<File>) {
+        from.seek(SeekFrom::Start(0)).expect("Seek error");
+        for i in 0..(crate::tune::DATA_SHARDS + crate::tune::PARITY_SHARDS) {
+            let temp_shard_f_name = temp_fname.clone() + "_" + &i.to_string();
+            let (temp_shard_path, temp_shard_file) = self.temp_io_file(&temp_shard_f_name);
+            shard_paths.push(temp_shard_path);
+            shard_files.push(temp_shard_file);
+        }
+        let rs_encoder = crate::reed_solomon::RSEnoder::new();
+        rs_encoder.encode_file(from, shard_files);
+        from.seek(SeekFrom::Start(0)).expect("Seek error");
+        from.set_len(0).unwrap(); // try to not actually write anything to disk
     }
 
     /// Checkout a single "blob"
     ///
-    /// Decode shards, decrypt, decompres, and copy output to sync folder.
-    /// All based on file streaming so should be able to checkout huge files.
+    /// Decode shards, decrypt, decompress, and copy output to sync folder.
+    /// All based on file streaming so should be able to checkout huge files without RAM issues.
     pub fn checkout(&mut self, hash: String, shard_hashes: Vec<String>, size_paths: Vec<(u64, Vec<PathBuf>)>, key: &Crypto) {
         let total_size: u64 = size_paths.iter().map(|(s,_)| s).sum();
         trace!("Checking out {}", hash);
         let temp_folder = Path::new(&self.account_path).join("temp");
         create_dir_all(&temp_folder).unwrap();
+        let (_, mut file_temp) = self.temp_io_file(&(hash.clone() + "_temp"));
 
-        // RS-decode
+        let (_, mut file_decoded) = self.temp_io_file(&(hash.clone() + "_decoded"));
+        self.checkout_decode(&hash, &shard_hashes, total_size, &mut file_decoded);
+        let mut offset_from_start = 0;
+        for (_idx, (size, out_paths)) in size_paths.iter().enumerate(){
+            let (path_out, mut file_out) = self.temp_io_file(&(hash.clone() + "_out"));
+            if let Err(e) = crate::util::copy_file_section(&mut file_decoded, &mut file_out, offset_from_start, 0, *size){
+                error!("Error checking out files. Error: {:?}\nBlob: {:?}\nFiles: {:?}", e, hash, out_paths);
+                offset_from_start += size;
+                continue;
+            }
+            offset_from_start += size;
+            Shards::checkout_decrypt(key, &mut file_out, &mut file_temp);
+            Shards::checkout_decompress(&mut file_temp, &mut file_out);
+            // TODO this hash breaks for multiple files per blob.  Hash all files together?
+            assert!(crate::util::sha256_file(&file_out) == hash);  
+            drop(file_out);
+            self.checkout_copy_to_outpaths(&path_out, out_paths, &hash);
+        }
+    }
+    
+    /// RS decode
+    fn checkout_decode(&mut self, hash: &String, shard_hashes: &Vec<String>, total_size: u64, file_out: &mut File) {
         let rs_encoder = crate::reed_solomon::RSEnoder::new();
         let mut shard_files: Vec<Option<File>> = Vec::new();
         for shard_hash in shard_hashes {
@@ -354,47 +398,26 @@ impl Shards {
             let shard_path = Path::new(&self.account_path).join(String::from("store/") + &shard_hash);
             shard_files.push(Some(File::open(shard_path).unwrap()));
         }
-        let (temp_path_decoded, mut temp_file_decoded) = self.temp_io_file(&(hash.clone() + "_decoded"));
-        rs_encoder.decode_file(&mut shard_files, &mut temp_file_decoded);
-        temp_file_decoded.set_len(total_size as u64).unwrap();
-        temp_file_decoded.seek(SeekFrom::Start(0)).expect("Seek error");
+        rs_encoder.decode_file(&mut shard_files, file_out);
+        file_out.set_len(total_size).unwrap();
+        file_out.seek(SeekFrom::Start(0)).expect("Seek error");
+    }
 
-        // Decrypt
-        let (temp_path_decrypt, mut temp_file_decrypt) = self.temp_io_file(&(hash.clone() + "_decrypt"));
-        key.decrypt_file(&mut temp_file_decoded, &mut temp_file_decrypt);
-        temp_file_decrypt.seek(SeekFrom::Start(0)).expect("Seek error");
-        temp_file_decoded.seek(SeekFrom::Start(0)).expect("Seek error");
-        temp_file_decoded.set_len(0).unwrap(); // try to not actually write anything to disk
-        let _ = remove_file(temp_path_decoded);
+    /// Decrypt
+    fn checkout_decrypt(key: &Crypto, from: &mut File, to: &mut File) {
+        from.seek(SeekFrom::Start(0)).expect("Seek error");
+        key.decrypt_file(from, to);
+        from.seek(SeekFrom::Start(0)).expect("Seek error");
+        from.set_len(0).unwrap(); // try to not actually write anything to disk
+    }
 
-        // Decompress
-        let (temp_path_decompressed, mut temp_file_decompressed) = self.temp_io_file(&(hash.clone() + "_decompressed"));
-        crate::compress::Compress::decompress_file(&temp_file_decrypt, &mut temp_file_decompressed);
-        temp_file_decompressed.seek(SeekFrom::Start(0)).expect("Seek error");
-        temp_file_decrypt.seek(SeekFrom::Start(0)).expect("Seek error");
-        temp_file_decrypt.set_len(0).unwrap(); // try to not actually write anything to disk
-        let _ = remove_file(temp_path_decrypt);
-
-        assert!(crate::util::sha256_file(&temp_file_decompressed) == hash);
-
-        if size_paths.len() == 1 {
-            self.checkout_copy_to_outpaths(&temp_path_decompressed, &size_paths[0].1, &hash);
-        }
-        else {
-            let mut offset_from_start = 0;
-            for (idx, (size, out_paths)) in size_paths.iter().enumerate(){
-                let temp_fname = format!("{}_{}", hash, idx);
-                let (temp_path, mut temp_file) = self.temp_io_file(&temp_fname);
-                if let Err(e) = crate::util::copy_file_section(&mut temp_file_decompressed, &mut temp_file, offset_from_start, 0, *size){
-                    error!("Error checking out files. Error: {:?}\nBlob: {:?}\nFiles: {:?}", e, hash, out_paths);
-                    offset_from_start += size;
-                    continue;
-                }
-                drop(temp_file);
-                self.checkout_copy_to_outpaths(&temp_path, out_paths, &hash);
-                offset_from_start += size;
-            }
-        }
+    /// Decompress
+    fn checkout_decompress(from: &mut File, to: &mut File) {
+        from.seek(SeekFrom::Start(0)).expect("Seek error");
+        crate::compress::Compress::decompress_file(from, to);
+        to.seek(SeekFrom::Start(0)).expect("Seek error");
+        from.seek(SeekFrom::Start(0)).expect("Seek error");
+        from.set_len(0).unwrap(); // try to not actually write anything to disk
     }
 
     /// Copy/Move reconstructed blob to output path(s)
@@ -688,8 +711,8 @@ mod test {
         let mut base = Fixture::new("stage_checkout_normal");
         let mut in_paths: Vec<PathBuf> = Vec::new();
         in_paths.push(base.p_in.clone());
-        let (f_size, shard_hashes) = base.shards.stage(&in_paths, &base.key);
-        base.checkout_compare(f_size, shard_hashes);
+        let (f_sizes, shard_hashes) = base.shards.stage(&in_paths, &base.key);
+        base.checkout_compare(f_sizes[0], shard_hashes);
         let p = base.p.clone();
         drop(base);
         remove_dir_all(&p).unwrap();
@@ -701,12 +724,12 @@ mod test {
         let mut base = Fixture::new("stage_checkout_missing_shard");
         let mut in_paths: Vec<PathBuf> = Vec::new();
         in_paths.push(base.p_in.clone());
-        let (f_size, mut shard_hashes) = base.shards.stage(&in_paths, &base.key);
+        let (f_sizes, mut shard_hashes) = base.shards.stage(&in_paths, &base.key);
 
         // incorrect shard hash that doesn't exist
         shard_hashes[0] = String::from("1234");
 
-        base.checkout_compare(f_size, shard_hashes);
+        base.checkout_compare(f_sizes[0], shard_hashes);
         let p = base.p.clone();
         drop(base);
         remove_dir_all(&p).unwrap();
@@ -718,7 +741,7 @@ mod test {
         let mut base = Fixture::new("stage_checkout_corrupt_shard");
         let mut in_paths: Vec<PathBuf> = Vec::new();
         in_paths.push(base.p_in.clone());
-        let (f_size, shard_hashes) = base.shards.stage(&in_paths, &base.key);
+        let (f_sizes, shard_hashes) = base.shards.stage(&in_paths, &base.key);
 
         // write incorrect contents to shard
         base.shards.flush_all();
@@ -726,7 +749,7 @@ mod test {
         info!("{:?}", &p_shard);
         write(p_shard, "incorrect_contents_oasdsdkjf").unwrap();
 
-        base.checkout_compare(f_size, shard_hashes);
+        base.checkout_compare(f_sizes[0], shard_hashes);
         let p = base.p.clone();
         drop(base);
         remove_dir_all(&p).unwrap();
