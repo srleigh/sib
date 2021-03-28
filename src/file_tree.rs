@@ -13,6 +13,7 @@ pub struct FileTree {
     pub blobs: HashMap<String, BlobEntry>, // key: hash of decompressed file
 }
 
+/// One BlobEntry can reproduce one or more files
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct BlobEntry {
     pub shards: Vec<ShardHash>,               // All shards that make up this file

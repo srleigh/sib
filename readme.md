@@ -67,11 +67,12 @@ $ tc qdisc del dev lo root netem
 [ ] setup real relay peer on holtzner vps? 
 [ ] release with GPL-3/MIT?
 [ ] fix ignored tests
-[ ] split file tree in to list of shards and encrypt the rest
  B
+[ ] split file tree in to list of shards and encrypt the rest
 [ ] collect stats on peers (eg. uptime)
 [ ] auto-switch peers if low uptime
 [ ] verify outputs redundancy calculation to cli
+    [ ] give user estimation on likelihood of total file loss
 [ ] cli searches for local peers if no ip/port provided
     [ ] save found peers somewhere so next time is fast
 [ ] integration tests
@@ -84,6 +85,7 @@ $ tc qdisc del dev lo root netem
 [ ] Checkout should not overwrite local changes (make copy with slightly different name)
 [ ] RAM usage for staging spikes to approx largest staged file size
     Not that critical because only happens very shortly, but often we want to upload files larger than available RAM
+    Probably issue is in encryption/decryption
  C
 [ ] peers restart syncing an upload if server is reset
     [ ] sync command that downloads any missing shards
@@ -97,9 +99,7 @@ $ tc qdisc del dev lo root netem
 [ ] sha256 calculations are expensive and it seems like we maybe do too many
 [ ] automatic download
 [ ] gui
-[ ] small files are really space inefficient
 [ ] update program automatically
-[ ] give user estimation on likelihood of total file loss
 [ ] write log to circular file
 [ ] ipv6
 [ ] test on mac/pi?
@@ -120,6 +120,7 @@ $ tc qdisc del dev lo root netem
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] small files are really space inefficient
 [x] upload/download cli output chunks in MB, not chunks
 [x] no shard verification repeats from server, only repeats from cli
 [x] fix broken test (probably broken only on WSL)

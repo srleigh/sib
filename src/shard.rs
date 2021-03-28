@@ -380,16 +380,11 @@ impl Shards {
             drop(file_out);
             self.checkout_copy_to_outpaths(&path_out, out_paths, &hash);
         }
-        if file_hashes.len() == 1 {
-            assert!(file_hashes[0] == hash);  
-        }
-        else {
-            let blob_hash = crate::util::sha256_strings(&file_hashes);
-            assert!(blob_hash == hash);  
-        }
+        let blob_hash = crate::util::sha256_strings(&file_hashes);
+        assert!(blob_hash == hash);  
     }
     
-    /// RS decode
+    /// Checkout RS decoding step
     fn checkout_decode(&mut self, hash: &String, shard_hashes: &Vec<String>, total_size: u64, file_out: &mut File) {
         let rs_encoder = crate::reed_solomon::RSEnoder::new();
         let mut shard_files: Vec<Option<File>> = Vec::new();
@@ -414,7 +409,7 @@ impl Shards {
         file_out.seek(SeekFrom::Start(0)).expect("Seek error");
     }
 
-    /// Checkout decrypt
+    /// Checkout decryption step
     fn checkout_decrypt(key: &Crypto, from: &mut File, to: &mut File) {
         from.seek(SeekFrom::Start(0)).unwrap();
         to.seek(SeekFrom::Start(0)).unwrap();
@@ -424,7 +419,7 @@ impl Shards {
         from.set_len(0).unwrap(); // try to not actually write anything to disk
     }
 
-    /// Checkout decompress
+    /// Checkout decompression step
     fn checkout_decompress(from: &mut File, to: &mut File) {
         from.seek(SeekFrom::Start(0)).unwrap();
         to.seek(SeekFrom::Start(0)).unwrap();
@@ -710,6 +705,9 @@ mod test {
             let mut out_paths :Vec<PathBuf> = Vec::new();
             out_paths.push(PathBuf::from("test.txt"));
             let hash = sha256_file(&File::open(&self.p_in).unwrap());
+            let mut hash_vec: Vec<String> = Vec::new();
+            hash_vec.push(hash);
+            let hash = sha256_strings(&hash_vec);
             remove_file(&self.p_in).unwrap();
 
             let mut size_paths: Vec<(u64, Vec<PathBuf>)> = Vec::new();

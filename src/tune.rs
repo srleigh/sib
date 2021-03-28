@@ -21,3 +21,7 @@ pub const MAX_ENCODING_SECTION_SIZE: usize = MAX_ENCODING_SHARD_SIZE * DATA_SHAR
 
 /// Number of chunk requests in flight before peer is considered congested
 pub const NUM_REQUESTS_CONGESTED: u32 = 500;
+
+/// Files will be concatenated together until they reach this size before encoding.
+/// This reduces fractional overhead of storing many small files.
+pub const MIN_ENCODING_BYTES: u64 = 1024 * 1024 * 8;

@@ -135,47 +135,77 @@ impl LocalFS {
     /// Prepare all files in sib folder for uploading to peers
     ///
     /// Returns resulting head file
+    // TODO this is a beast of a function
     fn stage(mut shards: Shards, account_path: &Path, peer_num: String, key: Arc<Crypto>) -> Head {
+        use std::io::{Seek, SeekFrom};
         let sync_path = account_path.parent().unwrap().parent().unwrap();
         let sib_path = Path::new(account_path.parent().unwrap());
         let store_path = Path::new(&account_path).join("store");
         std::fs::create_dir_all(&store_path).expect("Failed to create store folder");
 
-        // Hash all files in souce folder
-        let all_file_hashes: Vec<(String, PathBuf)> = walkdir::WalkDir::new(sync_path)
-            .into_iter()
-            .filter_map(Result::ok)
-            .filter(|x| !x.path().is_dir())
-            .filter(|x| !x.path().starts_with(&sib_path)) // ignore all files in .sib folder
-            .map(|x| {
-                let file = File::open(x.path()).expect("Failed to read path while staging shard");
-                (crate::util::sha256_file(&file), PathBuf::from(x.path()))
-            })
-            .collect();
-
-        // Find all files with duplicate hashes
+        // Hash all files in source folder and remove duplicates
         let mut all_hashes_no_dupe: HashMap<String, Vec<PathBuf>> = HashMap::new();
-        for (hash, path) in all_file_hashes {
+        let mut hashes_size: Vec<(u64, String)> = Vec::new();
+        for entry in walkdir::WalkDir::new(sync_path).into_iter().filter_map(Result::ok) {
+            if entry.path().is_dir(){
+                continue;
+            }
+            if entry.path().starts_with(&sib_path){
+                continue;  // ignore all files in .sib folder
+            }
+            let mut file = match File::open(entry.path()){
+                Ok(f) => f,
+                Err(e) => {
+                    error!("Failed to read path while staging.  Skipping.\nPath: {:?}\nError: {:?}", entry.path(), e);
+                    continue;
+                }
+            };
+            let hash = crate::util::sha256_file(&file);
+            let path = PathBuf::from(entry.path());
             if let Some(paths) = all_hashes_no_dupe.get_mut(&hash) {
                 paths.push(path);
             } else {
-                all_hashes_no_dupe.insert(hash, vec![path; 1]);
+                all_hashes_no_dupe.insert(hash.clone(), vec![path; 1]);
+                let size = file.seek(SeekFrom::End(0)).unwrap();
+                hashes_size.push((size, hash));
             }
         }
+        hashes_size.sort_by(|a,b| a.0.cmp(&b.0));
 
         // Stage one file of each hash (compress, encrypt, encode)
         let mut file_tree = FileTree::new();
-        for (hash, paths) in all_hashes_no_dupe.drain() {
+        loop {
+            // Collect enough files to meet MIN_ENCODING_BYTES
+            let mut tot_size = 0_u64;
+            let mut hashes: Vec<String> = Vec::new();
             let mut in_paths: Vec<PathBuf> = Vec::new();
-            in_paths.push(paths[0].clone());
-            let (sizes, shard_hashes) = shards.stage(&in_paths, &key);
-            trace!("{:?}, {:?}", sizes, shard_hashes);
-            let relative_paths = paths
-                .iter()
-                .map(|p| PathBuf::from(p.strip_prefix(sync_path).expect("Failed to find root source path")))
-                .collect();
             let mut size_paths: Vec<(u64, Vec<PathBuf>)> = Vec::new();
-            size_paths.push((sizes[0] as u64, relative_paths));
+            loop{
+                let (size, hash) = match hashes_size.pop(){
+                    Some(x) => x,
+                    None => {break;}
+                };
+                tot_size+=size;
+                let paths = all_hashes_no_dupe.remove(&hash).unwrap();
+                in_paths.push(paths[0].clone());
+                hashes.push(hash);
+                let relative_paths = paths
+                    .iter()
+                    .map(|p| PathBuf::from(p.strip_prefix(sync_path).expect("Failed to find root source path")))
+                    .collect();
+                size_paths.push((0_u64, relative_paths));
+                if tot_size > crate::tune::MIN_ENCODING_BYTES {
+                    break;
+                }
+            }
+            if tot_size == 0 {
+                break;
+            }
+            let (sizes, shard_hashes) = shards.stage(&in_paths, &key);
+            for (idx, s) in sizes.iter().enumerate(){
+                size_paths[idx].0 = *s as u64;
+            }
+            let hash = crate::util::sha256_strings(&hashes);
             let entry = BlobEntry { shards: shard_hashes, size_paths};
             file_tree.blobs.insert(hash, entry);
         }
