@@ -30,6 +30,15 @@ pub fn sha256_hash(data: &[u8]) -> String {
     hex::encode(result_arr)
 }
 
+pub fn sha256_strings(strs: &Vec<String>) -> String {
+    let mut hasher = Sha256::new();
+    for s in strs{
+        hasher.update(s);
+    }
+    let result_arr: [u8; 32] = hasher.finalize().try_into().expect("Could not compute file hash");
+    hex::encode(result_arr)
+}
+
 /// Convert and string to a vector of bool
 ///
 /// Useful for shard configuration.
@@ -118,15 +127,13 @@ pub fn copy_file_section(from: &mut File, to: &mut File, offset_from: u64, offse
     let mut total_bytes_written = 0_u64;
     loop {
         let bytes_read = from.read(&mut buf)?;
-        let bytes_written = to.write(&buf[0..bytes_read])?;
-        if bytes_written != bytes_read{
-            return Err(Error::new(ErrorKind::Other, "Bytes written not equal to bytes read"));
+        let bytes_to_write = std::cmp::min(size-total_bytes_written, bytes_read as u64) as usize;
+        let bytes_written = to.write(&buf[0..bytes_to_write])?;
+        if bytes_written != bytes_to_write{
+            return Err(Error::new(ErrorKind::Other, "Could not write enough bytes to file"));
         }
-        total_bytes_written += bytes_read as u64;
+        total_bytes_written += bytes_written as u64;
         if total_bytes_written == size {
-            return Ok(());
-        }else if total_bytes_written > size {
-            to.set_len(size)?;
             return Ok(());
         } else if bytes_read == 0 {
             return Err(Error::new(ErrorKind::Other, "Could not read enough bytes from source file"));

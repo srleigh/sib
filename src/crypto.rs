@@ -33,6 +33,7 @@ impl Crypto {
         }
     }
 
+    // TODO this loads full file into RAM?
     pub fn encrypt_file(&self, f_in: &mut File, f_out: &mut File) {
         let mut data = Vec::new();
         f_in.read_to_end(&mut data).unwrap();
@@ -46,6 +47,7 @@ impl Crypto {
         f_out.write_all(&data).unwrap();
     }
 
+    // TODO this loads full file into RAM?
     pub fn decrypt_file(&self, f_in: &mut File, f_out: &mut File) {
         let mut data = Vec::new();
         f_in.read_to_end(&mut data).unwrap();

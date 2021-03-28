@@ -315,6 +315,8 @@ impl Shards {
     
     /// Stage compress
     fn stage_compress(from: &PathBuf, to: &mut File) {
+        to.seek(SeekFrom::Start(0)).unwrap();
+        to.set_len(0).unwrap();
         let f_in = File::open(from).expect("Failed to open path while staging shard");
         crate::compress::Compress::compress_file(&f_in, to);
     }
@@ -323,18 +325,20 @@ impl Shards {
     ///
     /// Return size of resulting file
     fn stage_encrypt(key: &Crypto, from: &mut File, to: &mut File) -> u64 {
-        from.seek(SeekFrom::Start(0)).expect("Seek error");
+        from.seek(SeekFrom::Start(0)).unwrap();
+        to.seek(SeekFrom::Start(0)).unwrap();
+        to.set_len(0).unwrap();
         key.encrypt_file(from, to);
-        let size = to.seek(SeekFrom::End(0)).expect("Seek error");
-        to.seek(SeekFrom::Start(0)).expect("Seek error");
-        from.seek(SeekFrom::Start(0)).expect("Seek error");
+        let size = to.seek(SeekFrom::End(0)).unwrap();
+        to.seek(SeekFrom::Start(0)).unwrap();
+        from.seek(SeekFrom::Start(0)).unwrap();
         from.set_len(0).unwrap(); // try to not actually write anything to disk
         size
     }
 
     /// Stage RS encode
     fn stage_encode(&self, from: &mut File, temp_fname: &String, shard_paths: &mut Vec<PathBuf>, shard_files: &mut Vec<File>) {
-        from.seek(SeekFrom::Start(0)).expect("Seek error");
+        from.seek(SeekFrom::Start(0)).unwrap();
         for i in 0..(crate::tune::DATA_SHARDS + crate::tune::PARITY_SHARDS) {
             let temp_shard_f_name = temp_fname.clone() + "_" + &i.to_string();
             let (temp_shard_path, temp_shard_file) = self.temp_io_file(&temp_shard_f_name);
@@ -343,7 +347,7 @@ impl Shards {
         }
         let rs_encoder = crate::reed_solomon::RSEnoder::new();
         rs_encoder.encode_file(from, shard_files);
-        from.seek(SeekFrom::Start(0)).expect("Seek error");
+        from.seek(SeekFrom::Start(0)).unwrap();
         from.set_len(0).unwrap(); // try to not actually write anything to disk
     }
 
@@ -361,6 +365,7 @@ impl Shards {
         let (_, mut file_decoded) = self.temp_io_file(&(hash.clone() + "_decoded"));
         self.checkout_decode(&hash, &shard_hashes, total_size, &mut file_decoded);
         let mut offset_from_start = 0;
+        let mut file_hashes: Vec<String> = Vec::new();
         for (_idx, (size, out_paths)) in size_paths.iter().enumerate(){
             let (path_out, mut file_out) = self.temp_io_file(&(hash.clone() + "_out"));
             if let Err(e) = crate::util::copy_file_section(&mut file_decoded, &mut file_out, offset_from_start, 0, *size){
@@ -371,10 +376,16 @@ impl Shards {
             offset_from_start += size;
             Shards::checkout_decrypt(key, &mut file_out, &mut file_temp);
             Shards::checkout_decompress(&mut file_temp, &mut file_out);
-            // TODO this hash breaks for multiple files per blob.  Hash all files together?
-            assert!(crate::util::sha256_file(&file_out) == hash);  
+            file_hashes.push(crate::util::sha256_file(&file_out));
             drop(file_out);
             self.checkout_copy_to_outpaths(&path_out, out_paths, &hash);
+        }
+        if file_hashes.len() == 1 {
+            assert!(file_hashes[0] == hash);  
+        }
+        else {
+            let blob_hash = crate::util::sha256_strings(&file_hashes);
+            assert!(blob_hash == hash);  
         }
     }
     
@@ -403,20 +414,24 @@ impl Shards {
         file_out.seek(SeekFrom::Start(0)).expect("Seek error");
     }
 
-    /// Decrypt
+    /// Checkout decrypt
     fn checkout_decrypt(key: &Crypto, from: &mut File, to: &mut File) {
-        from.seek(SeekFrom::Start(0)).expect("Seek error");
+        from.seek(SeekFrom::Start(0)).unwrap();
+        to.seek(SeekFrom::Start(0)).unwrap();
+        to.set_len(0).unwrap();
         key.decrypt_file(from, to);
-        from.seek(SeekFrom::Start(0)).expect("Seek error");
+        from.seek(SeekFrom::Start(0)).unwrap();
         from.set_len(0).unwrap(); // try to not actually write anything to disk
     }
 
-    /// Decompress
+    /// Checkout decompress
     fn checkout_decompress(from: &mut File, to: &mut File) {
-        from.seek(SeekFrom::Start(0)).expect("Seek error");
+        from.seek(SeekFrom::Start(0)).unwrap();
+        to.seek(SeekFrom::Start(0)).unwrap();
+        to.set_len(0).unwrap();
         crate::compress::Compress::decompress_file(from, to);
-        to.seek(SeekFrom::Start(0)).expect("Seek error");
-        from.seek(SeekFrom::Start(0)).expect("Seek error");
+        to.seek(SeekFrom::Start(0)).unwrap();
+        from.seek(SeekFrom::Start(0)).unwrap();
         from.set_len(0).unwrap(); // try to not actually write anything to disk
     }
 
@@ -750,6 +765,45 @@ mod test {
         write(p_shard, "incorrect_contents_oasdsdkjf").unwrap();
 
         base.checkout_compare(f_sizes[0], shard_hashes);
+        let p = base.p.clone();
+        drop(base);
+        remove_dir_all(&p).unwrap();
+        Ok(())
+    }
+
+    /// Stage and checkout multiple files combined into one blob
+    #[test]
+    fn stage_checkout_multi_file() -> Result<(), Box<dyn Error>> {
+        let mut base = Fixture::new("stage_checkout_multi_file");
+        let mut in_paths: Vec<PathBuf> = Vec::new();
+        in_paths.push(base.p_in.clone());
+        let p_in2 = Path::new(&base.p).join("sync/test2.txt");
+        write_random_file(&p_in2, 1.0);
+        let p_in_compare2 = Path::new(&base.p).join("compare/test2.txt");
+        copy(&p_in2, &p_in_compare2).unwrap();
+        in_paths.push(p_in2.clone());
+
+        let (f_sizes, shard_hashes) = base.shards.stage(&in_paths, &base.key);
+
+        let mut out_paths :Vec<PathBuf> = Vec::new();
+        out_paths.push(PathBuf::from("test.txt"));
+        let mut out_paths2 :Vec<PathBuf> = Vec::new();
+        out_paths2.push(PathBuf::from("test2.txt"));
+        let hash = sha256_file(&File::open(&base.p_in).unwrap());
+        let hash2 = sha256_file(&File::open(&p_in2).unwrap());
+        let mut hashes: Vec<String> = Vec::new();
+        hashes.push(hash);
+        hashes.push(hash2);
+        let blob_hash = sha256_strings(&hashes);
+        remove_file(&base.p_in).unwrap();
+
+        let mut size_paths: Vec<(u64, Vec<PathBuf>)> = Vec::new();
+        size_paths.push((f_sizes[0] as u64, out_paths));
+        size_paths.push((f_sizes[1] as u64, out_paths2));
+        base.shards.checkout(blob_hash, shard_hashes, size_paths, &base.key);
+        base.shards.flush_all();
+        tree_compare(base.p_in.parent().unwrap(), base.p_in_compare.parent().unwrap());
+
         let p = base.p.clone();
         drop(base);
         remove_dir_all(&p).unwrap();
