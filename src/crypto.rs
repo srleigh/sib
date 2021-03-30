@@ -33,32 +33,59 @@ impl Crypto {
         }
     }
 
-    // TODO this loads full file into RAM?
     pub fn encrypt_file(&self, f_in: &mut File, f_out: &mut File) {
-        let mut data = Vec::new();
-        f_in.read_to_end(&mut data).unwrap();
-        let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; // TODO this is bad
-        let best_nonce = Nonce::assume_unique_for_key(nonce);
-        let additional_data = Aad::empty();
-        let _output_size = self
-            .key_encrypt
-            .seal_in_place_append_tag(best_nonce, additional_data, &mut data)
-            .unwrap();
-        f_out.write_all(&data).unwrap();
+        let mut data = [0_u8; crate::tune::MAX_ENCRYPTION_BYTES];
+        loop{
+            let bytes_read = match f_in.read(&mut data[..]){
+                Ok(b) => b,
+                Err(e) => {
+                    error!("Error encrypting file.\nError: {:?}", e);
+                    return;
+                }
+            };
+            if bytes_read == 0 {
+                break;
+            }
+            let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; // TODO this is bad
+            let best_nonce = Nonce::assume_unique_for_key(nonce);
+            let additional_data = Aad::empty();
+            let tag = match self.key_encrypt
+                .seal_in_place_separate_tag(best_nonce, additional_data, &mut data[0..bytes_read]) {
+                Ok(t) => t,
+                Err(_) => {
+                    error!("Error encrypting file");
+                    return;
+                }
+            };
+            f_out.write(&data[0..bytes_read]).unwrap();
+            f_out.write(tag.as_ref()).unwrap();
+        }
     }
 
-    // TODO this loads full file into RAM?
     pub fn decrypt_file(&self, f_in: &mut File, f_out: &mut File) {
-        let mut data = Vec::new();
-        f_in.read_to_end(&mut data).unwrap();
-        let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; // TODO this is bad
-        let best_nonce = Nonce::assume_unique_for_key(nonce);
-        let additional_data = Aad::empty();
-        let decrypted = self
-            .key_encrypt
-            .open_in_place(best_nonce, additional_data, &mut data)
-            .unwrap();
-        f_out.write_all(&decrypted).unwrap();
+        let tag_len = self.key_encrypt.algorithm().tag_len();
+        const TAG_LEN: usize = 16;
+        assert!(tag_len == TAG_LEN);
+        let mut data = [0_u8; crate::tune::MAX_ENCRYPTION_BYTES + TAG_LEN];
+        loop{
+            let bytes_read = match f_in.read(&mut data[..]){
+                Ok(b) => b,
+                Err(e) => {
+                    error!("Error encrypting file.\nError: {:?}", e);
+                    return;
+                }
+            };
+            if bytes_read == 0 {
+                break;
+            }
+            let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; // TODO this is bad
+            let best_nonce = Nonce::assume_unique_for_key(nonce);
+            let additional_data = Aad::empty();
+            let _ = self
+                .key_encrypt
+                .open_in_place(best_nonce, additional_data, &mut data[0..bytes_read]).unwrap();
+            f_out.write(&data[0..bytes_read - tag_len]).unwrap();
+        }
     }
 
     fn derive_seed(password: &str) -> [u8; 32] {
@@ -147,6 +174,7 @@ mod test {
         init_logger();
         let mut test_path = std::env::current_dir()?;
         test_path.push("test_encrypt_decrypt");
+        let _ = remove_dir_all(&test_path);
         let test_path_in = Path::new(&test_path).join("in.txt");
         let test_path_temp = Path::new(&test_path).join("temp.encrypt");
         let test_path_out = Path::new(&test_path).join("out.txt");
@@ -179,6 +207,7 @@ mod test {
         let mut data_in = Vec::new();
         test_file_in.seek(SeekFrom::Start(0))?;
         test_file_in.read_to_end(&mut data_in)?;
+        assert_eq!(data_in.len(), data_out.len());
         assert_eq!(data_in, data_out);
 
         let _ = remove_dir_all(test_path);

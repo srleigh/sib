@@ -83,9 +83,6 @@ $ tc qdisc del dev lo root netem
     [ ] verify
 [ ] STUN server.  (Use irc channel as backup STUN signal server?)
 [ ] Checkout should not overwrite local changes (make copy with slightly different name)
-[ ] RAM usage for staging spikes to approx largest staged file size
-    Not that critical because only happens very shortly, but often we want to upload files larger than available RAM
-    Probably issue is in encryption/decryption
  C
 [ ] peers restart syncing an upload if server is reset
     [ ] sync command that downloads any missing shards
@@ -120,6 +117,9 @@ $ tc qdisc del dev lo root netem
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] RAM usage for staging spikes to approx largest staged file size
+    Not that critical because only happens very shortly, but often we want to upload files larger than available RAM
+    Probably issue is in encryption/decryption
 [x] small files are really space inefficient
 [x] upload/download cli output chunks in MB, not chunks
 [x] no shard verification repeats from server, only repeats from cli

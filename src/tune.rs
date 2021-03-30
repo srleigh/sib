@@ -14,7 +14,7 @@ pub const NUM_SHARDS: usize = DATA_SHARDS + PARITY_SHARDS;
 
 /// Only encode/decode shards of max this size.  Any larger shards will be encoded/decoded in multiple
 /// steps to reduce RAM usage. [bytes]
-pub const MAX_ENCODING_SHARD_SIZE: usize = 1024 * 10;
+pub const MAX_ENCODING_SHARD_SIZE: usize = 1024 * 8;
 
 /// Max bytes of a file to encode/decode at once (to save RAM).
 pub const MAX_ENCODING_SECTION_SIZE: usize = MAX_ENCODING_SHARD_SIZE * DATA_SHARDS;
@@ -25,3 +25,7 @@ pub const NUM_REQUESTS_CONGESTED: u32 = 500;
 /// Files will be concatenated together until they reach this size before encoding.
 /// This reduces fractional overhead of storing many small files.
 pub const MIN_ENCODING_BYTES: u64 = 1024 * 1024 * 8;
+
+/// Max amount of data to encrypt/decrypt at once.
+/// RAM usage during encryption/decryption will be about this many bytes.
+pub const MAX_ENCRYPTION_BYTES: usize = 1024 * 1024;
