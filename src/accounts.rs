@@ -228,7 +228,7 @@ impl Accounts {
         congested_peers: &Vec<PeerKey>,
     ) -> Option<(RequestChunk, RequestBy, AccountKey)> {
         for (account_id, account) in self.accounts.iter_mut() {
-            let next_download = account.get_next_download(peer_num, congested_peers);
+            let next_download = account.get_next_download(peer_num, congested_peers, &account_id);
             if let Some((chunk, request_by)) = next_download {
                 return Some((chunk, request_by, account_id.clone()));
             }
@@ -444,10 +444,11 @@ impl Account {
         &mut self,
         peer_num: &str,
         congested_peers: &Vec<PeerKey>,
+        account: &str,
     ) -> Option<(RequestChunk, RequestBy)> {
         let my_shards = self.get_shards(peer_num);
         let congested_shards = {
-            let mut shards = string_to_vec_bool("00000000");
+            let mut shards: Vec<bool> = vec![false;8];
             for p in congested_peers.iter() {
                 let peer_shards = self.get_shards(p);
                 vec_bool_or(&mut shards, &peer_shards);
@@ -455,7 +456,7 @@ impl Account {
             shards
         };
         self.local_fs
-            .get_next_download(&my_shards, congested_peers, &congested_shards)
+            .get_next_download(&my_shards, congested_peers, &congested_shards, account)
     }
 
     pub fn set_verified_peer(&mut self, peer_num: PeerKey, verified: (i64, i64)) {
