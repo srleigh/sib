@@ -64,12 +64,11 @@ $ tc qdisc del dev lo root netem
 
 #### Todo
  A
-[ ] rename to ScatterByte or Baskets
+[ ] rename project to Baskets
 [ ] setup real relay peer on holtzner vps? 
 [ ] release with MIT?
 [ ] fix ignored tests
  B
-[ ] split file tree in to list of shards and encrypt the rest
 [ ] collect stats on peers (eg. uptime)
 [ ] auto-switch peers if low uptime
 [ ] verify outputs redundancy calculation to cli
@@ -118,6 +117,7 @@ $ tc qdisc del dev lo root netem
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] split file tree in to list of shards and encrypt the rest
 [x] RAM usage for staging spikes to approx largest staged file size
     Not that critical because only happens very shortly, but often we want to upload files larger than available RAM
     Probably issue is in encryption/decryption

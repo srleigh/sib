@@ -1,4 +1,5 @@
 use crate::util::ShardHash;
+use crate::crypto::Crypto;
 use log::{info, trace, warn};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -20,21 +21,33 @@ pub struct BlobEntry {
     pub size_paths: FileSizePaths,
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
-pub enum Crypt {
-    Encrypted(Vec<u8>),
-    Decrypted(Vec<(u64, Vec<PathBuf>)>),
-}
-
+/// All paths in sync folder that a set of shards can reproduce
+///
+/// This is an encrypted data structure to hide file names and sizes from peers.
+/// Can be decrypted with the account key.
+/// The unencrypted data has format: Vec<(u64, Vec<PathBuf>)>
+/// u64     : size of each output file
+/// PathBuf : relative path of each output file
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct FileSizePaths {
-    pub dat: Crypt,
-    //pub dat: Vec<(u64, Vec<PathBuf>)>, // All paths in sync folder with this same file's contents
+    dat: Vec<u8>,
 }
 
 impl FileSizePaths {
     pub fn new() -> FileSizePaths{
-        FileSizePaths { dat: Crypt::Decrypted(Vec::new())}
+        FileSizePaths { dat: Vec::new()}
+    }
+
+    pub fn encrypt(&mut self, key: &Crypto, size_paths: Vec<(u64, Vec<PathBuf>)>) {
+        self.dat = bincode::serialize(&size_paths).unwrap();
+        let tag = key.encrypt(&mut self.dat);
+        self.dat.extend(&tag);
+    }
+
+    pub fn decrypt(&self, key: &Crypto) -> Vec<(u64, Vec<PathBuf>)> {
+        let mut data = self.dat.clone();
+        let data = key.decrypt(&mut data);
+        bincode::deserialize(data).unwrap()
     }
 }
 
@@ -199,10 +212,11 @@ mod test {
         ft_in.peer_num = String::from("2");
         let mut path = PathBuf::new();
         path.push("testing");
+        let key = Crypto::new("hunter2");
         let mut size_paths = FileSizePaths::new();
-        if let Crypt::Decrypted(ref mut dat) = size_paths.dat {
-            dat.push((99, vec![path]));
-        }
+        let mut s: Vec<(u64, Vec<PathBuf>)> = Vec::new();
+        s.push((99, vec![path]));
+        size_paths.encrypt(&key, s);
         ft_in.blobs.insert(
             String::from("123"),
             BlobEntry {

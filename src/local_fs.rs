@@ -1,5 +1,5 @@
 use crate::crypto::Crypto;
-use crate::file_tree::{BlobEntry, FileTree, FileTreeChunkIter, FileTreeShardIter, FileSizePaths, Crypt};
+use crate::file_tree::{BlobEntry, FileTree, FileTreeChunkIter, FileTreeShardIter, FileSizePaths};
 use crate::payloads::{Head, RequestChunk, SaveChunk};
 use crate::shard::{DataChunk, Shard, Shards};
 use crate::tune::NUM_SHARDS;
@@ -212,7 +212,7 @@ impl LocalFS {
                 size_paths_dat[idx].0 = *s as u64;
             }
             let mut size_paths = FileSizePaths::new();
-            size_paths.dat = Crypt::Decrypted(size_paths_dat);
+            size_paths.encrypt(&key, size_paths_dat);
             let hash = crate::util::sha256_strings(&hashes);
             let entry = BlobEntry {
                 shards: shard_hashes,
@@ -365,12 +365,12 @@ impl LocalFS {
         debug!("\nChecking out file tree: \n{}", file_tree.encode());
         for ( hash, blob_entry) in file_tree.blobs.drain()
         {
-            if let Crypt::Decrypted(ref size_paths) = blob_entry.size_paths.dat {
-                shards.checkout(hash, blob_entry.shards, size_paths.clone(), &key);
-            }
-            else{
-                error!("Tried checking out from encrypted file tree.\nHash: {}", hash);
-            }
+            let size_paths = blob_entry.size_paths.decrypt(&key);
+            shards.checkout(hash, blob_entry.shards, size_paths, &key);
+//            }
+//            else{
+//                error!("Tried checking out from encrypted file tree.\nHash: {}", hash);
+//            }
         }
     }
 

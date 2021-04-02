@@ -42,17 +42,10 @@ impl Crypto {
         let best_nonce = Nonce::assume_unique_for_key(nonce);
         let additional_data = Aad::empty();
         let tag =
-            match self
+            self
                 .key_encrypt
                 .seal_in_place_separate_tag(best_nonce, additional_data, data)
-            {
-                Ok(t) => t,
-                Err(e) => {
-                    error!("Encryption error: {:?}", e);
-                    panic!();  // Better to panic instead of returning possibly unencrypted data
-                    //return [0_u8;TAG_LEN];
-                }
-            };
+                .unwrap();
         let mut out = [0_u8;TAG_LEN];
         for i in 0..TAG_LEN{
             out[i] = tag.as_ref()[i];
@@ -60,10 +53,23 @@ impl Crypto {
         return out;
     }
 
-    pub fn decrypt() {
-
+    /// Assumes the encryption tag was appended to data.
+    /// Output is already adjusted to remove tag.
+    pub fn decrypt<'in_out>(&self, mut data: &'in_out mut [u8]) -> &'in_out mut [u8] {
+        let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; // TODO this is bad
+        let best_nonce = Nonce::assume_unique_for_key(nonce);
+        let additional_data = Aad::empty();
+        let _ = self
+            .key_encrypt
+            .open_in_place(best_nonce, additional_data, &mut data)
+            .unwrap();
+        let len_data = data.len();
+        return &mut data[0..(len_data - TAG_LEN)];
     }
 
+    /// Encrypt a file piece by piece using little RAM
+    ///
+    /// Must be decrypted with self.decrypt_file()
     pub fn encrypt_file(&self, f_in: &mut File, f_out: &mut File) {
         let mut data = [0_u8; crate::tune::MAX_ENCRYPTION_BYTES];
         loop {
@@ -77,25 +83,15 @@ impl Crypto {
             if bytes_read == 0 {
                 break;
             }
-            let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; // TODO this is bad
-            let best_nonce = Nonce::assume_unique_for_key(nonce);
-            let additional_data = Aad::empty();
-            let tag =
-                match self
-                    .key_encrypt
-                    .seal_in_place_separate_tag(best_nonce, additional_data, &mut data[0..bytes_read])
-                {
-                    Ok(t) => t,
-                    Err(_) => {
-                        error!("Error encrypting file");
-                        return;
-                    }
-                };
+            let tag = self.encrypt(&mut data[0..bytes_read]);
             f_out.write(&data[0..bytes_read]).unwrap();
-            f_out.write(tag.as_ref()).unwrap();
+            f_out.write(&tag).unwrap();
         }
     }
 
+    /// Decrypt a file piece by piece using little RAM
+    ///
+    /// Must be encrypted with self.encrypt_file()
     pub fn decrypt_file(&self, f_in: &mut File, f_out: &mut File) {
         let mut data = [0_u8; crate::tune::MAX_ENCRYPTION_BYTES + TAG_LEN];
         loop {
@@ -109,14 +105,8 @@ impl Crypto {
             if bytes_read == 0 {
                 break;
             }
-            let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; // TODO this is bad
-            let best_nonce = Nonce::assume_unique_for_key(nonce);
-            let additional_data = Aad::empty();
-            let _ = self
-                .key_encrypt
-                .open_in_place(best_nonce, additional_data, &mut data[0..bytes_read])
-                .unwrap();
-            f_out.write(&data[0..bytes_read - TAG_LEN]).unwrap();
+            let decrypted = self.decrypt(&mut data[0..bytes_read]);
+            f_out.write(&decrypted).unwrap();
         }
     }
 
