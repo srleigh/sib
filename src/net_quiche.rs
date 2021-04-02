@@ -42,7 +42,8 @@ pub struct Net {
     socket_quic: Option<UdpSocket>,
     socket_insecure: Option<UdpSocket>,
     quic_connections: HashMap<SocketAddr, ConnectionState>,
-    quic_send_buffer: Vec<u8>, // Buffer between quic and send socket in case send socket gets full
+    // Buffer between quic and send socket in case send socket gets full
+    quic_send_buffer: Vec<u8>, 
 }
 
 impl Net {

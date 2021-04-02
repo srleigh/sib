@@ -830,10 +830,8 @@ impl Peer {
                 return None;
             }
         }
-        //} else if let Some((raw_payload, addr)) = self.net.recv_insecure() {
         let (len, addr) = self.net.recv_insecure(&mut buffer);
         if len > 0 {
-            //if let Ok(payload) = Payload::decode(&raw_payload[..]) {
             if let Ok(payload) = Payload::decode(&buffer[0..len]) {
                 return Some((payload, addr));
             } else {
