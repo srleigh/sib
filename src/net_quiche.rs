@@ -91,49 +91,50 @@ impl Net {
     /// Return num bytes received and address.
     /// Return 0 bytes if nothing received.
     fn recv_quic(&self, buffer: &mut [u8]) -> (usize, SocketAddr) {
-        match &self.socket_quic {
-            Some(ref s) => match s.recv_from(buffer) {
-                Ok((len_bytes_received, addr)) => {
-                    return (len_bytes_received, addr);
-                }
-                Err(ref e) if e.kind() == ErrorKind::WouldBlock => {}
-                Err(ref e) if e.kind() == ErrorKind::ConnectionReset => {
-                    // This error happens a lot on windows, but no information seems be get lost
-                    debug!("Error receiving from quic socket: {:?}", e);
-                }
-                Err(ref e) => {
-                    error!("Error receiving from quic socket: {:?}", e)
-                }
-            },
+        let no_addr: std::net::SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0);
+        let ref s = match &self.socket_quic {
+            Some(s) => s,
             e => {
-                error!("Tried to receive data over unconnected quic socket: {:?}", e)
+                error!("Tried to receive data over unconnected quic socket: {:?}", e);
+                return (0, no_addr);
             }
         };
-        let no_addr: std::net::SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0);
-        (0, no_addr)
+        match s.recv_from(buffer) {
+            Ok((len_bytes_received, addr)) => {
+                return (len_bytes_received, addr);
+            }
+            Err(ref e) if e.kind() == ErrorKind::WouldBlock => {}
+            Err(ref e) if e.kind() == ErrorKind::ConnectionReset => {
+                // This error happens a lot on windows, but no information seems be get lost
+                debug!("Error receiving from quic socket: {:?}", e);
+            }
+            Err(ref e) => {
+                error!("Error receiving from quic socket: {:?}", e)
+            }
+        }
+        return (0, no_addr);
     }
 
     /// Read data from the discovery socket
-    pub fn recv_insecure(&self) -> Option<(Vec<u8>, SocketAddr)> {
-        let mut buf = [0_u8; 1024 * 2];
-        match &self.socket_insecure {
-            Some(ref s) => match s.recv_from(&mut buf) {
-                Ok((len_bytes_received, addr)) => {
-                    let mut buf_vec = buf.to_vec();
-                    buf_vec.resize(len_bytes_received, 0);
-                    Some((buf_vec, addr))
-                }
-                Err(ref e) if e.kind() == ErrorKind::WouldBlock => None,
-                Err(ref e) => {
-                    error!("Error receiving from insecure socket: {:?}", e);
-                    None
-                }
-            },
+    pub fn recv_insecure(&self, buf: &mut [u8]) -> (usize, SocketAddr) {
+        let no_addr: std::net::SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0);
+        let ref s = match &self.socket_insecure {
+            Some(s) => s,
             e => {
                 error!("Tried to receive data over unconnected insecure socket: {:?}", e);
-                None
+                return (0, no_addr);
+            }
+        };
+        match s.recv_from(buf) {
+            Ok((len_bytes_received, addr)) => {
+                return (len_bytes_received, addr);
+            }
+            Err(ref e) if e.kind() == ErrorKind::WouldBlock => {},
+            Err(ref e) => {
+                error!("Error receiving from insecure socket: {:?}", e);
             }
         }
+        return (0, no_addr);
     }
 
     /// Try to send all data from quic out socket
@@ -274,9 +275,9 @@ impl Net {
     /// Read/write socket connections and cycle QUIC until no data left to transfer
     ///
     /// Returns true if a new connection was made
-    pub fn cycle(&mut self, sync_path: &Path) -> bool {
+    pub fn cycle(&mut self, sync_path: &Path, now: &Instant) -> bool {
         trace!("quiche cycle");
-        self.cycle_timeouts();
+        self.cycle_timeouts(now);
         let new_connection = self.cycle_quic_send(sync_path);
         self.cycle_quic_stream_send();
         self.cycle_quic_recv();
@@ -327,16 +328,16 @@ impl Net {
         }
     }
 
-    fn cycle_timeouts(&mut self) {
-        let now = Instant::now();
+    fn cycle_timeouts(&mut self, now: &Instant) {
         for (_addr, ref mut conn_state) in self.quic_connections.iter_mut() {
             if let Some(timeout) = conn_state.next_timeout {
-                if timeout < now {
-                    conn_state.conn.on_timeout();
-                    conn_state.next_timeout = Net::next_timeout(conn_state.conn.timeout());
+                if timeout > *now {
+                    continue;
                 }
-            } else {
-                conn_state.next_timeout = Net::next_timeout(conn_state.conn.timeout());
+                conn_state.conn.on_timeout();
+            } 
+            if let Some(dur) = conn_state.conn.timeout() {
+                conn_state.next_timeout = Some(*now + dur);
             }
         }
     }
@@ -623,8 +624,9 @@ mod test {
         quiche1.quic_bind(addr2, &String::from("2"), &String::from("1"));
         quiche2.quic_bind(addr1, &String::from("1"), &String::from("2"));
         for _i in 0..10 {
-            quiche1.cycle(&sync_path);
-            quiche2.cycle(&sync_path);
+            let now = Instant::now();
+            quiche1.cycle(&sync_path, &now);
+            quiche2.cycle(&sync_path, &now);
         }
         assert!(quiche1.is_established(addr2));
         assert!(quiche2.is_established(addr1));
@@ -634,13 +636,15 @@ mod test {
         quiche1.send_quic_packet(data_in1.clone(), addr2);
         quiche2.send_quic_packet(data_in2.clone(), addr1);
         for _i in 0..5 {
-            quiche1.cycle(&sync_path);
-            quiche2.cycle(&sync_path);
+            let now = Instant::now();
+            quiche1.cycle(&sync_path, &now);
+            quiche2.cycle(&sync_path, &now);
         }
         quiche1.send_quic_packet(data_in2.clone(), addr2);
         for _i in 0..5 {
-            quiche1.cycle(&sync_path);
-            quiche2.cycle(&sync_path);
+            let now = Instant::now();
+            quiche1.cycle(&sync_path, &now);
+            quiche2.cycle(&sync_path, &now);
         }
         let mut buffer1 = [0_u8; 1024 * 8];
         let mut buffer2 = [0_u8; 1024 * 8];

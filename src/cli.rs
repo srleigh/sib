@@ -9,6 +9,7 @@ use std::io::Write;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::{thread, time};
+use std::time::Instant;
 
 /// Show simple, or detailed info for CLI verification feedback
 pub enum VerifyInfo {
@@ -292,7 +293,8 @@ impl Cli {
         // try for 1 sec
         for _i in 0..1000 {
             for _j in 0..10 {
-                self.net.cycle(&Cli::cwd());
+                let now = Instant::now();
+                self.net.cycle(&Cli::cwd(), &now);
             }
             if self.net.is_established(self.peer_addr) {
                 break;
@@ -319,7 +321,8 @@ impl Cli {
             self.net.close(&self.peer_addr);
             for _j in 0..1000 {
                 for _k in 0..10 {
-                    self.net.cycle(&Cli::cwd());
+                    let now = Instant::now();
+                    self.net.cycle(&Cli::cwd(), &now);
                 }
                 if self.net.is_closed(self.peer_addr) {
                     return Ok(());
@@ -340,7 +343,8 @@ impl Cli {
         self.net.send_quic_packet(encoded, self.peer_addr);
         for _i in 0..5 {
             for _j in 0..100 {
-                self.net.cycle(&Cli::cwd());
+                let now = Instant::now();
+                self.net.cycle(&Cli::cwd(), &now);
             }
             thread::sleep(time::Duration::from_millis(1));
         }
@@ -353,7 +357,8 @@ impl Cli {
     fn wait_for_payload(&mut self, payload_name: &str) -> Result<Payload, Box<dyn Error>> {
         for _i in 0..5000 {
             for _j in 0..10 {
-                self.net.cycle(&Cli::cwd());
+                let now = Instant::now();
+                self.net.cycle(&Cli::cwd(), &now);
             }
             let mut buffer = [0_u8; 1024 * 8];
             let (len, _addr) = self.net.recv_any_quic_packet(&mut buffer);

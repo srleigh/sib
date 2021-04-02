@@ -241,7 +241,7 @@ impl Peer {
         if self.cycle_staging_finished() {
             cycle_event = CycleEvent::StagingFinished;
         }
-        if self.net.cycle(&self.sync_path) {
+        if self.net.cycle(&self.sync_path, &now) {
             // True when got new peer connection.  Send out new connection info to all peers.
             self.next_forward_connection_time = now.clone();
         }
@@ -829,8 +829,12 @@ impl Peer {
                 error!("[{}] Quic packet decoding error.  Ignoring packet.", self.log_id());
                 return None;
             }
-        } else if let Some((raw_payload, addr)) = self.net.recv_insecure() {
-            if let Ok(payload) = Payload::decode(&raw_payload[..]) {
+        }
+        //} else if let Some((raw_payload, addr)) = self.net.recv_insecure() {
+        let (len, addr) = self.net.recv_insecure(&mut buffer);
+        if len > 0 {
+            //if let Ok(payload) = Payload::decode(&raw_payload[..]) {
+            if let Ok(payload) = Payload::decode(&buffer[0..len]) {
                 return Some((payload, addr));
             } else {
                 error!("[{}] Insecure packet decoding error.  Ignoring packet.", self.log_id());
