@@ -1,5 +1,5 @@
 use crate::crypto::Crypto;
-use crate::file_tree::{BlobEntry, FileTree, FileTreeChunkIter, FileTreeShardIter};
+use crate::file_tree::{BlobEntry, FileTree, FileTreeChunkIter, FileTreeShardIter, FileSizePaths, Crypt};
 use crate::payloads::{Head, RequestChunk, SaveChunk};
 use crate::shard::{DataChunk, Shard, Shards};
 use crate::tune::NUM_SHARDS;
@@ -183,7 +183,7 @@ impl LocalFS {
             let mut tot_size = 0_u64;
             let mut hashes: Vec<String> = Vec::new();
             let mut in_paths: Vec<PathBuf> = Vec::new();
-            let mut size_paths: Vec<(u64, Vec<PathBuf>)> = Vec::new();
+            let mut size_paths_dat: Vec<(u64, Vec<PathBuf>)> = Vec::new();
             loop {
                 let (size, hash) = match hashes_size.pop() {
                     Some(x) => x,
@@ -199,7 +199,7 @@ impl LocalFS {
                     .iter()
                     .map(|p| PathBuf::from(p.strip_prefix(sync_path).expect("Failed to find root source path")))
                     .collect();
-                size_paths.push((0_u64, relative_paths));
+                size_paths_dat.push((0_u64, relative_paths));
                 if tot_size > crate::tune::MIN_ENCODING_BYTES {
                     break;
                 }
@@ -209,8 +209,10 @@ impl LocalFS {
             }
             let (sizes, shard_hashes) = shards.stage(&in_paths, &key);
             for (idx, s) in sizes.iter().enumerate() {
-                size_paths[idx].0 = *s as u64;
+                size_paths_dat[idx].0 = *s as u64;
             }
+            let mut size_paths = FileSizePaths::new();
+            size_paths.dat = Crypt::Decrypted(size_paths_dat);
             let hash = crate::util::sha256_strings(&hashes);
             let entry = BlobEntry {
                 shards: shard_hashes,
@@ -361,15 +363,14 @@ impl LocalFS {
         let file_tree_path = Path::new(account_path).join("store").join(file_tree_hash);
         let mut file_tree = FileTree::decode(&read_to_string(file_tree_path).expect("Failed reading file tree"));
         debug!("\nChecking out file tree: \n{}", file_tree.encode());
-        for (
-            hash,
-            BlobEntry {
-                shards: shard_hashes,
-                size_paths,
-            },
-        ) in file_tree.blobs.drain()
+        for ( hash, blob_entry) in file_tree.blobs.drain()
         {
-            shards.checkout(hash, shard_hashes, size_paths, &key);
+            if let Crypt::Decrypted(ref size_paths) = blob_entry.size_paths.dat {
+                shards.checkout(hash, blob_entry.shards, size_paths.clone(), &key);
+            }
+            else{
+                error!("Tried checking out from encrypted file tree.\nHash: {}", hash);
+            }
         }
     }
 

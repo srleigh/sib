@@ -6,6 +6,8 @@ use std::fs::File;
 use std::io::{Read, Write};
 use std::path::Path;
 
+const TAG_LEN: usize = 16;
+
 /// Maintains two keys
 ///
 /// One for encrypting and decrypting shards quickly.
@@ -26,11 +28,40 @@ impl Crypto {
 
     fn new_from_seed(seed: [u8; 32]) -> Crypto {
         let (key_encrypt, signing_key_pair) = Crypto::derive_keys(&seed);
+        let tag_len = key_encrypt.algorithm().tag_len();
+        assert!(tag_len == TAG_LEN);
         Crypto {
             key_encrypt,
             signing_key_pair,
             seed,
         }
+    }
+
+    pub fn encrypt(&self, data: &mut [u8]) -> [u8;TAG_LEN] {
+        let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; // TODO this is bad
+        let best_nonce = Nonce::assume_unique_for_key(nonce);
+        let additional_data = Aad::empty();
+        let tag =
+            match self
+                .key_encrypt
+                .seal_in_place_separate_tag(best_nonce, additional_data, data)
+            {
+                Ok(t) => t,
+                Err(e) => {
+                    error!("Encryption error: {:?}", e);
+                    panic!();  // Better to panic instead of returning possibly unencrypted data
+                    //return [0_u8;TAG_LEN];
+                }
+            };
+        let mut out = [0_u8;TAG_LEN];
+        for i in 0..TAG_LEN{
+            out[i] = tag.as_ref()[i];
+        }
+        return out;
+    }
+
+    pub fn decrypt() {
+
     }
 
     pub fn encrypt_file(&self, f_in: &mut File, f_out: &mut File) {
@@ -66,9 +97,6 @@ impl Crypto {
     }
 
     pub fn decrypt_file(&self, f_in: &mut File, f_out: &mut File) {
-        let tag_len = self.key_encrypt.algorithm().tag_len();
-        const TAG_LEN: usize = 16;
-        assert!(tag_len == TAG_LEN);
         let mut data = [0_u8; crate::tune::MAX_ENCRYPTION_BYTES + TAG_LEN];
         loop {
             let bytes_read = match f_in.read(&mut data[..]) {
@@ -88,7 +116,7 @@ impl Crypto {
                 .key_encrypt
                 .open_in_place(best_nonce, additional_data, &mut data[0..bytes_read])
                 .unwrap();
-            f_out.write(&data[0..bytes_read - tag_len]).unwrap();
+            f_out.write(&data[0..bytes_read - TAG_LEN]).unwrap();
         }
     }
 

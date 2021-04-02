@@ -17,7 +17,25 @@ pub struct FileTree {
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct BlobEntry {
     pub shards: Vec<ShardHash>,               // All shards that make up this file(s)
-    pub size_paths: Vec<(u64, Vec<PathBuf>)>, // All paths in sync folder with this same file's contents
+    pub size_paths: FileSizePaths,
+}
+
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub enum Crypt {
+    Encrypted(Vec<u8>),
+    Decrypted(Vec<(u64, Vec<PathBuf>)>),
+}
+
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub struct FileSizePaths {
+    pub dat: Crypt,
+    //pub dat: Vec<(u64, Vec<PathBuf>)>, // All paths in sync folder with this same file's contents
+}
+
+impl FileSizePaths {
+    pub fn new() -> FileSizePaths{
+        FileSizePaths { dat: Crypt::Decrypted(Vec::new())}
+    }
 }
 
 impl FileTree {
@@ -181,8 +199,10 @@ mod test {
         ft_in.peer_num = String::from("2");
         let mut path = PathBuf::new();
         path.push("testing");
-        let mut size_paths: Vec<(u64, Vec<PathBuf>)> = Vec::new();
-        size_paths.push((99, vec![path]));
+        let mut size_paths = FileSizePaths::new();
+        if let Crypt::Decrypted(ref mut dat) = size_paths.dat {
+            dat.push((99, vec![path]));
+        }
         ft_in.blobs.insert(
             String::from("123"),
             BlobEntry {

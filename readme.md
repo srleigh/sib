@@ -64,7 +64,7 @@ $ tc qdisc del dev lo root netem
 
 #### Todo
  A
-[ ] rename to ScatterByte
+[ ] rename to ScatterByte or Baskets
 [ ] setup real relay peer on holtzner vps? 
 [ ] release with MIT?
 [ ] fix ignored tests
