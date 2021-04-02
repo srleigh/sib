@@ -64,8 +64,9 @@ $ tc qdisc del dev lo root netem
 
 #### Todo
  A
+[ ] rename to ScatterByte
 [ ] setup real relay peer on holtzner vps? 
-[ ] release with GPL-3/MIT?
+[ ] release with MIT?
 [ ] fix ignored tests
  B
 [ ] split file tree in to list of shards and encrypt the rest

@@ -10,13 +10,13 @@ use std::path::PathBuf;
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct FileTree {
     pub peer_num: String,                  // peer that uploaded this fileTree
-    pub blobs: HashMap<String, BlobEntry>, // key: hash of decompressed file
+    pub blobs: HashMap<String, BlobEntry>, // key: hash of decompressed file(s)
 }
 
 /// One BlobEntry can reproduce one or more files
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct BlobEntry {
-    pub shards: Vec<ShardHash>,               // All shards that make up this file
+    pub shards: Vec<ShardHash>,               // All shards that make up this file(s)
     pub size_paths: Vec<(u64, Vec<PathBuf>)>, // All paths in sync folder with this same file's contents
 }
 
