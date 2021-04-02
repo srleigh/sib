@@ -291,42 +291,33 @@ impl Net {
     /// Returns true if data was transfered
     fn cycle_quic_stream_send(&mut self) -> bool {
         let mut action = false;
-        let addrs: Vec<SocketAddr> = self.quic_connections.keys().map(|key| key.clone()).collect();
-        for addr in addrs {
-            if let Some(conn_state) = self.quic_connections.get_mut(&addr) {
-                if !conn_state.conn.is_established() || conn_state.to_send.len() == 0 {
-                    continue;
+        for (_addr, conn_state) in self.quic_connections.iter_mut() {
+            if !conn_state.conn.is_established() || conn_state.to_send.len() == 0 {
+                continue;
+            }
+            let to_send = conn_state.to_send.make_contiguous();
+            // this is needed because without this tests break because reasons
+            let stream_id = 4 + (conn_state.is_server as u64);
+            trace!("{:?}", to_send);
+            match conn_state.conn.stream_send(stream_id, &to_send, false) {
+                Ok(bytes_sent) => {
+                    conn_state.to_send.drain(0..bytes_sent);
+                    action = (bytes_sent > 0) | action;
                 }
-                let to_send = conn_state.to_send.make_contiguous();
-                // this is needed because without this tests break because reasons
-                let stream_id = 4 + (conn_state.is_server as u64);
-                trace!("{:?}", to_send);
-                match conn_state.conn.stream_send(stream_id, &to_send, false) {
-                    Ok(bytes_sent) => {
-                        conn_state.to_send.drain(0..bytes_sent);
-                        action = (bytes_sent > 0) | action;
-                    }
-                    Err(e) => error!("Quic stream_send error: {:?}", e),
-                }
+                Err(e) => error!("Quic stream_send error: {:?}", e),
             }
         }
         action
     }
 
     fn cycle_remove_closed(&mut self) {
-        let addrs: Vec<SocketAddr> = self.quic_connections.keys().map(|key| key.clone()).collect();
-        for addr in addrs {
-            let remove: bool;
-            if let Some(conn_state) = self.quic_connections.get(&addr) {
-                remove = conn_state.conn.is_closed();
-            } else {
-                remove = false;
-            }
-            if remove {
-                self.quic_connections.remove(&addr);
+        self.quic_connections.retain(|addr, conn_state| {
+            let is_closed = conn_state.conn.is_closed();
+            if is_closed {
                 debug!("Removed connection {:?}", addr);
             }
-        }
+            is_closed
+        });
     }
 
     fn cycle_timeouts(&mut self, now: &Instant) {
