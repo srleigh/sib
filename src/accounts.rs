@@ -3,6 +3,7 @@ use crate::local_fs::{LocalFS, RequestBy};
 use crate::payloads::{AccountUpdate, Download, Head, RequestChunk, SaveChunk, Signed, VerifyOverallStatusTransfering};
 use crate::shard::DataChunk;
 use crate::util::{string_to_vec_bool, vec_bool_or, AccountKey, PeerKey, ShardHash};
+use crate::tune::NUM_SHARDS;
 use log::{error, info, warn};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -190,7 +191,7 @@ impl Accounts {
                 return Download::StatusNotStarted();
             }
 
-            let all_shards = string_to_vec_bool("11111111");
+            let all_shards = vec![true;NUM_SHARDS];
             if let Some(head) = account.load_head() {
                 let (ver, tot) = account.local_fs.verify_percent(head, &all_shards);
                 return Download::StatusPending(ver, tot);
@@ -641,7 +642,7 @@ impl Account {
                 return entry.shards.clone();
             }
         }
-        string_to_vec_bool("00000000")
+        vec![false;NUM_SHARDS]
     }
 
     pub fn generate_from_pass(sync_path: &Path, pwd: &str) -> Account {
