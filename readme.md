@@ -64,10 +64,11 @@ $ tc qdisc del dev lo root netem
 
 #### Todo
  A
-[ ] rename project to Baskets
+[ ] rename project to Basketly
 [ ] setup real relay peer on holtzner vps? 
 [ ] release with MIT?
 [ ] fix ignored tests
+[ ] switch quic streams regularly so we can recover from corrupt streams
  B
 [ ] collect stats on peers (eg. uptime)
 [ ] auto-switch peers if low uptime
@@ -86,7 +87,6 @@ $ tc qdisc del dev lo root netem
  C
 [ ] peers restart syncing an upload if server is reset
     [ ] sync command that downloads any missing shards
-[ ] switch quic streams regularly so we can recover from corrupt streams
 [ ] Auto restart server on crash (which I'm sure will never happen)
 [ ] fix 80 million todos I left behind
 [ ] can select how many parity/data shards for each account
