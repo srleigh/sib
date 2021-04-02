@@ -429,7 +429,7 @@ impl LocalFS {
         &mut self,
         account: &str,
         my_shards: &Vec<bool>,
-        congested_peers: &Vec<PeerKey>,
+        congested_peers: &HashSet<PeerKey>,
         congested_shards: &Vec<bool>,
     ) -> Option<(RequestChunk, RequestBy)> {
         let (chunk_iters, peer_num) = match &mut self.download_state {
@@ -441,11 +441,9 @@ impl LocalFS {
         };
 
         if let Some(uploading_peer) = peer_num {
-            for p in congested_peers.iter() {
-                if p == uploading_peer {
-                    // uploading peer is congested, so can't request anything
-                    return None;
-                }
+            if congested_peers.contains(uploading_peer){
+                // uploading peer is congested, so can't request anything
+                return None;
             }
         }
         let mut all_requests_sent = true;
@@ -520,7 +518,7 @@ impl LocalFS {
     pub fn get_next_download(
         &mut self,
         my_shards: &Vec<bool>,
-        congested_peers: &Vec<PeerKey>,
+        congested_peers: &HashSet<PeerKey>,
         congested_shards: &Vec<bool>,
         account: &str,
     ) -> Option<(RequestChunk, RequestBy)> {

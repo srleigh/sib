@@ -6,7 +6,7 @@ use crate::util::{string_to_vec_bool, vec_bool_or, AccountKey, PeerKey, ShardHas
 use crate::tune::NUM_SHARDS;
 use log::{error, info, warn};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -226,7 +226,7 @@ impl Accounts {
     pub fn get_next_download(
         &mut self,
         peer_num: &str,
-        congested_peers: &Vec<PeerKey>,
+        congested_peers: &HashSet<PeerKey>,
     ) -> Option<(RequestChunk, RequestBy, AccountKey)> {
         for (account_id, account) in self.accounts.iter_mut() {
             let next_download = account.get_next_download(peer_num, congested_peers, &account_id);
@@ -444,18 +444,11 @@ impl Account {
     pub fn get_next_download(
         &mut self,
         peer_num: &str,
-        congested_peers: &Vec<PeerKey>,
+        congested_peers: &HashSet<PeerKey>,
         account: &str,
     ) -> Option<(RequestChunk, RequestBy)> {
         let my_shards = self.get_shards(peer_num);
-        let congested_shards = {
-            let mut shards: Vec<bool> = vec![false;8];
-            for p in congested_peers.iter() {
-                let peer_shards = self.get_shards(p);
-                vec_bool_or(&mut shards, &peer_shards);
-            }
-            shards
-        };
+        let congested_shards = self.get_shard_union(congested_peers);
         self.local_fs
             .get_next_download(&my_shards, congested_peers, &congested_shards, account)
     }
@@ -634,6 +627,16 @@ impl Account {
             return Some(head);
         }
         None
+    }
+
+    pub fn get_shard_union(&self, peers: &HashSet<PeerKey>) -> Vec<bool> {
+        let mut shard_union = vec![false;NUM_SHARDS]; 
+        for entry in &self.config.storage {
+            if peers.contains(&entry.peer_num) {
+                vec_bool_or(&mut shard_union, &entry.shards);
+            }
+        }
+        shard_union
     }
 
     pub fn get_shards(&self, peer_num: &str) -> Vec<bool> {

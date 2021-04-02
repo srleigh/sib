@@ -316,7 +316,7 @@ impl Net {
             if is_closed {
                 debug!("Removed connection {:?}", addr);
             }
-            is_closed
+            !is_closed
         });
     }
 

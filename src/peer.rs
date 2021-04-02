@@ -7,7 +7,7 @@ use crate::peer_id::PeerIds;
 use crate::util::{AccountKey, PeerKey, ShardHash};
 use log::{debug, error, info, trace, warn};
 use mio::{Events, Interest, Poll, Token};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -310,11 +310,11 @@ impl Peer {
     }
 
     /// Get list of peers with more than NUM_REQUESTS_CONGESTED outstanding chunk requests
-    fn get_congested_peers(&self) -> Vec<PeerKey> {
-        let mut congested_peers = Vec::new();
+    fn get_congested_peers(&self) -> HashSet<PeerKey> {
+        let mut congested_peers = HashSet::new();
         for (peer, num_requests) in self.in_flight_chunk_requests.iter() {
             if *num_requests > crate::tune::NUM_REQUESTS_CONGESTED {
-                congested_peers.push(peer.clone());
+                congested_peers.insert(peer.clone());
             }
         }
         congested_peers
