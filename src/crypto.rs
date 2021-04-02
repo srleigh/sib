@@ -1,10 +1,10 @@
+use log::{debug, error, info, trace, warn};
 use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, CHACHA20_POLY1305};
 use ring::pbkdf2::{derive, PBKDF2_HMAC_SHA256};
 use ring::signature::{KeyPair, Signature};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::Path;
-use log::{debug, error, info, trace, warn};
 
 /// Maintains two keys
 ///
@@ -35,8 +35,8 @@ impl Crypto {
 
     pub fn encrypt_file(&self, f_in: &mut File, f_out: &mut File) {
         let mut data = [0_u8; crate::tune::MAX_ENCRYPTION_BYTES];
-        loop{
-            let bytes_read = match f_in.read(&mut data[..]){
+        loop {
+            let bytes_read = match f_in.read(&mut data[..]) {
                 Ok(b) => b,
                 Err(e) => {
                     error!("Error encrypting file.\nError: {:?}", e);
@@ -49,14 +49,17 @@ impl Crypto {
             let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; // TODO this is bad
             let best_nonce = Nonce::assume_unique_for_key(nonce);
             let additional_data = Aad::empty();
-            let tag = match self.key_encrypt
-                .seal_in_place_separate_tag(best_nonce, additional_data, &mut data[0..bytes_read]) {
-                Ok(t) => t,
-                Err(_) => {
-                    error!("Error encrypting file");
-                    return;
-                }
-            };
+            let tag =
+                match self
+                    .key_encrypt
+                    .seal_in_place_separate_tag(best_nonce, additional_data, &mut data[0..bytes_read])
+                {
+                    Ok(t) => t,
+                    Err(_) => {
+                        error!("Error encrypting file");
+                        return;
+                    }
+                };
             f_out.write(&data[0..bytes_read]).unwrap();
             f_out.write(tag.as_ref()).unwrap();
         }
@@ -67,8 +70,8 @@ impl Crypto {
         const TAG_LEN: usize = 16;
         assert!(tag_len == TAG_LEN);
         let mut data = [0_u8; crate::tune::MAX_ENCRYPTION_BYTES + TAG_LEN];
-        loop{
-            let bytes_read = match f_in.read(&mut data[..]){
+        loop {
+            let bytes_read = match f_in.read(&mut data[..]) {
                 Ok(b) => b,
                 Err(e) => {
                     error!("Error encrypting file.\nError: {:?}", e);
@@ -83,7 +86,8 @@ impl Crypto {
             let additional_data = Aad::empty();
             let _ = self
                 .key_encrypt
-                .open_in_place(best_nonce, additional_data, &mut data[0..bytes_read]).unwrap();
+                .open_in_place(best_nonce, additional_data, &mut data[0..bytes_read])
+                .unwrap();
             f_out.write(&data[0..bytes_read - tag_len]).unwrap();
         }
     }
@@ -129,12 +133,15 @@ impl Crypto {
         use serde::Serialize;
         let seed_path = Path::new(account_path).join("seed.json");
         let seed_string = hex::encode(&self.seed);
-        let json_str = match serde_json::to_string_pretty(&seed_string){
+        let json_str = match serde_json::to_string_pretty(&seed_string) {
             Ok(s) => s,
-            Err(e) => {error!("Could not encode seed to json format.\n Error: {:?}", e); return;},
+            Err(e) => {
+                error!("Could not encode seed to json format.\n Error: {:?}", e);
+                return;
+            }
         };
-        if let Err(e) = std::fs::write(&seed_path, json_str){
-            error!("Could not write seed.json file.\nError: {:?}",e);
+        if let Err(e) = std::fs::write(&seed_path, json_str) {
+            error!("Could not write seed.json file.\nError: {:?}", e);
         }
     }
 

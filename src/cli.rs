@@ -1,17 +1,17 @@
 use crate::crypto::Crypto;
 use crate::net_quiche::Net;
 use crate::payloads::{payload_to_str, Clean, Download, Payload, VerifyOverall, VerifyOverallStatusTransfering};
-use crate::util::PeerKey;
 use crate::tune::CHUNK_SIZE;
+use crate::util::PeerKey;
 use log::{debug, error, info, trace, warn};
 use std::error::Error;
+use std::io::Write;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::{thread, time};
-use std::io::Write;
 
 /// Show simple, or detailed info for CLI verification feedback
-pub enum VerifyInfo{
+pub enum VerifyInfo {
     Simple,
     Detailed,
 }
@@ -27,7 +27,7 @@ impl Cli {
     ///
     /// port:  Peer port
     /// pwd:   Account master key for signing commands
-    pub fn new(port: u16, pwd: String) ->  Result<Cli, Box<dyn Error>> {
+    pub fn new(port: u16, pwd: String) -> Result<Cli, Box<dyn Error>> {
         use rand::Rng;
         let mut rng = rand::thread_rng();
         let cli_port_offset: u8 = rng.gen();
@@ -35,7 +35,7 @@ impl Cli {
         Cli::new_with_port(cli_port, port, pwd)
     }
 
-    pub fn new_with_port(my_port: u16, peer_port: u16, pwd: String) -> Result<Cli, Box<dyn Error>>{
+    pub fn new_with_port(my_port: u16, peer_port: u16, pwd: String) -> Result<Cli, Box<dyn Error>> {
         let peer_addr = String::from("127.0.0.1:") + &peer_port.to_string();
         let my_addr = String::from("127.0.0.1:") + &my_port.to_string();
         Cli::new_base(my_addr, peer_addr, pwd)
@@ -46,7 +46,7 @@ impl Cli {
     /// my_addr:    Addr of CLI [ip:port]
     /// peer_addr:  Addr of peer [ip:port]
     /// pwd:        Account master key for signing commands
-    pub fn new_base(my_addr: String, peer_addr: String, pwd: String) -> Result<Cli, Box<dyn Error>>{
+    pub fn new_base(my_addr: String, peer_addr: String, pwd: String) -> Result<Cli, Box<dyn Error>> {
         let my_addr_parsed: SocketAddr = my_addr.parse().unwrap();
         let peer_addr_parsed: SocketAddr = peer_addr.parse().unwrap();
         let master_key = Crypto::new(&pwd);
@@ -100,8 +100,8 @@ impl Cli {
         self.send(Payload::Download(payload))?;
         info!("Sent download command");
         let payload = Download::RequestStatus(account.clone());
-        let mut secs = 0;              // time spent verifying
-        let mut last_report_secs = 6;  // last time message was printed
+        let mut secs = 0; // time spent verifying
+        let mut last_report_secs = 6; // last time message was printed
         loop {
             debug!("Sending request for download status");
             self.send(Payload::Download(payload.clone()))?;
@@ -114,9 +114,9 @@ impl Cli {
                     }
                     Download::StatusPending(ver, tot) => {
                         if last_report_secs > 5 {
-                            if ver>0 && ver==tot{
+                            if ver > 0 && ver == tot {
                                 info!("Data transfer finished.  Doing checkout...");
-                            }else{
+                            } else {
                                 info!(" {}", Cli::format_chunks(ver, tot));
                             }
                             last_report_secs = 0;
@@ -163,16 +163,20 @@ impl Cli {
             info!("   {:4}:{}", idx, Cli::format_percent(*percent));
         }
         info!("  Peers ");
-        let mut peer_stats_sorted: Vec<(PeerKey, i16)> = stats.peer_stats.iter().map(|(k,v)|{(k.clone(), v.clone())}).collect();
-        peer_stats_sorted.sort_by(|a,b|{a.0.cmp(&b.0)});  // sort by peer key
-        for (peer_key, percent) in peer_stats_sorted.iter(){
+        let mut peer_stats_sorted: Vec<(PeerKey, i16)> =
+            stats.peer_stats.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        peer_stats_sorted.sort_by(|a, b| a.0.cmp(&b.0)); // sort by peer key
+        for (peer_key, percent) in peer_stats_sorted.iter() {
             info!("   {:4}:{}", peer_key[0..4].to_string(), Cli::format_percent(*percent));
         }
         Cli::print_verify_stats_simple(stats);
     }
 
     fn print_verify_stats_simple(stat: &VerifyOverallStatusTransfering) {
-        info!("Overall:{}", Cli::format_chunks(stat.verified_chunks, stat.total_chunks));
+        info!(
+            "Overall:{}",
+            Cli::format_chunks(stat.verified_chunks, stat.total_chunks)
+        );
     }
 
     fn format_percent(per: i16) -> String {
@@ -187,7 +191,7 @@ impl Cli {
     fn format_chunks(verified: i64, total: i64) -> String {
         let verified_mb = verified * CHUNK_SIZE as i64 / 1024 / 1024;
         let per = 100_f64 * verified as f64 / total as f64;
-        if per < 0_f64 || total < 0{
+        if per < 0_f64 || total < 0 {
             return format!("   ??? %  [{:>10} / {:>10} ]MB", verified_mb, "???");
         } else {
             let total_mb = {
@@ -195,7 +199,7 @@ impl Cli {
                 if per < 99.9999_f64 && real_tot == verified_mb {
                     // Ensure verified is less than total if not 100 complete
                     verified_mb - 1
-                } else{
+                } else {
                     real_tot
                 }
             };
@@ -203,7 +207,7 @@ impl Cli {
         }
     }
 
-    fn print_stats(detail: &VerifyInfo, stats: &VerifyOverallStatusTransfering){
+    fn print_stats(detail: &VerifyInfo, stats: &VerifyOverallStatusTransfering) {
         match *detail {
             VerifyInfo::Simple => Cli::print_verify_stats_simple(stats),
             VerifyInfo::Detailed => Cli::print_verify_stats_detailed(stats),
@@ -224,9 +228,9 @@ impl Cli {
         let key = hex::encode(self.master_key.raw_public_key());
         self.send(Payload::VerifyOverall(VerifyOverall::Init(key.clone())))?;
         info!("Sent verify command");
-        let mut secs = 0;                      // time spent verifying
-        let mut last_report_secs = 0;          // last time message was printed
-        let mut last_payload = Payload::None;  // last payload received
+        let mut secs = 0; // time spent verifying
+        let mut last_report_secs = 0; // last time message was printed
+        let mut last_payload = Payload::None; // last payload received
         loop {
             debug!("Sending request for verification status");
             self.send(Payload::VerifyOverall(VerifyOverall::StatusRequest(key.clone())))?;
@@ -236,7 +240,7 @@ impl Cli {
             if let Payload::VerifyOverall(verify) = payload.clone() {
                 match verify {
                     VerifyOverall::StatusTransfering(stat) => {
-                        if stat.verified_chunks > 0 && stat.verified_chunks == stat.total_chunks{
+                        if stat.verified_chunks > 0 && stat.verified_chunks == stat.total_chunks {
                             Cli::print_stats(&detail, &stat);
                             info!("Verification success");
                             return Ok(());
@@ -376,4 +380,3 @@ impl Drop for Cli {
         let _ = self.close_quic();
     }
 }
-

@@ -1,9 +1,9 @@
+use log::error;
 use sha2::{Digest, Sha256};
 use std::convert::TryInto;
 use std::fs::{create_dir_all, read_dir, write, File};
-use std::io::{BufReader, Read, Seek, SeekFrom, Write, Error, ErrorKind};
+use std::io::{BufReader, Error, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use log::error;
 
 /// Compute a sha256 hex digest of a file
 ///
@@ -32,7 +32,7 @@ pub fn sha256_hash(data: &[u8]) -> String {
 
 pub fn sha256_strings(strs: &Vec<String>) -> String {
     let mut hasher = Sha256::new();
-    for s in strs{
+    for s in strs {
         hasher.update(s);
     }
     let result_arr: [u8; 32] = hasher.finalize().try_into().expect("Could not compute file hash");
@@ -64,8 +64,8 @@ pub fn vec_bool_or(in_out_vec: &mut Vec<bool>, in_vec: &Vec<bool>) {
 ///
 /// 100 characters per line
 pub fn random_string(kilo_bytes: f32) -> String {
-    use rand::Rng;
     use rand::distributions::Alphanumeric;
+    use rand::Rng;
     let mut large_string = String::new();
     let mut rng = rand::thread_rng();
     let bytes = (kilo_bytes * 1024.0) as u64;
@@ -120,23 +120,32 @@ pub fn tree_compare<P: AsRef<Path>>(path1: P, path2: P) {
 }
 
 /// Copy part of a file to another
-pub fn copy_file_section(from: &mut File, to: &mut File, offset_from: u64, offset_to: u64, size: u64) -> std::io::Result<()> {
+pub fn copy_file_section(
+    from: &mut File,
+    to: &mut File,
+    offset_from: u64,
+    offset_to: u64,
+    size: u64,
+) -> std::io::Result<()> {
     from.seek(SeekFrom::Start(offset_from))?;
     to.seek(SeekFrom::Start(offset_to))?;
-    let mut buf = [0_u8;1024];
+    let mut buf = [0_u8; 1024];
     let mut total_bytes_written = 0_u64;
     loop {
         let bytes_read = from.read(&mut buf)?;
-        let bytes_to_write = std::cmp::min(size-total_bytes_written, bytes_read as u64) as usize;
+        let bytes_to_write = std::cmp::min(size - total_bytes_written, bytes_read as u64) as usize;
         let bytes_written = to.write(&buf[0..bytes_to_write])?;
-        if bytes_written != bytes_to_write{
+        if bytes_written != bytes_to_write {
             return Err(Error::new(ErrorKind::Other, "Could not write enough bytes to file"));
         }
         total_bytes_written += bytes_written as u64;
         if total_bytes_written == size {
             return Ok(());
         } else if bytes_read == 0 {
-            return Err(Error::new(ErrorKind::Other, "Could not read enough bytes from source file"));
+            return Err(Error::new(
+                ErrorKind::Other,
+                "Could not read enough bytes from source file",
+            ));
         }
     }
 }

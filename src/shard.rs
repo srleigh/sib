@@ -10,7 +10,6 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
-
 /// Part of a shard that can be sent to another peer
 pub struct DataChunk {
     pub hash: ShardHash,
@@ -179,19 +178,21 @@ impl Shard {
 
     /// Does the shard content match its hash
     pub fn verify_hash(&mut self) -> bool {
-        if self.chunker.is_hash_verified(){
+        if self.chunker.is_hash_verified() {
             return true;
         }
         self.ensure_open();
         let ref mut f = match &self.file {
             Some(f) => f,
-            None => {return false;},
+            None => {
+                return false;
+            }
         };
         f.seek(SeekFrom::Start(0)).expect("Seek error");
         if let Some(fname) = self.path.file_name() {
             let filename_hash: ShardHash = fname.to_string_lossy().to_string();
             let content_hash = crate::util::sha256_file(f);
-            if content_hash == filename_hash{
+            if content_hash == filename_hash {
                 self.chunker.set_hash_verified();
                 return true;
             }
@@ -218,7 +219,6 @@ impl Shard {
     pub fn fraction_chunks_received(&self) -> (u64, u64) {
         self.chunker.fraction_chunks_received()
     }
-
 }
 
 /// A collection of shards of an account
@@ -273,14 +273,16 @@ impl Shards {
         let temp_fname = crate::util::random_string(0.02);
         let (p_compressed, mut f_compressed) = self.temp_io_file(&(temp_fname.clone() + "_compressed"));
         let (p_encrypted, mut f_encrypted) = self.temp_io_file(&(temp_fname.clone() + "_encrypted"));
-        let (p_encrypted_combined, mut f_encrypted_combined) = self.temp_io_file(&(temp_fname.clone() + "_encrypted_combined"));
+        let (p_encrypted_combined, mut f_encrypted_combined) =
+            self.temp_io_file(&(temp_fname.clone() + "_encrypted_combined"));
         let mut sizes: Vec<usize> = Vec::new();
         let mut offset_from_start = 0;
-        for in_path in in_paths.iter(){
+        for in_path in in_paths.iter() {
             Shards::stage_compress(in_path, &mut f_compressed);
             let size = Shards::stage_encrypt(key, &mut f_compressed, &mut f_encrypted);
             sizes.push(size as usize);
-            crate::util::copy_file_section(&mut f_encrypted, &mut f_encrypted_combined, 0, offset_from_start, size).unwrap();
+            crate::util::copy_file_section(&mut f_encrypted, &mut f_encrypted_combined, 0, offset_from_start, size)
+                .unwrap();
             offset_from_start += size;
         }
         let _ = remove_file(p_compressed);
@@ -312,7 +314,7 @@ impl Shards {
 
         (sizes, shard_hashes)
     }
-    
+
     /// Stage compress
     fn stage_compress(from: &PathBuf, to: &mut File) {
         to.seek(SeekFrom::Start(0)).unwrap();
@@ -337,7 +339,13 @@ impl Shards {
     }
 
     /// Stage RS encode
-    fn stage_encode(&self, from: &mut File, temp_fname: &String, shard_paths: &mut Vec<PathBuf>, shard_files: &mut Vec<File>) {
+    fn stage_encode(
+        &self,
+        from: &mut File,
+        temp_fname: &String,
+        shard_paths: &mut Vec<PathBuf>,
+        shard_files: &mut Vec<File>,
+    ) {
         from.seek(SeekFrom::Start(0)).unwrap();
         for i in 0..(crate::tune::DATA_SHARDS + crate::tune::PARITY_SHARDS) {
             let temp_shard_f_name = temp_fname.clone() + "_" + &i.to_string();
@@ -355,8 +363,14 @@ impl Shards {
     ///
     /// Decode shards, decrypt, decompress, and copy output to sync folder.
     /// All based on file streaming so should be able to checkout huge files without RAM issues.
-    pub fn checkout(&mut self, hash: String, shard_hashes: Vec<String>, size_paths: Vec<(u64, Vec<PathBuf>)>, key: &Crypto) {
-        let total_size: u64 = size_paths.iter().map(|(s,_)| s).sum();
+    pub fn checkout(
+        &mut self,
+        hash: String,
+        shard_hashes: Vec<String>,
+        size_paths: Vec<(u64, Vec<PathBuf>)>,
+        key: &Crypto,
+    ) {
+        let total_size: u64 = size_paths.iter().map(|(s, _)| s).sum();
         trace!("Checking out {}", hash);
         let temp_folder = Path::new(&self.account_path).join("temp");
         create_dir_all(&temp_folder).unwrap();
@@ -366,10 +380,15 @@ impl Shards {
         self.checkout_decode(&hash, &shard_hashes, total_size, &mut file_decoded);
         let mut offset_from_start = 0;
         let mut file_hashes: Vec<String> = Vec::new();
-        for (_idx, (size, out_paths)) in size_paths.iter().enumerate(){
+        for (_idx, (size, out_paths)) in size_paths.iter().enumerate() {
             let (path_out, mut file_out) = self.temp_io_file(&(hash.clone() + "_out"));
-            if let Err(e) = crate::util::copy_file_section(&mut file_decoded, &mut file_out, offset_from_start, 0, *size){
-                error!("Error checking out files. Error: {:?}\nBlob: {:?}\nFiles: {:?}", e, hash, out_paths);
+            if let Err(e) =
+                crate::util::copy_file_section(&mut file_decoded, &mut file_out, offset_from_start, 0, *size)
+            {
+                error!(
+                    "Error checking out files. Error: {:?}\nBlob: {:?}\nFiles: {:?}",
+                    e, hash, out_paths
+                );
                 offset_from_start += size;
                 continue;
             }
@@ -381,9 +400,9 @@ impl Shards {
             self.checkout_copy_to_outpaths(&path_out, out_paths, &hash);
         }
         let blob_hash = crate::util::sha256_strings(&file_hashes);
-        assert!(blob_hash == hash);  
+        assert!(blob_hash == hash);
     }
-    
+
     /// Checkout RS decoding step
     fn checkout_decode(&mut self, hash: &String, shard_hashes: &Vec<String>, total_size: u64, file_out: &mut File) {
         let rs_encoder = crate::reed_solomon::RSEnoder::new();
@@ -396,7 +415,7 @@ impl Shards {
             // TODO This circumvents the shard management kinda.  Eg. someone could delete this shard in
             // the mean time.  Possible to get file reference from shard?
             self.flush(&shard_hash);
-            if !self.verify_hash(&shard_hash){
+            if !self.verify_hash(&shard_hash) {
                 warn!("Checkout with corrupt shard\nBlob: {}\nShard: {}", hash, shard_hash);
                 shard_files.push(None);
                 continue;
@@ -440,14 +459,18 @@ impl Shards {
             if idx == out_paths_len - 1 {
                 // Last file will not be copied, but moved.  This case is hit a lot when no
                 // duplicates exist
-                if let Err(e) = std::fs::rename(from_path, &out_path_absolute){
-                    error!("Failed to rename decoded file {:?}, blob: {:?}.\nError: {:?}",
-                    out_path_absolute, hash, e);
+                if let Err(e) = std::fs::rename(from_path, &out_path_absolute) {
+                    error!(
+                        "Failed to rename decoded file {:?}, blob: {:?}.\nError: {:?}",
+                        out_path_absolute, hash, e
+                    );
                 }
             } else {
-                if let Err(e) = std::fs::copy(from_path, &out_path_absolute){
-                    error!("Failed to copy decoded file {:?}, blob: {:?}.\nError: {:?}",
-                    out_path_absolute, hash, e);
+                if let Err(e) = std::fs::copy(from_path, &out_path_absolute) {
+                    error!(
+                        "Failed to copy decoded file {:?}, blob: {:?}.\nError: {:?}",
+                        out_path_absolute, hash, e
+                    );
                 }
             }
         }
@@ -599,7 +622,7 @@ impl Shards {
     }
 
     /// What fraction of all chunks are recieved
-    /// 
+    ///
     /// (received, total)
     /// -1 total if shard size not known
     pub fn fraction_chunks_received(&mut self, hash: &ShardHash) -> (i64, i64) {
@@ -607,8 +630,8 @@ impl Shards {
             Some(s) => {
                 let (r, t) = s.fraction_chunks_received();
                 (r as i64, t as i64)
-            },
-            None => (0,-1),
+            }
+            None => (0, -1),
         }
     }
 
@@ -635,7 +658,13 @@ impl Shards {
     /// An LRU cache is probably a lot smarter here, but also quite a lot more complex.
     /// Current strategy doesn't seem to impact benchmarks.
     fn flush_all_if_too_many_files(&mut self) {
-        let num_files_open = self.shards.read().unwrap().iter().filter(|(_k, shard)| {shard.is_open()}).count();
+        let num_files_open = self
+            .shards
+            .read()
+            .unwrap()
+            .iter()
+            .filter(|(_k, shard)| shard.is_open())
+            .count();
         if num_files_open > 100 {
             self.flush_all();
         }
@@ -645,10 +674,10 @@ impl Shards {
 #[cfg(test)]
 mod test {
     use super::*;
+    use crate::util::*;
     use std::error::Error;
     use std::fs::*;
     use std::result::Result;
-    use crate::util::*;
 
     #[test]
     fn open_close() -> Result<(), Box<dyn Error>> {
@@ -689,20 +718,19 @@ mod test {
             copy(&p_in, &p_in_compare).unwrap();
             let key = Crypto::new("hunter2");
 
-            Fixture{
+            Fixture {
                 p: PathBuf::from(p),
                 p_in: PathBuf::from(p_in),
                 p_in_compare: PathBuf::from(p_in_compare),
                 p_account: PathBuf::from(p_account),
                 key,
                 shards,
-
             }
         }
 
         /// Check file back out and compare that it is same with original
         pub fn checkout_compare(&mut self, f_size: usize, shard_hashes: Vec<ShardHash>) {
-            let mut out_paths :Vec<PathBuf> = Vec::new();
+            let mut out_paths: Vec<PathBuf> = Vec::new();
             out_paths.push(PathBuf::from("test.txt"));
             let hash = sha256_file(&File::open(&self.p_in).unwrap());
             let mut hash_vec: Vec<String> = Vec::new();
@@ -783,9 +811,9 @@ mod test {
 
         let (f_sizes, shard_hashes) = base.shards.stage(&in_paths, &base.key);
 
-        let mut out_paths :Vec<PathBuf> = Vec::new();
+        let mut out_paths: Vec<PathBuf> = Vec::new();
         out_paths.push(PathBuf::from("test.txt"));
-        let mut out_paths2 :Vec<PathBuf> = Vec::new();
+        let mut out_paths2: Vec<PathBuf> = Vec::new();
         out_paths2.push(PathBuf::from("test2.txt"));
         let hash = sha256_file(&File::open(&base.p_in).unwrap());
         let hash2 = sha256_file(&File::open(&p_in2).unwrap());
@@ -808,4 +836,3 @@ mod test {
         Ok(())
     }
 }
-

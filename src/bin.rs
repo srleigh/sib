@@ -8,7 +8,6 @@ use sib::peer_id::PeerIds;
 use sib::util::{setup_logger, write_random_file};
 use std::path::Path;
 
-
 fn main() {
     let mut app = App::new("sib")
         .version("0.1.3")
@@ -39,7 +38,8 @@ fn main() {
    See help for more commands
 
 ## Server: Starts a sib server
-   Start basic server: $ sib --server --pwd 0",)
+   Start basic server: $ sib --server --pwd 0",
+        )
         .arg("-s, --server 'Start server'")
         .arg("-p, --port=[PORT] 'Peer port'")
         .arg("--addr=[IP:PORT] 'Peer address (eg. 127.0.0.1:8888)'")
@@ -131,7 +131,14 @@ fn playground(num_peers: u8) {
         let port: u16 = 18880 + i as u16;
         let folder = Path::new(&cwd).join(String::from("sync") + &i.to_string());
         let pwd = i.to_string();
-        info!("Peer: {}, addr: {}:{}, folder: {}, pwd: {}", i, &local_ip, port, folder.to_string_lossy(), pwd);
+        info!(
+            "Peer: {}, addr: {}:{}, folder: {}, pwd: {}",
+            i,
+            &local_ip,
+            port,
+            folder.to_string_lossy(),
+            pwd
+        );
         let _ = std::fs::remove_dir_all(folder);
         let peer_key = Crypto::new(pwd).pub_hex();
         let _ = Peer::new_default_test(&cwd, peer_key, num_peers as u8, 18880, i as i16, &local_ip);
@@ -152,14 +159,12 @@ fn command(matches: clap::ArgMatches) {
     let peer_addr: String = {
         if matches.is_present("addr") {
             matches.value_of_t("addr").unwrap()
-        }
-        else if matches.is_present("port") {
+        } else if matches.is_present("port") {
             let port: String = matches.value_of_t("port").unwrap();
             let addr = local_ip.clone() + ":" + &port;
             info!("No peer addr specified [addr].  Using local ip {}", &addr);
             addr
-        }
-        else {
+        } else {
             let addr = local_ip.clone() + ":18880";
             info!("No peer addr or port specified [addr, port].  Using addr {}", &addr);
             addr
@@ -169,8 +174,7 @@ fn command(matches: clap::ArgMatches) {
     let cli_addr: String = {
         if matches.is_present("cli-addr") {
             matches.value_of_t("cli-addr").unwrap()
-        }
-        else {
+        } else {
             use rand::Rng;
             let mut rng = rand::thread_rng();
             let cli_port_offset: u8 = rng.gen();
@@ -198,7 +202,7 @@ fn command(matches: clap::ArgMatches) {
     } else if matches.is_present("clean") {
         cli.clean().unwrap();
     } else if matches.is_present("download") {
-        cli.download(60 * 60).unwrap();  // 1hr
+        cli.download(60 * 60).unwrap(); // 1hr
     } else if matches.is_present("upload") {
         cli.upload().unwrap();
         cli.verify(60 * 60, VerifyInfo::Detailed).unwrap(); // 1hr timeout, just let user terminate command
@@ -210,10 +214,9 @@ fn command(matches: clap::ArgMatches) {
 /// Try to get local IP address, otherwise 127.0.0.1
 fn get_local_ip() -> String {
     if let Ok(s) = std::net::UdpSocket::bind("0.0.0.0:0") {
-        if s.connect("8.8.8.8:80").is_ok(){
+        if s.connect("8.8.8.8:80").is_ok() {
             return s.local_addr().unwrap().ip().to_string();
         }
     }
     return String::from("127.0.0.1");
 }
-

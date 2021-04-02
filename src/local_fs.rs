@@ -1,5 +1,5 @@
-use crate::file_tree::{BlobEntry, FileTree, FileTreeChunkIter, FileTreeShardIter};
 use crate::crypto::Crypto;
+use crate::file_tree::{BlobEntry, FileTree, FileTreeChunkIter, FileTreeShardIter};
 use crate::payloads::{Head, RequestChunk, SaveChunk};
 use crate::shard::{DataChunk, Shard, Shards};
 use crate::tune::NUM_SHARDS;
@@ -147,16 +147,20 @@ impl LocalFS {
         let mut all_hashes_no_dupe: HashMap<String, Vec<PathBuf>> = HashMap::new();
         let mut hashes_size: Vec<(u64, String)> = Vec::new();
         for entry in walkdir::WalkDir::new(sync_path).into_iter().filter_map(Result::ok) {
-            if entry.path().is_dir(){
+            if entry.path().is_dir() {
                 continue;
             }
-            if entry.path().starts_with(&sib_path){
-                continue;  // ignore all files in .sib folder
+            if entry.path().starts_with(&sib_path) {
+                continue; // ignore all files in .sib folder
             }
-            let mut file = match File::open(entry.path()){
+            let mut file = match File::open(entry.path()) {
                 Ok(f) => f,
                 Err(e) => {
-                    error!("Failed to read path while staging.  Skipping.\nPath: {:?}\nError: {:?}", entry.path(), e);
+                    error!(
+                        "Failed to read path while staging.  Skipping.\nPath: {:?}\nError: {:?}",
+                        entry.path(),
+                        e
+                    );
                     continue;
                 }
             };
@@ -170,7 +174,7 @@ impl LocalFS {
                 hashes_size.push((size, hash));
             }
         }
-        hashes_size.sort_by(|a,b| a.0.cmp(&b.0));
+        hashes_size.sort_by(|a, b| a.0.cmp(&b.0));
 
         // Stage one file of each hash (compress, encrypt, encode)
         let mut file_tree = FileTree::new();
@@ -180,12 +184,14 @@ impl LocalFS {
             let mut hashes: Vec<String> = Vec::new();
             let mut in_paths: Vec<PathBuf> = Vec::new();
             let mut size_paths: Vec<(u64, Vec<PathBuf>)> = Vec::new();
-            loop{
-                let (size, hash) = match hashes_size.pop(){
+            loop {
+                let (size, hash) = match hashes_size.pop() {
                     Some(x) => x,
-                    None => {break;}
+                    None => {
+                        break;
+                    }
                 };
-                tot_size+=size;
+                tot_size += size;
                 let paths = all_hashes_no_dupe.remove(&hash).unwrap();
                 in_paths.push(paths[0].clone());
                 hashes.push(hash);
@@ -202,11 +208,14 @@ impl LocalFS {
                 break;
             }
             let (sizes, shard_hashes) = shards.stage(&in_paths, &key);
-            for (idx, s) in sizes.iter().enumerate(){
+            for (idx, s) in sizes.iter().enumerate() {
                 size_paths[idx].0 = *s as u64;
             }
             let hash = crate::util::sha256_strings(&hashes);
-            let entry = BlobEntry { shards: shard_hashes, size_paths};
+            let entry = BlobEntry {
+                shards: shard_hashes,
+                size_paths,
+            };
             file_tree.blobs.insert(hash, entry);
         }
 
@@ -236,7 +245,7 @@ impl LocalFS {
             return success;
         }
 
-        let _try_checkout = match self.download_state{
+        let _try_checkout = match self.download_state {
             DownloadState::Checkout(_) => true,
             DownloadState::ShardsChunksAll(_) => true,
             _ => return false,
@@ -381,8 +390,7 @@ impl LocalFS {
         }
         file_tree_state.chunk_idx += 1;
         let request_by = RequestBy::Peer(file_tree_state.peer_num.clone());
-        let request_chunk =
-            RequestChunk::new(account, String::from("-1"), file_tree_state.hash.clone(), chunk_idx_out);
+        let request_chunk = RequestChunk::new(account, String::from("-1"), file_tree_state.hash.clone(), chunk_idx_out);
         return Some((request_chunk, request_by));
     }
 
@@ -393,7 +401,7 @@ impl LocalFS {
             _ => {
                 error!("Called next_download_chunk_0 from wrong download_state");
                 return None;
-            },
+            }
         };
         while let Some((shard_idx, shard_hash)) = file_tree_shard_iterator.next() {
             if !my_shards[shard_idx] && peer_num.is_some() {
@@ -429,10 +437,10 @@ impl LocalFS {
     ) -> Option<(RequestChunk, RequestBy)> {
         let (chunk_iters, peer_num) = match &mut self.download_state {
             DownloadState::ShardsChunksAll(x) => x,
-            _ =>{
+            _ => {
                 error!("Called next_download_chunk_all from wrong download_state");
                 return None;
-            },
+            }
         };
 
         if let Some(uploading_peer) = peer_num {
@@ -551,16 +559,15 @@ impl LocalFS {
         let mut overall_received = 0_i64;
         let mut overall_total = 0_i64;
         let mut unknown_total = false;
-        for (_, ref shard_hash) in tree.filter(|(shard_idx, _)| shards[*shard_idx]){
+        for (_, ref shard_hash) in tree.filter(|(shard_idx, _)| shards[*shard_idx]) {
             let (received, total) = self.shards.fraction_chunks_received(shard_hash);
             if total < 0 {
                 unknown_total = true;
             }
             let fully_received = received > 0 && received == total;
-            if fully_received && !self.shards.verify_hash(shard_hash){
+            if fully_received && !self.shards.verify_hash(shard_hash) {
                 warn!("hash verification fail. \nShard: {}", shard_hash);
-            }
-            else {
+            } else {
                 overall_received += received;
             }
             overall_total += total;
@@ -572,10 +579,12 @@ impl LocalFS {
     }
 
     pub fn reset_shards_failing_verification(&mut self) {
-        let file_tree = match self.download_state{
+        let file_tree = match self.download_state {
             DownloadState::Checkout(ref ft) => &ft.file_tree,
             DownloadState::ShardsChunksAll((ref chunk_iters, _)) => &chunk_iters[0].shard_iter.file_tree,
-            _ => {return;},
+            _ => {
+                return;
+            }
         };
 
         let mut fully_received_shards: Vec<ShardHash> = Vec::new();
@@ -589,7 +598,7 @@ impl LocalFS {
             fully_received_shards.append(&mut failed_verify);
         }
         for shard_hash in fully_received_shards {
-            if !self.shards.verify_hash(&shard_hash){
+            if !self.shards.verify_hash(&shard_hash) {
                 warn!("Shard failed verification.  Deleting.\nShard: {}", &shard_hash);
                 self.shards.delete(&shard_hash);
             }
@@ -598,7 +607,7 @@ impl LocalFS {
 
     /// See if we have enough shards of every blob to do a checkout
     pub fn enough_shards_for_checkout(&mut self) -> bool {
-        let file_tree = match self.download_state{
+        let file_tree = match self.download_state {
             DownloadState::Checkout(ref ft) => &ft.file_tree,
             DownloadState::ShardsChunksAll((ref chunk_iters, _)) => &chunk_iters[0].shard_iter.file_tree,
             _ => return false,
@@ -646,7 +655,7 @@ impl LocalFS {
     pub fn save_chunk(&mut self, chunk: SaveChunk) {
         self.shards.save_chunk(chunk);
         if let DownloadState::FileTree(ref mut file_tree_state) = self.download_state {
-            if self.shards.all_chunks_received(&file_tree_state.hash){
+            if self.shards.all_chunks_received(&file_tree_state.hash) {
                 debug!("Downloaded whole file tree");
                 let file_tree_str = self.shards.read_to_string(&file_tree_state.hash);
                 let file_tree = FileTree::decode(&file_tree_str);

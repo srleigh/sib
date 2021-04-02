@@ -1,11 +1,11 @@
 use crate::crypto::Crypto;
 use crate::payloads::PeerId;
 use crate::util::string_to_vec_bool;
+use log::{debug, error, info, trace, warn};
 use serde::{Deserialize, Serialize};
 use std::fs::{create_dir_all, read_to_string, write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::Path;
-use log::{debug, error, info, trace, warn};
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub struct PeerIds {
@@ -22,13 +22,16 @@ impl PeerIds {
         }
         let mut pids = PeerIds { ids: vec![] };
         for i in 0..num_peers {
-            pids.add(Crypto::new(i.to_string()).pub_hex(), home_addr(ip, port_offset + i as u16));
+            pids.add(
+                Crypto::new(i.to_string()).pub_hex(),
+                home_addr(ip, port_offset + i as u16),
+            );
         }
         pids
     }
 
     pub fn new() -> PeerIds {
-        PeerIds{ ids: Vec::new()}
+        PeerIds { ids: Vec::new() }
     }
 
     /// Create new peer IDs with a single peer at local host
@@ -56,11 +59,14 @@ impl PeerIds {
 
     pub fn save(&self, path: &Path) {
         let _ = create_dir_all(path.parent().unwrap());
-        let json_str = match serde_json::to_string_pretty(&self){
+        let json_str = match serde_json::to_string_pretty(&self) {
             Ok(s) => s,
-            Err(e) => {error!("Could not encode peer IDs to json format.\nError: {:?}", e); return;},
+            Err(e) => {
+                error!("Could not encode peer IDs to json format.\nError: {:?}", e);
+                return;
+            }
         };
-        if let Err(e) = write(&path, json_str){
+        if let Err(e) = write(&path, json_str) {
             error!("Could not write peer IDs to json file.\nError: {:?}", e);
         }
     }
@@ -81,13 +87,13 @@ impl PeerIds {
 
     // TODO propogate Option instead of the expect
     pub fn get_peer_id(&self, peer_num: &str) -> Option<PeerId> {
-        if let Some(peer) = self.ids.iter().find(|x| x.peer_num == peer_num){
+        if let Some(peer) = self.ids.iter().find(|x| x.peer_num == peer_num) {
             return Some(peer.clone());
         }
         None
 
-//            .expect("Tried to get peer address by peer num, but peer num not found");
-//        peer.clone()
+        //            .expect("Tried to get peer address by peer num, but peer num not found");
+        //        peer.clone()
     }
 
     pub fn get_peer_num_by_addr(&self, addr: &SocketAddr) -> Option<String> {

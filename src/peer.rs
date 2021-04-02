@@ -1,10 +1,10 @@
 use crate::accounts::Accounts;
 use crate::crypto::Crypto;
 use crate::net_quiche::Net;
+use crate::non_block_term::NonBlockingTerm;
 use crate::payloads::*;
 use crate::peer_id::PeerIds;
 use crate::util::{AccountKey, PeerKey, ShardHash};
-use crate::non_block_term::NonBlockingTerm;
 use log::{debug, error, info, trace, warn};
 use mio::{Events, Interest, Poll, Token};
 use std::collections::HashMap;
@@ -66,13 +66,13 @@ impl Peer {
             key: Crypto::new(&peer_num),
             sync_path: PathBuf::from(sync_path),
             ticks: 0,
-            next_discovery_time: Instant::now() + Duration::new(1,0),
-            next_keep_alive_time: Instant::now() + Duration::new(2,0),
-            next_status_time: Instant::now() + Duration::new(3,0),
-            next_forward_connection_time: Instant::now() + Duration::new(4,0),
-            next_reconnect_time: Instant::now() + Duration::new(5,0),
-            next_exit_time: Instant::now() + Duration::new(60*60*24*365*100, 0),  // exit in 100 years
-            next_congestion_time: Instant::now() + Duration::new(6,0),
+            next_discovery_time: Instant::now() + Duration::new(1, 0),
+            next_keep_alive_time: Instant::now() + Duration::new(2, 0),
+            next_status_time: Instant::now() + Duration::new(3, 0),
+            next_forward_connection_time: Instant::now() + Duration::new(4, 0),
+            next_reconnect_time: Instant::now() + Duration::new(5, 0),
+            next_exit_time: Instant::now() + Duration::new(60 * 60 * 24 * 365 * 100, 0), // exit in 100 years
+            next_congestion_time: Instant::now() + Duration::new(6, 0),
             peer_connections: HashMap::new(),
             in_flight_chunk_requests: HashMap::new(),
             term: NonBlockingTerm::new(),
@@ -122,13 +122,12 @@ impl Peer {
             if peer.peer_num == self.peer_num {
                 continue;
             }
-            if self.net.is_established(peer.addr){
+            if self.net.is_established(peer.addr) {
                 continue;
             }
-            if symmetric{
+            if symmetric {
                 self.net.quic_bind_symmetric(peer.addr);
-            }
-            else{
+            } else {
                 self.net.quic_bind(peer.addr, &peer.peer_num, &self.peer_num);
             }
         }
@@ -142,13 +141,13 @@ impl Peer {
         if self.next_forward_connection_time < *now {
             debug!("[{}] Cycle forward connections", self.log_id());
             self.next_forward_connection_time = *now + Duration::new(10, 0);
-            
+
             for (_peer, (ref mut timeout, _peers)) in self.peer_connections.iter_mut() {
                 if *timeout >= 0 {
                     *timeout -= 1;
                 }
             }
-            self.peer_connections.retain(|_,(timeout,_)| *timeout > 0);
+            self.peer_connections.retain(|_, (timeout, _)| *timeout > 0);
 
             let connected_peers: Vec<PeerKey> = self
                 .peer_ids
@@ -179,7 +178,7 @@ impl Peer {
     fn cycle_keep_alive(&mut self, now: &Instant) {
         if self.next_keep_alive_time < *now {
             debug!("[{}] Cycle keep-alive", self.log_id());
-            self.next_keep_alive_time = *now + Duration::new(10,0);
+            self.next_keep_alive_time = *now + Duration::new(10, 0);
             for peer in self.peer_ids.ids.clone().iter() {
                 if peer.peer_num == self.peer_num {
                     continue;
@@ -194,7 +193,7 @@ impl Peer {
     /// Periodically log status info to terminal
     fn cycle_status(&mut self, now: &Instant) {
         if self.next_status_time < *now {
-            self.next_status_time = *now + Duration::new(10,0);
+            self.next_status_time = *now + Duration::new(10, 0);
             info!("[{}] Tick: {:10}", self.log_id(), self.ticks);
             info!("[{}] {}", self.log_id(), &self.net.status());
             for (_k, account) in self.accounts.accounts.iter() {
@@ -202,7 +201,7 @@ impl Peer {
             }
             {
                 let mut request_string = String::from("");
-                for (peer_num, requests) in self.in_flight_chunk_requests.iter(){
+                for (peer_num, requests) in self.in_flight_chunk_requests.iter() {
                     request_string += &format!("[{}]: {:6}\n", peer_num[0..4].to_string(), requests);
                 }
                 debug!("[{}] In-flight chunk requests:\n{}", self.log_id(), request_string);
@@ -237,7 +236,7 @@ impl Peer {
         let mut cycle_event = CycleEvent::None;
         trace!("[{}] tick {}", self.log_id(), self.ticks);
         self.ticks += 1;
-        let now = Instant::now();  // expensive call, so do once and share result throughout this cycle
+        let now = Instant::now(); // expensive call, so do once and share result throughout this cycle
 
         if self.cycle_staging_finished() {
             cycle_event = CycleEvent::StagingFinished;
@@ -254,15 +253,15 @@ impl Peer {
         self.cycle_discovery(&now);
         self.cycle_keep_alive(&now);
         self.cycle_status(&now);
-        if self.accounts.cycle(&now){
+        if self.accounts.cycle(&now) {
             cycle_event = CycleEvent::DownloadFinished;
         }
         if self.term.cycle(&now) {
             info!("[{}] Got user quit command from terminal.  Exiting.", self.log_id());
-            self.next_exit_time = Instant::now() + Duration::new(1,0);  // give 1 sec to shutdown
+            self.next_exit_time = Instant::now() + Duration::new(1, 0); // give 1 sec to shutdown
         }
         // Highest prio cycle event is exit, so keep last
-        if self.cycle_exit(&now){
+        if self.cycle_exit(&now) {
             cycle_event = CycleEvent::Exit;
         }
         cycle_event
@@ -276,7 +275,7 @@ impl Peer {
         if self.next_congestion_time > *now {
             return;
         }
-        self.next_congestion_time = *now + Duration::new(1,0);
+        self.next_congestion_time = *now + Duration::new(1, 0);
         for (_peer, num_requests) in self.in_flight_chunk_requests.iter_mut() {
             if *num_requests > 10 {
                 *num_requests -= 10;
@@ -289,23 +288,22 @@ impl Peer {
         if self.next_reconnect_time > *now {
             return;
         }
-        if self.next_exit_time < *now + Duration::new(1,0) {
+        if self.next_exit_time < *now + Duration::new(1, 0) {
             // Don't try to reconnect when we are trying to shutdown
             return;
         }
         debug!("[{}] Cycle reconnect", self.log_id());
-        self.next_reconnect_time = *now + Duration::new(10,0);
+        self.next_reconnect_time = *now + Duration::new(10, 0);
         self.quic_connect(true);
     }
 
     /// Handle shutdown process
     ///
     /// True when we should stop cycling
-    fn cycle_exit(&mut self, now: &Instant) -> bool{
+    fn cycle_exit(&mut self, now: &Instant) -> bool {
         if self.next_exit_time < *now {
             return true;
-        }
-        else if self.next_exit_time < *now + Duration::new(1,0) {
+        } else if self.next_exit_time < *now + Duration::new(1, 0) {
             self.net.close_all();
         }
         false
@@ -348,9 +346,11 @@ impl Peer {
                     let mut request = request_chunk.clone();
                     request.requester_peer_num = self.peer_num.clone();
                     self.send(Payload::RequestChunk(request), addr);
-                }
-                else {
-                    error!("[{}] Tried to request packet, but could not find peer addr.  Skipping.", self.log_id());
+                } else {
+                    error!(
+                        "[{}] Tried to request packet, but could not find peer addr.  Skipping.",
+                        self.log_id()
+                    );
                     continue;
                 }
             } else {
@@ -367,10 +367,13 @@ impl Peer {
             return;
         }
         debug!("[{}] Cycle discovery", self.peer_num[0..4].to_string());
-        self.next_discovery_time = *now + Duration::new(5,0);
-        let my_peer_id = match self.peer_ids.get_peer_id(&self.peer_num){
+        self.next_discovery_time = *now + Duration::new(5, 0);
+        let my_peer_id = match self.peer_ids.get_peer_id(&self.peer_num) {
             Some(x) => x,
-            None => {error!("Could not find my own peer id.  Is it in peers.json?"); return;},
+            None => {
+                error!("Could not find my own peer id.  Is it in peers.json?");
+                return;
+            }
         };
         let payload = Payload::PeerId(my_peer_id);
         let broadcast_data = payload.encode().expect("Failed to encode broadcast packet");
@@ -394,9 +397,14 @@ impl Peer {
     /// Route new QUIC packets for processing
     ///
     /// Processes all new packets to keep buffers low
-    fn cycle_process_payloads_in(&mut self){
+    fn cycle_process_payloads_in(&mut self) {
         while let Some((payload, addr)) = self.recv() {
-            debug!("[{}] Processing {} from {}", self.log_id(), payload_to_str(&payload), addr);
+            debug!(
+                "[{}] Processing {} from {}",
+                self.log_id(),
+                payload_to_str(&payload),
+                addr
+            );
             trace!("[{}] Contents {:?}", self.log_id(), payload);
             match payload {
                 Payload::None => {
@@ -417,7 +425,7 @@ impl Peer {
                 }
                 Payload::Exit => {
                     info!("[{}] Exiting", self.log_id());
-                    self.next_exit_time = Instant::now() + Duration::new(1,0);  // give 1 sec to shutdown
+                    self.next_exit_time = Instant::now() + Duration::new(1, 0); // give 1 sec to shutdown
                 }
                 Payload::Head(head) => {
                     info!("[{}] New head received.  Downloading new shards.", self.log_id());
@@ -452,13 +460,17 @@ impl Peer {
     }
 
     fn process_peer_id(&mut self, peer_id: PeerId) {
-        if let Some(addr) = self.peer_ids.get_address(&peer_id.peer_num){
-            if addr == peer_id.addr{
+        if let Some(addr) = self.peer_ids.get_address(&peer_id.peer_num) {
+            if addr == peer_id.addr {
                 // already have this peer id info
                 return;
             }
         }
-        let peer_id_msg = format!("PeerNum: {}, Addr: {}",  &peer_id.peer_num[0..4].to_string(), &peer_id.addr);
+        let peer_id_msg = format!(
+            "PeerNum: {}, Addr: {}",
+            &peer_id.peer_num[0..4].to_string(),
+            &peer_id.addr
+        );
         info!("[{}] Updating peer connection info.\n{}", self.log_id(), peer_id_msg);
         self.peer_ids.set(&peer_id);
         self.next_reconnect_time = Instant::now(); // update peer connections asap
@@ -471,7 +483,10 @@ impl Peer {
     }
 
     fn process_save_chunk(&mut self, chunk: SaveChunk) {
-        let entry = self.in_flight_chunk_requests.entry(chunk.sender_peer_num.clone()).or_insert(1);
+        let entry = self
+            .in_flight_chunk_requests
+            .entry(chunk.sender_peer_num.clone())
+            .or_insert(1);
         *entry = entry.saturating_sub(1);
         self.accounts
             .accounts
@@ -485,11 +500,18 @@ impl Peer {
     fn process_relay(&mut self, relay_payload: Relay) {
         if let Ok(payload) = Payload::decode(&relay_payload.payload[..]) {
             if let Some(addr) = self.peer_ids.get_address(&relay_payload.peer_num) {
-                trace!("[{}] Forwarding packet to {}\nPayload type: {}", self.log_id(), relay_payload.peer_num, payload_to_str(&payload));
+                trace!(
+                    "[{}] Forwarding packet to {}\nPayload type: {}",
+                    self.log_id(),
+                    relay_payload.peer_num,
+                    payload_to_str(&payload)
+                );
                 self.send(payload, addr);
-            }
-            else{
-                error!("[{}] Tried to relay packet, but could not find peer addr.  Ignoring packet.", self.log_id());
+            } else {
+                error!(
+                    "[{}] Tried to relay packet, but could not find peer addr.  Ignoring packet.",
+                    self.log_id()
+                );
             }
         } else {
             error!("[{}] Relay packet decoding error.  Ignoring packet.", self.log_id());
@@ -541,9 +563,13 @@ impl Peer {
                     info!("[{}] Got verification init while staging for account {}.\nVerification will begin once staging is done.",
                           self.log_id(), a_str);
                 } else if self.verify_init(account_key.clone(), true) {
-                    info!( "[{}] Verification process started for account {}", self.log_id(), a_str);
+                    info!("[{}] Verification process started for account {}", self.log_id(), a_str);
                 } else {
-                    warn!( "[{}] Verification process failed to start for account {}", self.log_id(), a_str);
+                    warn!(
+                        "[{}] Verification process failed to start for account {}",
+                        self.log_id(),
+                        a_str
+                    );
                     let status = VerifyOverall::StatusFailed(account_key.clone());
                     self.send(Payload::VerifyOverall(status), addr);
                 }
@@ -576,11 +602,13 @@ impl Peer {
             VerifyPeer::Request(requester_peer_num, account_num, hash) => {
                 let success = self.accounts.verify_percent(&account_num, &self.peer_num, hash);
                 let verify_response = VerifyPeer::Status(self.peer_num.clone(), account_num, success);
-                if let Some(addr) = self.peer_ids.get_address(&requester_peer_num){
+                if let Some(addr) = self.peer_ids.get_address(&requester_peer_num) {
                     self.send(Payload::VerifyPeer(verify_response), addr);
-                }
-                else {
-                    error!("[{}] Tried to send verification request, but could not find peer addr.  Ignoring packet.", self.log_id());
+                } else {
+                    error!(
+                        "[{}] Tried to send verification request, but could not find peer addr.  Ignoring packet.",
+                        self.log_id()
+                    );
                 }
             }
             VerifyPeer::Status(sender_peer_num, account_key, success) => {
@@ -588,13 +616,16 @@ impl Peer {
                     account.set_verified_peer(sender_peer_num.clone(), success);
                     let pnum = self.peer_num[0..4].to_string();
                     let sendnum = sender_peer_num[0..4].to_string();
-                    debug!( "[{}] Verification from peer {}: {}/{}", pnum , sendnum, success.0, success.1);
+                    debug!(
+                        "[{}] Verification from peer {}: {}/{}",
+                        pnum, sendnum, success.0, success.1
+                    );
                     let stats = account.verify_stats();
                     let ver = stats.verified_chunks;
                     let tot = stats.total_chunks;
                     if ver > 0 && ver == tot {
                         let act = account_key[0..4].to_string();
-                        info!( "[{}] All peers verified for account {}", self.log_id(), act);
+                        info!("[{}] All peers verified for account {}", self.log_id(), act);
                     }
                 } else {
                     warn!(
@@ -614,17 +645,23 @@ impl Peer {
     fn verify_init(&mut self, account_key: String, reset: bool) -> bool {
         let (head_hash, peers_to_verify) = self.accounts.verify_init(&account_key, self.peer_num.clone(), reset);
         if head_hash == String::new() {
-            warn!( "[{}] Failed to start verification.\nAccount: {}", self.log_id(), account_key);
+            warn!(
+                "[{}] Failed to start verification.\nAccount: {}",
+                self.log_id(),
+                account_key
+            );
             return false;
         }
         let mut success = true;
         for peer in peers_to_verify {
-            if let Some(addr) = self.peer_ids.get_address(&peer){
+            if let Some(addr) = self.peer_ids.get_address(&peer) {
                 let request = VerifyPeer::Request(self.peer_num.clone(), account_key.clone(), head_hash.clone());
                 self.send(Payload::VerifyPeer(request), addr);
-            }
-            else {
-                error!("[{}] Tried to send verification init, but could not find peer addr.  Skipping packet.", self.log_id());
+            } else {
+                error!(
+                    "[{}] Tried to send verification init, but could not find peer addr.  Skipping packet.",
+                    self.log_id()
+                );
                 success = false;
             }
         }
@@ -647,21 +684,24 @@ impl Peer {
         let addr = match self.peer_ids.get_address(&request.requester_peer_num) {
             Some(a) => a,
             None => {
-                error!("[{}] Tried to process chunk request, but could not find peer addr.  Ignoring packet.", self.log_id());
+                error!(
+                    "[{}] Tried to process chunk request, but could not find peer addr.  Ignoring packet.",
+                    self.log_id()
+                );
                 return;
-            },
+            }
         };
         if let Some(data_chunk) = self
             .accounts
             .get_chunk(&request.account, request.hash.clone(), request.chunk_idx)
         {
-            let save_chunk = SaveChunk{
+            let save_chunk = SaveChunk {
                 sender_peer_num: self.peer_num.clone(),
-                account:request.account,
-                hash:data_chunk.hash,
-                shard_size:data_chunk.shard_size, 
-                chunk_idx:data_chunk.chunk_idx,
-                data:data_chunk.data,
+                account: request.account,
+                hash: data_chunk.hash,
+                shard_size: data_chunk.shard_size,
+                chunk_idx: data_chunk.chunk_idx,
+                data: data_chunk.data,
             };
             self.send(Payload::SaveChunk(save_chunk), addr);
         } else {
@@ -688,15 +728,18 @@ impl Peer {
                 if p == self.peer_num {
                     continue; // don't notify self
                 }
-                let addr = match self.peer_ids.get_address(&p){
+                let addr = match self.peer_ids.get_address(&p) {
                     Some(a) => a,
                     None => {
-                        error!("[{}] Tried to send notification to peer but could not find addr.", self.log_id());
+                        error!(
+                            "[{}] Tried to send notification to peer but could not find addr.",
+                            self.log_id()
+                        );
                         continue;
                     }
                 };
                 // send an account config update before every upload
-                if let Some(update) = self.accounts.get_update(&account_id){
+                if let Some(update) = self.accounts.get_update(&account_id) {
                     let payload = Payload::AccountUpdate(update);
                     self.send(payload, addr);
                 }
@@ -1020,7 +1063,7 @@ mod test {
         init_logger();
         let mut swarm = Swarm::new("transfer_a_lot_of_files", 2);
         for i in 0..310 {
-            let fname = String::from("./transfer_a_lot_of_files/sync0/test") + &i.to_string() + ".txt" ;
+            let fname = String::from("./transfer_a_lot_of_files/sync0/test") + &i.to_string() + ".txt";
             write_random_file(fname, 0.1);
         }
         swarm.peers[0].process_upload(accnt("hunter2"));
@@ -1103,7 +1146,7 @@ mod test {
         init_logger();
         let mut swarm = Swarm::new("test_peer_ping_pong", 2);
         let pay = Payload::Ping;
-        let addr = swarm.peers[1].peer_ids.get_address(&swarm.peers[1].peer_num) .unwrap();
+        let addr = swarm.peers[1].peer_ids.get_address(&swarm.peers[1].peer_num).unwrap();
         swarm.peers[0].send(pay, addr);
         swarm.cycle(1);
         // not really sure how to verify, but last time I tried it worked...

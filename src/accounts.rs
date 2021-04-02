@@ -1,18 +1,18 @@
 use crate::crypto::Crypto;
 use crate::local_fs::{LocalFS, RequestBy};
+use crate::payloads::{AccountUpdate, Download, Head, RequestChunk, SaveChunk, Signed, VerifyOverallStatusTransfering};
 use crate::shard::DataChunk;
-use crate::payloads::{Download, Head, RequestChunk, SaveChunk, Signed, AccountUpdate, VerifyOverallStatusTransfering};
 use crate::util::{string_to_vec_bool, vec_bool_or, AccountKey, PeerKey, ShardHash};
 use log::{error, info, warn};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 pub struct Accounts {
     pub accounts: HashMap<AccountKey, Account>,
-    next_cycle_time: Instant,  // Next time to cycle
+    next_cycle_time: Instant, // Next time to cycle
 }
 
 pub struct Account {
@@ -23,7 +23,7 @@ pub struct Account {
     account_path: PathBuf,
     /// PeerKey, (i64,i64):  Which percent each peer has verified (verified, total)
     /// ShardHash:           Head hash
-    verification: (HashMap<PeerKey, (i64,i64)>, ShardHash),
+    verification: (HashMap<PeerKey, (i64, i64)>, ShardHash),
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
@@ -90,7 +90,7 @@ impl Accounts {
     /// Cycles twice per second
     ///
     /// Cycles all local_fs and does checkout if download is finished
-    pub fn cycle(&mut self, now: &Instant) -> bool{
+    pub fn cycle(&mut self, now: &Instant) -> bool {
         if self.next_cycle_time > *now {
             return false;
         }
@@ -99,9 +99,12 @@ impl Accounts {
         for (_k, account) in self.accounts.iter_mut() {
             // No need to cycle local_fs if no master key because cycle is only used for
             // downloading which is impossible without master key.
-            if let Some(ref key) = account.master_key{
+            if let Some(ref key) = account.master_key {
                 if account.local_fs.cycle(key.clone()) {
-                    info!("Checkout for account {} finished", account.public_key()[0..4].to_string());
+                    info!(
+                        "Checkout for account {} finished",
+                        account.public_key()[0..4].to_string()
+                    );
                     download_finished = true;
                 }
             }
@@ -115,23 +118,28 @@ impl Accounts {
         self.accounts.insert(account_num.clone(), Account::new(account_path));
     }
 
-    pub fn update_config(&mut self, update: AccountUpdate){
-        if !update.verify(){
-            warn!("Tried to update account config, but verification failed.  Ignoring.\nAccount: {}", update.account);
+    pub fn update_config(&mut self, update: AccountUpdate) {
+        if !update.verify() {
+            warn!(
+                "Tried to update account config, but verification failed.  Ignoring.\nAccount: {}",
+                update.account
+            );
             return;
         }
         if let Some(account) = self.accounts.get_mut(&update.account) {
             account.set_config(update.config);
-        }
-        else{
-            warn!("Tried to update account config, but account does not exist.  Ignoring.\nAccount: {}", update.account);
+        } else {
+            warn!(
+                "Tried to update account config, but account does not exist.  Ignoring.\nAccount: {}",
+                update.account
+            );
         }
     }
-    
-    pub fn get_update(&self, account_key: &AccountKey) -> Option<AccountUpdate>{
+
+    pub fn get_update(&self, account_key: &AccountKey) -> Option<AccountUpdate> {
         if let Some(account) = self.accounts.get(account_key) {
             let config = account.get_config();
-            let mut update = AccountUpdate{
+            let mut update = AccountUpdate {
                 account: account_key.clone(),
                 config,
                 signature: Vec::new(),
@@ -139,14 +147,18 @@ impl Accounts {
             if let Some(ref master_key) = account.master_key {
                 update.sign(master_key);
                 return Some(update);
-            }
-            else{
-                warn!("Account does not have authority to sign account updates.\nAccount: {}", account_key);
+            } else {
+                warn!(
+                    "Account does not have authority to sign account updates.\nAccount: {}",
+                    account_key
+                );
                 return None;
             }
-        }
-        else{
-            warn!("Tried to get account update, but account does not exist.  Ignoring.\nAccount: {}", account_key);
+        } else {
+            warn!(
+                "Tried to get account update, but account does not exist.  Ignoring.\nAccount: {}",
+                account_key
+            );
         }
         None
     }
@@ -166,7 +178,7 @@ impl Accounts {
                 "Tried to verify non-existent account\naccount: {:?}\nhash: {:?}",
                 account_num, hash
             );
-            return (0,-1);
+            return (0, -1);
         }
     }
 
@@ -179,7 +191,7 @@ impl Accounts {
             }
 
             let all_shards = string_to_vec_bool("11111111");
-            if let Some(head) = account.load_head(){
+            if let Some(head) = account.load_head() {
                 let (ver, tot) = account.local_fs.verify_percent(head, &all_shards);
                 return Download::StatusPending(ver, tot);
             }
@@ -248,7 +260,10 @@ impl Accounts {
     }
 
     pub fn add_peer(&mut self, account_path: &Path, account_num: String, peer_num: String, shards: &str) {
-        self.accounts.entry(account_num).or_insert(Account::new(account_path)).add_peer(peer_num, shards);
+        self.accounts
+            .entry(account_num)
+            .or_insert(Account::new(account_path))
+            .add_peer(peer_num, shards);
     }
 
     /// Load account info from json files
@@ -323,10 +338,12 @@ impl Accounts {
         let my_shards = self.get_shards(account_id, peer_num);
         if let Some(ref mut account) = self.accounts.get_mut(account_id) {
             account.local_fs.clean(&my_shards);
-        }
-        else{
+        } else {
             // TODO this error is hit a lot, but is not really harmful
-            warn!("Tried to clean shards but could not find account.\n Account: {}", account_id);
+            warn!(
+                "Tried to clean shards but could not find account.\n Account: {}",
+                account_id
+            );
         }
     }
 
@@ -350,12 +367,17 @@ impl Accounts {
             if let Some(key) = account.master_key.clone() {
                 info!("[{}] Beginning staging", p_log);
                 account.local_fs.begin_stage_parallel(peer_num, key);
-            }
-            else{
-                error!("[{}] Tried to stage, but account does not have master key.\nAccount: {}", p_log, account_id);
+            } else {
+                error!(
+                    "[{}] Tried to stage, but account does not have master key.\nAccount: {}",
+                    p_log, account_id
+                );
             }
         } else {
-            error!( "[{}] Tried to stage to non-existing account.\nAccount: {}", p_log, account_id);
+            error!(
+                "[{}] Tried to stage to non-existing account.\nAccount: {}",
+                p_log, account_id
+            );
         }
     }
 
@@ -373,7 +395,7 @@ impl Accounts {
         false
     }
 
-    pub fn verify_stats(&self, account_key: &str) -> VerifyOverallStatusTransfering{
+    pub fn verify_stats(&self, account_key: &str) -> VerifyOverallStatusTransfering {
         if let Some(account) = &self.accounts.get(account_key) {
             return account.verify_stats();
         }
@@ -395,7 +417,7 @@ impl Accounts {
         if let Some(account) = &self.accounts.get(account_key) {
             return account.verified_percent();
         }
-        (-1,-1)
+        (-1, -1)
     }
 }
 
@@ -436,12 +458,12 @@ impl Account {
             .get_next_download(&my_shards, congested_peers, &congested_shards)
     }
 
-    pub fn set_verified_peer(&mut self, peer_num: PeerKey, verified: (i64,i64)) {
+    pub fn set_verified_peer(&mut self, peer_num: PeerKey, verified: (i64, i64)) {
         let (verified_peers, _hash) = &mut self.verification;
         verified_peers.insert(peer_num, verified);
     }
 
-    fn empty_verification() -> (HashMap<PeerKey, (i64,i64)>, ShardHash) {
+    fn empty_verification() -> (HashMap<PeerKey, (i64, i64)>, ShardHash) {
         (HashMap::new(), String::new())
     }
 
@@ -459,9 +481,9 @@ impl Account {
             Some(x) => x,
             None => {
                 let p = peer_num[0..4].to_string();
-                warn!( "[{}] Tried to send verification, but head file was not found", p);
+                warn!("[{}] Tried to send verification, but head file was not found", p);
                 return (String::new(), Vec::new());
-            },
+            }
         };
 
         let peers_to_verify: Vec<PeerKey> = self
@@ -477,7 +499,7 @@ impl Account {
         self.set_verified_peer(peer_num, self_verified);
         if reset {
             for peer in peers_to_verify.clone() {
-                self.set_verified_peer(peer, (0,-1));
+                self.set_verified_peer(peer, (0, -1));
             }
         }
         let (_, hash) = &mut self.verification;
@@ -502,12 +524,14 @@ impl Account {
         return false;
     }
 
-    pub fn verify_stats(&self) -> VerifyOverallStatusTransfering{
+    pub fn verify_stats(&self) -> VerifyOverallStatusTransfering {
         use std::convert::TryFrom;
         let account = self.config.public_key.clone();
         let local_head = match self.load_head() {
             Some(x) => x,
-            _ => {return VerifyOverallStatusTransfering::insufficient_data(account);},
+            _ => {
+                return VerifyOverallStatusTransfering::insufficient_data(account);
+            }
         };
         let (verified_peers, hash) = &self.verification;
         if *hash != local_head {
@@ -519,7 +543,7 @@ impl Account {
             let mut verified_chunks = 0_i64;
             let mut total_chunks = 0_i64;
             let mut unknown_total = false;
-            for (v, t) in verified_peers.values(){
+            for (v, t) in verified_peers.values() {
                 if *t < 0 {
                     unknown_total = true;
                 }
@@ -533,15 +557,14 @@ impl Account {
         };
         let peer_stats: HashMap<PeerKey, i16> = {
             let mut peer_stats = HashMap::new();
-            for (peer_key, (ver, tot)) in verified_peers.iter(){
+            for (peer_key, (ver, tot)) in verified_peers.iter() {
                 if *tot <= 0 {
                     peer_stats.insert(peer_key.clone(), -1);
                     continue;
                 }
-                if let Ok(per) = i16::try_from(10_000 * ver / tot){
+                if let Ok(per) = i16::try_from(10_000 * ver / tot) {
                     peer_stats.insert(peer_key.clone(), per);
-                }
-                else{
+                } else {
                     peer_stats.insert(peer_key.clone(), -1);
                 }
             }
@@ -550,17 +573,17 @@ impl Account {
         let shard_stats: Vec<i16> = {
             let num_shards = self.config.storage[0].shards.len();
             let mut shard_stats: Vec<i16> = vec![-1; num_shards];
-            for peer_shard_assignment in self.config.storage.iter(){
+            for peer_shard_assignment in self.config.storage.iter() {
                 let peer_key = peer_shard_assignment.peer_num.clone();
-                let perc = match peer_stats.get(&peer_key){
+                let perc = match peer_stats.get(&peer_key) {
                     Some(p) => p,
-                    None => {continue},
+                    None => continue,
                 };
-                for (idx, shall_store) in peer_shard_assignment.shards.iter().enumerate(){
-                    if !*shall_store{
+                for (idx, shall_store) in peer_shard_assignment.shards.iter().enumerate() {
+                    if !*shall_store {
                         continue;
                     }
-                    if shard_stats[idx] < *perc{
+                    if shard_stats[idx] < *perc {
                         shard_stats[idx] = *perc;
                     }
                 }
@@ -568,7 +591,7 @@ impl Account {
             shard_stats
         };
 
-        let stats = VerifyOverallStatusTransfering{
+        let stats = VerifyOverallStatusTransfering {
             account,
             verified_chunks,
             total_chunks,
@@ -579,19 +602,19 @@ impl Account {
     }
 
     /// Have all peers verified that they store are required shards of this account?
-    pub fn verified_percent(&self) -> (i64,i64) {
+    pub fn verified_percent(&self) -> (i64, i64) {
         let local_head = match self.load_head() {
             Some(x) => x,
-            _ => {return (0,-1)},
+            _ => return (0, -1),
         };
         let (verified_peers, hash) = &self.verification;
         if *hash != local_head {
-            return (0,-1); // Verification doesn't match current head, or was never started
+            return (0, -1); // Verification doesn't match current head, or was never started
         }
         let mut total_verified_chunks = 0_i64;
         let mut total_chunks = 0_i64;
         let mut unknown_total = false;
-        for (v, t) in verified_peers.values(){
+        for (v, t) in verified_peers.values() {
             if *t < 0 {
                 unknown_total = true;
             }
@@ -668,7 +691,7 @@ impl Account {
         self.config = config;
     }
 
-    pub fn get_config(& self) -> AccountConfig{
+    pub fn get_config(&self) -> AccountConfig {
         self.config.clone()
     }
 }
@@ -684,11 +707,14 @@ impl AccountConfig {
     pub fn save(&self, account_path: &Path) {
         use serde::Serialize;
         let config_path = Path::new(account_path).join("config.json");
-        let json_str = match serde_json::to_string_pretty(&self){
+        let json_str = match serde_json::to_string_pretty(&self) {
             Ok(s) => s,
-            Err(e) => { error!("Could not encode account config to json format.\nError: {:?}", e); return;},
+            Err(e) => {
+                error!("Could not encode account config to json format.\nError: {:?}", e);
+                return;
+            }
         };
-        if let Err(e) = std::fs::write(&config_path, json_str){
+        if let Err(e) = std::fs::write(&config_path, json_str) {
             error!("Could not write config.json file.\nError: {:?}", e);
         }
     }
@@ -697,14 +723,13 @@ impl AccountConfig {
     pub fn load(account_path: &Path) -> AccountConfig {
         use serde::Deserialize;
         let config_path = Path::new(account_path).join("config.json");
-        if config_path.exists(){
+        if config_path.exists() {
             let json_str = std::fs::read_to_string(config_path.clone())
                 .expect(&format!("Could not open config.json file: {:?}", config_path));
             let config: AccountConfig = serde_json::from_str(&json_str).expect("Could not parse config.json file");
-            return config
-        }
-        else{
-            return AccountConfig::new()
+            return config;
+        } else {
+            return AccountConfig::new();
         }
     }
 }

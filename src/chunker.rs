@@ -51,9 +51,9 @@ impl Chunker {
     pub fn from_path(path: &Path) -> Chunker {
         let mut chunks: Vec<u8> = read(&path).expect("Could not read chunk file");
         let hash_verified;
-        if let Some(last_byte) = chunks.pop(){
-            hash_verified =  last_byte > 0;
-        } else{
+        if let Some(last_byte) = chunks.pop() {
+            hash_verified = last_byte > 0;
+        } else {
             error!("Tried to load chunk file, but data was too short");
             hash_verified = false;
         }
@@ -108,9 +108,9 @@ impl Chunker {
 
     pub fn flush(&self) {
         let mut data_to_write = self.chunks.clone();
-        if self.hash_verified{
+        if self.hash_verified {
             data_to_write.push(1_u8);
-        }else{
+        } else {
             data_to_write.push(0_u8);
         }
         if let Err(e) = write(&self.path, data_to_write) {
@@ -137,7 +137,7 @@ mod test {
         init_logger();
         let p = Path::new("./test_chunker_get_set/1234");
         let _ = remove_dir_all(p.parent().unwrap());
-        let mut c = Chunker::new(10*CHUNK_SIZE, &p);
+        let mut c = Chunker::new(10 * CHUNK_SIZE, &p);
         assert!(!c.get(3), "Chunk was received when it should not have been");
         c.set(3);
         assert!(c.get(3));

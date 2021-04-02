@@ -2,8 +2,8 @@ use crate::accounts::AccountConfig;
 use crate::crypto::Crypto;
 use crate::util::{AccountKey, PeerKey, ShardHash};
 use serde::{Deserialize, Serialize};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::collections::HashMap;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 
 /// Allows payloads to be signed and verified
 pub trait Signed {
@@ -146,7 +146,7 @@ impl Head {
     }
 
     pub fn decode_json(json_str: &str) -> Head {
-        if let Ok(head) = serde_json::from_str(&json_str){
+        if let Ok(head) = serde_json::from_str(&json_str) {
             return head;
         }
         panic!(format!("Could not parse head json file\n{:?}", json_str));
@@ -229,9 +229,9 @@ pub struct VerifyOverallStatusTransfering {
     pub account: AccountKey,
     pub verified_chunks: i64,
     pub total_chunks: i64,
-    pub peer_stats: HashMap<PeerKey, i16>,  // Percentage stored for each peer
+    pub peer_stats: HashMap<PeerKey, i16>, // Percentage stored for each peer
     // Percentage of each shard stored (highest percentage if multiple peers store it)
-    pub shard_stats: Vec<i16>,              
+    pub shard_stats: Vec<i16>,
 }
 
 impl VerifyOverallStatusTransfering {
@@ -249,7 +249,7 @@ impl VerifyOverallStatusTransfering {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct SaveChunk {
-    pub sender_peer_num: PeerKey,  // used for congestion control
+    pub sender_peer_num: PeerKey, // used for congestion control
     pub account: String,
     pub hash: ShardHash,
     pub shard_size: u64,

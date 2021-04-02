@@ -18,7 +18,7 @@ struct ConnectionState {
     // without causing a lot of system calls for allocations.
     // This receive buffer can be bottle-neck for transfer heavy task.
     // Current solution with Vec does well in profiling and benchmarks.
-    received: Vec<u8>,  
+    received: Vec<u8>,
     next_timeout: Option<Instant>,
 }
 
@@ -42,7 +42,7 @@ pub struct Net {
     socket_quic: Option<UdpSocket>,
     socket_insecure: Option<UdpSocket>,
     quic_connections: HashMap<SocketAddr, ConnectionState>,
-    quic_send_buffer: Vec<u8>,  // Buffer between quic and send socket in case send socket gets full
+    quic_send_buffer: Vec<u8>, // Buffer between quic and send socket in case send socket gets full
 }
 
 impl Net {
@@ -95,15 +95,19 @@ impl Net {
             Some(ref s) => match s.recv_from(buffer) {
                 Ok((len_bytes_received, addr)) => {
                     return (len_bytes_received, addr);
-                },
-                Err(ref e) if e.kind() == ErrorKind::WouldBlock => {},
+                }
+                Err(ref e) if e.kind() == ErrorKind::WouldBlock => {}
                 Err(ref e) if e.kind() == ErrorKind::ConnectionReset => {
                     // This error happens a lot on windows, but no information seems be get lost
                     debug!("Error receiving from quic socket: {:?}", e);
-                },
-                Err(ref e) => {error!("Error receiving from quic socket: {:?}", e)}
+                }
+                Err(ref e) => {
+                    error!("Error receiving from quic socket: {:?}", e)
+                }
             },
-            e => {error!("Tried to receive data over unconnected quic socket: {:?}", e)}
+            e => {
+                error!("Tried to receive data over unconnected quic socket: {:?}", e)
+            }
         };
         let no_addr: std::net::SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0);
         (0, no_addr)
@@ -120,9 +124,15 @@ impl Net {
                     Some((buf_vec, addr))
                 }
                 Err(ref e) if e.kind() == ErrorKind::WouldBlock => None,
-                Err(ref e) => { error!("Error receiving from insecure socket: {:?}", e); None}
+                Err(ref e) => {
+                    error!("Error receiving from insecure socket: {:?}", e);
+                    None
+                }
             },
-            e => {error!("Tried to receive data over unconnected insecure socket: {:?}", e); None}
+            e => {
+                error!("Tried to receive data over unconnected insecure socket: {:?}", e);
+                None
+            }
         }
     }
 
@@ -133,22 +143,23 @@ impl Net {
                 // Try to send data out socket
                 if self.quic_send_buffer.len() > 0 {
                     if let Some(ref s) = self.socket_quic {
-                        match s.send_to(&self.quic_send_buffer.as_slice(), *addr){
+                        match s.send_to(&self.quic_send_buffer.as_slice(), *addr) {
                             Ok(bytes_sent) => {
-                                if bytes_sent == self.quic_send_buffer.len(){
+                                if bytes_sent == self.quic_send_buffer.len() {
                                     self.quic_send_buffer.clear();
-                                }
-                                else{
+                                } else {
                                     // Not able to send all data in buffer.  Save it for next
                                     // cycle.
                                     self.quic_send_buffer = self.quic_send_buffer.split_off(bytes_sent);
                                     return;
                                 }
                             }
-                            Err(ref e) if e.kind() == ErrorKind::WouldBlock => { return;},
+                            Err(ref e) if e.kind() == ErrorKind::WouldBlock => {
+                                return;
+                            }
                             Err(e) => {
                                 error!("Error sending data over quic socket to addr {}.\nError: {:?}", *addr, e);
-                                }
+                            }
                         }
                     } else {
                         error!("Tried to send data over unconnected socket to addr {}", *addr);
@@ -180,7 +191,7 @@ impl Net {
     fn cycle_quic_send(&mut self, sync_path: &Path) -> bool {
         let mut new_connection = false;
         let mut buffer = [0_u8; 1024 * 8];
-        loop{
+        loop {
             let (len, addr) = self.recv_quic(&mut buffer);
             if len == 0 {
                 return new_connection;
@@ -230,15 +241,14 @@ impl Net {
             if conn_state.received.len() < 2 + packet_len {
                 return (0, no_addr);
             }
-            if buffer.len() < packet_len
-            {
+            if buffer.len() < packet_len {
                 error!("Recieved packet larger than allowable buffer size.  Ignoring.");
                 conn_state.received = conn_state.received.split_off(packet_len + 2);
                 return (0, no_addr);
             }
-            for i in 0..packet_len{
+            for i in 0..packet_len {
                 // two bytes at beginning are lenth of packet
-                buffer[i] = conn_state.received[i+2];
+                buffer[i] = conn_state.received[i + 2];
             }
             conn_state.received = conn_state.received.split_off(packet_len + 2);
             trace!("Full packet received\n{:?}", buffer[0..packet_len].to_vec());
@@ -338,7 +348,7 @@ impl Net {
             .set_application_protos(b"\x05hq-29\x05hq-28\x05hq-27\x08http/0.9")
             .unwrap();
         config.set_max_idle_timeout(20000); // 20 sec
-        //config.set_max_idle_timeout(0);
+                                            //config.set_max_idle_timeout(0);
         config.set_max_recv_udp_payload_size(MAX_DATAGRAM_SIZE);
         config.set_max_send_udp_payload_size(MAX_DATAGRAM_SIZE);
         config.set_initial_max_data(10_000_000);
@@ -386,10 +396,10 @@ impl Net {
     }
 
     /// Quic connect
-    /// 
+    ///
     /// Wont reconnect if already connected
     pub fn connect(&mut self, addr: SocketAddr) {
-        if self.quic_connections.contains_key(&addr){
+        if self.quic_connections.contains_key(&addr) {
             return;
         }
         let mut config = Net::default_config();
@@ -509,7 +519,7 @@ impl Net {
 
     /// Close all connections
     pub fn close_all(&mut self) {
-        for (_addr, conn_state) in self.quic_connections.iter_mut(){
+        for (_addr, conn_state) in self.quic_connections.iter_mut() {
             let app = true;
             let err = 0_u64;
             let reason = [0_u8; 1];
@@ -637,11 +647,11 @@ mod test {
         let (len1, _) = quiche2.recv_quic_packet(addr1, &mut buffer1);
         let (len2, _) = quiche1.recv_quic_packet(addr2, &mut buffer2);
         assert_eq!(len1, data_in1.len());
-        for i in 0..len1{
+        for i in 0..len1 {
             assert_eq!(buffer1[i], data_in1[i]);
         }
         assert_eq!(len2, data_in2.len());
-        for i in 0..len2{
+        for i in 0..len2 {
             assert_eq!(buffer2[i], data_in2[i]);
         }
         Ok(())

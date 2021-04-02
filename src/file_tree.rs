@@ -34,13 +34,12 @@ impl FileTree {
     }
 
     pub fn decode(json_str: &str) -> FileTree {
-        if let Ok(file_tree) = serde_json::from_str(&json_str){
+        if let Ok(file_tree) = serde_json::from_str(&json_str) {
             return file_tree;
         }
         panic!(format!("Could not parse fileTree json file\n {:?}", json_str));
     }
 }
-
 
 #[derive(Clone)]
 pub struct FileTreeShardIter {
@@ -198,4 +197,3 @@ mod test {
         Ok(())
     }
 }
-
