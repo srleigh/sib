@@ -4,7 +4,9 @@
 pub const CHUNK_SIZE: usize = 1024*16;
 
 /// Special buffer used to send/receive network packets without
-/// paying to reinitialize
+/// paying to reinitialize.  All payloads must be small than this
+/// or they will be dropped.  Biggest payloads are normally chunk
+/// transfers.
 pub const PACKET_BUFFER_LEN: usize = CHUNK_SIZE*2;
 
 /// Number of data shards for RS Encoding
