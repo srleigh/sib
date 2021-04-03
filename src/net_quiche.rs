@@ -253,9 +253,11 @@ impl Net {
     /// Read from quic stream and try to reconstruct packet
     ///
     /// Returns number of bytes in packet and address it came from.
-    /// Returns len 0 if not packet, or only a partial packet is ready.
+    /// Returns len 0 if no packet, or only a partial packet is ready.
     /// Should likely be called repeatedly until None is returned
     pub fn recv_any_quic_packet(&mut self, buffer: &mut [u8]) -> (usize, SocketAddr) {
+        // Reading from quic_connections is slow, so first try to take data from buffers before
+        // doing any read.
         let packet = self.get_quic_packet_from_buffers(buffer);
         if packet.0 > 0 {
             return packet;
@@ -268,36 +270,6 @@ impl Net {
             }
         }
         self.get_quic_packet_from_buffers(buffer)
-        
-        //for (addr, ref mut conn_state) in self.quic_connections.iter_mut(){
-        //    for s in conn_state.conn.readable() {
-        //        while let Ok((read, _fin)) = conn_state.conn.stream_recv(s, buffer) {
-        //            conn_state.received.append(&mut buffer[0..read].to_vec());
-        //        }
-        //    }
-        //    if conn_state.received.len() < 2 {
-        //        continue;
-        //    }
-        //    let packet_len = u16::from_be_bytes([conn_state.received[0], conn_state.received[1]]) as usize;
-        //    if conn_state.received.len() < 2 + packet_len {
-        //        continue;
-        //    }
-        //    if buffer.len() < packet_len {
-        //        error!("Recieved packet larger than allowable buffer size.  Ignoring.");
-        //        error!("buffer.len(): {:?}", buffer.len());
-        //        error!("packet_len: {:?}", packet_len);
-        //        conn_state.received = conn_state.received.split_off(packet_len + 2);
-        //        continue;
-        //    }
-        //    for i in 0..packet_len {
-        //        // two bytes at beginning are lenth of packet
-        //        buffer[i] = conn_state.received[i + 2];
-        //    }
-        //    conn_state.received = conn_state.received.split_off(packet_len + 2);
-        //    trace!("Full packet received\n{:?}", buffer[0..packet_len].to_vec());
-        //    return (packet_len, addr.clone());
-        //}
-        //return (0, no_addr);
     }
 
     /// Read/write socket connections and cycle QUIC until no data left to transfer
