@@ -6,104 +6,149 @@ use mio::net::UdpSocket;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
+use std::io::{Error, ErrorKind};
+use crate::tune::MAX_UDP_QUEUE_LENGTH;
+use mio::{Events, Interest, Poll, Token};
 
+#[derive(Debug, PartialEq, Clone)]
 struct NetPacket{
     pub addr: SocketAddr,
     pub payload: [u8;crate::tune::PACKET_BUFFER_LEN],
-    pub len: usize,
+    pub begin: usize,
+    pub end: usize,
+}
+
+impl NetPacket{
+    pub fn len(&self) -> usize {
+        self.end - self.begin
+    }
 }
 
 impl NetPacket {
     pub fn new() -> NetPacket {
         let addr: std::net::SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0);
-        NetPacket{ addr, payload: [0_u8;crate::tune::PACKET_BUFFER_LEN], len:0_usize}
+        NetPacket{ addr, payload: [0_u8;crate::tune::PACKET_BUFFER_LEN], begin: 0, end:0}
     }
 }
 
 pub struct NonBlockingUdpSocket {
-//    io_thread: thread::JoinHandle<()>,
 //    socket: Option<UdpSocket>,
+    in_queue: Arc<Mutex<VecDeque<NetPacket>>>,
     out_queue: Arc<Mutex<VecDeque<NetPacket>>>,
+    thread: thread::JoinHandle<()>,
 }
 
 impl NonBlockingUdpSocket {
     pub fn new(addr: SocketAddr, broadcast: bool) -> NonBlockingUdpSocket {
-        NonBlockingUdpSocket{out_queue: Arc::new(Mutex::new(VecDeque::new()))}
+        let in_queue = Arc::new(Mutex::new(VecDeque::new()));
+        let out_queue = Arc::new(Mutex::new(VecDeque::new()));
+        let thread = NonBlockingUdpSocket::spawn_thread(addr, broadcast, in_queue.clone(), out_queue.clone());
+        NonBlockingUdpSocket{in_queue, out_queue, thread}
     }
 
-    fn spawn_thread(addr: SocketAddr, broadcast: bool, out_queue: Arc<Mutex<VecDeque<NetPacket>>>,) -> (thread::JoinHandle<()>, mpsc::Receiver<bool>) {
-        let (tx, rx) = mpsc::channel();
-        let io_thread = thread::spawn(move || {
-
-            let s = UdpSocket::bind(addr).unwrap();
+    fn spawn_thread(addr: SocketAddr, broadcast: bool, in_queue: Arc<Mutex<VecDeque<NetPacket>>>, out_queue: Arc<Mutex<VecDeque<NetPacket>>>,) -> thread::JoinHandle<()> {
+        let thread = thread::spawn(move || {
+            let mut s = UdpSocket::bind(addr).unwrap();
             s.set_broadcast(broadcast).unwrap();
 
-            let mut packet_out = NetPacket::new();
-            loop{
+            let mut poll = Poll::new().unwrap();
+            let mut events = Events::with_capacity(4);
+            poll.registry()
+                // Would be nice to get notifications on writable, but would have to only trigger
+                // on edge.  I think an older mio version can do this??
+                //.register(s, mio::Token(0), mio::Interest::READABLE | mio::Interest::WRITABLE)
+                .register(&mut s, mio::Token(0), mio::Interest::READABLE)
+                .expect("Failed to register udp socket event");
 
-                if packet_out.len == 0{
-                    if let Ok(ref mut queue) = out_queue.try_lock() {
-                        if let Some(packet) = (*queue).pop_front(){
-                            packet_out = packet;
+            let mut packet_out = NetPacket::new();
+            let mut packet_in = NetPacket::new();
+
+            let mut send_loop = || {
+                loop{
+                    if packet_out.len() == 0{
+                        if let Ok(ref mut queue) = out_queue.try_lock() {
+                            if let Some(packet) = (*queue).pop_front(){
+                                packet_out = packet;
+                            }
+                        }
+                    }
+                    if packet_out.len() == 0 {
+                        break; // nothing to send
+                    }
+
+                    match s.send_to(&packet_out.payload[packet_out.begin..packet_out.end], packet_out.addr){
+                        Ok(bytes_sent) => {
+                            packet_out.begin += bytes_sent;
+                            if packet_out.len() != 0 {
+                                // could not send all bytes.  register send notification
+                                break;
+                            }
+                        }
+                        Err(ref e) if e.kind() == ErrorKind::WouldBlock => {
+                            // could not send all bytes.  register send notification
+                            break;
+                        }
+                        Err(e) => {
+                            error!("Error sending data over quic to addr {}.\nError: {:?}", addr, e);
+                            break;
                         }
                     }
                 }
-                if packet_out.len == 0 {
-                    continue; // nothing to send
+            };
+
+            let mut recv_loop = || {
+                loop{
+                    if let Ok(ref queue) = in_queue.try_lock() {
+                        if (*queue).len() >= MAX_UDP_QUEUE_LENGTH {
+                            break;
+                        }
+                    }
+                    else {
+                        break;
+                    }
+                    if packet_in.len() > 0 {
+                        if let Ok(ref mut queue) = in_queue.try_lock() {
+                            (*queue).push_back(packet_in.clone());
+                        }
+                        else{
+                            break;
+                        }
+                    }
+
+                    match s.recv_from(&mut packet_in.payload) {
+                        Ok((len_bytes_received, addr)) => {
+                            packet_in.begin = 0;
+                            packet_in.end = len_bytes_received;
+                            packet_in.addr = addr;
+                        }
+                        Err(ref e) if e.kind() == ErrorKind::WouldBlock => {
+                            break;
+                        }
+                        Err(ref e) if e.kind() == ErrorKind::ConnectionReset => {
+                            // This error happens a lot on windows, but no information seems be get lost
+                            debug!("Error receiving from socket: {:?}", e);
+                            break;
+                        }
+                        Err(ref e) => {
+                            error!("Error receiving from socket: {:?}", e);
+                            break;
+                        }
+                    }
                 }
-                s.send_to(&packet_out.payload[0..packet_out.len], packet_out.addr);
+            };
 
-//                match s.send_to(&self.quic_send_buffer.as_slice(), *addr) {
-//                    Ok(bytes_sent) => {
-//                        if bytes_sent == self.quic_send_buffer.len() {
-//                            self.quic_send_buffer.clear();
-//                        } else {
-//                            // Not able to send all data in buffer.  Save it for next
-//                            // cycle.
-//                            self.quic_send_buffer = self.quic_send_buffer.split_off(bytes_sent);
-//                            return;
-//                        }
-//                    }
-//                    Err(ref e) if e.kind() == ErrorKind::WouldBlock => {
-//                        return;
-//                    }
-//                    Err(e) => {
-//                        error!("Error sending data over quic socket to addr {}.\nError: {:?}", *addr, e);
-//                    }
-
-
+            loop{
+                poll.poll(&mut events, Some(Duration::from_millis(5))).unwrap();
+                send_loop();
+                recv_loop();
             }
         });
-        (io_thread, rx)
-
-
-    //    let (tx, rx) = mpsc::channel();
-    //    let io_thread = thread::spawn(move || {
-    //        use std::io::{self, Read};
-    //        let mut buffer = [0_u8; 1];
-    //        let stdin = io::stdin();
-    //        loop {
-    //            thread::sleep(Duration::from_secs(1));
-    //            {
-    //                let mut handle = stdin.lock();
-    //                if !handle.read(&mut buffer).is_ok() {
-    //                    continue;
-    //                }
-    //                debug!("Got user terminal keypress: {:?}", buffer);
-    //                if buffer[0] != 113_u8 && buffer[0] != 81_u8 {
-    //                    // press q or Q
-    //                    continue;
-    //                }
-    //                if let Err(e) = tx.send(true) {
-    //                    error!("term tx error: {:?}", e);
-    //                } else {
-    //                    return;
-    //                }
-    //            }
-    //        }
-    //    });
-    //    (io_thread, rx)
+        thread
     }
+
+    //pub fn send(&self, data: &[u8], addr: SocketAddr) -> std::io::Result<usize> {
+
+    //}
 
     /// Returns true when user entered "q" or "Q" into terminal
     pub fn cycle(&mut self, now: &Instant) -> bool {

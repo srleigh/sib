@@ -35,3 +35,5 @@ pub const MIN_ENCODING_BYTES: u64 = 1024 * 1024 * 8;
 /// Max amount of data to encrypt/decrypt at once.
 /// RAM usage during encryption/decryption will be about this many bytes.
 pub const MAX_ENCRYPTION_BYTES: usize = 1024 * 32;
+
+pub const MAX_UDP_QUEUE_LENGTH: usize = 32;
