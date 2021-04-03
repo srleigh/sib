@@ -4,6 +4,7 @@ use sib::crypto::*;
 use sib::payloads::*;
 use sib::swarm::*;
 use sib::util::*;
+use sib::tune::*;
 use std::fs::*;
 use std::net::*;
 use std::time::*;
@@ -25,8 +26,8 @@ fn create_destroy(c: &mut Criterion) {
             let mut swarm = Swarm::new("create_destroy", 8);
             let large_string = random_string(1.0);
             write("./create_destroy/sync0/test.txt", large_string).unwrap();
-            let mut buf = [0_u8; 1024*8];
-            swarm.peers[0].cycle(&mut buf);
+            let mut packet_buffer = [0_u8; PACKET_BUFFER_LEN];
+            swarm.peers[0].cycle(&mut packet_buffer);
         })
     });
     group.finish();

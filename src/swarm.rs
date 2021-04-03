@@ -2,6 +2,7 @@ use crate::crypto::*;
 use crate::payloads::*;
 use crate::peer::*;
 use crate::util::*;
+use crate::tune::*;
 use log::error;
 use std::fs::*;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -37,19 +38,19 @@ impl Swarm {
     }
 
     pub fn cycle(&mut self, num_cycles: i32) {
-        let mut buf = [0_u8;1024*8];
+        let mut packet_buffer = [0_u8; PACKET_BUFFER_LEN];
         for _i in 0..num_cycles {
             for p in self.peers.iter_mut() {
-                p.cycle(&mut buf);
+                p.cycle(&mut packet_buffer);
             }
         }
     }
 
     pub fn cycle_until_download(&mut self) {
-        let mut buf = [0_u8;1024*8];
+        let mut packet_buffer = [0_u8; PACKET_BUFFER_LEN];
         loop {
             for p in self.peers.iter_mut() {
-                if p.cycle(&mut buf) == CycleEvent::DownloadFinished {
+                if p.cycle(&mut packet_buffer) == CycleEvent::DownloadFinished {
                     return;
                 }
             }
@@ -57,10 +58,10 @@ impl Swarm {
     }
 
     pub fn cycle_until_staging_done(&mut self) {
-        let mut buf = [0_u8;1024*8];
+        let mut packet_buffer = [0_u8; PACKET_BUFFER_LEN];
         loop {
             for p in self.peers.iter_mut() {
-                if p.cycle(&mut buf) == CycleEvent::StagingFinished {
+                if p.cycle(&mut packet_buffer) == CycleEvent::StagingFinished {
                     return;
                 }
             }

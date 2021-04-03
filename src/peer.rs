@@ -216,19 +216,19 @@ impl Peer {
     pub fn loop_mio_poll(&mut self) {
         info!("[{}] Beginning main loop", self.log_id());
         let mut poll = Poll::new().unwrap();
-        let mut events = Events::with_capacity(128);
+        let mut events = Events::with_capacity(8);
         self.net.register_events(&mut poll);
         // This is a funny buffer.  It is oddly shared in various places.
         // Main reason is because network interfaces read data into a buffer and
         // Rust wont allow using an uninitilized buffer.  This means actually a lot
         // of time can be spent initializing a buffer over and over again
         // (seen in profiling).  This shared buffer is only initilized once to avoid that.
-        let mut packet_buffer = vec![0_u8;1024*16];
+        let mut packet_buffer = vec![0_u8;crate::tune::CHUNK_SIZE * 2];
 
         loop {
             // cycle again in 5ms even with no events
             poll.poll(&mut events, Some(Duration::from_millis(5))).unwrap();
-            if self.cycle(&mut packet_buffer[0..1024*8]) == CycleEvent::Exit {
+            if self.cycle(packet_buffer.as_mut_slice()) == CycleEvent::Exit {
                 return;
             }
         }
@@ -893,6 +893,7 @@ mod test {
     use crate::crypto::*;
     use crate::swarm::*;
     use crate::util::*;
+    use crate::tune::*;
     use std::error::Error;
     use std::fs::*;
     use std::result::Result;
@@ -1171,15 +1172,15 @@ mod test {
         swarm.cycle_until_verify(accnt("hunter2"));
         swarm.peers[1].accounts.begin_download(&accnt("hunter2"));
         swarm.cycle(10); // let first chunk of all shards transfer
-        let mut buf = [0_u8; 1024*8];
+        let mut packet_buffer = [0_u8; PACKET_BUFFER_LEN];
         for _ in 0..50 {
-            swarm.peers[1].cycle(&mut buf);
+            swarm.peers[1].cycle(&mut packet_buffer);
         }
         let first_in_flight_packets = {
             let (_, val) = swarm.peers[1].in_flight_chunk_requests.iter().next().unwrap();
             *val
         };
-        swarm.peers[1].cycle(&mut buf);
+        swarm.peers[1].cycle(&mut packet_buffer);
         let (_, second_in_flight_packets) = swarm.peers[1].in_flight_chunk_requests.iter().next().unwrap();
         assert!(*second_in_flight_packets > 10);
         assert!(*second_in_flight_packets == first_in_flight_packets);

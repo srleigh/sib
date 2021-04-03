@@ -1,7 +1,7 @@
 use crate::crypto::Crypto;
 use crate::net_quiche::Net;
 use crate::payloads::{payload_to_str, Clean, Download, Payload, VerifyOverall, VerifyOverallStatusTransfering};
-use crate::tune::CHUNK_SIZE;
+use crate::tune::{CHUNK_SIZE, PACKET_BUFFER_LEN};
 use crate::util::PeerKey;
 use log::{debug, error, info, trace, warn};
 use std::error::Error;
@@ -290,12 +290,12 @@ impl Cli {
     /// Do Quic handshake
     fn establish_quic(&mut self) -> Result<(), Box<dyn Error>> {
         self.net.connect(self.peer_addr);
-        let mut buf = [0_u8;1024*8];
+        let mut packet_buffer = [0_u8; PACKET_BUFFER_LEN];
         // try for 1 sec
         for _i in 0..1000 {
             for _j in 0..10 {
                 let now = Instant::now();
-                self.net.cycle(&Cli::cwd(), &now, &mut buf);
+                self.net.cycle(&Cli::cwd(), &now, &mut packet_buffer);
             }
             if self.net.is_established(self.peer_addr) {
                 break;
@@ -318,13 +318,13 @@ impl Cli {
             return Ok(());
         }
         // try 20 times for 1 sec each.  TODO this is slow :(
-        let mut buf = [0_u8;1024*8];
+        let mut packet_buffer = [0_u8; PACKET_BUFFER_LEN];
         for _i in 0..20 {
             self.net.close(&self.peer_addr);
             for _j in 0..1000 {
                 for _k in 0..10 {
                     let now = Instant::now();
-                    self.net.cycle(&Cli::cwd(), &now, &mut buf);
+                    self.net.cycle(&Cli::cwd(), &now, &mut packet_buffer);
                 }
                 if self.net.is_closed(self.peer_addr) {
                     return Ok(());
@@ -341,13 +341,13 @@ impl Cli {
     /// Send a quic payload
     fn send(&mut self, payload: Payload) -> Result<(), Box<dyn Error>> {
         debug!("Sending command: {:?}", payload);
-        let mut buf = [0_u8;1024*8];
+        let mut packet_buffer = [0_u8; PACKET_BUFFER_LEN];
         let encoded = payload.encode()?;
         self.net.send_quic_packet(encoded, self.peer_addr);
         for _i in 0..5 {
             for _j in 0..100 {
                 let now = Instant::now();
-                self.net.cycle(&Cli::cwd(), &now, &mut buf);
+                self.net.cycle(&Cli::cwd(), &now, &mut packet_buffer);
             }
             thread::sleep(time::Duration::from_millis(1));
         }
@@ -358,11 +358,11 @@ impl Cli {
     ///
     /// Returns the first payload, error otherwise
     fn wait_for_payload(&mut self, payload_name: &str) -> Result<Payload, Box<dyn Error>> {
-        let mut buf = [0_u8;1024*8];
+        let mut packet_buffer = [0_u8; PACKET_BUFFER_LEN];
         for _i in 0..5000 {
             for _j in 0..10 {
                 let now = Instant::now();
-                self.net.cycle(&Cli::cwd(), &now, &mut buf);
+                self.net.cycle(&Cli::cwd(), &now, &mut packet_buffer);
             }
             let mut buffer = [0_u8; 1024 * 8];
             let (len, _addr) = self.net.recv_any_quic_packet(&mut buffer);
