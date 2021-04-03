@@ -37,17 +37,19 @@ impl Swarm {
     }
 
     pub fn cycle(&mut self, num_cycles: i32) {
+        let mut buf = [0_u8;1024*8];
         for _i in 0..num_cycles {
             for p in self.peers.iter_mut() {
-                p.cycle();
+                p.cycle(&mut buf);
             }
         }
     }
 
     pub fn cycle_until_download(&mut self) {
+        let mut buf = [0_u8;1024*8];
         loop {
             for p in self.peers.iter_mut() {
-                if p.cycle() == CycleEvent::DownloadFinished {
+                if p.cycle(&mut buf) == CycleEvent::DownloadFinished {
                     return;
                 }
             }
@@ -55,9 +57,10 @@ impl Swarm {
     }
 
     pub fn cycle_until_staging_done(&mut self) {
+        let mut buf = [0_u8;1024*8];
         loop {
             for p in self.peers.iter_mut() {
-                if p.cycle() == CycleEvent::StagingFinished {
+                if p.cycle(&mut buf) == CycleEvent::StagingFinished {
                     return;
                 }
             }

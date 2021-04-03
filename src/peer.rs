@@ -218,11 +218,12 @@ impl Peer {
         let mut poll = Poll::new().unwrap();
         let mut events = Events::with_capacity(128);
         self.net.register_events(&mut poll);
+        let mut general_buffer = vec![0_u8;1024*8];
 
         loop {
             // cycle again in 5ms even with no events
             poll.poll(&mut events, Some(Duration::from_millis(5))).unwrap();
-            if self.cycle() == CycleEvent::Exit {
+            if self.cycle(&mut general_buffer[0..1024*8]) == CycleEvent::Exit {
                 return;
             }
         }
@@ -232,7 +233,7 @@ impl Peer {
     ///
     /// None if no actions took place and thread should probably sleep
     // TODO return list of events since multiple can occur at once?
-    pub fn cycle(&mut self) -> CycleEvent {
+    pub fn cycle(&mut self, buf: &mut [u8]) -> CycleEvent {
         let mut cycle_event = CycleEvent::None;
         trace!("[{}] tick {}", self.log_id(), self.ticks);
         self.ticks += 1;
@@ -245,7 +246,7 @@ impl Peer {
             // True when got new peer connection.  Send out new connection info to all peers.
             self.next_forward_connection_time = now.clone();
         }
-        self.cycle_process_payloads_in();
+        self.cycle_process_payloads_in(buf);
         self.cycle_request_chunks();
         self.cycle_congestion(&now);
         self.cycle_forward_connections(&now);
@@ -397,8 +398,8 @@ impl Peer {
     /// Route new QUIC packets for processing
     ///
     /// Processes all new packets to keep buffers low
-    fn cycle_process_payloads_in(&mut self) {
-        while let Some((payload, addr)) = self.recv() {
+    fn cycle_process_payloads_in(&mut self, buf: &mut [u8]) {
+        while let Some((payload, addr)) = self.recv(buf) {
             debug!(
                 "[{}] Processing {} from {}",
                 self.log_id(),
@@ -819,9 +820,9 @@ impl Peer {
         None
     }
 
-    fn recv(&mut self) -> Option<(Payload, SocketAddr)> {
-        let mut buffer = [0_u8; 1024 * 8];
-        let (len, addr) = self.net.recv_any_quic_packet(&mut buffer);
+    fn recv(&mut self, buffer: &mut [u8]) -> Option<(Payload, SocketAddr)> {
+        //let mut buffer = [0_u8; 1024 * 8];
+        let (len, addr) = self.net.recv_any_quic_packet(buffer);
         if len > 0 {
             if let Ok(payload) = Payload::decode(&buffer[0..len]) {
                 return Some((payload, addr));
@@ -830,7 +831,7 @@ impl Peer {
                 return None;
             }
         }
-        let (len, addr) = self.net.recv_insecure(&mut buffer);
+        let (len, addr) = self.net.recv_insecure(buffer);
         if len > 0 {
             if let Ok(payload) = Payload::decode(&buffer[0..len]) {
                 return Some((payload, addr));
@@ -1166,14 +1167,15 @@ mod test {
         swarm.cycle_until_verify(accnt("hunter2"));
         swarm.peers[1].accounts.begin_download(&accnt("hunter2"));
         swarm.cycle(10); // let first chunk of all shards transfer
+        let mut buf = [0_u8; 1024*8];
         for _ in 0..50 {
-            swarm.peers[1].cycle();
+            swarm.peers[1].cycle(&mut buf);
         }
         let first_in_flight_packets = {
             let (_, val) = swarm.peers[1].in_flight_chunk_requests.iter().next().unwrap();
             *val
         };
-        swarm.peers[1].cycle();
+        swarm.peers[1].cycle(&mut buf);
         let (_, second_in_flight_packets) = swarm.peers[1].in_flight_chunk_requests.iter().next().unwrap();
         assert!(*second_in_flight_packets > 10);
         assert!(*second_in_flight_packets == first_in_flight_packets);
