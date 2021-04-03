@@ -25,7 +25,8 @@ fn create_destroy(c: &mut Criterion) {
             let mut swarm = Swarm::new("create_destroy", 8);
             let large_string = random_string(1.0);
             write("./create_destroy/sync0/test.txt", large_string).unwrap();
-            swarm.peers[0].cycle();
+            let mut buf = [0_u8; 1024*8];
+            swarm.peers[0].cycle(&mut buf);
         })
     });
     group.finish();
