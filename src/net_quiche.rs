@@ -139,7 +139,7 @@ impl Net {
     }
 
     /// Try to send all data from quic out socket
-    fn cycle_quic_recv(&mut self) {
+    fn cycle_quic_recv(&mut self, packet_buffer: &mut [u8]) {
         for (addr, ref mut conn_state) in self.quic_connections.iter_mut() {
             loop {
                 // Try to send data out socket
@@ -169,20 +169,22 @@ impl Net {
                 }
 
                 // Get data to send from quic
-                self.quic_send_buffer.resize(4096, 0_u8);
-                let bytes_sent = match conn_state.conn.send(&mut self.quic_send_buffer.as_mut_slice()) {
+                //self.quic_send_buffer.resize(4096, 0_u8);
+                //let bytes_sent = match conn_state.conn.send(&mut self.quic_send_buffer.as_mut_slice()) {
+                let bytes_sent = match conn_state.conn.send(packet_buffer) {
                     Ok(b) => b,
                     Err(quiche::Error::Done) => {
-                        self.quic_send_buffer.clear();
+                        //self.quic_send_buffer.clear();
                         break;
                     }
                     Err(e) => {
                         error!("Quic send error\n{:?}", e);
-                        self.quic_send_buffer.clear();
+                        //self.quic_send_buffer.clear();
                         break;
                     }
                 };
-                self.quic_send_buffer.resize(bytes_sent, 0_u8);
+                //self.quic_send_buffer.resize(bytes_sent, 0_u8);
+                self.quic_send_buffer.extend(&packet_buffer[0..bytes_sent]);
             }
         }
     }
@@ -190,11 +192,10 @@ impl Net {
     /// Read all data from socket and forward to quic
     ///
     /// Returns true if a new connection was made
-    fn cycle_quic_send(&mut self, sync_path: &Path) -> bool {
+    fn cycle_quic_send(&mut self, sync_path: &Path, packet_buffer: &mut [u8]) -> bool {
         let mut new_connection = false;
-        let mut buffer = [0_u8; 1024 * 8];
         loop {
-            let (len, addr) = self.recv_quic(&mut buffer);
+            let (len, addr) = self.recv_quic(packet_buffer);
             if len == 0 {
                 return new_connection;
             }
@@ -204,7 +205,7 @@ impl Net {
                 new_connection = true;
             }
             if let Some(ref mut conn_state) = self.quic_connections.get_mut(&addr) {
-                let _read = match conn_state.conn.recv(&mut buffer[0..len]) {
+                let _read = match conn_state.conn.recv(&mut packet_buffer[0..len]) {
                     Ok(_v) => {
                         //trace!("recv from {}", addr);
                     }
@@ -276,12 +277,12 @@ impl Net {
     /// Read/write socket connections and cycle QUIC until no data left to transfer
     ///
     /// Returns true if a new connection was made
-    pub fn cycle(&mut self, sync_path: &Path, now: &Instant) -> bool {
+    pub fn cycle(&mut self, sync_path: &Path, now: &Instant, packet_buffer: &mut [u8]) -> bool {
         trace!("quiche cycle");
         self.cycle_timeouts(now);
-        let new_connection = self.cycle_quic_send(sync_path);
+        let new_connection = self.cycle_quic_send(sync_path, packet_buffer);
         self.cycle_quic_stream_send();
-        self.cycle_quic_recv();
+        self.cycle_quic_recv(packet_buffer);
         self.cycle_remove_closed();
         new_connection
     }
@@ -615,10 +616,11 @@ mod test {
         let sync_path = PathBuf::from(&std::env::current_dir().unwrap());
         quiche1.quic_bind(addr2, &String::from("2"), &String::from("1"));
         quiche2.quic_bind(addr1, &String::from("1"), &String::from("2"));
+        let mut buf = [0_u8;1024*8];
         for _i in 0..10 {
             let now = Instant::now();
-            quiche1.cycle(&sync_path, &now);
-            quiche2.cycle(&sync_path, &now);
+            quiche1.cycle(&sync_path, &now, &mut buf);
+            quiche2.cycle(&sync_path, &now, &mut buf);
         }
         assert!(quiche1.is_established(addr2));
         assert!(quiche2.is_established(addr1));
@@ -629,14 +631,14 @@ mod test {
         quiche2.send_quic_packet(data_in2.clone(), addr1);
         for _i in 0..5 {
             let now = Instant::now();
-            quiche1.cycle(&sync_path, &now);
-            quiche2.cycle(&sync_path, &now);
+            quiche1.cycle(&sync_path, &now, &mut buf);
+            quiche2.cycle(&sync_path, &now, &mut buf);
         }
         quiche1.send_quic_packet(data_in2.clone(), addr2);
         for _i in 0..5 {
             let now = Instant::now();
-            quiche1.cycle(&sync_path, &now);
-            quiche2.cycle(&sync_path, &now);
+            quiche1.cycle(&sync_path, &now, &mut buf);
+            quiche2.cycle(&sync_path, &now, &mut buf);
         }
         let mut buffer1 = [0_u8; 1024 * 8];
         let mut buffer2 = [0_u8; 1024 * 8];

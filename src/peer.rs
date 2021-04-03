@@ -218,12 +218,17 @@ impl Peer {
         let mut poll = Poll::new().unwrap();
         let mut events = Events::with_capacity(128);
         self.net.register_events(&mut poll);
-        let mut general_buffer = vec![0_u8;1024*8];
+        // This is a funny buffer.  It is oddly shared in various places.
+        // Main reason is because network interfaces read data into a buffer and
+        // Rust wont allow using an uninitilized buffer.  This means actually a lot
+        // of time can be spent initializing a buffer over and over again.  This
+        // shared buffer is only initilized onced to avoid that.
+        let mut packet_buffer = vec![0_u8;1024*8];
 
         loop {
             // cycle again in 5ms even with no events
             poll.poll(&mut events, Some(Duration::from_millis(5))).unwrap();
-            if self.cycle(&mut general_buffer[0..1024*8]) == CycleEvent::Exit {
+            if self.cycle(&mut packet_buffer[0..1024*8]) == CycleEvent::Exit {
                 return;
             }
         }
@@ -233,7 +238,7 @@ impl Peer {
     ///
     /// None if no actions took place and thread should probably sleep
     // TODO return list of events since multiple can occur at once?
-    pub fn cycle(&mut self, buf: &mut [u8]) -> CycleEvent {
+    pub fn cycle(&mut self, packet_buffer: &mut [u8]) -> CycleEvent {
         let mut cycle_event = CycleEvent::None;
         trace!("[{}] tick {}", self.log_id(), self.ticks);
         self.ticks += 1;
@@ -242,11 +247,11 @@ impl Peer {
         if self.cycle_staging_finished() {
             cycle_event = CycleEvent::StagingFinished;
         }
-        if self.net.cycle(&self.sync_path, &now) {
+        if self.net.cycle(&self.sync_path, &now, packet_buffer) {
             // True when got new peer connection.  Send out new connection info to all peers.
             self.next_forward_connection_time = now.clone();
         }
-        self.cycle_process_payloads_in(buf);
+        self.cycle_process_payloads_in(packet_buffer);
         self.cycle_request_chunks();
         self.cycle_congestion(&now);
         self.cycle_forward_connections(&now);
@@ -398,8 +403,8 @@ impl Peer {
     /// Route new QUIC packets for processing
     ///
     /// Processes all new packets to keep buffers low
-    fn cycle_process_payloads_in(&mut self, buf: &mut [u8]) {
-        while let Some((payload, addr)) = self.recv(buf) {
+    fn cycle_process_payloads_in(&mut self, packet_buffer: &mut [u8]) {
+        while let Some((payload, addr)) = self.recv(packet_buffer) {
             debug!(
                 "[{}] Processing {} from {}",
                 self.log_id(),
@@ -820,20 +825,19 @@ impl Peer {
         None
     }
 
-    fn recv(&mut self, buffer: &mut [u8]) -> Option<(Payload, SocketAddr)> {
-        //let mut buffer = [0_u8; 1024 * 8];
-        let (len, addr) = self.net.recv_any_quic_packet(buffer);
+    fn recv(&mut self, packet_buffer: &mut [u8]) -> Option<(Payload, SocketAddr)> {
+        let (len, addr) = self.net.recv_any_quic_packet(packet_buffer);
         if len > 0 {
-            if let Ok(payload) = Payload::decode(&buffer[0..len]) {
+            if let Ok(payload) = Payload::decode(&packet_buffer[0..len]) {
                 return Some((payload, addr));
             } else {
                 error!("[{}] Quic packet decoding error.  Ignoring packet.", self.log_id());
                 return None;
             }
         }
-        let (len, addr) = self.net.recv_insecure(buffer);
+        let (len, addr) = self.net.recv_insecure(packet_buffer);
         if len > 0 {
-            if let Ok(payload) = Payload::decode(&buffer[0..len]) {
+            if let Ok(payload) = Payload::decode(&packet_buffer[0..len]) {
                 return Some((payload, addr));
             } else {
                 error!("[{}] Insecure packet decoding error.  Ignoring packet.", self.log_id());
