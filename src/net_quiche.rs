@@ -266,17 +266,40 @@ impl Net {
         }
     }
 
+    pub fn recv_any_quic_packet2(&mut self, buffer: &mut [u8]) -> (usize, SocketAddr) {
+        let no_addr: std::net::SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0);
+        for (addr, ref mut conn_state) in self.quic_connections.iter_mut(){
+            for s in conn_state.conn.readable() {
+                while let Ok((read, _fin)) = conn_state.conn.stream_recv(s, buffer) {
+                    conn_state.received.append(&mut buffer[0..read].to_vec());
+                }
+            }
+            if conn_state.received.len() < 2 {
+                continue;
+            }
+            let packet_len = u16::from_be_bytes([conn_state.received[0], conn_state.received[1]]) as usize;
+            if conn_state.received.len() < 2 + packet_len {
+                continue;
+            }
+            if buffer.len() < packet_len {
+                error!("Recieved packet larger than allowable buffer size.  Ignoring.");
+                error!("buffer.len(): {:?}", buffer.len());
+                error!("packet_len: {:?}", packet_len);
+                conn_state.received = conn_state.received.split_off(packet_len + 2);
+                continue;
+            }
+            for i in 0..packet_len {
+                // two bytes at beginning are lenth of packet
+                buffer[i] = conn_state.received[i + 2];
+            }
+            conn_state.received = conn_state.received.split_off(packet_len + 2);
+            trace!("Full packet received\n{:?}", buffer[0..packet_len].to_vec());
+            return (packet_len, addr.clone());
+        }
+        return (0, no_addr);
+    }
+
     pub fn recv_any_quic_packet(&mut self, buffer: &mut [u8]) -> (usize, SocketAddr) {
-//        let addrs: Vec<SocketAddr> = self.quic_connections.keys().map(|key| key.clone()).collect();
-//        for (addr,_) in self.quic_connections.iter() {
-//            let (len, addr) = self.recv_quic_packet(addr, buffer);
-//            if len > 0 {
-//                return (len, addr);
-//            }
-//        }
-
-
-
         let addrs: Vec<SocketAddr> = self.quic_connections.keys().map(|key| key.clone()).collect();
         for addr in addrs {
             let (len, addr) = self.recv_quic_packet(&addr, buffer);
