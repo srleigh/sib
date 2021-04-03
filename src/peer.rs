@@ -826,7 +826,7 @@ impl Peer {
     }
 
     fn recv(&mut self, packet_buffer: &mut [u8]) -> Option<(Payload, SocketAddr)> {
-        let (len, addr) = self.net.recv_any_quic_packet2(packet_buffer);
+        let (len, addr) = self.net.recv_any_quic_packet(packet_buffer);
         if len > 0 {
             if let Ok(payload) = Payload::decode(&packet_buffer[0..len]) {
                 return Some((payload, addr));

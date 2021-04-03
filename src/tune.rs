@@ -1,8 +1,10 @@
 /// This file has the main tunable parameters of the whole program
 
 /// Size of chunks of data that will be transfered over network
-pub const CHUNK_SIZE: usize = 1024*8;
+pub const CHUNK_SIZE: usize = 1024*16;
 
+/// Special buffer used to send/receive network packets without
+/// paying to reinitialize
 pub const PACKET_BUFFER_LEN: usize = CHUNK_SIZE*2;
 
 /// Number of data shards for RS Encoding

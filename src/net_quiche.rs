@@ -222,93 +222,82 @@ impl Net {
         }
     }
 
+    fn get_quic_packet_from_buffers (&mut self, buffer: &mut [u8]) -> (usize, SocketAddr) {
+        for (addr, ref mut conn_state) in self.quic_connections.iter_mut(){
+            if conn_state.received.len() < 2 {
+                continue;
+            }
+            let packet_len = u16::from_be_bytes([conn_state.received[0], conn_state.received[1]]) as usize;
+            if conn_state.received.len() < 2 + packet_len {
+                continue;
+            }
+            if buffer.len() < packet_len {
+                error!("Recieved packet larger than allowable buffer size.  Ignoring.");
+                error!("buffer.len(): {:?}", buffer.len());
+                error!("packet_len: {:?}", packet_len);
+                conn_state.received = conn_state.received.split_off(packet_len + 2);
+                continue;
+            }
+            for i in 0..packet_len {
+                // two bytes at beginning are lenth of packet
+                buffer[i] = conn_state.received[i + 2];
+            }
+            conn_state.received = conn_state.received.split_off(packet_len + 2);
+            trace!("Full packet received\n{:?}", buffer[0..packet_len].to_vec());
+            return (packet_len, addr.clone());
+        }
+        let no_addr: std::net::SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0);
+        return (0, no_addr);
+    }
+
     /// Read from quic stream and try to reconstruct packet
     ///
     /// Returns number of bytes in packet and address it came from.
     /// Returns len 0 if not packet, or only a partial packet is ready.
     /// Should likely be called repeatedly until None is returned
-    fn recv_quic_packet(&mut self, addr: &SocketAddr, buffer: &mut [u8]) -> (usize, SocketAddr) {
-        let no_addr: std::net::SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0);
-        if let Some(ref mut conn_state) = &mut self.quic_connections.get_mut(addr) {
-            for s in conn_state.conn.readable() {
-                //let mut data = [0_u8; 1024 * 2];
-                //while let Ok((read, _fin)) = conn_state.conn.stream_recv(s, &mut data) {
-                while let Ok((read, _fin)) = conn_state.conn.stream_recv(s, buffer) {
-                    //trace!("received stream data from {:?}", addr);
-                    //conn_state.received.append(&mut data[0..read].to_vec());
-                    conn_state.received.append(&mut buffer[0..read].to_vec());
-                }
-            }
-            if conn_state.received.len() < 2 {
-                return (0, no_addr);
-            }
-            let packet_len = u16::from_be_bytes([conn_state.received[0], conn_state.received[1]]) as usize;
-            if conn_state.received.len() < 2 + packet_len {
-                return (0, no_addr);
-            }
-            if buffer.len() < packet_len {
-                error!("Recieved packet larger than allowable buffer size.  Ignoring.");
-                error!("buffer.len(): {:?}", buffer.len());
-                error!("packet_len: {:?}", packet_len);
-                conn_state.received = conn_state.received.split_off(packet_len + 2);
-                return (0, no_addr);
-            }
-            for i in 0..packet_len {
-                // two bytes at beginning are lenth of packet
-                buffer[i] = conn_state.received[i + 2];
-            }
-            conn_state.received = conn_state.received.split_off(packet_len + 2);
-            trace!("Full packet received\n{:?}", buffer[0..packet_len].to_vec());
-            return (packet_len, addr.clone());
-        } else {
-            error!("Connection doesn't exists!");
-            return (0, no_addr);
-        }
-    }
-
-    pub fn recv_any_quic_packet2(&mut self, buffer: &mut [u8]) -> (usize, SocketAddr) {
-        let no_addr: std::net::SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0);
-        for (addr, ref mut conn_state) in self.quic_connections.iter_mut(){
-            for s in conn_state.conn.readable() {
-                while let Ok((read, _fin)) = conn_state.conn.stream_recv(s, buffer) {
-                    conn_state.received.append(&mut buffer[0..read].to_vec());
-                }
-            }
-            if conn_state.received.len() < 2 {
-                continue;
-            }
-            let packet_len = u16::from_be_bytes([conn_state.received[0], conn_state.received[1]]) as usize;
-            if conn_state.received.len() < 2 + packet_len {
-                continue;
-            }
-            if buffer.len() < packet_len {
-                error!("Recieved packet larger than allowable buffer size.  Ignoring.");
-                error!("buffer.len(): {:?}", buffer.len());
-                error!("packet_len: {:?}", packet_len);
-                conn_state.received = conn_state.received.split_off(packet_len + 2);
-                continue;
-            }
-            for i in 0..packet_len {
-                // two bytes at beginning are lenth of packet
-                buffer[i] = conn_state.received[i + 2];
-            }
-            conn_state.received = conn_state.received.split_off(packet_len + 2);
-            trace!("Full packet received\n{:?}", buffer[0..packet_len].to_vec());
-            return (packet_len, addr.clone());
-        }
-        return (0, no_addr);
-    }
-
     pub fn recv_any_quic_packet(&mut self, buffer: &mut [u8]) -> (usize, SocketAddr) {
-        let addrs: Vec<SocketAddr> = self.quic_connections.keys().map(|key| key.clone()).collect();
-        for addr in addrs {
-            let (len, addr) = self.recv_quic_packet(&addr, buffer);
-            if len > 0 {
-                return (len, addr);
+        let packet = self.get_quic_packet_from_buffers(buffer);
+        if packet.0 > 0 {
+            return packet;
+        }
+        for (_addr, ref mut conn_state) in self.quic_connections.iter_mut(){
+            for s in conn_state.conn.readable() {
+                while let Ok((read, _fin)) = conn_state.conn.stream_recv(s, buffer) {
+                    conn_state.received.append(&mut buffer[0..read].to_vec());
+                }
             }
         }
-        let no_addr: std::net::SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0);
-        (0, no_addr)
+        self.get_quic_packet_from_buffers(buffer)
+        
+        //for (addr, ref mut conn_state) in self.quic_connections.iter_mut(){
+        //    for s in conn_state.conn.readable() {
+        //        while let Ok((read, _fin)) = conn_state.conn.stream_recv(s, buffer) {
+        //            conn_state.received.append(&mut buffer[0..read].to_vec());
+        //        }
+        //    }
+        //    if conn_state.received.len() < 2 {
+        //        continue;
+        //    }
+        //    let packet_len = u16::from_be_bytes([conn_state.received[0], conn_state.received[1]]) as usize;
+        //    if conn_state.received.len() < 2 + packet_len {
+        //        continue;
+        //    }
+        //    if buffer.len() < packet_len {
+        //        error!("Recieved packet larger than allowable buffer size.  Ignoring.");
+        //        error!("buffer.len(): {:?}", buffer.len());
+        //        error!("packet_len: {:?}", packet_len);
+        //        conn_state.received = conn_state.received.split_off(packet_len + 2);
+        //        continue;
+        //    }
+        //    for i in 0..packet_len {
+        //        // two bytes at beginning are lenth of packet
+        //        buffer[i] = conn_state.received[i + 2];
+        //    }
+        //    conn_state.received = conn_state.received.split_off(packet_len + 2);
+        //    trace!("Full packet received\n{:?}", buffer[0..packet_len].to_vec());
+        //    return (packet_len, addr.clone());
+        //}
+        //return (0, no_addr);
     }
 
     /// Read/write socket connections and cycle QUIC until no data left to transfer
@@ -642,6 +631,7 @@ mod test {
     use std::fs::*;
     use std::net::*;
     use std::result::Result;
+    use crate::tune::*;
 
     #[test]
     fn handshake_transmit() -> Result<(), Box<dyn Error>> {
@@ -653,7 +643,7 @@ mod test {
         let sync_path = PathBuf::from(&std::env::current_dir().unwrap());
         quiche1.quic_bind(addr2, &String::from("2"), &String::from("1"));
         quiche2.quic_bind(addr1, &String::from("1"), &String::from("2"));
-        let mut buf = [0_u8;1024*8];
+        let mut buf = [0_u8;PACKET_BUFFER_LEN];
         for _i in 0..10 {
             let now = Instant::now();
             quiche1.cycle(&sync_path, &now, &mut buf);
@@ -677,10 +667,10 @@ mod test {
             quiche1.cycle(&sync_path, &now, &mut buf);
             quiche2.cycle(&sync_path, &now, &mut buf);
         }
-        let mut buffer1 = [0_u8; 1024 * 8];
-        let mut buffer2 = [0_u8; 1024 * 8];
-        let (len1, _) = quiche2.recv_quic_packet(&addr1, &mut buffer1);
-        let (len2, _) = quiche1.recv_quic_packet(&addr2, &mut buffer2);
+        let mut buffer1 = [0_u8; PACKET_BUFFER_LEN];
+        let mut buffer2 = [0_u8; PACKET_BUFFER_LEN];
+        let (len1, _) = quiche2.recv_any_quic_packet(&mut buffer1);
+        let (len2, _) = quiche1.recv_any_quic_packet(&mut buffer2);
         assert_eq!(len1, data_in1.len());
         for i in 0..len1 {
             assert_eq!(buffer1[i], data_in1[i]);
