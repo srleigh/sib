@@ -227,7 +227,7 @@ impl Net {
     /// Returns number of bytes in packet and address it came from.
     /// Returns len 0 if not packet, or only a partial packet is ready.
     /// Should likely be called repeatedly until None is returned
-    pub fn recv_quic_packet(&mut self, addr: SocketAddr, buffer: &mut [u8]) -> (usize, SocketAddr) {
+    fn recv_quic_packet(&mut self, addr: SocketAddr, buffer: &mut [u8]) -> (usize, SocketAddr) {
         let no_addr: std::net::SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0);
         if let Some(ref mut conn_state) = &mut self.quic_connections.get_mut(&addr) {
             for s in conn_state.conn.readable() {

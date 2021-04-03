@@ -68,7 +68,7 @@ $ tc qdisc del dev lo root netem
 [ ] setup real relay peer on holtzner vps? 
 [ ] release with MIT?
 [ ] fix ignored tests
-[ ] switch quic streams regularly so we can recover from corrupt streams
+[ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
  B
 [ ] collect stats on peers (eg. uptime)
 [ ] auto-switch peers if low uptime

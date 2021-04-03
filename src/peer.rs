@@ -221,9 +221,9 @@ impl Peer {
         // This is a funny buffer.  It is oddly shared in various places.
         // Main reason is because network interfaces read data into a buffer and
         // Rust wont allow using an uninitilized buffer.  This means actually a lot
-        // of time can be spent initializing a buffer over and over again.  This
-        // shared buffer is only initilized onced to avoid that.
-        let mut packet_buffer = vec![0_u8;1024*8];
+        // of time can be spent initializing a buffer over and over again
+        // (seen in profiling).  This shared buffer is only initilized once to avoid that.
+        let mut packet_buffer = vec![0_u8;1024*16];
 
         loop {
             // cycle again in 5ms even with no events
