@@ -32,17 +32,19 @@ pub struct NonBlockingUdpSocket {
     in_queue: Arc<Mutex<VecDeque<NetPacket>>>,
     out_queue: Arc<Mutex<VecDeque<NetPacket>>>,
     thread: thread::JoinHandle<()>,
+    tx: mpsc::Sender<bool>,
 }
 
 impl NonBlockingUdpSocket {
     pub fn new(addr: SocketAddr, broadcast: bool) -> NonBlockingUdpSocket {
         let in_queue = Arc::new(Mutex::new(VecDeque::new()));
         let out_queue = Arc::new(Mutex::new(VecDeque::new()));
-        let thread = NonBlockingUdpSocket::spawn_thread(addr, broadcast, in_queue.clone(), out_queue.clone());
-        NonBlockingUdpSocket{in_queue, out_queue, thread}
+        let (tx, rx) = mpsc::channel();
+        let thread = NonBlockingUdpSocket::spawn_thread(addr, broadcast, in_queue.clone(), out_queue.clone(), rx);
+        NonBlockingUdpSocket{in_queue, out_queue, thread, tx}
     }
 
-    fn spawn_thread(addr: SocketAddr, broadcast: bool, in_queue: Arc<Mutex<VecDeque<NetPacket>>>, out_queue: Arc<Mutex<VecDeque<NetPacket>>>,) -> thread::JoinHandle<()> {
+    fn spawn_thread(addr: SocketAddr, broadcast: bool, in_queue: Arc<Mutex<VecDeque<NetPacket>>>, out_queue: Arc<Mutex<VecDeque<NetPacket>>>, rx: mpsc::Receiver<bool>) -> thread::JoinHandle<()> {
         let thread = thread::spawn(move || {
             let mut s = UdpSocket::bind(addr).unwrap();
             s.set_broadcast(broadcast).unwrap();
@@ -77,9 +79,11 @@ impl NonBlockingUdpSocket {
                     match s.send_to(&packet_out.payload[packet_out_begin..packet_out.len], packet_out.addr){
                         Ok(bytes_sent) => {
                             packet_out_begin += bytes_sent;
-                            if packet_out.len != 0 {
-                                // could not send all bytes.  register send notification
-                                break;
+                            if packet_out_begin == packet_out.len {
+                                packet_out.len = 0;  // finished sending packet
+                            }
+                            else{
+                                break; // could not send all bytes.  register send notification
                             }
                         }
                         Err(ref e) if e.kind() == ErrorKind::WouldBlock => {
@@ -136,6 +140,9 @@ impl NonBlockingUdpSocket {
 
             loop{
                 poll.poll(&mut events, Some(Duration::from_millis(5))).unwrap();
+                if let Ok(_) = rx.try_recv() {
+                    return;
+                }
                 send_loop();
                 recv_loop();
             }
@@ -190,17 +197,13 @@ impl NonBlockingUdpSocket {
         }
         return (packet_in.len, packet_in.addr);
     }
-
-
-    // /// Returns true when user entered "q" or "Q" into terminal
-    //pub fn cycle(&mut self, now: &Instant) -> bool {
-    //    if self.next_cycle_time > *now {
-    //        return false;
-    //    }
-    //    self.next_cycle_time = *now + Duration::new(1, 0);
-    //    if let Ok(_) = self.rx.try_recv() {
-    //        return true;
-    //    }
-    //    false
-    //}
 }
+
+impl Drop for NonBlockingUdpSocket {
+    fn drop(&mut self) {
+        if let Err(e) = self.tx.send(true) {
+            error!("Error closing socket thread: {:?}",e);
+        }
+    }
+}
+
