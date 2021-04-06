@@ -45,7 +45,7 @@ pub struct Net {
     socket_insecure2: Option<NonBlockingUdpSocket>,
     quic_connections: HashMap<SocketAddr, ConnectionState>,
     // Buffer between quic and send socket in case send socket gets full
-    quic_send_buffer: Vec<u8>, 
+    quic_send_buffer: Vec<u8>,
 }
 
 impl Net {
@@ -100,17 +100,18 @@ impl Net {
             Some(ref s) => s,
             None => {
                 return Err(Error::new(
-                ErrorKind::NotConnected,
-                "Tried to send data over unconnected socket",));
+                    ErrorKind::NotConnected,
+                    "Tried to send data over unconnected socket",
+                ));
             }
         };
-        if s.send(data, addr){
+        if s.send(data, addr) {
             return Ok(data.len());
-        }
-        else {
+        } else {
             return Err(Error::new(
-            ErrorKind::NotConnected,
-            "Tried to send data over unconnected socket",));
+                ErrorKind::NotConnected,
+                "Tried to send data over unconnected socket",
+            ));
         }
     }
 
@@ -157,7 +158,7 @@ impl Net {
             Ok((len_bytes_received, addr)) => {
                 return (len_bytes_received, addr);
             }
-            Err(ref e) if e.kind() == ErrorKind::WouldBlock => {},
+            Err(ref e) if e.kind() == ErrorKind::WouldBlock => {}
             Err(ref e) => {
                 error!("Error receiving from insecure socket: {:?}", e);
             }
@@ -261,8 +262,8 @@ impl Net {
         }
     }
 
-    fn get_quic_packet_from_buffers (&mut self, buffer: &mut [u8]) -> (usize, SocketAddr) {
-        for (addr, ref mut conn_state) in self.quic_connections.iter_mut(){
+    fn get_quic_packet_from_buffers(&mut self, buffer: &mut [u8]) -> (usize, SocketAddr) {
+        for (addr, ref mut conn_state) in self.quic_connections.iter_mut() {
             if conn_state.received.len() < 2 {
                 continue;
             }
@@ -301,7 +302,7 @@ impl Net {
         if packet.0 > 0 {
             return packet;
         }
-        for (_addr, ref mut conn_state) in self.quic_connections.iter_mut(){
+        for (_addr, ref mut conn_state) in self.quic_connections.iter_mut() {
             for s in conn_state.conn.readable() {
                 while let Ok((read, _fin)) = conn_state.conn.stream_recv(s, buffer) {
                     conn_state.received.append(&mut buffer[0..read].to_vec());
@@ -365,7 +366,7 @@ impl Net {
                     continue;
                 }
                 conn_state.conn.on_timeout();
-            } 
+            }
             if let Some(dur) = conn_state.conn.timeout() {
                 conn_state.next_timeout = Some(*now + dur);
             }
@@ -410,17 +411,18 @@ impl Net {
             Some(ref s) => s,
             None => {
                 return Err(Error::new(
-                ErrorKind::NotConnected,
-                "Tried to send data over unconnected socket"));
+                    ErrorKind::NotConnected,
+                    "Tried to send data over unconnected socket",
+                ));
             }
         };
-        if s.send(data, addr){
+        if s.send(data, addr) {
             return Ok(data.len());
-        }
-        else {
+        } else {
             return Err(Error::new(
-            ErrorKind::NotConnected,
-            "Tried to send data over unconnected socket"));
+                ErrorKind::NotConnected,
+                "Tried to send data over unconnected socket",
+            ));
         }
     }
 
@@ -657,12 +659,12 @@ impl Net {
 #[cfg(test)]
 mod test {
     use super::*;
+    use crate::tune::*;
     use crate::util::*;
     use std::error::Error;
     use std::fs::*;
     use std::net::*;
     use std::result::Result;
-    use crate::tune::*;
 
     #[test]
     fn handshake_transmit() -> Result<(), Box<dyn Error>> {
@@ -674,7 +676,7 @@ mod test {
         let sync_path = PathBuf::from(&std::env::current_dir().unwrap());
         quiche1.quic_bind(addr2, &String::from("2"), &String::from("1"));
         quiche2.quic_bind(addr1, &String::from("1"), &String::from("2"));
-        let mut buf = [0_u8;PACKET_BUFFER_LEN];
+        let mut buf = [0_u8; PACKET_BUFFER_LEN];
         for _i in 0..10 {
             let now = Instant::now();
             quiche1.cycle(&sync_path, &now, &mut buf);

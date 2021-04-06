@@ -37,17 +37,16 @@ impl Crypto {
         }
     }
 
-    pub fn encrypt(&self, data: &mut [u8]) -> [u8;TAG_LEN] {
+    pub fn encrypt(&self, data: &mut [u8]) -> [u8; TAG_LEN] {
         let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; // TODO this is bad
         let best_nonce = Nonce::assume_unique_for_key(nonce);
         let additional_data = Aad::empty();
-        let tag =
-            self
-                .key_encrypt
-                .seal_in_place_separate_tag(best_nonce, additional_data, data)
-                .unwrap();
-        let mut out = [0_u8;TAG_LEN];
-        for i in 0..TAG_LEN{
+        let tag = self
+            .key_encrypt
+            .seal_in_place_separate_tag(best_nonce, additional_data, data)
+            .unwrap();
+        let mut out = [0_u8; TAG_LEN];
+        for i in 0..TAG_LEN {
             out[i] = tag.as_ref()[i];
         }
         return out;

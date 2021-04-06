@@ -8,8 +8,8 @@ use std::error::Error;
 use std::io::Write;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
-use std::{thread, time};
 use std::time::Instant;
+use std::{thread, time};
 
 /// Show simple, or detailed info for CLI verification feedback
 pub enum VerifyInfo {

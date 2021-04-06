@@ -1,29 +1,33 @@
+use crate::tune::{MAX_UDP_QUEUE_LENGTH, PACKET_BUFFER_LEN};
 use log::{debug, error, info, trace, warn};
+use mio::net::UdpSocket;
+use mio::{Events, Interest, Poll, Token};
+use std::collections::VecDeque;
+use std::io::{Error, ErrorKind};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::mpsc;
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
-use mio::net::UdpSocket;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::collections::VecDeque;
-use std::sync::{Arc, Mutex, Condvar};
-use std::io::{Error, ErrorKind};
-use crate::tune::{PACKET_BUFFER_LEN, MAX_UDP_QUEUE_LENGTH};
-use mio::{Events, Interest, Poll, Token};
 
 fn no_addr() -> SocketAddr {
     SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0)
 }
 
 #[derive(Debug, PartialEq, Clone)]
-struct NetPacket{
+struct NetPacket {
     pub addr: SocketAddr,
-    pub payload: [u8;PACKET_BUFFER_LEN],
+    pub payload: [u8; PACKET_BUFFER_LEN],
     pub len: usize,
 }
 
 impl NetPacket {
     pub fn new() -> NetPacket {
-        NetPacket{ addr: no_addr(), payload: [0_u8;PACKET_BUFFER_LEN], len: 0}
+        NetPacket {
+            addr: no_addr(),
+            payload: [0_u8; PACKET_BUFFER_LEN],
+            len: 0,
+        }
     }
 }
 
@@ -33,25 +37,39 @@ struct UdpThread {
     out_queue: Arc<Mutex<VecDeque<NetPacket>>>,
     rx: mpsc::Receiver<()>,
     packet_out_begin: usize,
-    packet_out : NetPacket,
-    packet_in : NetPacket,
+    packet_out: NetPacket,
+    packet_in: NetPacket,
 }
 
 impl UdpThread {
-    pub fn new(addr: SocketAddr, broadcast: bool, in_queue: Arc<Mutex<VecDeque<NetPacket>>>, out_queue: Arc<Mutex<VecDeque<NetPacket>>>, rx: mpsc::Receiver<()>) -> UdpThread {
+    pub fn new(
+        addr: SocketAddr,
+        broadcast: bool,
+        in_queue: Arc<Mutex<VecDeque<NetPacket>>>,
+        out_queue: Arc<Mutex<VecDeque<NetPacket>>>,
+        rx: mpsc::Receiver<()>,
+    ) -> UdpThread {
         let s = UdpSocket::bind(addr).unwrap();
         s.set_broadcast(broadcast).unwrap();
         let packet_out_begin = 0_usize;
         let packet_out = NetPacket::new();
         let packet_in = NetPacket::new();
-        UdpThread{s, in_queue, out_queue, rx, packet_out_begin, packet_out, packet_in}
+        UdpThread {
+            s,
+            in_queue,
+            out_queue,
+            rx,
+            packet_out_begin,
+            packet_out,
+            packet_in,
+        }
     }
 
     fn send_loop(&mut self) {
-        loop{
-            if self.packet_out.len == 0{
+        loop {
+            if self.packet_out.len == 0 {
                 if let Ok(ref mut queue) = self.out_queue.try_lock() {
-                    if let Some(packet) = (*queue).pop_front(){
+                    if let Some(packet) = (*queue).pop_front() {
                         self.packet_out = packet;
                         self.packet_out_begin = 0;
                     }
@@ -61,13 +79,15 @@ impl UdpThread {
                 break; // nothing to send
             }
 
-            match self.s.send_to(&self.packet_out.payload[self.packet_out_begin..self.packet_out.len], self.packet_out.addr){
+            match self.s.send_to(
+                &self.packet_out.payload[self.packet_out_begin..self.packet_out.len],
+                self.packet_out.addr,
+            ) {
                 Ok(bytes_sent) => {
                     self.packet_out_begin += bytes_sent;
                     if self.packet_out_begin == self.packet_out.len {
-                        self.packet_out.len = 0;  // finished sending packet
-                    }
-                    else{
+                        self.packet_out.len = 0; // finished sending packet
+                    } else {
                         break; // could not send all bytes.  register send notification
                     }
                 }
@@ -76,7 +96,10 @@ impl UdpThread {
                     break;
                 }
                 Err(e) => {
-                    error!("Error sending data over to addr {}.\nError: {:?}", self.packet_out.addr, e);
+                    error!(
+                        "Error sending data over to addr {}.\nError: {:?}",
+                        self.packet_out.addr, e
+                    );
                     break;
                 }
             }
@@ -84,20 +107,18 @@ impl UdpThread {
     }
 
     fn recv_loop(&mut self) {
-        loop{
+        loop {
             if let Ok(ref queue) = self.in_queue.try_lock() {
                 if (*queue).len() >= MAX_UDP_QUEUE_LENGTH {
                     break;
                 }
-            }
-            else {
+            } else {
                 break;
             }
             if self.packet_in.len > 0 {
                 if let Ok(ref mut queue) = self.in_queue.try_lock() {
                     (*queue).push_back(self.packet_in.clone());
-                }
-                else{
+                } else {
                     break;
                 }
             }
@@ -121,7 +142,6 @@ impl UdpThread {
                 }
             }
         }
-
     }
 
     pub fn cycle(&mut self) {
@@ -134,7 +154,7 @@ impl UdpThread {
             .register(&mut self.s, mio::Token(0), mio::Interest::READABLE)
             .expect("Failed to register udp socket event");
 
-        loop{
+        loop {
             poll.poll(&mut events, Some(Duration::from_millis(5))).unwrap();
             if let Ok(_) = self.rx.try_recv() {
                 return;
@@ -142,7 +162,6 @@ impl UdpThread {
             self.send_loop();
             self.recv_loop();
         }
-
     }
 }
 
@@ -159,10 +178,21 @@ impl NonBlockingUdpSocket {
         let out_queue = Arc::new(Mutex::new(VecDeque::new()));
         let (tx, rx) = mpsc::channel();
         let thread = NonBlockingUdpSocket::spawn_thread(addr, broadcast, in_queue.clone(), out_queue.clone(), rx);
-        NonBlockingUdpSocket{in_queue, out_queue, thread, tx}
+        NonBlockingUdpSocket {
+            in_queue,
+            out_queue,
+            thread,
+            tx,
+        }
     }
 
-    fn spawn_thread(addr: SocketAddr, broadcast: bool, in_queue: Arc<Mutex<VecDeque<NetPacket>>>, out_queue: Arc<Mutex<VecDeque<NetPacket>>>, rx: mpsc::Receiver<()>) -> thread::JoinHandle<()> {
+    fn spawn_thread(
+        addr: SocketAddr,
+        broadcast: bool,
+        in_queue: Arc<Mutex<VecDeque<NetPacket>>>,
+        out_queue: Arc<Mutex<VecDeque<NetPacket>>>,
+        rx: mpsc::Receiver<()>,
+    ) -> thread::JoinHandle<()> {
         let thread = thread::spawn(move || {
             let mut udp_thread = UdpThread::new(addr, broadcast, in_queue, out_queue, rx);
             udp_thread.cycle();
@@ -172,47 +202,48 @@ impl NonBlockingUdpSocket {
 
     pub fn can_send(&self) -> bool {
         if let Ok(ref queue) = self.out_queue.lock() {
-            if (*queue).len() < MAX_UDP_QUEUE_LENGTH{
+            if (*queue).len() < MAX_UDP_QUEUE_LENGTH {
                 return true;
             }
         }
         false
     }
 
-    pub fn send(&self, data: &[u8], addr: SocketAddr) -> bool{
+    pub fn send(&self, data: &[u8], addr: SocketAddr) -> bool {
         use std::convert::TryInto;
-        let mut packet_out = NetPacket{
+        let mut packet_out = NetPacket {
             addr,
             payload: [0_u8; PACKET_BUFFER_LEN],
             len: data.len(),
         };
-        for idx in 0..data.len(){
+        for idx in 0..data.len() {
             packet_out.payload[idx] = data[idx];
         }
         if let Ok(ref mut queue) = self.out_queue.lock() {
-            if (*queue).len() >= MAX_UDP_QUEUE_LENGTH{
+            if (*queue).len() >= MAX_UDP_QUEUE_LENGTH {
                 return false;
             }
             (*queue).push_back(packet_out);
-        }
-        else
-        {
+        } else {
             return false;
         }
         true
     }
 
-
-    pub fn recv(&self, buffer: &mut[u8]) -> (usize, SocketAddr){
+    pub fn recv(&self, buffer: &mut [u8]) -> (usize, SocketAddr) {
         let ref mut queue = match self.in_queue.lock() {
             Ok(q) => q,
-            Err(_) => {return (0, no_addr());}
+            Err(_) => {
+                return (0, no_addr());
+            }
         };
-        let packet_in = match (*queue).pop_front(){
+        let packet_in = match (*queue).pop_front() {
             Some(p) => p,
-            None => {return (0, no_addr());}
+            None => {
+                return (0, no_addr());
+            }
         };
-        for idx in 0..packet_in.len{
+        for idx in 0..packet_in.len {
             buffer[idx] = packet_in.payload[idx];
         }
         return (packet_in.len, packet_in.addr);
@@ -222,8 +253,7 @@ impl NonBlockingUdpSocket {
 impl Drop for NonBlockingUdpSocket {
     fn drop(&mut self) {
         if let Err(e) = self.tx.send(()) {
-            error!("Error closing socket thread: {:?}",e);
+            error!("Error closing socket thread: {:?}", e);
         }
     }
 }
-

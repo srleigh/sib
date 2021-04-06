@@ -1,5 +1,5 @@
 use crate::crypto::Crypto;
-use crate::file_tree::{BlobEntry, FileTree, FileTreeChunkIter, FileTreeShardIter, FileSizePaths};
+use crate::file_tree::{BlobEntry, FileSizePaths, FileTree, FileTreeChunkIter, FileTreeShardIter};
 use crate::payloads::{Head, RequestChunk, SaveChunk};
 use crate::shard::{DataChunk, Shard, Shards};
 use crate::tune::NUM_SHARDS;
@@ -363,8 +363,7 @@ impl LocalFS {
         let file_tree_path = Path::new(account_path).join("store").join(file_tree_hash);
         let mut file_tree = FileTree::decode(&read_to_string(file_tree_path).expect("Failed reading file tree"));
         debug!("\nChecking out file tree: \n{}", file_tree.encode());
-        for ( hash, blob_entry) in file_tree.blobs.drain()
-        {
+        for (hash, blob_entry) in file_tree.blobs.drain() {
             let size_paths = blob_entry.size_paths.decrypt(&key);
             shards.checkout(hash, blob_entry.shards, size_paths, &key);
         }
@@ -387,7 +386,12 @@ impl LocalFS {
         }
         file_tree_state.chunk_idx += 1;
         let request_by = RequestBy::Peer(file_tree_state.peer_num.clone());
-        let request_chunk = RequestChunk::new(String::from(account), String::from("-1"), file_tree_state.hash.clone(), chunk_idx_out);
+        let request_chunk = RequestChunk::new(
+            String::from(account),
+            String::from("-1"),
+            file_tree_state.hash.clone(),
+            chunk_idx_out,
+        );
         return Some((request_chunk, request_by));
     }
 
@@ -441,7 +445,7 @@ impl LocalFS {
         };
 
         if let Some(uploading_peer) = peer_num {
-            if congested_peers.contains(uploading_peer){
+            if congested_peers.contains(uploading_peer) {
                 // uploading peer is congested, so can't request anything
                 return None;
             }
@@ -485,7 +489,8 @@ impl LocalFS {
                     chunk_iter.next();
                     continue;
                 }
-                let request_chunk = RequestChunk::new(String::from(account), String::from("-1"), shard_hash, chunk_idx as u64);
+                let request_chunk =
+                    RequestChunk::new(String::from(account), String::from("-1"), shard_hash, chunk_idx as u64);
                 chunk_iter.next();
                 if let Some(p) = peer_num {
                     return Some((request_chunk, RequestBy::Peer(p.clone())));

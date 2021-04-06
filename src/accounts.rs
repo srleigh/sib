@@ -2,8 +2,8 @@ use crate::crypto::Crypto;
 use crate::local_fs::{LocalFS, RequestBy};
 use crate::payloads::{AccountUpdate, Download, Head, RequestChunk, SaveChunk, Signed, VerifyOverallStatusTransfering};
 use crate::shard::DataChunk;
-use crate::util::{string_to_vec_bool, vec_bool_or, AccountKey, PeerKey, ShardHash};
 use crate::tune::NUM_SHARDS;
+use crate::util::{string_to_vec_bool, vec_bool_or, AccountKey, PeerKey, ShardHash};
 use log::{error, info, warn};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -191,7 +191,7 @@ impl Accounts {
                 return Download::StatusNotStarted();
             }
 
-            let all_shards = vec![true;NUM_SHARDS];
+            let all_shards = vec![true; NUM_SHARDS];
             if let Some(head) = account.load_head() {
                 let (ver, tot) = account.local_fs.verify_percent(head, &all_shards);
                 return Download::StatusPending(ver, tot);
@@ -630,7 +630,7 @@ impl Account {
     }
 
     pub fn get_shard_union(&self, peers: &HashSet<PeerKey>) -> Vec<bool> {
-        let mut shard_union = vec![false;NUM_SHARDS]; 
+        let mut shard_union = vec![false; NUM_SHARDS];
         for entry in &self.config.storage {
             if peers.contains(&entry.peer_num) {
                 vec_bool_or(&mut shard_union, &entry.shards);
@@ -645,7 +645,7 @@ impl Account {
                 return entry.shards.clone();
             }
         }
-        vec![false;NUM_SHARDS]
+        vec![false; NUM_SHARDS]
     }
 
     pub fn generate_from_pass(sync_path: &Path, pwd: &str) -> Account {

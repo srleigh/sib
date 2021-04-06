@@ -1,5 +1,5 @@
-use crate::util::ShardHash;
 use crate::crypto::Crypto;
+use crate::util::ShardHash;
 use log::{info, trace, warn};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -17,7 +17,7 @@ pub struct FileTree {
 /// One BlobEntry can reproduce one or more files
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct BlobEntry {
-    pub shards: Vec<ShardHash>,               // All shards that make up this file(s)
+    pub shards: Vec<ShardHash>, // All shards that make up this file(s)
     pub size_paths: FileSizePaths,
 }
 
@@ -34,8 +34,8 @@ pub struct FileSizePaths {
 }
 
 impl FileSizePaths {
-    pub fn new() -> FileSizePaths{
-        FileSizePaths { dat: Vec::new()}
+    pub fn new() -> FileSizePaths {
+        FileSizePaths { dat: Vec::new() }
     }
 
     pub fn encrypt(&mut self, key: &Crypto, size_paths: Vec<(u64, Vec<PathBuf>)>) {

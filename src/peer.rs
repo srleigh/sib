@@ -223,7 +223,7 @@ impl Peer {
         // Rust wont allow using an uninitilized buffer.  This means actually a lot
         // of time can be spent initializing a buffer over and over again
         // (seen in profiling).  This shared buffer is only initilized once to avoid that.
-        let mut packet_buffer = vec![0_u8;crate::tune::CHUNK_SIZE * 2];
+        let mut packet_buffer = vec![0_u8; crate::tune::CHUNK_SIZE * 2];
 
         loop {
             // cycle again in 5ms even with no events
@@ -892,8 +892,8 @@ mod test {
     use super::*;
     use crate::crypto::*;
     use crate::swarm::*;
-    use crate::util::*;
     use crate::tune::*;
+    use crate::util::*;
     use std::error::Error;
     use std::fs::*;
     use std::result::Result;
