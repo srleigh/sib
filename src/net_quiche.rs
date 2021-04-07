@@ -1,4 +1,3 @@
-use crate::non_block_udp_socket::NonBlockingUdpSocket;
 use log::{debug, error, info, trace, warn};
 use mio::net::UdpSocket;
 use quiche::{accept, connect, Config, ConnectionId};
@@ -42,7 +41,6 @@ impl ConnectionState {
 pub struct Net {
     socket_quic: Option<UdpSocket>,
     socket_insecure: Option<UdpSocket>,
-    socket_insecure2: Option<NonBlockingUdpSocket>,
     quic_connections: HashMap<SocketAddr, ConnectionState>,
     // Buffer between quic and send socket in case send socket gets full
     quic_send_buffer: Vec<u8>,
@@ -53,7 +51,6 @@ impl Net {
         let mut q = Net {
             socket_quic: None,
             socket_insecure: None,
-            socket_insecure2: None,
             quic_connections: HashMap::new(),
             quic_send_buffer: Vec::new(),
         };
@@ -73,19 +70,14 @@ impl Net {
     /// An insecure UDP socket is opened 10 ports above normal Quic port
     ///
     /// This is for eg. peer discovery broadcasts
-    fn bind_insecure1(&mut self, addr: SocketAddr) -> std::io::Result<()> {
+    fn bind_insecure(&mut self, addr: SocketAddr) -> std::io::Result<()> {
         let s = UdpSocket::bind(addr)?;
         s.set_broadcast(true)?;
         self.socket_insecure = Some(s);
         Ok(())
     }
 
-    fn bind_insecure(&mut self, addr: SocketAddr) -> std::io::Result<()> {
-        self.socket_insecure2 = Some(NonBlockingUdpSocket::new(addr, true));
-        Ok(())
-    }
-
-    fn send_insecure1(&self, data: &[u8], addr: SocketAddr) -> std::io::Result<usize> {
+    fn send_insecure(&self, data: &[u8], addr: SocketAddr) -> std::io::Result<usize> {
         match self.socket_insecure {
             Some(ref s) => s.send_to(data, addr),
             _ => Err(Error::new(
@@ -95,25 +87,6 @@ impl Net {
         }
     }
 
-    fn send_insecure(&self, data: &[u8], addr: SocketAddr) -> std::io::Result<usize> {
-        let ref s = match self.socket_insecure2 {
-            Some(ref s) => s,
-            None => {
-                return Err(Error::new(
-                    ErrorKind::NotConnected,
-                    "Tried to send data over unconnected socket",
-                ));
-            }
-        };
-        if s.send(data, addr) {
-            return Ok(data.len());
-        } else {
-            return Err(Error::new(
-                ErrorKind::NotConnected,
-                "Tried to send data over unconnected socket",
-            ));
-        }
-    }
 
     /// Read data from the quic socket
     ///
@@ -145,7 +118,7 @@ impl Net {
     }
 
     /// Read data from the discovery socket
-    pub fn recv_insecure1(&self, buf: &mut [u8]) -> (usize, SocketAddr) {
+    pub fn recv_insecure(&self, buf: &mut [u8]) -> (usize, SocketAddr) {
         let no_addr: std::net::SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0);
         let ref s = match &self.socket_insecure {
             Some(s) => s,
@@ -164,18 +137,6 @@ impl Net {
             }
         }
         return (0, no_addr);
-    }
-
-    pub fn recv_insecure(&self, buf: &mut [u8]) -> (usize, SocketAddr) {
-        let no_addr: std::net::SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0);
-        let ref s = match &self.socket_insecure2 {
-            Some(s) => s,
-            None => {
-                error!("Tried to receive data over unconnected insecure socket");
-                return (0, no_addr);
-            }
-        };
-        s.recv(buf)
     }
 
     /// Try to send all data from quic out socket
@@ -394,7 +355,7 @@ impl Net {
         config
     }
 
-    pub fn broadcast1(&self, data: &[u8], port: u16) -> std::io::Result<usize> {
+    pub fn broadcast(&self, data: &[u8], port: u16) -> std::io::Result<usize> {
         let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(255, 255, 255, 255)), port);
         match self.socket_insecure {
             Some(ref s) => s.send_to(data, addr),
@@ -402,27 +363,6 @@ impl Net {
                 ErrorKind::NotConnected,
                 "Tried to send data over unconnected socket",
             )),
-        }
-    }
-
-    pub fn broadcast(&self, data: &[u8], port: u16) -> std::io::Result<usize> {
-        let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(255, 255, 255, 255)), port);
-        let ref s = match self.socket_insecure2 {
-            Some(ref s) => s,
-            None => {
-                return Err(Error::new(
-                    ErrorKind::NotConnected,
-                    "Tried to send data over unconnected socket",
-                ));
-            }
-        };
-        if s.send(data, addr) {
-            return Ok(data.len());
-        } else {
-            return Err(Error::new(
-                ErrorKind::NotConnected,
-                "Tried to send data over unconnected socket",
-            ));
         }
     }
 

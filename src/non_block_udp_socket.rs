@@ -31,14 +31,23 @@ impl NetPacket {
     }
 }
 
+/// Partial implementation of Non-blocking UDP socket
+///
+/// It might be a bit faster than a mio socket because one thread
+/// is dedicated completely to this socket.  It turns out implementing
+/// this well is pretty complicated, involving shared queues, mutexes,
+/// condition vars.  Maybe in future this will be used but for now
+/// the complexity is not worth the benefit.
 struct UdpThread {
     s: UdpSocket,
     in_queue: Arc<Mutex<VecDeque<NetPacket>>>,
     out_queue: Arc<Mutex<VecDeque<NetPacket>>>,
     rx: mpsc::Receiver<()>,
+    notifier: UdpNotifier,
     packet_out_begin: usize,
     packet_out: NetPacket,
     packet_in: NetPacket,
+
 }
 
 impl UdpThread {
@@ -48,6 +57,7 @@ impl UdpThread {
         in_queue: Arc<Mutex<VecDeque<NetPacket>>>,
         out_queue: Arc<Mutex<VecDeque<NetPacket>>>,
         rx: mpsc::Receiver<()>,
+        notifier: UdpNotifier,
     ) -> UdpThread {
         let s = UdpSocket::bind(addr).unwrap();
         s.set_broadcast(broadcast).unwrap();
@@ -59,6 +69,7 @@ impl UdpThread {
             in_queue,
             out_queue,
             rx,
+            notifier,
             packet_out_begin,
             packet_out,
             packet_in,
@@ -118,6 +129,13 @@ impl UdpThread {
             if self.packet_in.len > 0 {
                 if let Ok(ref mut queue) = self.in_queue.try_lock() {
                     (*queue).push_back(self.packet_in.clone());
+                    let ref mut l = self.notifier.m.lock().unwrap();
+                    match self.notifier.notify_type{
+                        UdpNotifierType::Quic => {l.quic = true;},
+                        UdpNotifierType::Insecure => {l.insecure = true;},
+                        UdpNotifierType::None => {},
+                    };
+                    self.notifier.cond_var.notify_all();
                 } else {
                     break;
                 }
@@ -165,6 +183,32 @@ impl UdpThread {
     }
 }
 
+pub struct UdpEvent{
+    pub quic: bool,
+    pub insecure: bool,
+}
+
+pub enum UdpNotifierType {
+    Quic,
+    Insecure,
+    None
+}
+ 
+pub struct UdpNotifier {
+    pub m: Arc<Mutex<UdpEvent>>,
+    pub cond_var: Arc<Condvar>,
+    pub notify_type: UdpNotifierType,
+}
+
+impl UdpNotifier {
+    pub fn new() -> UdpNotifier {
+        let m = Arc::new(Mutex::new(UdpEvent{quic: false, insecure: false}));
+        let cond_var = Arc::new(Condvar::new());
+        let notify_type = UdpNotifierType::None;
+        UdpNotifier{m, cond_var, notify_type}
+    }
+}
+
 pub struct NonBlockingUdpSocket {
     in_queue: Arc<Mutex<VecDeque<NetPacket>>>,
     out_queue: Arc<Mutex<VecDeque<NetPacket>>>,
@@ -177,7 +221,8 @@ impl NonBlockingUdpSocket {
         let in_queue = Arc::new(Mutex::new(VecDeque::new()));
         let out_queue = Arc::new(Mutex::new(VecDeque::new()));
         let (tx, rx) = mpsc::channel();
-        let thread = NonBlockingUdpSocket::spawn_thread(addr, broadcast, in_queue.clone(), out_queue.clone(), rx);
+        let notifier = UdpNotifier::new();
+        let thread = NonBlockingUdpSocket::spawn_thread(addr, broadcast, in_queue.clone(), out_queue.clone(), rx, notifier);
         NonBlockingUdpSocket {
             in_queue,
             out_queue,
@@ -192,9 +237,10 @@ impl NonBlockingUdpSocket {
         in_queue: Arc<Mutex<VecDeque<NetPacket>>>,
         out_queue: Arc<Mutex<VecDeque<NetPacket>>>,
         rx: mpsc::Receiver<()>,
+        notifier: UdpNotifier,
     ) -> thread::JoinHandle<()> {
         let thread = thread::spawn(move || {
-            let mut udp_thread = UdpThread::new(addr, broadcast, in_queue, out_queue, rx);
+            let mut udp_thread = UdpThread::new(addr, broadcast, in_queue, out_queue, rx, notifier);
             udp_thread.cycle();
         });
         thread
