@@ -1,6 +1,6 @@
 [package]
-name = "sib"
-version = "0.1.3"
+name = "Basketly"
+version = "0.1.4"
 authors = ["Steven Leigh <stevenrossleigh@gmail.com>"]
 edition = "2018"
 
@@ -15,9 +15,9 @@ name = "sib"
 path = "src/bin.rs"
 
 [profile.release]
-#lto = true
+lto = true
 opt-level = 3
-debug = true
+#debug = true
 
 [profile.bench]
 #debug = true

@@ -334,33 +334,32 @@ impl Peer {
         loop {
             let congested_peers = self.get_congested_peers();
             let next = self.accounts.get_next_download(&self.peer_num, &congested_peers);
-            if let Some((request_chunk, request_by, account)) = next {
-                let addr = match request_by {
-                    RequestBy::Peer(p) => {
-                        let entry = self.in_flight_chunk_requests.entry(p.clone()).or_insert(0);
-                        *entry += 1;
-                        self.peer_ids.get_address(&p)
-                    }
-                    RequestBy::ShardIdx(shard_idx) => {
-                        let peer_num = self.accounts.get_peer_num(&account, shard_idx);
-                        let entry = self.in_flight_chunk_requests.entry(peer_num.clone()).or_insert(0);
-                        *entry += 1;
-                        self.peer_ids.get_address(&peer_num)
-                    }
-                };
-                if let Some(addr) = addr {
-                    let mut request = request_chunk.clone();
-                    request.requester_peer_num = self.peer_num.clone();
-                    self.send(Payload::RequestChunk(request), addr);
-                } else {
-                    error!(
-                        "[{}] Tried to request packet, but could not find peer addr.  Skipping.",
-                        self.log_id()
-                    );
-                    continue;
+            let (request_chunk, request_by, account) = match next {
+                Some(x) => x,
+                None => {return;}
+            };
+            let addr = match request_by {
+                RequestBy::Peer(p) => {
+                    let entry = self.in_flight_chunk_requests.entry(p.clone()).or_insert(0);
+                    *entry += 1;
+                    self.peer_ids.get_address(&p)
                 }
+                RequestBy::ShardIdx(shard_idx) => {
+                    let peer_num = self.accounts.get_peer_num(&account, shard_idx);
+                    let entry = self.in_flight_chunk_requests.entry(peer_num.clone()).or_insert(0);
+                    *entry += 1;
+                    self.peer_ids.get_address(&peer_num)
+                }
+            };
+            if let Some(addr) = addr {
+                let mut request = request_chunk.clone();
+                request.requester_peer_num = self.peer_num.clone();
+                self.send(Payload::RequestChunk(request), addr);
             } else {
-                break;
+                error!(
+                    "[{}] Tried to request packet, but could not find peer addr.  Skipping.",
+                    self.log_id()
+                );
             }
         }
     }

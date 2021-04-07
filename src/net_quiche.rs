@@ -170,21 +170,16 @@ impl Net {
                 }
 
                 // Get data to send from quic
-                //self.quic_send_buffer.resize(4096, 0_u8);
-                //let bytes_sent = match conn_state.conn.send(&mut self.quic_send_buffer.as_mut_slice()) {
                 let bytes_sent = match conn_state.conn.send(packet_buffer) {
                     Ok(b) => b,
                     Err(quiche::Error::Done) => {
-                        //self.quic_send_buffer.clear();
                         break;
                     }
                     Err(e) => {
                         error!("Quic send error\n{:?}", e);
-                        //self.quic_send_buffer.clear();
                         break;
                     }
                 };
-                //self.quic_send_buffer.resize(bytes_sent, 0_u8);
                 self.quic_send_buffer.extend(&packet_buffer[0..bytes_sent]);
             }
         }

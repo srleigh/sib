@@ -9,11 +9,11 @@ use sib::util::{setup_logger, write_random_file};
 use std::path::Path;
 
 fn main() {
-    let mut app = App::new("sib")
+    let mut app = App::new("Basketly")
         .version("0.1.3")
         .author("author: Steven Leigh")
         .about(
-            "\nSib CLI has two main modes: Command, Server
+            "\nBasketly CLI has two main modes: Command, Server
 
 ## Basic Setup
     1. Create new account. eg. $ sib --account --pwd BatteryHorseStaple
