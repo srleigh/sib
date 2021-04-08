@@ -3,8 +3,16 @@ use crate::util::PeerKey;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
+pub enum UpTimeRequestState {
+    Init,
+    Requested,     // Ping sent to peer, waiting for response
+    Acknowledged,  // Pong received from peer within sufficient time
+}
+
+/// Keep track of the uptime of each peer
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub struct PeerStats {
-    stats: HashMap<PeerKey, Uptimes>,
+    stats: HashMap<PeerKey, (UpTimeRequestState, Uptimes)>,
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
@@ -20,23 +28,54 @@ impl PeerStats {
         PeerStats{stats:HashMap::new()}
     }
 
-    pub fn currently_up(&mut self, peer: &PeerKey) {
-        let entry = self.stats.entry(peer.to_string()).or_insert(Uptimes::new());
-        entry.currently_up();
+    /// A ping was sent to this peer
+    pub fn set_requested(&mut self, peer: &PeerKey) {
+        let entry = self.stats.entry(peer.to_string()).or_insert((UpTimeRequestState::Init, Uptimes::new()));
+        let (ref mut request_state, ref mut _uptimes) = entry;
+        *request_state = UpTimeRequestState::Requested;
     }
 
-    pub fn currently_down(&mut self, peer: &PeerKey) {
-        let entry = self.stats.entry(peer.to_string()).or_insert(Uptimes::new());
-        entry.currently_down();
+    /// A pong was received from peer in sufficient time
+    pub fn set_acknowledged(&mut self, peer: &PeerKey) {
+        let entry = self.stats.entry(peer.to_string()).or_insert((UpTimeRequestState::Init, Uptimes::new()));
+        let (ref mut request_state, ref mut _uptimes) = entry;
+        *request_state = UpTimeRequestState::Acknowledged;
+    }
+
+    /// Update uptime stats for each peer using current UpTimeRequestState
+    ///
+    /// Should be called some reasonable time after sending pings to each peer
+    pub fn update(&mut self) {
+        for (_, (ref mut request_state, ref mut uptimes)) in self.stats.iter_mut() {
+            match *request_state {
+                UpTimeRequestState::Init => {}
+                UpTimeRequestState::Requested => {
+                    uptimes.currently_down();
+                }
+                UpTimeRequestState::Acknowledged => {
+                    uptimes.currently_up();
+                }
+            }
+            *request_state = UpTimeRequestState::Init;
+        }
+
     }
 
     pub fn uptime(&self, peer: &PeerKey) -> f32 {
-        if let Some(entry) = self.stats.get(peer) {
-            entry.uptime()
+        if let Some((_, uptimes)) = self.stats.get(peer) {
+            uptimes.uptime()
         }
         else {
             0_f32
         }
+    }
+
+    pub fn save(&self) {
+        todo!();
+    }
+    
+    pub fn load(&mut self) ->PeerStats {
+        todo!();
     }
 }
 
@@ -72,7 +111,27 @@ impl Uptimes {
     }
 
     pub fn uptime(&self) -> f32 {
-        let total_min = (self.years.len() * 365 * 24 * 60 * 60) + (self.days.len() * 24 * 60 * 60) + self.minutes.len();
-        0_f32
+        let mut overall_sum = 0_f32;
+        let mut overall_minutes = 0_usize;
+        if self.minutes.len() != 0 {
+            let sum: f32 = self.minutes.iter().sum();
+            overall_sum += sum;
+            overall_minutes += self.minutes.len();
+        }
+        if self.days.len() != 0 {
+            let sum: f32 = self.days.iter().sum();
+            overall_sum += sum * 24_f32 * 60_f32 * 60_f32;
+            overall_minutes += self.days.len() * 24 * 60 * 60;
+        }
+        if self.years.len() != 0 {
+            let sum: f32 = self.years.iter().sum();
+            overall_sum += sum * 365_f32 * 24_f32 * 60_f32 * 60_f32;
+            overall_minutes += self.years.len() * 365 * 24 * 60 * 60;
+        }
+        if overall_minutes == 0{
+            return 0_f32;
+        }
+        overall_sum / overall_minutes as f32
     }
 }
+

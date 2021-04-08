@@ -4,6 +4,7 @@ use crate::net_quiche::Net;
 use crate::non_block_term::NonBlockingTerm;
 use crate::payloads::*;
 use crate::peer_id::PeerIds;
+use crate::stats::PeerStats;
 use crate::util::{AccountKey, PeerKey, ShardHash};
 use log::{debug, error, info, trace, warn};
 use mio::{Events, Interest, Poll, Token};
@@ -22,6 +23,7 @@ pub enum CycleEvent {
 }
 
 pub struct Peer {
+    stats: PeerStats,
     net: Net,
     peer_ids: PeerIds,
     accounts: Accounts,
@@ -31,6 +33,7 @@ pub struct Peer {
     ticks: u64,                            // Ticks of cycle since program start
     next_discovery_time: Instant,          // Next time to send out peer discovery messages
     next_keep_alive_time: Instant,         // Next time to send out keep alive messages
+    next_uptime_measure_time: Instant,     // Next time to ping peers for uptime
     next_status_time: Instant,             // Next time to send status to terminal
     next_forward_connection_time: Instant, // Next time to send connection info to other peers
     next_reconnect_time: Instant,          // Next time to try reconnecting to unconnected peers
@@ -59,6 +62,7 @@ impl Peer {
     ) -> Peer {
         info!("[{}] Initializing peer", peer_num[0..4].to_string());
         let mut p = Peer {
+            stats: PeerStats::new(),
             net: Net::new(my_addr),
             peer_ids: peer_ids,
             accounts,
@@ -68,6 +72,7 @@ impl Peer {
             ticks: 0,
             next_discovery_time: Instant::now() + Duration::new(1, 0),
             next_keep_alive_time: Instant::now() + Duration::new(2, 0),
+            next_uptime_measure_time: Instant::now() + Duration::new(20, 0),
             next_status_time: Instant::now() + Duration::new(3, 0),
             next_forward_connection_time: Instant::now() + Duration::new(4, 0),
             next_reconnect_time: Instant::now() + Duration::new(5, 0),
@@ -190,6 +195,24 @@ impl Peer {
         }
     }
 
+    fn cycle_uptime_measure(&mut self, now: &Instant) {
+        if self.next_uptime_measure_time > *now {
+            return;
+        }
+        debug!("[{}] Cycle uptime measure", self.log_id());
+        self.next_uptime_measure_time  = *now + Duration::new(60, 0);
+        self.stats.update();
+        for peer in self.peer_ids.ids.clone().iter() {
+            if peer.peer_num == self.peer_num {
+                continue;
+            }
+            self.stats.set_requested(&peer.peer_num);
+            if self.net.is_established(peer.addr) {
+                self.send(Payload::Ping, peer.addr);
+            }
+        }
+    }
+
     /// Periodically log status info to terminal
     fn cycle_status(&mut self, now: &Instant) {
         if self.next_status_time < *now {
@@ -258,6 +281,7 @@ impl Peer {
         self.cycle_reconnect(&now);
         self.cycle_discovery(&now);
         self.cycle_keep_alive(&now);
+        self.cycle_uptime_measure(&now);
         self.cycle_status(&now);
         if self.accounts.cycle(&now) {
             cycle_event = CycleEvent::DownloadFinished;
@@ -399,7 +423,7 @@ impl Peer {
         }
     }
 
-    /// Route new QUIC packets for processing
+    /// Route new packets for processing
     ///
     /// Processes all new packets to keep buffers low
     fn cycle_process_payloads_in(&mut self, packet_buffer: &mut [u8]) {
@@ -418,7 +442,9 @@ impl Peer {
                 Payload::Ping => {
                     self.send(Payload::Pong, addr);
                 }
-                Payload::Pong => {}
+                Payload::Pong => {
+                    self.process_pong(addr);
+                }
                 Payload::VerifyPeer(v) => {
                     self.process_verify_peer(v);
                 }
@@ -461,6 +487,13 @@ impl Peer {
                     self.process_account_update(a);
                 }
             }
+        }
+    }
+
+    /// Use pong for uptime calculation
+    fn process_pong(&mut self, addr: SocketAddr) {
+        if let Some(peer_num) = self.peer_ids.get_peer_num_by_addr(&addr){
+            self.stats.set_acknowledged(&peer_num);
         }
     }
 
