@@ -106,7 +106,7 @@ impl Uptimes {
                 to.clear();
             }
         }
-        prop(&mut self.minutes, &mut self.days, 60*60*24);
+        prop(&mut self.minutes, &mut self.days, 60*24);
         prop(&mut self.days, &mut self.years, 365);
     }
 
@@ -120,13 +120,13 @@ impl Uptimes {
         }
         if self.days.len() != 0 {
             let sum: f32 = self.days.iter().sum();
-            overall_sum += sum * 24_f32 * 60_f32 * 60_f32;
-            overall_minutes += self.days.len() * 24 * 60 * 60;
+            overall_sum += sum * 24_f32 * 60_f32;
+            overall_minutes += self.days.len() * 24 * 60;
         }
         if self.years.len() != 0 {
             let sum: f32 = self.years.iter().sum();
-            overall_sum += sum * 365_f32 * 24_f32 * 60_f32 * 60_f32;
-            overall_minutes += self.years.len() * 365 * 24 * 60 * 60;
+            overall_sum += sum * 365_f32 * 24_f32 * 60_f32;
+            overall_minutes += self.years.len() * 365 * 24 * 60;
         }
         if overall_minutes == 0{
             return 0_f32;
@@ -135,3 +135,70 @@ impl Uptimes {
     }
 }
 
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::util::*;
+    use std::error::Error;
+    use std::fs::*;
+    use std::result::Result;
+
+    #[test]
+    fn no_peer() -> Result<(), Box<dyn Error>> {
+        init_logger();
+        let mut stats = PeerStats::new();
+        stats.update();
+        let p = String::from("123");
+        assert_eq!(0_f32, stats.uptime(&p));
+        Ok(())
+    }
+
+    #[test]
+    fn full_uptime() -> Result<(), Box<dyn Error>> {
+        init_logger();
+        let mut stats = PeerStats::new();
+        let p = String::from("123");
+        stats.set_requested(&p);
+        stats.set_acknowledged(&p);
+        stats.update();
+        assert!(stats.uptime(&p) < 1.1);
+        assert!(stats.uptime(&p) > 0.9);
+        Ok(())
+    }
+
+    #[test]
+    fn half_uptime() -> Result<(), Box<dyn Error>> {
+        init_logger();
+        let mut stats = PeerStats::new();
+        let p = String::from("123");
+        stats.set_requested(&p);
+        stats.set_acknowledged(&p);
+        stats.update();
+        stats.set_requested(&p);
+        stats.update();  // no response
+        assert!(stats.uptime(&p) < 0.6);
+        assert!(stats.uptime(&p) > 0.4);
+        Ok(())
+    }
+
+    #[test]
+    fn days_uptime() -> Result<(), Box<dyn Error>> {
+        init_logger();
+        let mut stats = PeerStats::new();
+        let p = String::from("123");
+        let ten_days = 60*24*10;
+        for _i in 0..ten_days{
+            stats.set_requested(&p);
+            stats.set_acknowledged(&p);
+            stats.update();
+        }
+        for _i in 0..ten_days{
+            stats.set_requested(&p);
+            stats.update();
+        }
+        assert!(stats.uptime(&p) < 0.6);
+        assert!(stats.uptime(&p) > 0.4);
+        Ok(())
+    }
+}
