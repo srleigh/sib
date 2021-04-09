@@ -32,6 +32,7 @@ pub struct Peer {
     sync_path: PathBuf,
     ticks: u64,                            // Ticks of cycle since program start
     next_discovery_time: Instant,          // Next time to send out peer discovery messages
+    next_broadcast_read_time: Instant,     // Next time to read from broadcast socket
     next_keep_alive_time: Instant,         // Next time to send out keep alive messages
     next_uptime_measure_time: Instant,     // Next time to ping peers for uptime
     next_status_time: Instant,             // Next time to send status to terminal
@@ -72,6 +73,7 @@ impl Peer {
             sync_path: PathBuf::from(sync_path),
             ticks: 0,
             next_discovery_time: Instant::now() + Duration::new(1, 0),
+            next_broadcast_read_time: Instant::now() + Duration::new(2, 0),
             next_keep_alive_time: Instant::now() + Duration::new(2, 0),
             next_uptime_measure_time: Instant::now() + Duration::new(20, 0),
             next_status_time: Instant::now() + Duration::new(3, 0),
@@ -240,7 +242,7 @@ impl Peer {
     pub fn loop_mio_poll(&mut self) {
         info!("[{}] Beginning main loop", self.log_id());
         let mut poll = Poll::new().unwrap();
-        let mut events = Events::with_capacity(8);
+        let mut events = Events::with_capacity(4);
         self.net.register_events(&mut poll);
         // This is a funny buffer.  It is oddly shared in various places.
         // Main reason is because network interfaces read data into a buffer and
@@ -275,7 +277,7 @@ impl Peer {
             // True when got new peer connection.  Send out new connection info to all peers.
             self.next_forward_connection_time = now.clone();
         }
-        self.cycle_process_payloads_in(packet_buffer);
+        self.cycle_process_payloads_in(packet_buffer, &now);
         self.cycle_request_chunks();
         self.cycle_congestion(&now);
         self.cycle_forward_connections(&now);
@@ -364,7 +366,7 @@ impl Peer {
             if i%50 == 0 {
                 self.accounts.update_shard_caches(&self.peer_num, &congested_peers);
             }
-            let next = self.accounts.get_next_download(&self.peer_num, &congested_peers);
+            let next = self.accounts.get_next_download(&congested_peers);
             let (request_chunk, request_by, account) = match next {
                 Some(x) => x,
                 None => {return;}
@@ -433,8 +435,8 @@ impl Peer {
     /// Route new packets for processing
     ///
     /// Processes all new packets to keep buffers low
-    fn cycle_process_payloads_in(&mut self, packet_buffer: &mut [u8]) {
-        while let Some((payload, addr)) = self.recv(packet_buffer) {
+    fn cycle_process_payloads_in(&mut self, packet_buffer: &mut [u8], now: &Instant) {
+        while let Some((payload, addr)) = self.recv(packet_buffer, now) {
             debug!(
                 "[{}] Processing {} from {}",
                 self.log_id(),
@@ -864,7 +866,7 @@ impl Peer {
         None
     }
 
-    fn recv(&mut self, packet_buffer: &mut [u8]) -> Option<(Payload, SocketAddr)> {
+    fn recv(&mut self, packet_buffer: &mut [u8], now: &Instant) -> Option<(Payload, SocketAddr)> {
         let (len, addr) = self.net.recv_any_quic_packet(packet_buffer);
         if len > 0 {
             if let Ok(payload) = Payload::decode(&packet_buffer[0..len]) {
@@ -874,6 +876,11 @@ impl Peer {
                 return None;
             }
         }
+
+        if self.next_broadcast_read_time > *now {
+            return None;
+        }
+        debug!("[{}] Broadcast read ", self.peer_num[0..4].to_string());
         let (len, addr) = self.net.recv_insecure(packet_buffer);
         if len > 0 {
             if let Ok(payload) = Payload::decode(&packet_buffer[0..len]) {
@@ -883,6 +890,7 @@ impl Peer {
                 return None;
             }
         }
+        self.next_broadcast_read_time = *now + Duration::new(1, 0);
         return None;
     }
 

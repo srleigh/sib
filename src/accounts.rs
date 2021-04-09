@@ -25,8 +25,8 @@ pub struct Account {
     /// PeerKey, (i64,i64):  Which percent each peer has verified (verified, total)
     /// ShardHash:           Head hash
     verification: (HashMap<PeerKey, (i64, i64)>, ShardHash),
-    my_shards_cache: Vec<bool>,
-    congested_shards_cache: Vec<bool>,
+    my_shards_cache: Vec<bool>,         // Cached because expensive to compute
+    congested_shards_cache: Vec<bool>,  // Cached because expensive to compute
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
@@ -227,11 +227,10 @@ impl Accounts {
 
     pub fn get_next_download(
         &mut self,
-        peer_num: &str,
         congested_peers: &HashSet<PeerKey>,
     ) -> Option<(RequestChunk, RequestBy, AccountKey)> {
         for (account_id, account) in self.accounts.iter_mut() {
-            let next_download = account.get_next_download(peer_num, congested_peers, &account_id);
+            let next_download = account.get_next_download(congested_peers, &account_id);
             if let Some((chunk, request_by)) = next_download {
                 return Some((chunk, request_by, account_id.clone()));
             }
@@ -471,14 +470,9 @@ impl Account {
 
     pub fn get_next_download(
         &mut self,
-        peer_num: &str,
         congested_peers: &HashSet<PeerKey>,
         account: &str,
     ) -> Option<(RequestChunk, RequestBy)> {
-//        let my_shards = self.get_shards(peer_num);
-//        let congested_shards = self.get_shard_union(congested_peers);
-//        self.local_fs
-//            .get_next_download(&my_shards, congested_peers, &congested_shards, account)
         self.local_fs
             .get_next_download(&self.my_shards_cache, congested_peers, &self.congested_shards_cache, account)
     }
