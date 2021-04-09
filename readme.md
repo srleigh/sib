@@ -66,11 +66,10 @@ $ tc qdisc del dev lo root netem
  A
 [ ] rename project to Basketly
 [ ] setup real relay peer on holtzner vps? 
-[ ] release with MIT?
 [ ] fix ignored tests
 [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
  B
-[ ] collect stats on peers (eg. uptime)
+[ ] release with MIT?
 [ ] auto-switch peers if low uptime
 [ ] verify outputs redundancy calculation to cli
     [ ] give user estimation on likelihood of total file loss
@@ -84,6 +83,7 @@ $ tc qdisc del dev lo root netem
     [ ] verify
 [ ] STUN server.  (Use irc channel as backup STUN signal server?)
 [ ] Checkout should not overwrite local changes (make copy with slightly different name)
+[ ] Find peers automatic on internet
  C
 [ ] peers restart syncing an upload if server is reset
     [ ] sync command that downloads any missing shards
@@ -117,6 +117,7 @@ $ tc qdisc del dev lo root netem
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] collect stats on peers (eg. uptime)
 [x] split file tree in to list of shards and encrypt the rest
 [x] RAM usage for staging spikes to approx largest staged file size
     Not that critical because only happens very shortly, but often we want to upload files larger than available RAM

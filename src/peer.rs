@@ -61,8 +61,9 @@ impl Peer {
         accounts: Accounts,
     ) -> Peer {
         info!("[{}] Initializing peer", peer_num[0..4].to_string());
+        let stats = PeerStats::load(sync_path);
         let mut p = Peer {
-            stats: PeerStats::new(),
+            stats,
             net: Net::new(my_addr),
             peer_ids: peer_ids,
             accounts,
@@ -355,8 +356,11 @@ impl Peer {
     /// Keep sending requests until there are none left to send, or connections get congested.
     fn cycle_request_chunks(&mut self) {
         use crate::local_fs::RequestBy;
-        loop {
+        for i in 0..500 {
             let congested_peers = self.get_congested_peers();
+            if i%50 == 0 {
+                self.accounts.update_shard_caches(&self.peer_num, &congested_peers);
+            }
             let next = self.accounts.get_next_download(&self.peer_num, &congested_peers);
             let (request_chunk, request_by, account) = match next {
                 Some(x) => x,
@@ -916,6 +920,7 @@ impl Drop for Peer {
         self.accounts.save();
         let peer_id_path = Path::new(&self.sync_path).join(".sib/peers.json");
         self.peer_ids.save(&peer_id_path);
+        self.stats.save(&self.sync_path);
     }
 }
 

@@ -25,6 +25,8 @@ pub struct Account {
     /// PeerKey, (i64,i64):  Which percent each peer has verified (verified, total)
     /// ShardHash:           Head hash
     verification: (HashMap<PeerKey, (i64, i64)>, ShardHash),
+    my_shards_cache: Vec<bool>,
+    congested_shards_cache: Vec<bool>,
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
@@ -420,6 +422,12 @@ impl Accounts {
         }
         (-1, -1)
     }
+
+    pub fn update_shard_caches(&mut self, peer_num: &PeerKey, congested_peers: &HashSet<PeerKey>) {
+        for (_account_id, account) in self.accounts.iter_mut() {
+            account.update_shard_caches(peer_num, congested_peers);
+        }
+    }
 }
 
 impl Account {
@@ -430,7 +438,14 @@ impl Account {
             master_key: None,
             account_path: PathBuf::from(account_path),
             verification: Account::empty_verification(),
+            my_shards_cache: Vec::new(),
+            congested_shards_cache: Vec::new(),
         }
+    }
+
+    pub fn update_shard_caches(&mut self, peer_num: &PeerKey, congested_peers: &HashSet<PeerKey>) {
+        self.my_shards_cache = self.get_shards(peer_num);
+        self.congested_shards_cache = self.get_shard_union(congested_peers);
     }
 
     pub fn add_peer(&mut self, peer_num: String, shards: &str) {
@@ -447,10 +462,12 @@ impl Account {
         congested_peers: &HashSet<PeerKey>,
         account: &str,
     ) -> Option<(RequestChunk, RequestBy)> {
-        let my_shards = self.get_shards(peer_num);
-        let congested_shards = self.get_shard_union(congested_peers);
+//        let my_shards = self.get_shards(peer_num);
+//        let congested_shards = self.get_shard_union(congested_peers);
+//        self.local_fs
+//            .get_next_download(&my_shards, congested_peers, &congested_shards, account)
         self.local_fs
-            .get_next_download(&my_shards, congested_peers, &congested_shards, account)
+            .get_next_download(&self.my_shards_cache, congested_peers, &self.congested_shards_cache, account)
     }
 
     pub fn set_verified_peer(&mut self, peer_num: PeerKey, verified: (i64, i64)) {
