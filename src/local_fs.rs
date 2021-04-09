@@ -536,6 +536,15 @@ impl LocalFS {
             _ => None,
         }
     }
+    
+    pub fn might_request_download(&self) -> bool {
+        match self.download_state {
+            DownloadState::FileTree(_) => true,
+            DownloadState::ShardsChunk0(_) => true,
+            DownloadState::ShardsChunksAll(_) => true,
+            _ => false,
+        }
+    }
 
     pub fn begin_download(&mut self) {
         let tree_iter = self.make_file_tree_iter(&self.load_head().unwrap());

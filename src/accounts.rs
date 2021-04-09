@@ -428,6 +428,15 @@ impl Accounts {
             account.update_shard_caches(peer_num, congested_peers);
         }
     }
+
+    pub fn might_request_download(&self) -> bool {
+        for (_account_id, account) in self.accounts.iter() {
+            if account.might_request_download() {
+                return true;
+            }
+        }
+        false
+    }
 }
 
 impl Account {
@@ -441,6 +450,10 @@ impl Account {
             my_shards_cache: Vec::new(),
             congested_shards_cache: Vec::new(),
         }
+    }
+
+    pub fn might_request_download(&self) -> bool {
+        self.local_fs.might_request_download()
     }
 
     pub fn update_shard_caches(&mut self, peer_num: &PeerKey, congested_peers: &HashSet<PeerKey>) {

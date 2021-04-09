@@ -356,6 +356,9 @@ impl Peer {
     /// Keep sending requests until there are none left to send, or connections get congested.
     fn cycle_request_chunks(&mut self) {
         use crate::local_fs::RequestBy;
+        if !self.accounts.might_request_download() {
+            return;
+        }
         for i in 0..500 {
             let congested_peers = self.get_congested_peers();
             if i%50 == 0 {
