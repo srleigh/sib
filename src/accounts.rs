@@ -734,18 +734,8 @@ impl AccountConfig {
     }
 
     pub fn save(&self, account_path: &Path) {
-        use serde::Serialize;
         let config_path = Path::new(account_path).join("config.json");
-        let json_str = match serde_json::to_string_pretty(&self) {
-            Ok(s) => s,
-            Err(e) => {
-                error!("Could not encode account config to json format.\nError: {:?}", e);
-                return;
-            }
-        };
-        if let Err(e) = std::fs::write(&config_path, json_str) {
-            error!("Could not write config.json file.\nError: {:?}", e);
-        }
+        let _ = crate::util::write_to_json(&self, &config_path);
     }
 
     /// Creates emtpy config if config files doesn't exist

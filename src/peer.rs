@@ -56,7 +56,7 @@ pub struct Peer {
 impl Peer {
     fn new_base(
         sync_path: &Path,
-        my_addr: SocketAddr,
+        my_addr: &SocketAddr,
         peer_ids: PeerIds,
         peer_num: String,
         accounts: Accounts,
@@ -65,7 +65,7 @@ impl Peer {
         let stats = PeerStats::load(sync_path);
         let mut p = Peer {
             stats,
-            net: Net::new(my_addr),
+            net: Net::new(my_addr.clone()),
             peer_ids: peer_ids,
             accounts,
             peer_num: peer_num.clone(),
@@ -103,7 +103,7 @@ impl Peer {
         let my_addr = peer_ids.get_address(&peer_num).unwrap();
         let sync_path = Path::new(test_path).join(String::from("sync") + &peer_idx.to_string());
         let accounts = Accounts::new_default_test(&sync_path, num_peers);
-        Peer::new_base(&sync_path, my_addr, peer_ids, peer_num, accounts)
+        Peer::new_base(&sync_path, &my_addr, peer_ids, peer_num, accounts)
     }
 
     pub fn new(sync_path: &Path, peer_num: String) -> Peer {
@@ -111,9 +111,16 @@ impl Peer {
         let peer_ids = PeerIds::load(&peer_id_path);
         let my_addr = peer_ids.get_address(&peer_num).unwrap();
         let accounts = Accounts::new();
-        let mut p = Peer::new_base(sync_path, my_addr, peer_ids, peer_num, accounts);
+        let mut p = Peer::new_base(sync_path, &my_addr, peer_ids, peer_num, accounts);
+        p.write_addr_json(&my_addr);
         p.load_accounts();
         p
+    }
+
+    /// Write current peer address to json so CLI can easily connect if in correct folder
+    fn write_addr_json(&self, addr: &SocketAddr) {
+        let path = Path::new(&self.sync_path).join(".sib/addr.json");
+        let _ = crate::util::write_to_json(addr, &path); // just log error on fail
     }
 
     /// Only log first 4 chars of peer key to keep log messages reasonable length
@@ -877,6 +884,7 @@ impl Peer {
             }
         }
 
+        // only read from broadcast socket seldomly because it has very low data rate
         if self.next_broadcast_read_time > *now {
             return None;
         }

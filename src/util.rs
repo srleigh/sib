@@ -4,10 +4,59 @@ use std::convert::TryInto;
 use std::fs::{create_dir_all, read_dir, write, File};
 use std::io::{BufReader, Error, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use serde::{Serialize, Deserialize};
+
+/// Write an object to json file
+///
+/// Any errors will be logged
+pub fn write_to_json<Obj: Serialize>(obj: &Obj, path: &Path) -> std::io::Result<()>{
+    let json_str = match serde_json::to_string_pretty(obj) {
+        Ok(s) => s,
+        Err(e) => {
+            let msg = format!("Could not encode object to json format.\nPath: {:?}.\nError: {:?}", path, e);
+            error!("{}", msg);
+            return Err(Error::new( ErrorKind::InvalidInput, msg));
+        }
+    };
+    let _ = create_dir_all(path.parent().unwrap());
+    if let Err(e) = std::fs::write(&path, json_str) {
+        error!("Could not write json file.\nPath: {:?}.\nError: {:?}", path, e);
+        return Err(e);
+    }
+    Ok(())
+}
+
+/// Read an object from a json file
+/// 
+/// Any errors will be logged
+pub fn read_from_json<Obj: serde::de::DeserializeOwned>(path: &Path) -> std::io::Result<Obj> {
+    if !path.exists() {
+        let msg = format!("Json deserialization path does not exist.\nPath: {:?}", path);
+        error!("{}", msg);
+        return Err(Error::new(ErrorKind::NotFound, msg));
+    }
+    let json_str = match std::fs::read_to_string(path.clone()){
+        Ok(s) => s,
+        Err(e) => {
+            let msg = format!("Could not read json file.\nPath: {:?}\nError: {:?}", path, e);
+            error!("{}", msg);
+            return Err(e);
+        }
+    };
+    let obj: Obj = match serde_json::from_str(&json_str) {
+        Ok(x) => x,
+        Err(e) => {
+            let msg = format!("Could not deserialized json file.\nPath: {:?}\nError: {:?}", path, e);
+            error!("{}", msg);
+            return Err(Error::new( ErrorKind::InvalidInput, msg));
+        }
+    };
+    Ok(obj)
+}
 
 /// Compute a sha256 hex digest of a file
 ///
-/// Very low RAM usage because file is streamed.
+/// Very low RAM usage because file is streamed
 pub fn sha256_file(file: &File) -> String {
     let mut input = BufReader::new(file);
     let mut hasher = Sha256::new();

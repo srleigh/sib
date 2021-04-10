@@ -59,16 +59,7 @@ impl PeerIds {
 
     pub fn save(&self, path: &Path) {
         let _ = create_dir_all(path.parent().unwrap());
-        let json_str = match serde_json::to_string_pretty(&self) {
-            Ok(s) => s,
-            Err(e) => {
-                error!("Could not encode peer IDs to json format.\nError: {:?}", e);
-                return;
-            }
-        };
-        if let Err(e) = write(&path, json_str) {
-            error!("Could not write peer IDs to json file.\nError: {:?}", e);
-        }
+        let _ = crate::util::write_to_json(&self , &path);
     }
 
     pub fn set(&mut self, peer_id: &PeerId) {

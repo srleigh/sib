@@ -147,27 +147,14 @@ impl Crypto {
     }
 
     pub fn save(&self, account_path: &Path) {
-        use serde::Serialize;
         let seed_path = Path::new(account_path).join("seed.json");
         let seed_string = hex::encode(&self.seed);
-        let json_str = match serde_json::to_string_pretty(&seed_string) {
-            Ok(s) => s,
-            Err(e) => {
-                error!("Could not encode seed to json format.\n Error: {:?}", e);
-                return;
-            }
-        };
-        if let Err(e) = std::fs::write(&seed_path, json_str) {
-            error!("Could not write seed.json file.\nError: {:?}", e);
-        }
+        let _ = crate::util::write_to_json(&seed_string , &seed_path);
     }
 
     pub fn load(account_path: &Path) -> Crypto {
-        use serde::Deserialize;
         let seed_path = Path::new(account_path).join("seed.json");
-        let json_str =
-            std::fs::read_to_string(seed_path).expect(&format!("Could not open seed.json file: {:?}", account_path));
-        let seed_string: String = serde_json::from_str(&json_str).expect("Could not parse seed.json file");
+        let seed_string: String = crate::util::read_from_json(&seed_path).unwrap();
         let seed_vec: Vec<u8> = hex::decode(seed_string).unwrap();
         assert!(seed_vec.len() == 32);
         let mut seed = [0_u8; 32];

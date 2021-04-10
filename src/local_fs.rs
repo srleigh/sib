@@ -636,14 +636,12 @@ impl LocalFS {
 
     fn save_head(account_path: &Path, head: Head) {
         let head_path = Path::new(account_path).join("head.json");
-        let head_json = head.encode_json();
-        write(head_path, head_json).expect("Failed to write head file");
+        crate::util::write_to_json(&head, &head_path).unwrap();
     }
 
     pub fn load_head(&self) -> std::io::Result<ShardHash> {
         let head_path = Path::new(&self.account_path).join("head.json");
-        let head_json = read_to_string(head_path)?;
-        let head = Head::decode_json(&head_json);
+        let head: Head = crate::util::read_from_json(&head_path).unwrap();
         Ok(head.file_tree_hash)
     }
 

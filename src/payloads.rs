@@ -139,20 +139,6 @@ pub struct Head {
     pub signature: Vec<u8>,
 }
 
-impl Head {
-    pub fn encode_json(&self) -> String {
-        let json_str = serde_json::to_string_pretty(&self).expect("Could not encode head to json format");
-        json_str
-    }
-
-    pub fn decode_json(json_str: &str) -> Head {
-        if let Ok(head) = serde_json::from_str(&json_str) {
-            return head;
-        }
-        panic!(format!("Could not parse head json file\n{:?}", json_str));
-    }
-}
-
 impl Signed for Head {
     fn msg(&self) -> Vec<u8> {
         let mut my_clone = self.clone();

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use crate::util::PeerKey;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use log::error;
+use log::{debug, error};
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub enum UpTimeRequestState {
@@ -74,36 +74,21 @@ impl PeerStats {
     }
 
     pub fn save(&self, sync_path: &Path) {
-        use serde::Serialize;
         let path = Path::new(sync_path.clone()).join(".sib/stats.json");
-        let json_str = match serde_json::to_string_pretty(&self) {
-            Ok(s) => s,
-            Err(e) => {
-                error!("Could not peer stats to json format.\nError: {:?}", e);
-                return;
-            }
-        };
-        if let Err(e) = std::fs::write(&path, json_str) {
-            error!("Could not write stats.json file.\nError: {:?}", e);
-        }
+        let _ = crate::util::write_to_json(&self, &path);
     }
     
     pub fn load(sync_path: &Path) -> PeerStats {
-        use serde::Deserialize;
         let path = Path::new(sync_path.clone()).join(".sib/stats.json");
         if !path.exists() {
-            return PeerStats::new()
+            debug!("No stats.json found.  Using new stats.");
+            return PeerStats::new();
         }
-
-        let json_str = match std::fs::read_to_string(path.clone()){
-            Ok(s) => s,
-            Err(e) => {
-                error!("Could not open stats.json file.  Using new stats.\nError: {:?}", e);
-                return PeerStats::new();
-            }
-        };
-        let stats: PeerStats = serde_json::from_str(&json_str).expect("Could not parse stats.json file");
-        return stats;
+        if let Ok(stats) = crate::util::read_from_json(&path){
+            return stats;
+        }
+        error!("Could not open stats.json file.  Using new stats.");
+        PeerStats::new()
     }
 }
 
