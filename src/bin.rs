@@ -1,12 +1,13 @@
 use clap::App;
 use log::{info, warn};
-use sib::accounts::Account;
-use sib::cli::{Cli, VerifyInfo};
-use sib::crypto::Crypto;
-use sib::peer::Peer;
-use sib::peer_id::PeerIds;
-use sib::util::{setup_logger, write_random_file};
+use bsk::accounts::Account;
+use bsk::cli::{Cli, VerifyInfo};
+use bsk::crypto::Crypto;
+use bsk::peer::Peer;
+use bsk::peer_id::PeerIds;
+use bsk::util::{read_from_json, setup_logger, write_random_file};
 use std::path::Path;
+use std::net::SocketAddr;
 
 fn main() {
     let mut app = App::new("Basketly")
@@ -16,9 +17,9 @@ fn main() {
             "\nBasketly CLI has two main modes: Command, Server
 
 ## Basic Setup
-    1. Create new account. eg. $ sib --account --pwd BatteryHorseStaple
+    1. Create new account. eg. $ bsk --account --pwd BatteryHorseStaple
          Record the AccountKey
-    2. Create new peer. eg. $ sib --server --port 12121 --pwd BatteryHorseStaple
+    2. Create new peer. eg. $ bsk --server --port 12121 --pwd BatteryHorseStaple
          Observe your new PeerKey in terminal (scroll up, or restart server if you missed it)
     3. Close server
     4. Get PeerKey, IP, port from peers you want to share with
@@ -28,13 +29,13 @@ fn main() {
     7. Create this folder for all peers you want to share with .sib/YourAccountKey/
     8. Restart server as in step 2
     9. Add files to your sync folder
-   10. Upload files to peers: $ sib --port 12121 --upload
-   11. Download files back from peers: $ sib --port 12121 --download
+   10. Upload files to peers: $ bsk --port 12121 --upload
+   11. Download files back from peers: $ bsk --port 12121 --download
 
 ## Commands
    Sends commands to a sib server
-   Send upload command: $ sib --port 8888 --upload
-   Send verify command: $ sib --port 8888 --verify
+   Send upload command: $ bsk --port 8888 --upload
+   Send verify command: $ bsk --port 8888 --verify
    See help for more commands
 
 ## Server: Starts a sib server
@@ -150,12 +151,13 @@ fn playground(num_peers: u8) {
     write_random_file(med_file, 10_000.0);
     let large_file = Path::new(&cwd).join("l.txt");
     write_random_file(large_file, 100_000.0);
-    info!("Run server: $ cd sync0 && sib --server --pwd 0");
-    info!("Run server: $ cd sync1 && sib --server --pwd 1");
+    info!("Run server: $ cd sync0 && bsk --server --pwd 0");
+    info!("Run server: $ cd sync1 && bsk --server --pwd 1");
 }
 
 fn command(matches: clap::ArgMatches) {
     let local_ip = get_local_ip();
+
     let peer_addr: String = {
         if matches.is_present("addr") {
             matches.value_of_t("addr").unwrap()
@@ -165,9 +167,17 @@ fn command(matches: clap::ArgMatches) {
             info!("No peer addr specified [addr].  Using local ip {}", &addr);
             addr
         } else {
-            let addr = local_ip.clone() + ":18880";
-            info!("No peer addr or port specified [addr, port].  Using addr {}", &addr);
-            addr
+            let cwd = std::env::current_dir().unwrap();
+            let addr_json_path = Path::new(&cwd).join(".sib/addr.json");
+            let addr: SocketAddr = match read_from_json(&addr_json_path) {
+                Ok(a) => a,
+                Err(_) => {
+                    let a = local_ip.clone() + ":18880";
+                    info!("No peer addr or port specified [addr, port].  Using addr {}", &a);
+                    a.parse().unwrap()
+                },
+            };
+            addr.to_string()
         }
     };
 

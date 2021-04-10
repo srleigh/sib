@@ -1,11 +1,11 @@
 use log::*;
-use sib::accounts::*;
-use sib::cli::{Cli, VerifyInfo};
-use sib::crypto::*;
-use sib::payloads::*;
-use sib::peer::*;
-use sib::peer_id::*;
-use sib::util::*;
+use bsk::accounts::*;
+use bsk::cli::{Cli, VerifyInfo};
+use bsk::crypto::*;
+use bsk::payloads::*;
+use bsk::peer::*;
+use bsk::peer_id::*;
+use bsk::util::*;
 use std::error::Error;
 use std::fs::*;
 use std::net::*;
