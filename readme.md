@@ -64,7 +64,6 @@ $ tc qdisc del dev lo root netem
 
 #### Todo
  A
-[ ] rename project to Basketly
 [ ] setup real relay peer on holtzner vps? 
 [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
  B
@@ -116,6 +115,7 @@ $ tc qdisc del dev lo root netem
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] rename project to Basketly
 [x] fix ignored tests
 [x] collect stats on peers (eg. uptime)
 [x] split file tree in to list of shards and encrypt the rest

@@ -19,6 +19,10 @@ pub struct LocalFS {
     staging_receiver: Option<Receiver<Head>>,
     // Returns true when finished checkout
     checkout_receiver: Option<Receiver<bool>>,
+    // Cache Head so we don't have to parse json every time we need it
+    head_cache: Option<Head>,
+    // Cache shard iter so we don't have to parse json every time we need it
+    file_tree_shard_iter_cache: Option<(ShardHash, FileTreeShardIter)>,
 }
 
 /// Iterates though all pieces of data needed to checkout a specific hash
@@ -61,13 +65,17 @@ impl LocalFS {
     pub fn new(account_path: &Path) -> LocalFS {
         let store_path = Path::new(account_path).join("store");
         let _ = std::fs::create_dir_all(store_path);
-        LocalFS {
+        let mut lfs = LocalFS {
             shards: Shards::new(account_path),
             download_state: DownloadState::None,
             account_path: PathBuf::from(account_path),
             staging_receiver: None,
             checkout_receiver: None,
-        }
+            head_cache: None,
+            file_tree_shard_iter_cache: None,
+        };
+        lfs.try_cache_head();
+        return lfs
     }
 
     /// Beging staging in parallel thread
@@ -102,6 +110,7 @@ impl LocalFS {
         self.begin_stage_parallel(peer_num, key);
         loop {
             if let Some(head) = self.recv_staging_finished_head() {
+                self.save_head(head.clone());
                 return head;
             }
             thread::sleep(time::Duration::from_millis(1));
@@ -126,8 +135,9 @@ impl LocalFS {
             },
             None => None,
         };
-        if head.is_some() {
+        if let Some(ref some_head) = head {
             self.staging_receiver = None;
+            self.save_head(some_head.clone());
         }
         return head;
     }
@@ -236,7 +246,6 @@ impl LocalFS {
             signature: Vec::new(),
         };
         shards.write_all(file_tree_hash, &file_tree_json.into(), 0);
-        LocalFS::save_head(account_path, head.clone());
         head
     }
 
@@ -634,27 +643,50 @@ impl LocalFS {
         return true;
     }
 
-    fn save_head(account_path: &Path, head: Head) {
-        let head_path = Path::new(account_path).join("head.json");
+    /// Also caches head in RAM for fast loading
+    fn save_head(&mut self, head: Head) {
+        let head_path = Path::new(&self.account_path).join("head.json");
         crate::util::write_to_json(&head, &head_path).unwrap();
+        self.head_cache = Some(head);
+    }
+
+    /// Tries to cache a head file to RAM if there is one
+    fn try_cache_head(&mut self) {
+        let head_path = Path::new(&self.account_path).join("head.json");
+        if head_path.exists() {
+            self.head_cache = Some(crate::util::read_from_json(&head_path).unwrap());
+        }
     }
 
     pub fn load_head(&self) -> std::io::Result<ShardHash> {
-        let head_path = Path::new(&self.account_path).join("head.json");
-        let head: Head = crate::util::read_from_json(&head_path).unwrap();
-        Ok(head.file_tree_hash)
+        if let Some(ref head) = self.head_cache {
+            return Ok(head.file_tree_hash.clone());
+        }
+        else{
+            let head_path = Path::new(&self.account_path).join("head.json");
+            let head: Head = crate::util::read_from_json(&head_path).unwrap();
+            return Ok(head.file_tree_hash);
+        }
     }
 
+    /// Caches result so subsequent calls are fast
     fn make_file_tree_iter(&mut self, file_tree_hash: &ShardHash) -> FileTreeShardIter {
+        if let Some((ref hash, ref ft)) = self.file_tree_shard_iter_cache {
+            if hash == file_tree_hash {
+                return ft.clone();
+            }
+        }
         let file_tree_str = self.shards.read_to_string(file_tree_hash);
         let file_tree = FileTree::decode(&file_tree_str);
-        FileTreeShardIter::new(file_tree)
+        let ft_iter = FileTreeShardIter::new(file_tree);
+        self.file_tree_shard_iter_cache = Some((file_tree_hash.clone(), ft_iter.clone()));
+        ft_iter
     }
 
     pub fn new_head(&mut self, head: Head) {
         let file_tree_state = FileTreeRequestState::new(head.file_tree_hash.clone(), head.uploading_peer.clone(), 0);
         self.download_state = DownloadState::FileTree(file_tree_state);
-        LocalFS::save_head(&self.account_path, head.clone());
+        self.save_head(head.clone());
         self.shards.init_shard(head.file_tree_size, head.file_tree_hash);
     }
 

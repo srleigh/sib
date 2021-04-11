@@ -62,7 +62,7 @@ fn upload_two_peers_many_files(c: &mut Criterion) {
     let measure_upload = true;
     let measure_download = false;
     let num_files = 50;
-    let kilo_bytes = 1024;
+    let kilo_bytes = 10 * 1024;
     transfer_parameterized(
         c,
         &name,
@@ -81,7 +81,7 @@ fn download_two_peers_many_files(c: &mut Criterion) {
     let measure_upload = false;
     let measure_download = true;
     let num_files = 50;
-    let kilo_bytes = 1024;
+    let kilo_bytes = 10 * 1024;
     transfer_parameterized(
         c,
         &name,

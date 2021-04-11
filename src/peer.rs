@@ -273,7 +273,7 @@ impl Peer {
     // TODO return list of events since multiple can occur at once?
     pub fn cycle(&mut self, packet_buffer: &mut [u8]) -> CycleEvent {
         let mut cycle_event = CycleEvent::None;
-        trace!("[{}] tick {}", self.log_id(), self.ticks);
+        trace!("[XXXX] tick {}", self.ticks);  // log_id too slow to call in hot loop
         self.ticks += 1;
         let now = Instant::now(); // expensive call, so do once and share result throughout this cycle
 

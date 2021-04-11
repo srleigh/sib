@@ -155,36 +155,43 @@ fn playground(num_peers: u8) {
     info!("Run server: $ cd sync1 && bsk --server --pwd 1");
 }
 
-fn command(matches: clap::ArgMatches) {
+/// Determine which peer address to use
+///
+/// Order of precedence
+/// 1. CLI args
+/// 2. addr.json
+/// 3. Default port 18880
+fn get_peer_addr(matches: &clap::ArgMatches) -> String {
+    if matches.is_present("addr") {
+        return matches.value_of_t("addr").unwrap();
+    } 
     let local_ip = get_local_ip();
-
-    let peer_addr: String = {
-        if matches.is_present("addr") {
-            matches.value_of_t("addr").unwrap()
-        } else if matches.is_present("port") {
-            let port: String = matches.value_of_t("port").unwrap();
-            let addr = local_ip.clone() + ":" + &port;
-            info!("No peer addr specified [addr].  Using local ip {}", &addr);
-            addr
-        } else {
-            let cwd = std::env::current_dir().unwrap();
-            let addr_json_path = Path::new(&cwd).join(".sib/addr.json");
-            let addr: SocketAddr = match read_from_json(&addr_json_path) {
-                Ok(a) => a,
-                Err(_) => {
-                    let a = local_ip.clone() + ":18880";
-                    info!("No peer addr or port specified [addr, port].  Using addr {}", &a);
-                    a.parse().unwrap()
-                },
-            };
-            addr.to_string()
+    if matches.is_present("port") {
+        let port: String = matches.value_of_t("port").unwrap();
+        let addr = local_ip.clone() + ":" + &port;
+        info!("No peer addr specified [addr].  Using local ip {}", &addr);
+        return addr;
+    }
+    let cwd = std::env::current_dir().unwrap();
+    let addr_json_path = Path::new(&cwd).join(".sib/addr.json");
+    if addr_json_path.exists() {
+        if let Ok(addr) =  read_from_json::<SocketAddr>(&addr_json_path) {
+            return addr.to_string();
         }
-    };
+    }
+    let addr = local_ip.clone() + ":18880";
+    info!("No peer addr or port specified [addr, port].  Using addr {}", &addr);
+    addr.parse().unwrap()
+}
+
+fn command(matches: clap::ArgMatches) {
+    let peer_addr = get_peer_addr(&matches);
 
     let cli_addr: String = {
         if matches.is_present("cli-addr") {
             matches.value_of_t("cli-addr").unwrap()
         } else {
+            let local_ip = get_local_ip();
             use rand::Rng;
             let mut rng = rand::thread_rng();
             let cli_port_offset: u8 = rng.gen();
