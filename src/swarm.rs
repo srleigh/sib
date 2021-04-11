@@ -69,11 +69,12 @@ impl Swarm {
     }
 
     pub fn cycle_until_verify(&mut self, account: String) {
+        let mut packet_buffer = [0_u8; PACKET_BUFFER_LEN];
         self.cycle_until_staging_done();
         self.cycle(10);
         let unused_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 32123);
         loop {
-            self.peers[0].process_verify_overall(VerifyOverall::Init(account.clone()), unused_addr);
+            self.peers[0].process_verify_overall(VerifyOverall::Init(account.clone()), unused_addr, &mut packet_buffer);
             self.cycle(100);
             if self.peers[0].all_verified(&account.clone()) {
                 break;

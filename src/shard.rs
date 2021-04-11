@@ -272,21 +272,15 @@ impl Shards {
 
         let temp_fname = crate::util::random_string(0.02);
         let (p_compressed, mut f_compressed) = self.temp_io_file(&(temp_fname.clone() + "_compressed"));
-        let (p_encrypted, mut f_encrypted) = self.temp_io_file(&(temp_fname.clone() + "_encrypted"));
         let (p_encrypted_combined, mut f_encrypted_combined) =
             self.temp_io_file(&(temp_fname.clone() + "_encrypted_combined"));
         let mut sizes: Vec<usize> = Vec::new();
-        let mut offset_from_start = 0;
         for in_path in in_paths.iter() {
             Shards::stage_compress(in_path, &mut f_compressed);
-            let size = Shards::stage_encrypt(key, &mut f_compressed, &mut f_encrypted);
+            let size = Shards::stage_encrypt(key, &mut f_compressed, &mut f_encrypted_combined);
             sizes.push(size as usize);
-            crate::util::copy_file_section(&mut f_encrypted, &mut f_encrypted_combined, 0, offset_from_start, size)
-                .unwrap();
-            offset_from_start += size;
         }
         let _ = remove_file(p_compressed);
-        let _ = remove_file(p_encrypted);
 
         let mut p_shards: Vec<PathBuf> = Vec::new();
         let mut f_shards: Vec<File> = Vec::new();
@@ -325,14 +319,10 @@ impl Shards {
 
     /// Stage encrypt
     ///
-    /// Return size of resulting file
-    fn stage_encrypt(key: &Crypto, from: &mut File, to: &mut File) -> u64 {
+    /// Return number of bytes written
+    fn stage_encrypt(key: &Crypto, from: &mut File, to: &mut File) -> usize {
         from.seek(SeekFrom::Start(0)).unwrap();
-        to.seek(SeekFrom::Start(0)).unwrap();
-        to.set_len(0).unwrap();
-        key.encrypt_file(from, to);
-        let size = to.seek(SeekFrom::End(0)).unwrap();
-        to.seek(SeekFrom::Start(0)).unwrap();
+        let size = key.encrypt_file(from, to);
         from.seek(SeekFrom::Start(0)).unwrap();
         from.set_len(0).unwrap(); // try to not actually write anything to disk
         size

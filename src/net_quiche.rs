@@ -449,14 +449,16 @@ impl Net {
     ///
     /// Never fails (as long as the connection actually exists), but the data may wait in a queue
     /// until connection is made or congestion is reduced.
-    pub fn send_quic_packet(&mut self, data: Vec<u8>, addr: SocketAddr) {
+    /// If connection does not exist then packet will be lost, but attempt will be made
+    /// to establish connection.
+    //pub fn send_quic_packet(&mut self, data: Vec<u8>, addr: SocketAddr) {
+    pub fn send_quic_packet(&mut self, data: &[u8], addr: SocketAddr) {
         if let Some(ref mut conn_state) = &mut self.quic_connections.get_mut(&addr) {
             // push data onto double ended queue.  Length of data preceeds data.
             let data_len_array = (data.len() as u16).to_be_bytes();
             conn_state.to_send.push_back(data_len_array[0]);
             conn_state.to_send.push_back(data_len_array[1]);
-            let mut data_deque: VecDeque<u8> = VecDeque::from(data);
-            conn_state.to_send.append(&mut data_deque);
+            conn_state.to_send.extend(data);
 
             if !conn_state.conn.is_established() {
                 error!("Tried to send data over unestablished connection");
@@ -468,7 +470,7 @@ impl Net {
             trace!("{:?}", to_send);
             let bytes_sent = conn_state.conn.stream_send(stream_id, &to_send, false).unwrap();
             conn_state.to_send.drain(0..bytes_sent);
-        } else {
+        } else{
             self.connect(addr);
         }
     }
@@ -622,14 +624,14 @@ mod test {
 
         let data_in1 = vec![1, 2, 3];
         let data_in2 = vec![4, 5];
-        quiche1.send_quic_packet(data_in1.clone(), addr2);
-        quiche2.send_quic_packet(data_in2.clone(), addr1);
+        quiche1.send_quic_packet(&data_in1.clone(), addr2);
+        quiche2.send_quic_packet(&data_in2.clone(), addr1);
         for _i in 0..5 {
             let now = Instant::now();
             quiche1.cycle(&sync_path, &now, &mut buf);
             quiche2.cycle(&sync_path, &now, &mut buf);
         }
-        quiche1.send_quic_packet(data_in2.clone(), addr2);
+        quiche1.send_quic_packet(&data_in2.clone(), addr2);
         for _i in 0..5 {
             let now = Instant::now();
             quiche1.cycle(&sync_path, &now, &mut buf);

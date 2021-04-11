@@ -342,8 +342,8 @@ impl Cli {
     fn send(&mut self, payload: Payload) -> Result<(), Box<dyn Error>> {
         debug!("Sending command: {:?}", payload);
         let mut packet_buffer = [0_u8; PACKET_BUFFER_LEN];
-        let encoded = payload.encode()?;
-        self.net.send_quic_packet(encoded, self.peer_addr);
+        let size = payload.encode_into(&mut packet_buffer)?;
+        self.net.send_quic_packet(&packet_buffer[0..size], self.peer_addr);
         for _i in 0..5 {
             for _j in 0..100 {
                 let now = Instant::now();

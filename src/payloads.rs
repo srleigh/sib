@@ -1,9 +1,11 @@
 use crate::accounts::AccountConfig;
 use crate::crypto::Crypto;
 use crate::util::{AccountKey, PeerKey, ShardHash};
+use crate::tune::PACKET_BUFFER_LEN;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use arrayvec::ArrayVec;
 
 /// Allows payloads to be signed and verified
 pub trait Signed {
@@ -117,7 +119,8 @@ pub struct Connections {
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct Relay {
     pub peer_num: String,
-    pub payload: Vec<u8>,
+    //pub payload: Vec<u8>,
+    pub payload: ArrayVec<[u8; PACKET_BUFFER_LEN]>,
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
@@ -263,8 +266,12 @@ impl RequestChunk {
 }
 
 impl Payload {
-    pub fn encode(&self) -> std::result::Result<Vec<u8>, Box<bincode::ErrorKind>> {
-        bincode::serialize(&self)
+    pub fn encode_into(&self, buf: &mut[u8]) -> std::result::Result<usize, Box<bincode::ErrorKind>> {
+        let size = bincode::serialized_size(&self).unwrap() as usize;
+        if let Err(e) = bincode::serialize_into(buf, &self) {
+            return Err(e);
+        }
+        Ok(size)
     }
 
     pub fn decode(raw: &[u8]) -> std::result::Result<Payload, Box<bincode::ErrorKind>> {
@@ -282,8 +289,9 @@ mod test {
     #[test]
     fn encode_decode() -> Result<(), Box<dyn Error>> {
         let p_in = Payload::Ping {};
-        let encoded: Vec<u8> = p_in.encode().unwrap();
-        let p_out = Payload::decode(&encoded).unwrap();
+        let mut packet_buffer = [0_u8; PACKET_BUFFER_LEN];
+        let size = p_in.encode_into(&mut packet_buffer).unwrap();
+        let p_out = Payload::decode(&packet_buffer[0..size]).unwrap();
         assert_eq!(p_in, p_out);
         Ok(())
     }

@@ -152,7 +152,7 @@ impl Peer {
     ///
     /// This information is used for relaying.
     /// Also ticks connection timeouts incase relay information gets too old.
-    fn cycle_forward_connections(&mut self, now: &Instant) {
+    fn cycle_forward_connections(&mut self, now: &Instant, packet_buffer: &mut [u8]) {
         if self.next_forward_connection_time < *now {
             debug!("[{}] Cycle forward connections", self.log_id());
             self.next_forward_connection_time = *now + Duration::new(10, 0);
@@ -179,7 +179,7 @@ impl Peer {
                     continue;
                 }
                 if self.net.is_established(peer.addr) {
-                    self.send(payload.clone(), peer.addr);
+                    self.send(payload.clone(), peer.addr, packet_buffer);
                 }
             }
         }
@@ -190,7 +190,7 @@ impl Peer {
     /// Quic has the capability to restart connections with almost no overhead, but
     /// in this case it might have be difficult to establish the connection through NATs
     /// again so better to try and keep it alive.
-    fn cycle_keep_alive(&mut self, now: &Instant) {
+    fn cycle_keep_alive(&mut self, now: &Instant, packet_buffer: &mut [u8]) {
         if self.next_keep_alive_time < *now {
             debug!("[{}] Cycle keep-alive", self.log_id());
             self.next_keep_alive_time = *now + Duration::new(10, 0);
@@ -199,13 +199,13 @@ impl Peer {
                     continue;
                 }
                 if self.net.is_established(peer.addr) {
-                    self.send(Payload::Ping, peer.addr);
+                    self.send(Payload::Ping, peer.addr, packet_buffer);
                 }
             }
         }
     }
 
-    fn cycle_uptime_measure(&mut self, now: &Instant) {
+    fn cycle_uptime_measure(&mut self, now: &Instant, packet_buffer: &mut [u8]) {
         if self.next_uptime_measure_time > *now {
             return;
         }
@@ -218,7 +218,7 @@ impl Peer {
             }
             self.stats.set_requested(&peer.peer_num);
             if self.net.is_established(peer.addr) {
-                self.send(Payload::Ping, peer.addr);
+                self.send(Payload::Ping, peer.addr, packet_buffer);
             }
         }
     }
@@ -277,7 +277,7 @@ impl Peer {
         self.ticks += 1;
         let now = Instant::now(); // expensive call, so do once and share result throughout this cycle
 
-        if self.cycle_staging_finished() {
+        if self.cycle_staging_finished(packet_buffer) {
             cycle_event = CycleEvent::StagingFinished;
         }
         if self.net.cycle(&self.sync_path, &now, packet_buffer) {
@@ -285,13 +285,13 @@ impl Peer {
             self.next_forward_connection_time = now.clone();
         }
         self.cycle_process_payloads_in(packet_buffer, &now);
-        self.cycle_request_chunks();
+        self.cycle_request_chunks(packet_buffer);
         self.cycle_congestion(&now);
-        self.cycle_forward_connections(&now);
+        self.cycle_forward_connections(&now, packet_buffer);
         self.cycle_reconnect(&now);
-        self.cycle_discovery(&now);
-        self.cycle_keep_alive(&now);
-        self.cycle_uptime_measure(&now);
+        self.cycle_discovery(&now, packet_buffer);
+        self.cycle_keep_alive(&now, packet_buffer);
+        self.cycle_uptime_measure(&now, packet_buffer);
         self.cycle_status(&now);
         if self.accounts.cycle(&now) {
             cycle_event = CycleEvent::DownloadFinished;
@@ -363,7 +363,7 @@ impl Peer {
     /// Request chunks for any shards we need
     ///
     /// Keep sending requests until there are none left to send, or connections get congested.
-    fn cycle_request_chunks(&mut self) {
+    fn cycle_request_chunks(&mut self, packet_buffer: &mut [u8]) {
         use crate::local_fs::RequestBy;
         if !self.accounts.might_request_download() {
             return;
@@ -394,7 +394,7 @@ impl Peer {
             if let Some(addr) = addr {
                 let mut request = request_chunk.clone();
                 request.requester_peer_num = self.peer_num.clone();
-                self.send(Payload::RequestChunk(request), addr);
+                self.send(Payload::RequestChunk(request), addr, packet_buffer);
             } else {
                 error!(
                     "[{}] Tried to request packet, but could not find peer addr.  Skipping.",
@@ -407,7 +407,7 @@ impl Peer {
     /// Our peer id info is broadcast periodically in case LAN IPs change
     ///
     /// It is currently assumed that ports don't change but IP address may.
-    fn cycle_discovery(&mut self, now: &Instant) {
+    fn cycle_discovery(&mut self, now: &Instant, packet_buffer: &mut [u8]) {
         if self.next_discovery_time > *now {
             return;
         }
@@ -421,13 +421,14 @@ impl Peer {
             }
         };
         let payload = Payload::PeerId(my_peer_id);
-        let broadcast_data = payload.encode().expect("Failed to encode broadcast packet");
+        let size = payload.encode_into(packet_buffer).expect("Failed to encode broadcast packet");
+        //let broadcast_data = payload.encode().expect("Failed to encode broadcast packet");
         for peer in self.peer_ids.ids.iter() {
             if peer.peer_num == self.peer_num {
                 continue;
             }
             let peer_discovery_port = peer.addr.port() + 10;
-            let broadcast_result = self.net.broadcast(&broadcast_data, peer_discovery_port);
+            let broadcast_result = self.net.broadcast(&packet_buffer[0..size], peer_discovery_port);
             if let Err(error) = broadcast_result {
                 warn!(
                     "[{}] Failed to send broadcast packet on port: {}\nError: {:?}",
@@ -456,19 +457,19 @@ impl Peer {
                     warn!("Got None payload???");
                 }
                 Payload::Ping => {
-                    self.send(Payload::Pong, addr);
+                    self.send(Payload::Pong, addr, packet_buffer);
                 }
                 Payload::Pong => {
                     self.process_pong(addr);
                 }
                 Payload::VerifyPeer(v) => {
-                    self.process_verify_peer(v);
+                    self.process_verify_peer(v, packet_buffer);
                 }
                 Payload::VerifyOverall(v) => {
-                    self.process_verify_overall(v, addr);
+                    self.process_verify_overall(v, addr, packet_buffer);
                 }
                 Payload::Clean(clean) => {
-                    self.process_clean(clean);
+                    self.process_clean(clean, packet_buffer);
                 }
                 Payload::Exit => {
                     info!("[{}] Exiting", self.log_id());
@@ -482,7 +483,7 @@ impl Peer {
                     self.process_upload(account);
                 }
                 Payload::Download(download) => {
-                    self.process_download(download, addr);
+                    self.process_download(download, addr, packet_buffer);
                 }
                 Payload::PeerId(peer_id) => {
                     self.process_peer_id(peer_id);
@@ -491,10 +492,10 @@ impl Peer {
                     self.process_save_chunk(chunk);
                 }
                 Payload::RequestChunk(s) => {
-                    self.process_request_chunk(s);
+                    self.process_request_chunk(s, packet_buffer);
                 }
                 Payload::Relay(r) => {
-                    self.process_relay(r);
+                    self.process_relay(r, packet_buffer);
                 }
                 Payload::Connections(c) => {
                     self.process_connections(c, addr);
@@ -551,7 +552,7 @@ impl Peer {
     }
 
     /// Try to forward packet to next peer
-    fn process_relay(&mut self, relay_payload: Relay) {
+    fn process_relay(&mut self, relay_payload: Relay, packet_buffer: &mut [u8]) {
         if let Ok(payload) = Payload::decode(&relay_payload.payload[..]) {
             if let Some(addr) = self.peer_ids.get_address(&relay_payload.peer_num) {
                 trace!(
@@ -560,7 +561,7 @@ impl Peer {
                     relay_payload.peer_num,
                     payload_to_str(&payload)
                 );
-                self.send(payload, addr);
+                self.send(payload, addr, packet_buffer);
             } else {
                 error!(
                     "[{}] Tried to relay packet, but could not find peer addr.  Ignoring packet.",
@@ -573,11 +574,11 @@ impl Peer {
     }
 
     /// Clean local fs of old shards
-    fn process_clean(&mut self, clean: Clean) {
+    fn process_clean(&mut self, clean: Clean, packet_buffer: &mut [u8]) {
         info!("[{}] Cleaning unecessary shards", self.log_id());
         match clean {
             Clean::Init(account) => {
-                self.clean_all(account.clone());
+                self.clean_all(account.clone(), packet_buffer);
                 self.accounts.clean_peers_shards(&account, &self.peer_num);
             }
             Clean::Do(account) => {
@@ -587,10 +588,10 @@ impl Peer {
     }
 
     /// Send clean command to all peers
-    pub fn clean_all(&mut self, account: String) {
+    pub fn clean_all(&mut self, account: String, packet_buffer: &mut [u8]) {
         let peer_ids = self.peer_ids.ids.clone();
         for peer_id in peer_ids {
-            self.send(Payload::Clean(Clean::Do(account.clone())), peer_id.addr);
+            self.send(Payload::Clean(Clean::Do(account.clone())), peer_id.addr, packet_buffer);
         }
     }
 
@@ -609,14 +610,14 @@ impl Peer {
     }
 
     /// Verification for all peers in an account
-    pub fn process_verify_overall(&mut self, verify_type: VerifyOverall, addr: SocketAddr) {
+    pub fn process_verify_overall(&mut self, verify_type: VerifyOverall, addr: SocketAddr, packet_buffer: &mut [u8]) {
         match verify_type {
             VerifyOverall::Init(account_key) => {
                 let a_str = account_key[0..4].to_string();
                 if self.accounts.is_staging(&account_key) {
                     info!("[{}] Got verification init while staging for account {}.\nVerification will begin once staging is done.",
                           self.log_id(), a_str);
-                } else if self.verify_init(account_key.clone(), true) {
+                } else if self.verify_init(account_key.clone(), true, packet_buffer) {
                     info!("[{}] Verification process started for account {}", self.log_id(), a_str);
                 } else {
                     warn!(
@@ -625,7 +626,7 @@ impl Peer {
                         a_str
                     );
                     let status = VerifyOverall::StatusFailed(account_key.clone());
-                    self.send(Payload::VerifyOverall(status), addr);
+                    self.send(Payload::VerifyOverall(status), addr, packet_buffer);
                 }
             }
             VerifyOverall::StatusRequest(account_key) => {
@@ -637,12 +638,12 @@ impl Peer {
                     payload = VerifyOverall::StatusTransfering(stats);
                     // Send verify requests to peers.  New verification status info will be
                     // available next StatusRequest from CLI.
-                    self.verify_init(account_key.clone(), false);
+                    self.verify_init(account_key.clone(), false, packet_buffer);
                 } else {
                     payload = VerifyOverall::StatusNotStarted(account_key.clone());
                 }
                 // TODO never send fail?
-                self.send(Payload::VerifyOverall(payload), addr);
+                self.send(Payload::VerifyOverall(payload), addr, packet_buffer);
             }
             _ => {
                 warn!("[{}] Got Verify payload that a peer can't handle.", self.log_id());
@@ -651,13 +652,13 @@ impl Peer {
     }
 
     /// Verify each peer has all the shards it should
-    pub fn process_verify_peer(&mut self, verify_type: VerifyPeer) {
+    pub fn process_verify_peer(&mut self, verify_type: VerifyPeer, packet_buffer: &mut [u8]) {
         match verify_type {
             VerifyPeer::Request(requester_peer_num, account_num, hash) => {
                 let success = self.accounts.verify_percent(&account_num, &self.peer_num, hash);
                 let verify_response = VerifyPeer::Status(self.peer_num.clone(), account_num, success);
                 if let Some(addr) = self.peer_ids.get_address(&requester_peer_num) {
-                    self.send(Payload::VerifyPeer(verify_response), addr);
+                    self.send(Payload::VerifyPeer(verify_response), addr, packet_buffer);
                 } else {
                     error!(
                         "[{}] Tried to send verification request, but could not find peer addr.  Ignoring packet.",
@@ -696,7 +697,7 @@ impl Peer {
     ///
     /// Send verification requests to all peers of this account.
     /// Returns true if verification has started.
-    fn verify_init(&mut self, account_key: String, reset: bool) -> bool {
+    fn verify_init(&mut self, account_key: String, reset: bool, packet_buffer: &mut [u8]) -> bool {
         let (head_hash, peers_to_verify) = self.accounts.verify_init(&account_key, self.peer_num.clone(), reset);
         if head_hash == String::new() {
             warn!(
@@ -710,7 +711,7 @@ impl Peer {
         for peer in peers_to_verify {
             if let Some(addr) = self.peer_ids.get_address(&peer) {
                 let request = VerifyPeer::Request(self.peer_num.clone(), account_key.clone(), head_hash.clone());
-                self.send(Payload::VerifyPeer(request), addr);
+                self.send(Payload::VerifyPeer(request), addr, packet_buffer);
             } else {
                 error!(
                     "[{}] Tried to send verification init, but could not find peer addr.  Skipping packet.",
@@ -734,7 +735,7 @@ impl Peer {
     }
 
     /// Peer is asking me for a chunk of data.  Send it if I have it
-    fn process_request_chunk(&mut self, request: RequestChunk) {
+    fn process_request_chunk(&mut self, request: RequestChunk, packet_buffer: &mut [u8]) {
         let addr = match self.peer_ids.get_address(&request.requester_peer_num) {
             Some(a) => a,
             None => {
@@ -757,7 +758,7 @@ impl Peer {
                 chunk_idx: data_chunk.chunk_idx,
                 data: data_chunk.data,
             };
-            self.send(Payload::SaveChunk(save_chunk), addr);
+            self.send(Payload::SaveChunk(save_chunk), addr, packet_buffer);
         } else {
             warn!(
                 "[{}] Got request for chunk I don't have.\nRequest: {:?}\nFrom: {:?}",
@@ -772,7 +773,7 @@ impl Peer {
     ///
     /// True when staging just finished.  Sends out verification
     /// to all peers.
-    fn cycle_staging_finished(&mut self) -> bool {
+    fn cycle_staging_finished(&mut self, packet_buffer: &mut [u8]) -> bool {
         let mut peers_to_notify = self.accounts.recv_staging_finished_head();
         if peers_to_notify.len() == 0 {
             return false;
@@ -795,14 +796,14 @@ impl Peer {
                 // send an account config update before every upload
                 if let Some(update) = self.accounts.get_update(&account_id) {
                     let payload = Payload::AccountUpdate(update);
-                    self.send(payload, addr);
+                    self.send(payload, addr, packet_buffer);
                 }
                 trace!("[{}] Sending new head to {}", self.log_id(), p[0..4].to_string());
                 let payload = Payload::Head(head.clone());
-                self.send(payload, addr);
+                self.send(payload, addr, packet_buffer);
             }
             info!("[{}] Staging finished.  Notification sent to peers.", self.log_id());
-            self.verify_init(account_id, true);
+            self.verify_init(account_id, true, packet_buffer);
         }
         return true;
     }
@@ -816,7 +817,7 @@ impl Peer {
         self.accounts.begin_stage(&account, self.peer_num.clone());
     }
 
-    pub fn process_download(&mut self, download: Download, addr: SocketAddr) {
+    pub fn process_download(&mut self, download: Download, addr: SocketAddr, packet_buffer: &mut [u8]) {
         match download {
             Download::Init(account) => {
                 info!("[{}] Beginning download", self.log_id());
@@ -824,7 +825,7 @@ impl Peer {
             }
             Download::RequestStatus(account) => {
                 let status = self.accounts.download_status(&account);
-                self.send(Payload::Download(status), addr);
+                self.send(Payload::Download(status), addr, packet_buffer);
             }
             _ => {}
         }
@@ -833,25 +834,28 @@ impl Peer {
     /// Try to send quic packet to a peer
     ///
     /// If there is no direct connection we will try to use a relay
-    fn send(&mut self, pay: Payload, addr: SocketAddr) {
+    fn send(&mut self, pay: Payload, addr: SocketAddr, packet_buffer: &mut [u8]) {
         debug!(
             "[{}] Send payload {} to peer {}",
             self.log_id(),
             payload_to_str(&pay),
             addr
         );
-        let encoded = pay.encode().unwrap();
         if self.net.is_established(addr) {
-            self.net.send_quic_packet(encoded, addr);
+            let size = pay.encode_into(packet_buffer).unwrap();
+            self.net.send_quic_packet(&packet_buffer[0..size], addr);
         } else {
             if let Some(peer_num) = self.peer_ids.get_peer_num_by_addr(&addr) {
                 if let Some(addr) = self.find_relay(&peer_num) {
+                    let mut arr = arrayvec::ArrayVec::from([0_u8;crate::tune::PACKET_BUFFER_LEN]);
+                    let size = pay.encode_into(&mut arr).unwrap();
+                    arr.truncate(size);
                     let relay_payload = Payload::Relay(Relay {
                         peer_num,
-                        payload: encoded,
+                        payload: arr,
                     });
-                    let encoded = relay_payload.encode().unwrap();
-                    self.net.send_quic_packet(encoded, addr);
+                    let size = relay_payload.encode_into(packet_buffer).unwrap();
+                    self.net.send_quic_packet(&packet_buffer[0..size], addr);
                 }
             }
         }
@@ -1053,7 +1057,8 @@ mod test {
         swarm.cycle_until_verify(accnt("hunter2"));
         swarm.peers[2].accounts.begin_download(&accnt("hunter2"));
         swarm.cycle_until_download();
-        swarm.peers[0].clean_all(accnt("hunter2"));
+        let mut packet_buffer = [0_u8; PACKET_BUFFER_LEN];
+        swarm.peers[0].clean_all(accnt("hunter2"), &mut packet_buffer);
         swarm.cycle(10);
         Ok(())
     }
@@ -1200,7 +1205,8 @@ mod test {
         let mut swarm = Swarm::new("test_peer_send_receive_payload", 2);
         let addr = swarm.peers[0].peer_ids.get_address(&swarm.peers[1].peer_num).unwrap();
         let pay_out = Payload::Ping;
-        swarm.peers[0].send(pay_out.clone(), addr);
+        let mut packet_buffer = [0_u8; PACKET_BUFFER_LEN];
+        swarm.peers[0].send(pay_out.clone(), addr, &mut packet_buffer);
         swarm.cycle(6);
         Ok(())
     }
@@ -1211,7 +1217,8 @@ mod test {
         let mut swarm = Swarm::new("test_peer_ping_pong", 2);
         let pay = Payload::Ping;
         let addr = swarm.peers[1].peer_ids.get_address(&swarm.peers[1].peer_num).unwrap();
-        swarm.peers[0].send(pay, addr);
+        let mut packet_buffer = [0_u8; PACKET_BUFFER_LEN];
+        swarm.peers[0].send(pay, addr, &mut packet_buffer);
         swarm.cycle(1);
         // not really sure how to verify, but last time I tried it worked...
         Ok(())

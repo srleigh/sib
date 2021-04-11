@@ -69,14 +69,16 @@ impl Crypto {
     /// Encrypt a file piece by piece using little RAM
     ///
     /// Must be decrypted with self.decrypt_file()
-    pub fn encrypt_file(&self, f_in: &mut File, f_out: &mut File) {
+    /// Return number of bytes written, 0 if error
+    pub fn encrypt_file(&self, f_in: &mut File, f_out: &mut File) -> usize {
         let mut data = [0_u8; crate::tune::MAX_ENCRYPTION_BYTES];
+        let mut out_size = 0_usize;
         loop {
             let bytes_read = match f_in.read(&mut data[..]) {
                 Ok(b) => b,
                 Err(e) => {
                     error!("Error encrypting file.\nError: {:?}", e);
-                    return;
+                    return 0_usize;
                 }
             };
             if bytes_read == 0 {
@@ -85,7 +87,9 @@ impl Crypto {
             let tag = self.encrypt(&mut data[0..bytes_read]);
             f_out.write(&data[0..bytes_read]).unwrap();
             f_out.write(&tag).unwrap();
+            out_size += bytes_read + tag.len();
         }
+        out_size
     }
 
     /// Decrypt a file piece by piece using little RAM
