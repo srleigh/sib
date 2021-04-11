@@ -968,7 +968,7 @@ mod test {
 
     /// Default testing accounts
     fn accnt(pwd: &str) -> String {
-        hex::encode(Crypto::new(&pwd).raw_public_key())
+        Crypto::new(&pwd).pub_hex()
     }
 
     #[test]

@@ -5,6 +5,7 @@ use std::fs::{create_dir_all, read_dir, write, File};
 use std::io::{BufReader, Error, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use serde::{Serialize, Deserialize};
+use data_encoding::BASE32;
 
 /// Write an object to json file
 ///
@@ -54,13 +55,13 @@ pub fn read_from_json<Obj: serde::de::DeserializeOwned>(path: &Path) -> std::io:
     Ok(obj)
 }
 
-/// Compute a sha256 hex digest of a file
+/// Compute a sha256 digest of a file
 ///
 /// Very low RAM usage because file is streamed
 pub fn sha256_file(file: &File) -> String {
     let mut input = BufReader::new(file);
     let mut hasher = Sha256::new();
-    let mut buf = [0_u8; 256];
+    let mut buf = [0_u8; 1024];
     loop {
         let bytes_read = input.read(&mut buf).unwrap();
         if bytes_read == 0 {
@@ -69,14 +70,14 @@ pub fn sha256_file(file: &File) -> String {
         hasher.update(&buf[0..bytes_read]);
     }
     let result_arr: [u8; 32] = hasher.finalize().try_into().expect("Could not compute file hash");
-    hex::encode(result_arr)
+    BASE32.encode(&result_arr)
 }
 
 pub fn sha256_hash(data: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(data);
     let result_arr: [u8; 32] = hasher.finalize().try_into().expect("Could not compute file hash");
-    hex::encode(result_arr)
+    BASE32.encode(&result_arr)
 }
 
 pub fn sha256_strings(strs: &Vec<String>) -> String {
@@ -85,7 +86,7 @@ pub fn sha256_strings(strs: &Vec<String>) -> String {
         hasher.update(s);
     }
     let result_arr: [u8; 32] = hasher.finalize().try_into().expect("Could not compute file hash");
-    hex::encode(result_arr)
+    BASE32.encode(&result_arr)
 }
 
 /// Convert and string to a vector of bool

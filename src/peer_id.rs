@@ -58,7 +58,6 @@ impl PeerIds {
     }
 
     pub fn save(&self, path: &Path) {
-        let _ = create_dir_all(path.parent().unwrap());
         let _ = crate::util::write_to_json(&self , &path);
     }
 
@@ -76,15 +75,11 @@ impl PeerIds {
         None
     }
 
-    // TODO propogate Option instead of the expect
     pub fn get_peer_id(&self, peer_num: &str) -> Option<PeerId> {
         if let Some(peer) = self.ids.iter().find(|x| x.peer_num == peer_num) {
             return Some(peer.clone());
         }
         None
-
-        //            .expect("Tried to get peer address by peer num, but peer num not found");
-        //        peer.clone()
     }
 
     pub fn get_peer_num_by_addr(&self, addr: &SocketAddr) -> Option<String> {

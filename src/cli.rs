@@ -70,7 +70,7 @@ impl Cli {
     /// Send upload command
     pub fn upload(&mut self) -> Result<(), Box<dyn Error>> {
         info!("Sending upload command");
-        self.send(Payload::Upload(hex::encode(self.master_key.raw_public_key())))?;
+        self.send(Payload::Upload(self.master_key.pub_hex()))?;
         Ok(())
     }
 
@@ -96,7 +96,7 @@ impl Cli {
 
     /// Send download command, and wait until finished
     pub fn download(&mut self, timeout_sec: u32) -> Result<bool, Box<dyn Error>> {
-        let account = hex::encode(self.master_key.raw_public_key());
+        let account = self.master_key.pub_hex();
         let payload = Download::Init(account.clone());
         self.send(Payload::Download(payload))?;
         info!("Sent download command");
@@ -151,7 +151,7 @@ impl Cli {
 
     /// Send clean command
     pub fn clean(&mut self) -> Result<(), Box<dyn Error>> {
-        let key = hex::encode(self.master_key.raw_public_key());
+        let key = self.master_key.pub_hex();
         info!("Sending clean command");
         self.send(Payload::Clean(Clean::Init(key)))?;
         Ok(())
@@ -226,7 +226,7 @@ impl Cli {
 
     /// Ok on success, Err if failed
     pub fn verify(&mut self, timeout_sec: u32, detail: VerifyInfo) -> Result<(), Box<dyn Error>> {
-        let key = hex::encode(self.master_key.raw_public_key());
+        let key = self.master_key.pub_hex();
         self.send(Payload::VerifyOverall(VerifyOverall::Init(key.clone())))?;
         info!("Sent verify command");
         let mut secs = 0; // time spent verifying

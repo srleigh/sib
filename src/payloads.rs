@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use arrayvec::ArrayVec;
+use data_encoding::BASE32;
 
 /// Allows payloads to be signed and verified
 pub trait Signed {
@@ -31,7 +32,8 @@ pub trait Signed {
     }
 
     fn verify(&self) -> bool {
-        let pub_key = hex::decode(self.account()).expect("Failed to extract public key from account number");
+        //let pub_key = hex::decode(self.account()).expect("Failed to extract public key from account number");
+        let pub_key = BASE32.decode(&self.account().as_bytes()).expect("Failed to extract public key from account number");
         let msg = self.msg();
         let sig_bytes = self.sig();
         Crypto::verify(&pub_key, &msg, sig_bytes)

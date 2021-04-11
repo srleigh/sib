@@ -33,13 +33,13 @@ fn main() {
    11. Download files back from peers: $ bsk --port 12121 --download
 
 ## Commands
-   Sends commands to a sib server
+   Sends commands to a Basketly server
    Send upload command: $ bsk --port 8888 --upload
    Send verify command: $ bsk --port 8888 --verify
    See help for more commands
 
-## Server: Starts a sib server
-   Start basic server: $ sib --server --pwd 0",
+## Server: Starts a Basketly server
+   Start basic server: $ bsk --server --pwd 0",
         )
         .arg("-s, --server 'Start server'")
         .arg("-p, --port=[PORT] 'Peer port'")

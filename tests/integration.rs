@@ -563,7 +563,8 @@ fn integration_recover_half_shards() -> Result<(), Box<dyn Error>> {
 
     // remove all shars from p0
     base.shutdown_peers().unwrap();
-    let account_key = hex::encode(Crypto::new(String::from("0")).raw_public_key());
+    //let account_key = hex::encode(Crypto::new(String::from("0")).raw_public_key());
+    let account_key = Crypto::new(String::from("0")).pub_hex();
     let p0_store = Path::new(&base.test_path)
         .join("sync0/.sib")
         .join(account_key)

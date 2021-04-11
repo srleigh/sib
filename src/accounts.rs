@@ -46,7 +46,7 @@ impl Accounts {
     pub fn new_default_test(sync_path: &Path, num_peers: u8) -> Accounts {
         let mut accounts = Accounts::new();
         let master_key = Crypto::new(&String::from("hunter2"));
-        let account_num = hex::encode(master_key.raw_public_key());
+        let account_num = master_key.pub_hex();
         let account_path = Path::new(sync_path).join(".sib").join(account_num.clone());
         let _ = std::fs::create_dir_all(&account_path);
         let mut p_adder = |peer_num: &str, shards: &str| {
@@ -673,7 +673,7 @@ impl Account {
 
     pub fn generate_from_pass(sync_path: &Path, pwd: &str) -> Account {
         let master_key = Crypto::new(pwd);
-        let account_num = hex::encode(master_key.raw_public_key());
+        let account_num = master_key.pub_hex();
         let account_path = Path::new(sync_path).join(".sib").join(account_num.clone());
         let _ = std::fs::create_dir_all(&account_path);
         let mut account = Account::new(&account_path);
@@ -683,12 +683,12 @@ impl Account {
 
     pub fn set_master_key(&mut self, password: &str) {
         let master_key = Crypto::new(password);
-        self.config.public_key = hex::encode(master_key.raw_public_key());
+        self.config.public_key = master_key.pub_hex();
         self.master_key = Some(Arc::new(master_key));
     }
 
     pub fn verify(&self, message: &[u8], sig: &[u8]) -> bool {
-        let raw_key = hex::decode(&self.config.public_key).unwrap();
+        let raw_key = data_encoding::BASE32.decode(&self.config.public_key.as_bytes()).unwrap();
         Crypto::verify(&raw_key, message, sig)
     }
 
@@ -766,7 +766,7 @@ mod test {
         init_logger();
         let mut test_path = std::env::current_dir()?;
         test_path.push("test_accounts_save_load");
-        let account_num = hex::encode(Crypto::new("hunter2").raw_public_key());
+        let account_num = Crypto::new("hunter2").pub_hex();
         let account_path = Path::new(&test_path).join(".sib").join(account_num.clone());
         let _ = create_dir_all(&test_path);
 
