@@ -142,6 +142,10 @@ impl LocalFS {
         return head;
     }
 
+    fn hash_size_all_files(path: &Path) -> Vec<(PathBuf, String, usize)> {
+        todo!()
+    }
+
     /// Prepare all files in sib folder for uploading to peers
     ///
     /// Returns resulting head file
