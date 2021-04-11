@@ -67,6 +67,8 @@ $ tc qdisc del dev lo root netem
 [ ] setup real relay peer on holtzner vps? 
 [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
  B
+[ ] make threaded socket class.  That will be about 45% speedup for transfers based on profiling
+[ ] output timings for staging, upload, downloading commands
 [ ] release with MIT?
 [ ] auto-switch peers if low uptime
 [ ] verify outputs redundancy calculation to cli
