@@ -1,7 +1,7 @@
 use crate::accounts::AccountConfig;
 use crate::crypto::Crypto;
 use crate::util::{AccountKey, PeerKey, ShardHash};
-use crate::tune::PACKET_BUFFER_LEN;
+use crate::tune::{CHUNK_SIZE, PACKET_BUFFER_LEN};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
@@ -243,7 +243,8 @@ pub struct SaveChunk {
     pub hash: ShardHash,
     pub shard_size: u64,
     pub chunk_idx: u64,
-    pub data: Vec<u8>, // serde can't do arrays??
+    pub data: ArrayVec<[u8;CHUNK_SIZE]>,
+    //pub data: Vec<u8>, // serde can't do arrays??
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]

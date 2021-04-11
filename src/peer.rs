@@ -6,12 +6,14 @@ use crate::payloads::*;
 use crate::peer_id::PeerIds;
 use crate::stats::PeerStats;
 use crate::util::{AccountKey, PeerKey, ShardHash};
+use crate::tune::CHUNK_SIZE;
 use log::{debug, error, info, trace, warn};
 use mio::{Events, Interest, Poll, Token};
 use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+use arrayvec::ArrayVec;
 
 #[derive(PartialEq)]
 pub enum CycleEvent {
@@ -256,7 +258,7 @@ impl Peer {
         // Rust wont allow using an uninitilized buffer.  This means actually a lot
         // of time can be spent initializing a buffer over and over again
         // (seen in profiling).  This shared buffer is only initilized once to avoid that.
-        let mut packet_buffer = vec![0_u8; crate::tune::CHUNK_SIZE * 2];
+        let mut packet_buffer = vec![0_u8; CHUNK_SIZE * 2];
 
         loop {
             // cycle again in 5ms even with no events
@@ -746,17 +748,17 @@ impl Peer {
                 return;
             }
         };
-        if let Some(data_chunk) = self
-            .accounts
-            .get_chunk(&request.account, request.hash.clone(), request.chunk_idx)
-        {
+        let mut data = ArrayVec::from([0_u8;CHUNK_SIZE]);
+        let (chunk_size, shard_size) = self.accounts.get_chunk(&request.account, &request.hash, request.chunk_idx, &mut data);
+        if chunk_size > 0 {
             let save_chunk = SaveChunk {
                 sender_peer_num: self.peer_num.clone(),
                 account: request.account,
-                hash: data_chunk.hash,
-                shard_size: data_chunk.shard_size,
-                chunk_idx: data_chunk.chunk_idx,
-                data: data_chunk.data,
+                hash: request.hash,
+                shard_size: shard_size,
+                chunk_idx: request.chunk_idx,
+                //data: packet_buffer[0..chunk_size as usize].to_vec(),
+                data,
             };
             self.send(Payload::SaveChunk(save_chunk), addr, packet_buffer);
         } else {
@@ -842,21 +844,27 @@ impl Peer {
             addr
         );
         if self.net.is_established(addr) {
-            let size = pay.encode_into(packet_buffer).unwrap();
+            let size = match pay.encode_into(packet_buffer){
+                Ok(s) => s,
+                Err(e) => {
+                    error!("Failed trying to encode payload.  Skipping it.\nPayload: {:?}\nError:{:?}", pay, e);
+                    return;
+                },
+            };
             self.net.send_quic_packet(&packet_buffer[0..size], addr);
-        } else {
-            if let Some(peer_num) = self.peer_ids.get_peer_num_by_addr(&addr) {
-                if let Some(addr) = self.find_relay(&peer_num) {
-                    let mut arr = arrayvec::ArrayVec::from([0_u8;crate::tune::PACKET_BUFFER_LEN]);
-                    let size = pay.encode_into(&mut arr).unwrap();
-                    arr.truncate(size);
-                    let relay_payload = Payload::Relay(Relay {
-                        peer_num,
-                        payload: arr,
-                    });
-                    let size = relay_payload.encode_into(packet_buffer).unwrap();
-                    self.net.send_quic_packet(&packet_buffer[0..size], addr);
-                }
+            return;
+        }
+        if let Some(peer_num) = self.peer_ids.get_peer_num_by_addr(&addr) {
+            if let Some(addr) = self.find_relay(&peer_num) {
+                let mut arr = ArrayVec::from([0_u8;crate::tune::PACKET_BUFFER_LEN]);
+                let size = pay.encode_into(&mut arr).unwrap();
+                arr.truncate(size);
+                let relay_payload = Payload::Relay(Relay {
+                    peer_num,
+                    payload: arr,
+                });
+                let size = relay_payload.encode_into(packet_buffer).unwrap();
+                self.net.send_quic_packet(&packet_buffer[0..size], addr);
             }
         }
     }

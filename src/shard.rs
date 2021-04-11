@@ -10,14 +10,6 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
-/// Part of a shard that can be sent to another peer
-pub struct DataChunk {
-    pub hash: ShardHash,
-    pub shard_size: u64,
-    pub chunk_idx: u64,
-    pub data: Vec<u8>, // serde can't do arrays??
-}
-
 /// One ReedSolomon shard that a peer will store
 ///
 /// Has a Chunker to keep track of which parts of the shard
@@ -81,18 +73,14 @@ impl Shard {
         self.chunker.flush();
     }
 
-    pub fn save_chunk(&mut self, shard_size: u64, data: Vec<u8>, chunk_idx: u64) {
+    pub fn save_chunk(&mut self, shard_size: u64, data: &[u8], chunk_idx: u64) {
         self.ensure_open();
         match self.file {
             Some(ref mut f) => {
                 let first_byte = chunk_idx * (CHUNK_SIZE as u64);
                 f.seek(SeekFrom::Start(first_byte)).expect("Seek error");
-                let mut to_write = data.clone();
-                if to_write.len() as u64 + first_byte > shard_size {
-                    // Too much data, usually because we get it as chunks over network.  Truncate it.
-                    to_write.resize((shard_size - first_byte) as usize, 0);
-                }
-                f.write(&to_write).expect("Write error");
+                let to_write = std::cmp::min((shard_size - first_byte) as usize, data.len());
+                f.write(&data[0..to_write]).expect("Write error");
                 self.chunker.set(chunk_idx);
             }
             None => {
@@ -116,20 +104,24 @@ impl Shard {
         }
     }
 
-    /// Get a single chunk
+    /// Read single chunk into buf
+    ///
+    /// Return bytes in chunk.
+    /// Won't read more than CHUNK_SIZE
     pub fn get_chunk(&mut self, chunk_idx: u64, buf: &mut[u8]) -> usize {
         self.ensure_open();
         match self.file {
             Some(ref mut f) => {
                 f.seek(SeekFrom::Start(chunk_idx * (CHUNK_SIZE as u64)))
                     .expect("Seek error");
-                match f.read(buf) {
+                match f.read(&mut buf[0..CHUNK_SIZE]) {
                     Ok(size) => {return size;},
                     Err(_e) => { panic!("Chunk read error"); },
                 }
             }
             None => {
-                panic!("Get chunk failed")
+                error!("Get chunk failed.  Could no open file");
+                0
             }
         }
     }
@@ -510,7 +502,7 @@ impl Shards {
         self.flush_all_if_too_many_files();
         self.init_shard_if_not_exist(chunk.shard_size, &chunk.hash);
         if let Some(shard) = self.shards.write().unwrap().get_mut(&chunk.hash) {
-            shard.save_chunk(chunk.shard_size, chunk.data, chunk.chunk_idx);
+            shard.save_chunk(chunk.shard_size, &chunk.data, chunk.chunk_idx);
         }
     }
 
@@ -627,21 +619,20 @@ impl Shards {
     }
 
     /// Get one chunk of data from the shard
-    pub fn get_chunk(&mut self, hash: ShardHash, chunk_idx: u64) -> Option<DataChunk> {
+    ///
+    /// Return size of chunk, and size of whole shard
+    /// Return 0 on error
+    pub fn get_chunk(&mut self, hash: &ShardHash, chunk_idx: u64, buf: &mut [u8]) -> (u64, u64) {
         self.flush_all_if_too_many_files();
-        if let Some(shard) = self.shards.write().unwrap().get_mut(&hash) {
-            let mut data = [0_u8; CHUNK_SIZE];
-            let size = shard.get_chunk(chunk_idx, &mut data);
+        if let Some(shard) = self.shards.write().unwrap().get_mut(hash) {
+            let size = shard.get_chunk(chunk_idx, buf);
+            if size == 0 {
+                return (0,0);
+            }
             let shard_size = shard.get_size();
-            let chunk = DataChunk {
-                hash,
-                shard_size,
-                chunk_idx,
-                data: data[0..size].to_vec(),
-            };
-            return Some(chunk);
+            return (size as u64, shard_size);
         }
-        return None;
+        return (0,0);
     }
 
     /// If too many shards have files open WSL gets angry
