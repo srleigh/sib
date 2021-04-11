@@ -161,6 +161,7 @@ fn transfer_parameterized(
         swarm.peers[0].process_upload(account.clone());
         swarm.cycle_until_verify(account.clone());
     }
+    let mut packet_buffer = [0_u8; PACKET_BUFFER_LEN];
     group.bench_function(name, |b| {
         b.iter(|| {
             if measure_upload {
@@ -170,7 +171,7 @@ fn transfer_parameterized(
             if measure_download {
                 let arbitrary_socket = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 10101);
                 let payload = Download::Init(account.clone());
-                swarm.peers[1].process_download(payload, arbitrary_socket);
+                swarm.peers[1].process_download(payload, arbitrary_socket, &mut packet_buffer);
                 swarm.cycle_until_download();
             }
             //tree_compare("./bench_upload_download/sync0", "./bench_upload_download/sync2");

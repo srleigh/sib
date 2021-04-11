@@ -117,15 +117,16 @@ impl Shard {
     }
 
     /// Get a single chunk
-    pub fn get_chunk(&mut self, chunk_idx: u64) -> Vec<u8> {
+    pub fn get_chunk(&mut self, chunk_idx: u64, buf: &mut[u8]) -> usize {
         self.ensure_open();
         match self.file {
             Some(ref mut f) => {
                 f.seek(SeekFrom::Start(chunk_idx * (CHUNK_SIZE as u64)))
                     .expect("Seek error");
-                let mut buffer = [0_u8; CHUNK_SIZE];
-                f.read(&mut buffer).expect("Read error");
-                buffer.to_vec()
+                match f.read(buf) {
+                    Ok(size) => {return size;},
+                    Err(_e) => { panic!("Chunk read error"); },
+                }
             }
             None => {
                 panic!("Get chunk failed")
@@ -629,13 +630,14 @@ impl Shards {
     pub fn get_chunk(&mut self, hash: ShardHash, chunk_idx: u64) -> Option<DataChunk> {
         self.flush_all_if_too_many_files();
         if let Some(shard) = self.shards.write().unwrap().get_mut(&hash) {
-            let data: Vec<u8> = shard.get_chunk(chunk_idx);
+            let mut data = [0_u8; CHUNK_SIZE];
+            let size = shard.get_chunk(chunk_idx, &mut data);
             let shard_size = shard.get_size();
             let chunk = DataChunk {
                 hash,
                 shard_size,
                 chunk_idx,
-                data,
+                data: data[0..size].to_vec(),
             };
             return Some(chunk);
         }
