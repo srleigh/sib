@@ -1,12 +1,12 @@
 use crate::accounts::AccountConfig;
 use crate::crypto::Crypto;
-use crate::util::{AccountKey, PeerKey, ShardHash};
 use crate::tune::{CHUNK_SIZE, PACKET_BUFFER_LEN};
+use crate::util::{AccountKey, PeerKey, ShardHash};
+use arrayvec::ArrayVec;
+use data_encoding::BASE32;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
-use arrayvec::ArrayVec;
-use data_encoding::BASE32;
 
 /// Allows payloads to be signed and verified
 pub trait Signed {
@@ -33,7 +33,9 @@ pub trait Signed {
 
     fn verify(&self) -> bool {
         //let pub_key = hex::decode(self.account()).expect("Failed to extract public key from account number");
-        let pub_key = BASE32.decode(&self.account().as_bytes()).expect("Failed to extract public key from account number");
+        let pub_key = BASE32
+            .decode(&self.account().as_bytes())
+            .expect("Failed to extract public key from account number");
         let msg = self.msg();
         let sig_bytes = self.sig();
         Crypto::verify(&pub_key, &msg, sig_bytes)
@@ -245,7 +247,7 @@ pub struct SaveChunk {
     pub hash: ShardHash,
     pub shard_size: u64,
     pub chunk_idx: u64,
-    pub data: ArrayVec<[u8;CHUNK_SIZE]>,
+    pub data: ArrayVec<[u8; CHUNK_SIZE]>,
     //pub data: Vec<u8>, // serde can't do arrays??
 }
 
@@ -269,7 +271,7 @@ impl RequestChunk {
 }
 
 impl Payload {
-    pub fn encode_into(&self, buf: &mut[u8]) -> std::result::Result<usize, Box<bincode::ErrorKind>> {
+    pub fn encode_into(&self, buf: &mut [u8]) -> std::result::Result<usize, Box<bincode::ErrorKind>> {
         let size = bincode::serialized_size(&self).unwrap() as usize;
         if let Err(e) = bincode::serialize_into(buf, &self) {
             return Err(e);

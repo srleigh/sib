@@ -87,7 +87,6 @@ impl Net {
         }
     }
 
-
     /// Read data from the quic socket
     ///
     /// Return num bytes received and address.
@@ -470,7 +469,7 @@ impl Net {
             trace!("{:?}", to_send);
             let bytes_sent = conn_state.conn.stream_send(stream_id, &to_send, false).unwrap();
             conn_state.to_send.drain(0..bytes_sent);
-        } else{
+        } else {
             self.connect(addr);
         }
     }

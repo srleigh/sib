@@ -16,7 +16,7 @@ pub mod peer;
 pub mod peer_id;
 pub mod reed_solomon;
 pub mod shard;
+pub mod stats;
 pub mod swarm;
 pub mod tune;
 pub mod util;
-pub mod stats;

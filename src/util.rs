@@ -1,22 +1,25 @@
+use data_encoding::BASE32;
 use log::error;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::convert::TryInto;
 use std::fs::{create_dir_all, read_dir, write, File};
 use std::io::{BufReader, Error, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use serde::{Serialize, Deserialize};
-use data_encoding::BASE32;
 
 /// Write an object to json file
 ///
 /// Any errors will be logged
-pub fn write_to_json<Obj: Serialize>(obj: &Obj, path: &Path) -> std::io::Result<()>{
+pub fn write_to_json<Obj: Serialize>(obj: &Obj, path: &Path) -> std::io::Result<()> {
     let json_str = match serde_json::to_string_pretty(obj) {
         Ok(s) => s,
         Err(e) => {
-            let msg = format!("Could not encode object to json format.\nPath: {:?}.\nError: {:?}", path, e);
+            let msg = format!(
+                "Could not encode object to json format.\nPath: {:?}.\nError: {:?}",
+                path, e
+            );
             error!("{}", msg);
-            return Err(Error::new( ErrorKind::InvalidInput, msg));
+            return Err(Error::new(ErrorKind::InvalidInput, msg));
         }
     };
     let _ = create_dir_all(path.parent().unwrap());
@@ -28,7 +31,7 @@ pub fn write_to_json<Obj: Serialize>(obj: &Obj, path: &Path) -> std::io::Result<
 }
 
 /// Read an object from a json file
-/// 
+///
 /// Any errors will be logged
 pub fn read_from_json<Obj: serde::de::DeserializeOwned>(path: &Path) -> std::io::Result<Obj> {
     if !path.exists() {
@@ -36,7 +39,7 @@ pub fn read_from_json<Obj: serde::de::DeserializeOwned>(path: &Path) -> std::io:
         error!("{}", msg);
         return Err(Error::new(ErrorKind::NotFound, msg));
     }
-    let json_str = match std::fs::read_to_string(path.clone()){
+    let json_str = match std::fs::read_to_string(path.clone()) {
         Ok(s) => s,
         Err(e) => {
             let msg = format!("Could not read json file.\nPath: {:?}\nError: {:?}", path, e);
@@ -49,7 +52,7 @@ pub fn read_from_json<Obj: serde::de::DeserializeOwned>(path: &Path) -> std::io:
         Err(e) => {
             let msg = format!("Could not deserialized json file.\nPath: {:?}\nError: {:?}", path, e);
             error!("{}", msg);
-            return Err(Error::new( ErrorKind::InvalidInput, msg));
+            return Err(Error::new(ErrorKind::InvalidInput, msg));
         }
     };
     Ok(obj)

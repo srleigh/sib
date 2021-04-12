@@ -1,14 +1,14 @@
-use std::collections::HashMap;
 use crate::util::PeerKey;
-use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
 use log::{debug, error};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub enum UpTimeRequestState {
     Init,
-    Requested,     // Ping sent to peer, waiting for response
-    Acknowledged,  // Pong received from peer within sufficient time
+    Requested,    // Ping sent to peer, waiting for response
+    Acknowledged, // Pong received from peer within sufficient time
 }
 
 /// Keep track of the uptime of each peer
@@ -24,22 +24,27 @@ struct Uptimes {
     years: Vec<f32>,
 }
 
-
 impl PeerStats {
     pub fn new() -> PeerStats {
-        PeerStats{stats:HashMap::new()}
+        PeerStats { stats: HashMap::new() }
     }
 
     /// A ping was sent to this peer
     pub fn set_requested(&mut self, peer: &PeerKey) {
-        let entry = self.stats.entry(peer.to_string()).or_insert((UpTimeRequestState::Init, Uptimes::new()));
+        let entry = self
+            .stats
+            .entry(peer.to_string())
+            .or_insert((UpTimeRequestState::Init, Uptimes::new()));
         let (ref mut request_state, ref mut _uptimes) = entry;
         *request_state = UpTimeRequestState::Requested;
     }
 
     /// A pong was received from peer in sufficient time
     pub fn set_acknowledged(&mut self, peer: &PeerKey) {
-        let entry = self.stats.entry(peer.to_string()).or_insert((UpTimeRequestState::Init, Uptimes::new()));
+        let entry = self
+            .stats
+            .entry(peer.to_string())
+            .or_insert((UpTimeRequestState::Init, Uptimes::new()));
         let (ref mut request_state, ref mut _uptimes) = entry;
         *request_state = UpTimeRequestState::Acknowledged;
     }
@@ -60,15 +65,13 @@ impl PeerStats {
             }
             *request_state = UpTimeRequestState::Init;
         }
-
     }
 
     /// Get uptime of this peer
     pub fn uptime(&self, peer: &PeerKey) -> f32 {
         if let Some((_, uptimes)) = self.stats.get(peer) {
             uptimes.uptime()
-        }
-        else {
+        } else {
             0_f32
         }
     }
@@ -77,14 +80,14 @@ impl PeerStats {
         let path = Path::new(sync_path.clone()).join(".sib/stats.json");
         let _ = crate::util::write_to_json(&self, &path);
     }
-    
+
     pub fn load(sync_path: &Path) -> PeerStats {
         let path = Path::new(sync_path.clone()).join(".sib/stats.json");
         if !path.exists() {
             debug!("No stats.json found.  Using new stats.");
             return PeerStats::new();
         }
-        if let Ok(stats) = crate::util::read_from_json(&path){
+        if let Ok(stats) = crate::util::read_from_json(&path) {
             return stats;
         }
         error!("Could not open stats.json file.  Using new stats.");
@@ -112,14 +115,14 @@ impl Uptimes {
     }
 
     fn propogate(&mut self) {
-        fn prop(from: &mut Vec<f32>, to: &mut Vec<f32>, size: usize){
+        fn prop(from: &mut Vec<f32>, to: &mut Vec<f32>, size: usize) {
             if from.len() >= size {
                 let tot: f32 = from.iter().sum();
-                to.push(tot/(from.len() as f32));
+                to.push(tot / (from.len() as f32));
                 to.clear();
             }
         }
-        prop(&mut self.minutes, &mut self.days, 60*24);
+        prop(&mut self.minutes, &mut self.days, 60 * 24);
         prop(&mut self.days, &mut self.years, 365);
     }
 
@@ -141,13 +144,12 @@ impl Uptimes {
             overall_sum += sum * 365_f32 * 24_f32 * 60_f32;
             overall_minutes += self.years.len() * 365 * 24 * 60;
         }
-        if overall_minutes == 0{
+        if overall_minutes == 0 {
             return 0_f32;
         }
         overall_sum / overall_minutes as f32
     }
 }
-
 
 #[cfg(test)]
 mod test {
@@ -189,7 +191,7 @@ mod test {
         stats.set_acknowledged(&p);
         stats.update();
         stats.set_requested(&p);
-        stats.update();  // no response
+        stats.update(); // no response
         assert!(stats.uptime(&p) < 0.6);
         assert!(stats.uptime(&p) > 0.4);
         Ok(())
@@ -200,13 +202,13 @@ mod test {
         init_logger();
         let mut stats = PeerStats::new();
         let p = String::from("123");
-        let ten_days = 60*24*10;
-        for _i in 0..ten_days{
+        let ten_days = 60 * 24 * 10;
+        for _i in 0..ten_days {
             stats.set_requested(&p);
             stats.set_acknowledged(&p);
             stats.update();
         }
-        for _i in 0..ten_days{
+        for _i in 0..ten_days {
             stats.set_requested(&p);
             stats.update();
         }

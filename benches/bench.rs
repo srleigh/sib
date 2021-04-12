@@ -1,10 +1,10 @@
-use criterion::*;
 use bsk;
 use bsk::crypto::*;
 use bsk::payloads::*;
 use bsk::swarm::*;
 use bsk::tune::*;
 use bsk::util::*;
+use criterion::*;
 use std::fs::*;
 use std::net::*;
 use std::time::*;

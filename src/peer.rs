@@ -5,15 +5,15 @@ use crate::non_block_term::NonBlockingTerm;
 use crate::payloads::*;
 use crate::peer_id::PeerIds;
 use crate::stats::PeerStats;
-use crate::util::{AccountKey, PeerKey, ShardHash};
 use crate::tune::CHUNK_SIZE;
+use crate::util::{AccountKey, PeerKey, ShardHash};
+use arrayvec::ArrayVec;
 use log::{debug, error, info, trace, warn};
 use mio::{Events, Interest, Poll, Token};
 use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-use arrayvec::ArrayVec;
 
 #[derive(PartialEq)]
 pub enum CycleEvent {
@@ -212,7 +212,7 @@ impl Peer {
             return;
         }
         debug!("[{}] Cycle uptime measure", self.log_id());
-        self.next_uptime_measure_time  = *now + Duration::new(60, 0);
+        self.next_uptime_measure_time = *now + Duration::new(60, 0);
         self.stats.update();
         for peer in self.peer_ids.ids.clone().iter() {
             if peer.peer_num == self.peer_num {
@@ -275,7 +275,7 @@ impl Peer {
     // TODO return list of events since multiple can occur at once?
     pub fn cycle(&mut self, packet_buffer: &mut [u8]) -> CycleEvent {
         let mut cycle_event = CycleEvent::None;
-        trace!("[XXXX] tick {}", self.ticks);  // log_id too slow to call in hot loop
+        trace!("[XXXX] tick {}", self.ticks); // log_id too slow to call in hot loop
         self.ticks += 1;
         let now = Instant::now(); // expensive call, so do once and share result throughout this cycle
 
@@ -372,13 +372,15 @@ impl Peer {
         }
         for i in 0..500 {
             let congested_peers = self.get_congested_peers();
-            if i%50 == 0 {
+            if i % 50 == 0 {
                 self.accounts.update_shard_caches(&self.peer_num, &congested_peers);
             }
             let next = self.accounts.get_next_download(&congested_peers);
             let (request_chunk, request_by, account) = match next {
                 Some(x) => x,
-                None => {return;}
+                None => {
+                    return;
+                }
             };
             let addr = match request_by {
                 RequestBy::Peer(p) => {
@@ -423,7 +425,9 @@ impl Peer {
             }
         };
         let payload = Payload::PeerId(my_peer_id);
-        let size = payload.encode_into(packet_buffer).expect("Failed to encode broadcast packet");
+        let size = payload
+            .encode_into(packet_buffer)
+            .expect("Failed to encode broadcast packet");
         //let broadcast_data = payload.encode().expect("Failed to encode broadcast packet");
         for peer in self.peer_ids.ids.iter() {
             if peer.peer_num == self.peer_num {
@@ -511,7 +515,7 @@ impl Peer {
 
     /// Use pong for uptime calculation
     fn process_pong(&mut self, addr: SocketAddr) {
-        if let Some(peer_num) = self.peer_ids.get_peer_num_by_addr(&addr){
+        if let Some(peer_num) = self.peer_ids.get_peer_num_by_addr(&addr) {
             self.stats.set_acknowledged(&peer_num);
         }
     }
@@ -748,8 +752,10 @@ impl Peer {
                 return;
             }
         };
-        let mut data = ArrayVec::from([0_u8;CHUNK_SIZE]);
-        let (chunk_size, shard_size) = self.accounts.get_chunk(&request.account, &request.hash, request.chunk_idx, &mut data);
+        let mut data = ArrayVec::from([0_u8; CHUNK_SIZE]);
+        let (chunk_size, shard_size) =
+            self.accounts
+                .get_chunk(&request.account, &request.hash, request.chunk_idx, &mut data);
         if chunk_size > 0 {
             let save_chunk = SaveChunk {
                 sender_peer_num: self.peer_num.clone(),
@@ -844,25 +850,25 @@ impl Peer {
             addr
         );
         if self.net.is_established(addr) {
-            let size = match pay.encode_into(packet_buffer){
+            let size = match pay.encode_into(packet_buffer) {
                 Ok(s) => s,
                 Err(e) => {
-                    error!("Failed trying to encode payload.  Skipping it.\nPayload: {:?}\nError:{:?}", pay, e);
+                    error!(
+                        "Failed trying to encode payload.  Skipping it.\nPayload: {:?}\nError:{:?}",
+                        pay, e
+                    );
                     return;
-                },
+                }
             };
             self.net.send_quic_packet(&packet_buffer[0..size], addr);
             return;
         }
         if let Some(peer_num) = self.peer_ids.get_peer_num_by_addr(&addr) {
             if let Some(addr) = self.find_relay(&peer_num) {
-                let mut arr = ArrayVec::from([0_u8;crate::tune::PACKET_BUFFER_LEN]);
+                let mut arr = ArrayVec::from([0_u8; crate::tune::PACKET_BUFFER_LEN]);
                 let size = pay.encode_into(&mut arr).unwrap();
                 arr.truncate(size);
-                let relay_payload = Payload::Relay(Relay {
-                    peer_num,
-                    payload: arr,
-                });
+                let relay_payload = Payload::Relay(Relay { peer_num, payload: arr });
                 let size = relay_payload.encode_into(packet_buffer).unwrap();
                 self.net.send_quic_packet(&packet_buffer[0..size], addr);
             }

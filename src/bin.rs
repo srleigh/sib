@@ -1,13 +1,13 @@
-use clap::App;
-use log::{info, warn};
 use bsk::accounts::Account;
 use bsk::cli::{Cli, VerifyInfo};
 use bsk::crypto::Crypto;
 use bsk::peer::Peer;
 use bsk::peer_id::PeerIds;
 use bsk::util::{read_from_json, setup_logger, write_random_file};
-use std::path::Path;
+use clap::App;
+use log::{info, warn};
 use std::net::SocketAddr;
+use std::path::Path;
 
 fn main() {
     let mut app = App::new("Basketly")
@@ -164,7 +164,7 @@ fn playground(num_peers: u8) {
 fn get_peer_addr(matches: &clap::ArgMatches) -> String {
     if matches.is_present("addr") {
         return matches.value_of_t("addr").unwrap();
-    } 
+    }
     let local_ip = get_local_ip();
     if matches.is_present("port") {
         let port: String = matches.value_of_t("port").unwrap();
@@ -175,7 +175,7 @@ fn get_peer_addr(matches: &clap::ArgMatches) -> String {
     let cwd = std::env::current_dir().unwrap();
     let addr_json_path = Path::new(&cwd).join(".sib/addr.json");
     if addr_json_path.exists() {
-        if let Ok(addr) =  read_from_json::<SocketAddr>(&addr_json_path) {
+        if let Ok(addr) = read_from_json::<SocketAddr>(&addr_json_path) {
             return addr.to_string();
         }
     }

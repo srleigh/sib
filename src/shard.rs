@@ -108,15 +108,19 @@ impl Shard {
     ///
     /// Return bytes in chunk.
     /// Won't read more than CHUNK_SIZE
-    pub fn get_chunk(&mut self, chunk_idx: u64, buf: &mut[u8]) -> usize {
+    pub fn get_chunk(&mut self, chunk_idx: u64, buf: &mut [u8]) -> usize {
         self.ensure_open();
         match self.file {
             Some(ref mut f) => {
                 f.seek(SeekFrom::Start(chunk_idx * (CHUNK_SIZE as u64)))
                     .expect("Seek error");
                 match f.read(&mut buf[0..CHUNK_SIZE]) {
-                    Ok(size) => {return size;},
-                    Err(_e) => { panic!("Chunk read error"); },
+                    Ok(size) => {
+                        return size;
+                    }
+                    Err(_e) => {
+                        panic!("Chunk read error");
+                    }
                 }
             }
             None => {
@@ -627,12 +631,12 @@ impl Shards {
         if let Some(shard) = self.shards.write().unwrap().get_mut(hash) {
             let size = shard.get_chunk(chunk_idx, buf);
             if size == 0 {
-                return (0,0);
+                return (0, 0);
             }
             let shard_size = shard.get_size();
             return (size as u64, shard_size);
         }
-        return (0,0);
+        return (0, 0);
     }
 
     /// If too many shards have files open WSL gets angry

@@ -24,8 +24,8 @@ pub struct Account {
     /// PeerKey, (i64,i64):  Which percent each peer has verified (verified, total)
     /// ShardHash:           Head hash
     verification: (HashMap<PeerKey, (i64, i64)>, ShardHash),
-    my_shards_cache: Vec<bool>,         // Cached because expensive to compute
-    congested_shards_cache: Vec<bool>,  // Cached because expensive to compute
+    my_shards_cache: Vec<bool>,        // Cached because expensive to compute
+    congested_shards_cache: Vec<bool>, // Cached because expensive to compute
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
@@ -221,7 +221,7 @@ impl Accounts {
             "Tried to get chunk, but could not find account\nAccount: {}",
             account_num
         );
-        (0,0)
+        (0, 0)
     }
 
     pub fn get_next_download(
@@ -472,8 +472,12 @@ impl Account {
         congested_peers: &HashSet<PeerKey>,
         account: &str,
     ) -> Option<(RequestChunk, RequestBy)> {
-        self.local_fs
-            .get_next_download(&self.my_shards_cache, congested_peers, &self.congested_shards_cache, account)
+        self.local_fs.get_next_download(
+            &self.my_shards_cache,
+            congested_peers,
+            &self.congested_shards_cache,
+            account,
+        )
     }
 
     pub fn set_verified_peer(&mut self, peer_num: PeerKey, verified: (i64, i64)) {
@@ -688,7 +692,9 @@ impl Account {
     }
 
     pub fn verify(&self, message: &[u8], sig: &[u8]) -> bool {
-        let raw_key = data_encoding::BASE32.decode(&self.config.public_key.as_bytes()).unwrap();
+        let raw_key = data_encoding::BASE32
+            .decode(&self.config.public_key.as_bytes())
+            .unwrap();
         Crypto::verify(&raw_key, message, sig)
     }
 

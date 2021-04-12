@@ -1,4 +1,3 @@
-use log::*;
 use bsk::accounts::*;
 use bsk::cli::{Cli, VerifyInfo};
 use bsk::crypto::*;
@@ -6,6 +5,7 @@ use bsk::payloads::*;
 use bsk::peer::*;
 use bsk::peer_id::*;
 use bsk::util::*;
+use log::*;
 use std::error::Error;
 use std::fs::*;
 use std::net::*;

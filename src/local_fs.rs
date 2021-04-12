@@ -75,7 +75,7 @@ impl LocalFS {
             file_tree_shard_iter_cache: None,
         };
         lfs.try_cache_head();
-        return lfs
+        return lfs;
     }
 
     /// Beging staging in parallel thread
@@ -142,8 +142,36 @@ impl LocalFS {
         return head;
     }
 
-    fn hash_size_all_files(path: &Path) -> Vec<(PathBuf, String, usize)> {
-        todo!()
+    /// Compute hashes and sizes of all files in sync folder
+    ///
+    /// Done in parallel
+    fn hash_size_all_files(path: &Path, sib_path: &Path) -> Vec<(PathBuf, String, u64)> {
+        use rayon::prelude::*;
+        use std::io::{Seek, SeekFrom};
+        let mut paths: Vec<PathBuf> = walkdir::WalkDir::new(path)
+            .into_iter()
+            .filter_map(Result::ok)
+            .filter(|entry| !entry.path().is_dir())
+            .filter(|entry| !entry.path().starts_with(&sib_path))
+            .map(|entry| PathBuf::from(entry.path()))
+            .collect();
+        paths
+            .par_drain(..)
+            .filter_map(|p| match File::open(&p) {
+                Ok(mut f) => {
+                    let hash = crate::util::sha256_file(&f);
+                    let size = f.seek(SeekFrom::End(0)).unwrap();
+                    Some((p, hash, size))
+                }
+                Err(e) => {
+                    error!(
+                        "Failed to read path while staging.  Skipping.\nPath: {:?}\nError: {:?}",
+                        p, e
+                    );
+                    None
+                }
+            })
+            .collect()
     }
 
     /// Prepare all files in sib folder for uploading to peers
@@ -160,31 +188,12 @@ impl LocalFS {
         // Hash all files in source folder and remove duplicates
         let mut all_hashes_no_dupe: HashMap<String, Vec<PathBuf>> = HashMap::new();
         let mut hashes_size: Vec<(u64, String)> = Vec::new();
-        for entry in walkdir::WalkDir::new(sync_path).into_iter().filter_map(Result::ok) {
-            if entry.path().is_dir() {
-                continue;
-            }
-            if entry.path().starts_with(&sib_path) {
-                continue; // ignore all files in .sib folder
-            }
-            let mut file = match File::open(entry.path()) {
-                Ok(f) => f,
-                Err(e) => {
-                    error!(
-                        "Failed to read path while staging.  Skipping.\nPath: {:?}\nError: {:?}",
-                        entry.path(),
-                        e
-                    );
-                    continue;
-                }
-            };
-            let hash = crate::util::sha256_file(&file);
-            let path = PathBuf::from(entry.path());
+        let mut path_hash_size = LocalFS::hash_size_all_files(&sync_path, &sib_path);
+        for (path, hash, size) in path_hash_size.drain(..) {
             if let Some(paths) = all_hashes_no_dupe.get_mut(&hash) {
                 paths.push(path);
             } else {
                 all_hashes_no_dupe.insert(hash.clone(), vec![path; 1]);
-                let size = file.seek(SeekFrom::End(0)).unwrap();
                 hashes_size.push((size, hash));
             }
         }
@@ -549,7 +558,7 @@ impl LocalFS {
             _ => None,
         }
     }
-    
+
     pub fn might_request_download(&self) -> bool {
         match self.download_state {
             DownloadState::FileTree(_) => true,
@@ -665,8 +674,7 @@ impl LocalFS {
     pub fn load_head(&self) -> std::io::Result<ShardHash> {
         if let Some(ref head) = self.head_cache {
             return Ok(head.file_tree_hash.clone());
-        }
-        else{
+        } else {
             let head_path = Path::new(&self.account_path).join("head.json");
             let head: Head = crate::util::read_from_json(&head_path).unwrap();
             return Ok(head.file_tree_hash);

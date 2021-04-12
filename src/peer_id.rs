@@ -58,7 +58,7 @@ impl PeerIds {
     }
 
     pub fn save(&self, path: &Path) {
-        let _ = crate::util::write_to_json(&self , &path);
+        let _ = crate::util::write_to_json(&self, &path);
     }
 
     pub fn set(&mut self, peer_id: &PeerId) {

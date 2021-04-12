@@ -42,6 +42,7 @@ quiche = "0.7.0"
 #quinn = "0.6.1"
 #quinn = { git = "https://github.com/quinn-rs/quinn", branch = "main"}
 #rustls = { version = "*", features = ["dangerous_configuration", "quic"] }
+rayon = "1.5.0"
 rand = "0.8.0"
 rcgen = "0.8.9"
 reed-solomon-erasure = "4.0.2"

@@ -16,6 +16,7 @@ dependencies = [
  "mio",
  "quiche",
  "rand",
+ "rayon",
  "rcgen",
  "reed-solomon-erasure",
  "ring",

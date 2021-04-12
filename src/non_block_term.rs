@@ -13,13 +13,16 @@ impl NonBlockingTerm {
         let (tx, rx) = mpsc::channel();
         NonBlockingTerm::spawn_stdin_thread(tx);
         let now = Instant::now();
-        let mut term = NonBlockingTerm { next_cycle_time: now, rx};
+        let mut term = NonBlockingTerm {
+            next_cycle_time: now,
+            rx,
+        };
         term.increment_cycle(&now);
         term
     }
 
     fn increment_cycle(&mut self, now: &Instant) {
-        self.next_cycle_time = *now + Duration::new(1,0);
+        self.next_cycle_time = *now + Duration::new(1, 0);
     }
 
     fn spawn_stdin_thread(tx: mpsc::Sender<()>) {

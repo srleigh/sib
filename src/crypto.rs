@@ -1,3 +1,4 @@
+use data_encoding::BASE32;
 use log::{debug, error, info, trace, warn};
 use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, CHACHA20_POLY1305};
 use ring::pbkdf2::{derive, PBKDF2_HMAC_SHA256};
@@ -5,7 +6,6 @@ use ring::signature::{KeyPair, Signature};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::Path;
-use data_encoding::BASE32;
 
 const TAG_LEN: usize = 16;
 
@@ -154,7 +154,7 @@ impl Crypto {
     pub fn save(&self, account_path: &Path) {
         let seed_path = Path::new(account_path).join("seed.json");
         let seed_string = BASE32.encode(&self.seed);
-        let _ = crate::util::write_to_json(&seed_string , &seed_path);
+        let _ = crate::util::write_to_json(&seed_string, &seed_path);
     }
 
     pub fn load(account_path: &Path) -> Crypto {
