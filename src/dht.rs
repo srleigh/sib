@@ -2,6 +2,7 @@ use log::{debug, error, info, trace, warn};
 use crate::util::PeerKey;
 use data_encoding::BASE32;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::time::{Duration, Instant};
 
 /// Xor distance between two keys
 fn dist_xor(key1: &PeerKey, key2: &PeerKey) -> u32 {
@@ -47,11 +48,13 @@ fn none_addr() -> SocketAddr {
 #[derive(Clone)]
 pub struct DhtVal {
     addr: SocketAddr,
+    last_contact: Option<Instant>,
+    in_account: bool,  // does this peer belong to one of our accounts?
 }
 
 impl DhtVal {
     pub fn new() -> DhtVal {
-        DhtVal{addr: none_addr()}
+        DhtVal{addr: none_addr(), last_contact: None, in_account: false}
     }
 }
 
