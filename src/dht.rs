@@ -1,6 +1,7 @@
 use log::{debug, error, info, trace, warn};
 use crate::util::PeerKey;
 use data_encoding::BASE32;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 /// Xor distance between two keys
 fn dist_xor(key1: &PeerKey, key2: &PeerKey) -> u32 {
@@ -39,9 +40,25 @@ const MAX_NEIGHBOURS: usize = 1024;
 
 const MAX_QUERY_FLIPS: u32 = 8*32;
 
+fn none_addr() -> SocketAddr {
+    SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0)
+}
+
+#[derive(Clone)]
+pub struct DhtVal {
+    addr: SocketAddr,
+}
+
+impl DhtVal {
+    pub fn new() -> DhtVal {
+        DhtVal{addr: none_addr()}
+    }
+}
+
+
 pub struct Dht {
     key: PeerKey,
-    neighbours: Vec<PeerKey>,
+    neighbours: Vec<(PeerKey, DhtVal)>,
     query_flips: u32,
 }
 
@@ -88,9 +105,9 @@ impl Dht {
     ///
     /// May return less than N peers if fewer then that are known.
     /// Does not return self key.
-    pub fn get_n_closest(&mut self, n: usize, key: &PeerKey) -> Vec<PeerKey>{
+    pub fn get_n_closest(&mut self, n: usize, key: &PeerKey) -> Vec<(PeerKey, DhtVal)>{
         self.sort(key);
-        let mut closest: Vec<PeerKey> = Vec::new();
+        let mut closest: Vec<(PeerKey, DhtVal)> = Vec::new();
         for i in 0..n{
             if self.neighbours.len() > i {
                 closest.push(self.neighbours[i].clone());
@@ -100,7 +117,7 @@ impl Dht {
     }
 
     pub fn insert(&mut self, key: PeerKey) {
-        self.neighbours.push(key);
+        self.neighbours.push((key, DhtVal::new()));
         self.prune();
     }
 
@@ -112,7 +129,7 @@ impl Dht {
             let dist_b = dist_xor(b, key);
             dist_a.cmp(&dist_b)
         };
-        self.neighbours.sort_unstable_by(|a, b| sorter(a, b));
+        self.neighbours.sort_unstable_by(|a, b| sorter(&a.0, &b.0));
     }
 }
 

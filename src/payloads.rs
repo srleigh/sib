@@ -169,7 +169,7 @@ impl Signed for Head {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct PeerId {
-    pub peer_num: String,
+    pub peer_num: PeerKey,
     pub addr: SocketAddr,
 }
 
