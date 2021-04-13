@@ -1,15 +1,19 @@
 use log::{debug, error, info, trace, warn};
 use crate::util::PeerKey;
+use data_encoding::BASE32;
 
-/// Xor distance between two strings
-fn dist(key1: &PeerKey, key2: &PeerKey) -> u32 {
-    if key1.len() != key2.len() {
+/// Xor distance between two keys
+fn dist_xor(key1: &PeerKey, key2: &PeerKey) -> u32 {
+    let b1= BASE32.decode(&key1.as_bytes()).unwrap();
+    let b2= BASE32.decode(&key2.as_bytes()).unwrap();
+    if b1.len() != b2.len() {
         return u32::MAX;
     }
     let mut xor = 0_u32;
-    for i in 0..key1.len(){
-        let mut x = key1.as_bytes()[i] ^ key2.as_bytes()[i];
+    for i in 0..b1.len(){
+        let mut x = b1[i] ^ b2[i];
         for _j in 0..8 {
+            // seems like there should be faster way to count the 1s
             xor += (x & 1_u8) as u32;
             x = x >> 1;
         }
@@ -17,24 +21,98 @@ fn dist(key1: &PeerKey, key2: &PeerKey) -> u32 {
     xor
 }
 
+fn flip_random_bit(key: &mut PeerKey) {
+    use rand::Rng;
+    let mut rng = rand::thread_rng();
+    let mut k = BASE32.decode(&key.as_bytes()).unwrap();
+    let byte = rng.gen_range(0..k.len());
+    let bit = rng.gen_range(0..8);
+    k[byte] ^= 1_u8 << bit;
+    *key = BASE32.encode(&k);
+}
+
+/// Store this many of the closest neighbours
+const CLOSE_CONTIGUOUS_NEIGHBOURS: usize = 32;
+
+/// Max total neighbours we should store
+const MAX_NEIGHBOURS: usize = 1024;
+
+const MAX_QUERY_FLIPS: u32 = 8*32;
 
 pub struct Dht {
-    my_key: PeerKey,
+    key: PeerKey,
     neighbours: Vec<PeerKey>,
-
-
+    query_flips: u32,
 }
 
 impl Dht {
     pub fn new(key: PeerKey) -> Dht {
         Dht{
-            my_key: key,
+            key,
             neighbours: Vec::new(),
+            query_flips: 1,
         }
     }
 
+    /// Randomly remove neighbours until fits within MAX_NEIGHBOURS
+    pub fn prune(&mut self) {
+        use rand::Rng;
+        if self.neighbours.len() <= MAX_NEIGHBOURS + 100 {
+            return;
+        }
+        let mut rng = rand::thread_rng();
+        self.sort(&self.key.clone());
+        while self.neighbours.len() > MAX_NEIGHBOURS {
+            let idx = rng.gen_range(CLOSE_CONTIGUOUS_NEIGHBOURS..self.neighbours.len()-1);
+            self.neighbours.remove(idx);
+        }
+    }
+
+    /// Find closest neighour to given key and add to neighbours
+    ///
+    /// This function returns that key to look for.  Does random walks from self.key for varying
+    /// distances up to MAX_QUERY_FLIPS (in xor distance).
+    pub fn next_query(&mut self) -> PeerKey {
+        let mut k = self.key.clone();
+        for _ in 0..self.query_flips {
+            flip_random_bit(&mut k);
+        }
+        self.query_flips += 1;
+        if self.query_flips > MAX_QUERY_FLIPS {
+            self.query_flips = 1;
+        }
+        k
+    }
+
+    /// Get N closest peers to given key
+    ///
+    /// May return less than N peers if fewer then that are known.
+    /// Does not return self key.
+    pub fn get_n_closest(&mut self, n: usize, key: &PeerKey) -> Vec<PeerKey>{
+        self.sort(key);
+        let mut closest: Vec<PeerKey> = Vec::new();
+        for i in 0..n{
+            if self.neighbours.len() > i {
+                closest.push(self.neighbours[i].clone());
+            }
+        }
+        closest
+    }
+
+    pub fn insert(&mut self, key: PeerKey) {
+        self.neighbours.push(key);
+        self.prune();
+    }
+
+    /// Sort all neighbours based on distance to given key
     fn sort(&mut self, key: &PeerKey) {
-        todo!()
+        use std::cmp::Ordering;
+        let sorter = |a: &PeerKey, b: &PeerKey| -> Ordering {
+            let dist_a = dist_xor(a, key);
+            let dist_b = dist_xor(b, key);
+            dist_a.cmp(&dist_b)
+        };
+        self.neighbours.sort_unstable_by(|a, b| sorter(a, b));
     }
 }
 
@@ -58,19 +136,24 @@ mod test {
     #[test]
     fn dist_test() -> Result<(), Box<dyn Error>> {
         init_logger();
-        let key1 = String::from("123");
-        let key2 = String::from("123");
-        assert_eq!(dist(&key1, &key2), 0_u32);
+        let key1 = BASE32.encode(&[1,2,3]);
+        let key2 = key1.clone();
+        assert_eq!(dist_xor(&key1, &key2), 0_u32);
 
-        let key3 = String::from_utf8([1_u8,2_u8,3_u8].to_vec()).unwrap();
-        let key4 = String::from_utf8([1_u8,2_u8,2_u8].to_vec()).unwrap();
-        assert_eq!(dist(&key3, &key4), 1_u32);
+        let key1 = BASE32.encode(&[1,2,3]);
+        let key2 = BASE32.encode(&[1,2,2]);
+        assert_eq!(dist_xor(&key1, &key2), 1_u32);
 
-        let key5 = String::from("121233123");
-        let key6 = String::from("421233123");
-        let key7 = String::from("456456456");
-        assert!(dist(&key6, &key7) > dist(&key5, &key6));
-        assert_eq!(dist(&key6, &key7), dist(&key7, &key6));
+        let key1 = BASE32.encode(&[1,2,3, 4, 5, 6, 7, 8, 9, 0]);
+        let key2 = BASE32.encode(&[2,3,3, 4, 5, 6, 7, 8, 9, 0]);
+        let key3 = BASE32.encode(&[12,13,13, 14, 15,16, 17, 18, 19, 10]);
+        assert!(dist_xor(&key2, &key3) > dist_xor(&key1, &key2));
+        assert_eq!(dist_xor(&key2, &key3), dist_xor(&key3, &key2));
+
+        let mut key1 = BASE32.encode(&[1,2,3]);
+        let key2 = key1.clone();
+        flip_random_bit(&mut key1);
+        assert_eq!(dist_xor(&key1, &key2), 1_u32);
 
         Ok(())
     }
