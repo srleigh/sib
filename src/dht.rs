@@ -2,7 +2,11 @@ use log::{debug, error, info, trace, warn};
 use crate::util::PeerKey;
 use data_encoding::BASE32;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::time::{Duration, Instant};
+use std::time::{Duration, SystemTime};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+use crate::crypto::Crypto;
+use crate::payloads::PeerId;
 
 /// Xor distance between two keys
 fn dist_xor(key1: &PeerKey, key2: &PeerKey) -> u32 {
@@ -45,10 +49,10 @@ fn none_addr() -> SocketAddr {
     SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0)
 }
 
-#[derive(Clone)]
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct DhtVal {
     addr: SocketAddr,
-    last_contact: Option<Instant>,
+    last_contact: Option<SystemTime>,
     in_account: bool,  // does this peer belong to one of our accounts?
 }
 
@@ -59,6 +63,7 @@ impl DhtVal {
 }
 
 
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub struct Dht {
     key: PeerKey,
     neighbours: Vec<(PeerKey, DhtVal)>,
@@ -74,6 +79,40 @@ impl Dht {
         }
     }
 
+    /// Construct a default set of peers for testing purposes
+    ///
+    /// Use a port offset so tests don't interfere with eachother
+    pub fn new_default_test(num_peers: u8, port_offset: u16, ip: &str) -> Dht {
+        fn home_addr(ip: &str, port: u16) -> SocketAddr {
+            (ip.to_string() + ":" + &port.to_string()).parse().unwrap()
+        }
+        let key = Crypto::new(String::from("0")).pub_hex();
+        let mut dht = Dht::new(key);
+        for i in 0..num_peers {
+            let key = Crypto::new(i.to_string()).pub_hex();
+            let addr = home_addr(ip, port_offset + i as u16);
+            let mut val = DhtVal::new();
+            val.addr = addr;
+            dht.insert_val(key, val);
+        }
+        dht
+    }
+    
+    pub fn load(path: &Path) -> Dht {
+        crate::util::read_from_json(path).unwrap()
+        //match crate::util::read_from_json(path){
+        //    Ok(p) => p,
+        //    Err(e) => {
+        //        error!("Could not read dht.json.  Using default.\nError: {:?}", e);
+        //        Dht::new()
+        //    }
+        //}
+    }
+
+    pub fn save(&self, path: &Path) {
+        let _ = crate::util::write_to_json(&self, &path);
+    }
+
     /// Randomly remove neighbours until fits within MAX_NEIGHBOURS
     pub fn prune(&mut self) {
         use rand::Rng;
@@ -84,6 +123,9 @@ impl Dht {
         self.sort(&self.key.clone());
         while self.neighbours.len() > MAX_NEIGHBOURS {
             let idx = rng.gen_range(CLOSE_CONTIGUOUS_NEIGHBOURS..self.neighbours.len()-1);
+            if self.neighbours[idx].1.in_account {
+                continue;
+            }
             self.neighbours.remove(idx);
         }
     }
@@ -119,11 +161,6 @@ impl Dht {
         closest
     }
 
-    pub fn insert(&mut self, key: PeerKey) {
-        self.neighbours.push((key, DhtVal::new()));
-        self.prune();
-    }
-
     /// Sort all neighbours based on distance to given key
     fn sort(&mut self, key: &PeerKey) {
         use std::cmp::Ordering;
@@ -134,6 +171,79 @@ impl Dht {
         };
         self.neighbours.sort_unstable_by(|a, b| sorter(&a.0, &b.0));
     }
+
+    pub fn insert(&mut self, key: PeerKey) {
+        self.insert_val(key, DhtVal::new());
+    }
+
+    pub fn insert_val(&mut self, key: PeerKey, val: DhtVal) {
+        self.remove(&key);
+        self.neighbours.push((key, val));
+        self.prune();
+    }
+
+    fn remove(&mut self, key: &PeerKey) {
+        if let Some(idx) = self.find(key) {
+            self.neighbours.remove(idx);
+        }
+    }
+
+    fn find(&self, key: &PeerKey) -> Option<usize> {
+        for i in 0..self.neighbours.len() {
+            if self.neighbours[i].0 == *key {
+                return Some(i);
+            }
+        }
+        None
+    }
+
+    pub fn add(&mut self, key: PeerKey, addr: SocketAddr) {
+        let mut val = DhtVal::new();
+        val.addr = addr;
+        self.insert_val(key, val);
+    }
+
+    pub fn new_single_peer(pwd: String, port: u16) -> Dht {
+        let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), port);
+        let key = Crypto::new(pwd).pub_hex();
+        let mut dht = Dht::new(key.clone());
+        let mut val = DhtVal::new();
+        val.addr = addr;
+        dht.insert_val(key, val);
+        dht
+    }
+
+    pub fn set(&mut self, peer_id: PeerId) {
+        let mut val = DhtVal::new();
+        val.addr = peer_id.addr;
+        self.insert_val(peer_id.peer_num, val);
+    }
+
+    pub fn get_address(&self, key: &PeerKey) -> Option<SocketAddr> {
+        if let Some(i) = self.find(key) {
+            return Some(self.neighbours[i].1.addr.clone());
+        }
+        None
+    }
+
+    pub fn get_peer_id(&self, key: &PeerKey) -> Option<PeerId> {
+        if let Some(i) = self.find(key) {
+            let addr = self.neighbours[i].1.addr.clone();
+            let pid = PeerId{peer_num: key.clone(), addr};
+            return Some(pid);
+        }
+        None
+    }
+
+    pub fn get_peer_num_by_addr(&self, addr: &SocketAddr) -> Option<String> {
+        for i in 0..self.neighbours.len() {
+            if self.neighbours[i].1.addr == *addr {
+                return Some(self.neighbours[i].0.clone());
+            }
+        }
+        None
+    }
+
 }
 
 

@@ -52,9 +52,13 @@ impl PeerIds {
 
     /// Load peer ids from json file
     pub fn load(path: &Path) -> PeerIds {
-        let json_str = read_to_string(path).expect(&format!("Could not open peer ID file: {:?}", path));
-        let peer_ids: PeerIds = serde_json::from_str(&json_str).expect("Could not parse peer ID json file");
-        peer_ids
+        match crate::util::read_from_json(path){
+            Ok(p) => p,
+            Err(e) => {
+                error!("Could not read peerids.json.  Using default.\nError: {:?}", e);
+                PeerIds::new()
+            }
+        }
     }
 
     pub fn save(&self, path: &Path) {
