@@ -1,5 +1,6 @@
 use crate::accounts::Accounts;
 use crate::crypto::Crypto;
+use crate::dht::Dht;
 use crate::net_quiche::Net;
 use crate::non_block_term::NonBlockingTerm;
 use crate::payloads::*;

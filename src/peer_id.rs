@@ -52,7 +52,7 @@ impl PeerIds {
 
     /// Load peer ids from json file
     pub fn load(path: &Path) -> PeerIds {
-        match crate::util::read_from_json(path){
+        match crate::util::read_from_json(path) {
             Ok(p) => p,
             Err(e) => {
                 error!("Could not read peerids.json.  Using default.\nError: {:?}", e);

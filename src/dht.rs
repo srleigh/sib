@@ -1,22 +1,22 @@
-use log::{debug, error, info, trace, warn};
-use crate::util::PeerKey;
-use data_encoding::BASE32;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::time::{Duration, SystemTime};
-use serde::{Deserialize, Serialize};
-use std::path::Path;
 use crate::crypto::Crypto;
 use crate::payloads::PeerId;
+use crate::util::PeerKey;
+use data_encoding::BASE32;
+use log::{debug, error, info, trace, warn};
+use serde::{Deserialize, Serialize};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::path::Path;
+use std::time::{Duration, SystemTime};
 
 /// Xor distance between two keys
 fn dist_xor(key1: &PeerKey, key2: &PeerKey) -> u32 {
-    let b1= BASE32.decode(&key1.as_bytes()).unwrap();
-    let b2= BASE32.decode(&key2.as_bytes()).unwrap();
+    let b1 = BASE32.decode(&key1.as_bytes()).unwrap();
+    let b2 = BASE32.decode(&key2.as_bytes()).unwrap();
     if b1.len() != b2.len() {
         return u32::MAX;
     }
     let mut xor = 0_u32;
-    for i in 0..b1.len(){
+    for i in 0..b1.len() {
         let mut x = b1[i] ^ b2[i];
         for _j in 0..8 {
             // seems like there should be faster way to count the 1s
@@ -43,7 +43,7 @@ const CLOSE_CONTIGUOUS_NEIGHBOURS: usize = 32;
 /// Max total neighbours we should store
 const MAX_NEIGHBOURS: usize = 1024;
 
-const MAX_QUERY_FLIPS: u32 = 8*32;
+const MAX_QUERY_FLIPS: u32 = 8 * 32;
 
 fn none_addr() -> SocketAddr {
     SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0)
@@ -53,29 +53,34 @@ fn none_addr() -> SocketAddr {
 pub struct DhtVal {
     addr: SocketAddr,
     last_contact: Option<SystemTime>,
-    in_account: bool,  // does this peer belong to one of our accounts?
+    in_account: bool, // does this peer belong to one of our accounts?
 }
 
 impl DhtVal {
     pub fn new() -> DhtVal {
-        DhtVal{addr: none_addr(), last_contact: None, in_account: false}
+        DhtVal {
+            addr: none_addr(),
+            last_contact: None,
+            in_account: false,
+        }
     }
 }
-
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub struct Dht {
     key: PeerKey,
     neighbours: Vec<(PeerKey, DhtVal)>,
     query_flips: u32,
+    iter_idx: usize,
 }
 
 impl Dht {
     pub fn new(key: PeerKey) -> Dht {
-        Dht{
+        Dht {
             key,
             neighbours: Vec::new(),
             query_flips: 1,
+            iter_idx: 0,
         }
     }
 
@@ -97,7 +102,7 @@ impl Dht {
         }
         dht
     }
-    
+
     pub fn load(path: &Path) -> Dht {
         crate::util::read_from_json(path).unwrap()
         //match crate::util::read_from_json(path){
@@ -122,7 +127,7 @@ impl Dht {
         let mut rng = rand::thread_rng();
         self.sort(&self.key.clone());
         while self.neighbours.len() > MAX_NEIGHBOURS {
-            let idx = rng.gen_range(CLOSE_CONTIGUOUS_NEIGHBOURS..self.neighbours.len()-1);
+            let idx = rng.gen_range(CLOSE_CONTIGUOUS_NEIGHBOURS..self.neighbours.len() - 1);
             if self.neighbours[idx].1.in_account {
                 continue;
             }
@@ -150,10 +155,10 @@ impl Dht {
     ///
     /// May return less than N peers if fewer then that are known.
     /// Does not return self key.
-    pub fn get_n_closest(&mut self, n: usize, key: &PeerKey) -> Vec<(PeerKey, DhtVal)>{
+    pub fn get_n_closest(&mut self, n: usize, key: &PeerKey) -> Vec<(PeerKey, DhtVal)> {
         self.sort(key);
         let mut closest: Vec<(PeerKey, DhtVal)> = Vec::new();
-        for i in 0..n{
+        for i in 0..n {
             if self.neighbours.len() > i {
                 closest.push(self.neighbours[i].clone());
             }
@@ -229,7 +234,10 @@ impl Dht {
     pub fn get_peer_id(&self, key: &PeerKey) -> Option<PeerId> {
         if let Some(i) = self.find(key) {
             let addr = self.neighbours[i].1.addr.clone();
-            let pid = PeerId{peer_num: key.clone(), addr};
+            let pid = PeerId {
+                peer_num: key.clone(),
+                addr,
+            };
             return Some(pid);
         }
         None
@@ -244,15 +252,30 @@ impl Dht {
         None
     }
 
+    pub fn iter(&self) -> ::std::slice::Iter<'_, (PeerKey, DhtVal)> {
+        self.neighbours.iter()
+    }
 }
 
+//impl std::iter::Iterator for Dht {
+//    type Item = DhtVal;
+//
+//    fn next(&mut self) -> Option<Self::Item> {
+//        if self.neighbours.len() >= self.iter_idx {
+//            self.iter_idx += 1;
+//            return Some(self.neighbours[self.iter_idx-1].1);
+//        }
+//        None
+//    }
+//
+//}
 
 #[cfg(test)]
 mod test {
     use super::*;
     use crate::util::*;
     use std::error::Error;
-    use std::fs::create_dir_all;
+    use std::fs::*;
 
     #[test]
     fn dht_init() -> Result<(), Box<dyn Error>> {
@@ -266,25 +289,37 @@ mod test {
     #[test]
     fn dist_test() -> Result<(), Box<dyn Error>> {
         init_logger();
-        let key1 = BASE32.encode(&[1,2,3]);
+        let key1 = BASE32.encode(&[1, 2, 3]);
         let key2 = key1.clone();
         assert_eq!(dist_xor(&key1, &key2), 0_u32);
 
-        let key1 = BASE32.encode(&[1,2,3]);
-        let key2 = BASE32.encode(&[1,2,2]);
+        let key1 = BASE32.encode(&[1, 2, 3]);
+        let key2 = BASE32.encode(&[1, 2, 2]);
         assert_eq!(dist_xor(&key1, &key2), 1_u32);
 
-        let key1 = BASE32.encode(&[1,2,3, 4, 5, 6, 7, 8, 9, 0]);
-        let key2 = BASE32.encode(&[2,3,3, 4, 5, 6, 7, 8, 9, 0]);
-        let key3 = BASE32.encode(&[12,13,13, 14, 15,16, 17, 18, 19, 10]);
+        let key1 = BASE32.encode(&[1, 2, 3, 4, 5, 6, 7, 8, 9, 0]);
+        let key2 = BASE32.encode(&[2, 3, 3, 4, 5, 6, 7, 8, 9, 0]);
+        let key3 = BASE32.encode(&[12, 13, 13, 14, 15, 16, 17, 18, 19, 10]);
         assert!(dist_xor(&key2, &key3) > dist_xor(&key1, &key2));
         assert_eq!(dist_xor(&key2, &key3), dist_xor(&key3, &key2));
 
-        let mut key1 = BASE32.encode(&[1,2,3]);
+        let mut key1 = BASE32.encode(&[1, 2, 3]);
         let key2 = key1.clone();
         flip_random_bit(&mut key1);
         assert_eq!(dist_xor(&key1, &key2), 1_u32);
 
+        Ok(())
+    }
+
+    #[test]
+    fn save_load() -> Result<(), Box<dyn Error>> {
+        let dht_in = Dht::new_default_test(2, 9000, "127.0.0.1");
+        let p = Path::new("./dht_save_load/test.json");
+        create_dir_all(p.parent().ok_or("")?)?;
+        dht_in.save(p);
+        let dht_out = Dht::load(p);
+        assert_eq!(dht_in, dht_out);
+        remove_dir_all(p.parent().ok_or("")?)?;
         Ok(())
     }
 }
