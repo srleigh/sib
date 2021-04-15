@@ -968,6 +968,7 @@ mod test {
     use crate::swarm::*;
     use crate::tune::*;
     use crate::util::*;
+    use crate::dht::*;
     use std::error::Error;
     use std::fs::*;
     use std::result::Result;
@@ -1043,9 +1044,12 @@ mod test {
         write("./test_peer_relay/sync0/test.txt", large_string)?;
 
         // give peers 0,2 wrong address to eachother.  They will try to communicate through peer 1
-        swarm.peers[0].peer_ids.insert(Crypto::new(&String::from("2")).pub_hex());
-        swarm.peers[2].peer_ids.insert(Crypto::new(&String::from("0")).pub_hex());
+        let dht_val = DhtVal{addr: addr("127.0.0.1:1000"), last_contact: None, in_account: true};
+        swarm.peers[0].peer_ids.insert_val(Crypto::new(&String::from("2")).pub_hex(), dht_val.clone());
+        swarm.peers[2].peer_ids.insert_val(Crypto::new(&String::from("0")).pub_hex(), dht_val);
 
+        // give time to make connections and share connection data
+        std::thread::sleep(std::time::Duration::from_secs(10));
         swarm.cycle(10);
         swarm.peers[0].process_upload(accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));

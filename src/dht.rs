@@ -257,18 +257,6 @@ impl Dht {
     }
 }
 
-//impl std::iter::Iterator for Dht {
-//    type Item = DhtVal;
-//
-//    fn next(&mut self) -> Option<Self::Item> {
-//        if self.neighbours.len() >= self.iter_idx {
-//            self.iter_idx += 1;
-//            return Some(self.neighbours[self.iter_idx-1].1);
-//        }
-//        None
-//    }
-//
-//}
 
 #[cfg(test)]
 mod test {
@@ -314,7 +302,7 @@ mod test {
     #[test]
     fn save_load() -> Result<(), Box<dyn Error>> {
         let dht_in = Dht::new_default_test(2, 9000, "127.0.0.1");
-        let p = Path::new("./dht_save_load/test.json");
+        let p = Path::new("./test_dht_save_load/test.json");
         create_dir_all(p.parent().ok_or("")?)?;
         dht_in.save(p);
         let dht_out = Dht::load(p);

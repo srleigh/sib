@@ -6,6 +6,15 @@ use std::convert::TryInto;
 use std::fs::{create_dir_all, read_dir, write, File};
 use std::io::{BufReader, Error, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+
+pub fn none_addr() -> SocketAddr {
+    SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0)
+}
+
+pub fn addr(a: &str) -> SocketAddr {
+    a.parse().unwrap()
+}
 
 /// Write an object to json file
 ///
