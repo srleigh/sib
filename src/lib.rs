@@ -14,7 +14,6 @@ pub mod non_block_term;
 pub mod dht;
 pub mod payloads;
 pub mod peer;
-pub mod peer_id;
 pub mod reed_solomon;
 pub mod shard;
 pub mod stats;

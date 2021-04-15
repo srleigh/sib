@@ -3,7 +3,7 @@ use bsk::cli::{Cli, VerifyInfo};
 use bsk::crypto::*;
 use bsk::payloads::*;
 use bsk::peer::*;
-use bsk::peer_id::*;
+use bsk::dht::Dht;
 use bsk::util::*;
 use log::*;
 use std::error::Error;
@@ -414,8 +414,8 @@ fn integration_from_scratch() -> Result<(), Box<dyn Error>> {
     create_dir_all(&test_path).unwrap();
 
     // create peer config with both peers
-    let mut pids = PeerIds::new();
     let p0_key = Crypto::new("000").pub_hex();
+    let mut pids = Dht::new(p0_key.clone());
     let p0_port = TEST_PORT_INTEGRATION.fetch_add(11, std::sync::atomic::Ordering::SeqCst);
     let p0_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), p0_port);
     pids.add(p0_key.clone(), p0_addr);
@@ -517,25 +517,25 @@ fn integration_relay() -> Result<(), Box<dyn Error>> {
     {
         // Set wrong port for peer 1 in peer 0's peers.json
         let pid_path = Path::new(&base.test_path).join("sync0/.sib/peers.json");
-        let mut pids = PeerIds::load(&pid_path);
+        let mut pids = Dht::load(&pid_path);
         let useless_port = TEST_PORT_INTEGRATION.fetch_add(11, std::sync::atomic::Ordering::SeqCst);
         let pid = PeerId {
             peer_num: Crypto::new("1").pub_hex(),
             addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), useless_port),
         };
-        pids.set(&pid);
+        pids.set(pid);
         pids.save(&pid_path);
     }
     {
         // Set wrong port for peer 0 in peer 1's peers.json
         let pid_path = Path::new(&base.test_path).join("sync1/.sib/peers.json");
-        let mut pids = PeerIds::load(&pid_path);
+        let mut pids = Dht::load(&pid_path);
         let useless_port = TEST_PORT_INTEGRATION.fetch_add(11, std::sync::atomic::Ordering::SeqCst);
         let pid = PeerId {
             peer_num: Crypto::new("0").pub_hex(),
             addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), useless_port),
         };
-        pids.set(&pid);
+        pids.set(pid);
         pids.save(&pid_path);
     }
 

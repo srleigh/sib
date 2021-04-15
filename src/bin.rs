@@ -2,7 +2,7 @@ use bsk::accounts::Account;
 use bsk::cli::{Cli, VerifyInfo};
 use bsk::crypto::Crypto;
 use bsk::peer::Peer;
-use bsk::peer_id::PeerIds;
+use bsk::dht::Dht;
 use bsk::util::{read_from_json, setup_logger, write_random_file};
 use clap::App;
 use log::{info, warn};
@@ -107,7 +107,7 @@ fn server(matches: clap::ArgMatches) {
             return;
         }
         let port: u16 = matches.value_of_t("port").unwrap();
-        let pids = PeerIds::new_single_peer(pwd, port);
+        let pids = Dht::new_single_peer(pwd, port);
         pids.save(&peer_ids);
     }
     info!("My PeerKey: {}", peer_key);

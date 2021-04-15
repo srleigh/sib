@@ -51,9 +51,9 @@ fn none_addr() -> SocketAddr {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct DhtVal {
-    addr: SocketAddr,
-    last_contact: Option<SystemTime>,
-    in_account: bool, // does this peer belong to one of our accounts?
+    pub addr: SocketAddr,
+    pub last_contact: Option<SystemTime>,
+    pub in_account: bool, // does this peer belong to one of our accounts?
 }
 
 impl DhtVal {
@@ -66,7 +66,7 @@ impl DhtVal {
     }
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct Dht {
     key: PeerKey,
     neighbours: Vec<(PeerKey, DhtVal)>,

@@ -4,7 +4,6 @@ use crate::dht::Dht;
 use crate::net_quiche::Net;
 use crate::non_block_term::NonBlockingTerm;
 use crate::payloads::*;
-use crate::peer_id::PeerIds;
 use crate::stats::PeerStats;
 use crate::tune::CHUNK_SIZE;
 use crate::util::{AccountKey, PeerKey, ShardHash};
@@ -28,7 +27,7 @@ pub enum CycleEvent {
 pub struct Peer {
     stats: PeerStats,
     net: Net,
-    peer_ids: PeerIds,
+    peer_ids: Dht,
     accounts: Accounts,
     peer_num: PeerKey, // Public key of peer
     key: Crypto,       // TODO use this instead of peer_num.  Then we can sign quiche der key proving tls is safe, etc.
@@ -60,7 +59,7 @@ impl Peer {
     fn new_base(
         sync_path: &Path,
         my_addr: &SocketAddr,
-        peer_ids: PeerIds,
+        peer_ids: Dht,
         peer_num: String,
         accounts: Accounts,
     ) -> Peer {
@@ -69,7 +68,7 @@ impl Peer {
         let mut p = Peer {
             stats,
             net: Net::new(my_addr.clone()),
-            peer_ids: peer_ids,
+            peer_ids,
             accounts,
             peer_num: peer_num.clone(),
             key: Crypto::new(&peer_num),
@@ -102,7 +101,7 @@ impl Peer {
         peer_idx: i16,
         ip: &str,
     ) -> Peer {
-        let peer_ids = PeerIds::new_default_test(num_peers, port_offset, ip);
+        let peer_ids = Dht::new_default_test(num_peers, port_offset, ip);
         let my_addr = peer_ids.get_address(&peer_num).unwrap();
         let sync_path = Path::new(test_path).join(String::from("sync") + &peer_idx.to_string());
         let accounts = Accounts::new_default_test(&sync_path, num_peers);
@@ -111,7 +110,7 @@ impl Peer {
 
     pub fn new(sync_path: &Path, peer_num: String) -> Peer {
         let peer_id_path = Path::new(sync_path).join(".sib/peers.json");
-        let peer_ids = PeerIds::load(&peer_id_path);
+        let peer_ids = Dht::load(&peer_id_path);
         let my_addr = peer_ids.get_address(&peer_num).unwrap();
         let accounts = Accounts::new();
         let mut p = Peer::new_base(sync_path, &my_addr, peer_ids, peer_num, accounts);
@@ -136,17 +135,17 @@ impl Peer {
     /// @symmetric:  Means either peer will try to connection.  Non-symmetric means only one peer
     /// will try to connect, and the other will only accept.
     pub fn quic_connect(&mut self, symmetric: bool) {
-        for peer in self.peer_ids.ids.iter() {
-            if peer.peer_num == self.peer_num {
+        for (peer_num, dht_val) in self.peer_ids.iter() {
+            if *peer_num == self.peer_num {
                 continue;
             }
-            if self.net.is_established(peer.addr) {
+            if self.net.is_established(dht_val.addr) {
                 continue;
             }
             if symmetric {
-                self.net.quic_bind_symmetric(peer.addr);
+                self.net.quic_bind_symmetric(dht_val.addr);
             } else {
-                self.net.quic_bind(peer.addr, &peer.peer_num, &self.peer_num);
+                self.net.quic_bind(dht_val.addr, peer_num, &self.peer_num);
             }
         }
     }
@@ -156,34 +155,34 @@ impl Peer {
     /// This information is used for relaying.
     /// Also ticks connection timeouts incase relay information gets too old.
     fn cycle_forward_connections(&mut self, now: &Instant, packet_buffer: &mut [u8]) {
-        if self.next_forward_connection_time < *now {
-            debug!("[{}] Cycle forward connections", self.log_id());
-            self.next_forward_connection_time = *now + Duration::new(10, 0);
+        if self.next_forward_connection_time > *now {
+            return;
+        }
+        debug!("[{}] Cycle forward connections", self.log_id());
+        self.next_forward_connection_time = *now + Duration::new(10, 0);
 
-            for (_peer, (ref mut timeout, _peers)) in self.peer_connections.iter_mut() {
-                if *timeout >= 0 {
-                    *timeout -= 1;
-                }
+        for (_peer, (ref mut timeout, _peers)) in self.peer_connections.iter_mut() {
+            if *timeout >= 0 {
+                *timeout -= 1;
             }
-            self.peer_connections.retain(|_, (timeout, _)| *timeout > 0);
+        }
+        self.peer_connections.retain(|_, (timeout, _)| *timeout > 0);
 
-            let connected_peers: Vec<PeerKey> = self
-                .peer_ids
-                .ids
-                .iter()
-                .filter(|peer| self.net.is_established(peer.addr))
-                .map(|peer| peer.peer_num.clone())
-                .collect();
-            let payload = Payload::Connections(Connections {
-                peer_nums: connected_peers,
-            });
-            for peer in self.peer_ids.ids.clone().iter() {
-                if peer.peer_num == self.peer_num {
-                    continue;
-                }
-                if self.net.is_established(peer.addr) {
-                    self.send(payload.clone(), peer.addr, packet_buffer);
-                }
+        let connected_peers: Vec<PeerKey> = self
+            .peer_ids
+            .iter()
+            .filter(|(_,peer)| self.net.is_established(peer.addr))
+            .map(|(peer_num,_)| peer_num.clone())
+            .collect();
+        let payload = Payload::Connections(Connections {
+            peer_nums: connected_peers,
+        });
+        for (peer_num, peer) in self.peer_ids.clone().iter() {
+            if *peer_num == self.peer_num {
+                continue;
+            }
+            if self.net.is_established(peer.addr) {
+                self.send(payload.clone(), peer.addr, packet_buffer);
             }
         }
     }
@@ -194,16 +193,17 @@ impl Peer {
     /// in this case it might have be difficult to establish the connection through NATs
     /// again so better to try and keep it alive.
     fn cycle_keep_alive(&mut self, now: &Instant, packet_buffer: &mut [u8]) {
-        if self.next_keep_alive_time < *now {
-            debug!("[{}] Cycle keep-alive", self.log_id());
-            self.next_keep_alive_time = *now + Duration::new(10, 0);
-            for peer in self.peer_ids.ids.clone().iter() {
-                if peer.peer_num == self.peer_num {
-                    continue;
-                }
-                if self.net.is_established(peer.addr) {
-                    self.send(Payload::Ping, peer.addr, packet_buffer);
-                }
+        if self.next_keep_alive_time > *now {
+            return;
+        }
+        debug!("[{}] Cycle keep-alive", self.log_id());
+        self.next_keep_alive_time = *now + Duration::new(10, 0);
+        for (peer_num, peer) in self.peer_ids.clone().iter() {
+            if *peer_num == self.peer_num {
+                continue;
+            }
+            if self.net.is_established(peer.addr) {
+                self.send(Payload::Ping, peer.addr, packet_buffer);
             }
         }
     }
@@ -215,11 +215,11 @@ impl Peer {
         debug!("[{}] Cycle uptime measure", self.log_id());
         self.next_uptime_measure_time = *now + Duration::new(60, 0);
         self.stats.update();
-        for peer in self.peer_ids.ids.clone().iter() {
-            if peer.peer_num == self.peer_num {
+        for (peer_num, peer) in self.peer_ids.clone().iter() {
+            if *peer_num == self.peer_num {
                 continue;
             }
-            self.stats.set_requested(&peer.peer_num);
+            self.stats.set_requested(&peer_num);
             if self.net.is_established(peer.addr) {
                 self.send(Payload::Ping, peer.addr, packet_buffer);
             }
@@ -430,8 +430,8 @@ impl Peer {
             .encode_into(packet_buffer)
             .expect("Failed to encode broadcast packet");
         //let broadcast_data = payload.encode().expect("Failed to encode broadcast packet");
-        for peer in self.peer_ids.ids.iter() {
-            if peer.peer_num == self.peer_num {
+        for (peer_num, peer) in self.peer_ids.iter() {
+            if *peer_num == self.peer_num {
                 continue;
             }
             let peer_discovery_port = peer.addr.port() + 10;
@@ -534,7 +534,7 @@ impl Peer {
             &peer_id.addr
         );
         info!("[{}] Updating peer connection info.\n{}", self.log_id(), peer_id_msg);
-        self.peer_ids.set(&peer_id);
+        self.peer_ids.set(peer_id);
         self.next_reconnect_time = Instant::now(); // update peer connections asap
     }
 
@@ -596,9 +596,8 @@ impl Peer {
 
     /// Send clean command to all peers
     pub fn clean_all(&mut self, account: String, packet_buffer: &mut [u8]) {
-        let peer_ids = self.peer_ids.ids.clone();
-        for peer_id in peer_ids {
-            self.send(Payload::Clean(Clean::Do(account.clone())), peer_id.addr, packet_buffer);
+        for (_peer_num, peer) in self.peer_ids.clone().iter() {
+            self.send(Payload::Clean(Clean::Do(account.clone())), peer.addr, packet_buffer);
         }
     }
 
@@ -1044,15 +1043,8 @@ mod test {
         write("./test_peer_relay/sync0/test.txt", large_string)?;
 
         // give peers 0,2 wrong address to eachother.  They will try to communicate through peer 1
-        let wrong_addr: SocketAddr = "127.0.0.1:1000".parse().unwrap();
-        for pnum in 0..=2 {
-            if swarm.peers[0].peer_ids.ids[pnum].peer_num == String::from("2") {
-                swarm.peers[0].peer_ids.ids[pnum].addr = wrong_addr;
-            }
-            if swarm.peers[2].peer_ids.ids[pnum].peer_num == String::from("0") {
-                swarm.peers[2].peer_ids.ids[pnum].addr = wrong_addr;
-            }
-        }
+        swarm.peers[0].peer_ids.insert(Crypto::new(&String::from("2")).pub_hex());
+        swarm.peers[2].peer_ids.insert(Crypto::new(&String::from("0")).pub_hex());
 
         swarm.cycle(10);
         swarm.peers[0].process_upload(accnt("hunter2"));
