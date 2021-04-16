@@ -40,6 +40,12 @@
     - myCat.jpg
     - myDiary.txt
 
+#### Routing
+How do peers know eachother's IP and port?  What about NAT?
+- A DHT maps peer key to IP/port
+- Each peer also shares its connections to all connected peers for relaying
+- Currently only NAT traversal is relay, maybe stun/upnp/etc. in future
+
 #### Multithreading
 - local shard store is concurrent hash map so many threads/connections can access at once
 - checkout and staging happends in own thread
@@ -67,6 +73,7 @@ $ tc qdisc del dev lo root netem
 [ ] setup real relay peer on holtzner vps? 
 [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
  B
+[ ] make nonce
 [ ] make threaded socket class.  That will be about 45% speedup for transfers based on profiling
 [ ] output timings for staging, upload, downloading commands
 [ ] release with MIT?
