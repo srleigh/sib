@@ -257,6 +257,7 @@ impl LocalFS {
             file_tree_size: file_tree_json.len() as u64,
             uploading_peer: peer_num,
             signature: Vec::new(),
+            nonce: 1_u64,  // TODO real nonce?
         };
         shards.write_all(file_tree_hash, &file_tree_json.into(), 0);
         head

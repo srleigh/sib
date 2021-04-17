@@ -812,38 +812,34 @@ impl Peer {
     /// True when staging just finished.  Sends out verification
     /// to all peers.
     fn cycle_staging_finished(&mut self, packet_buffer: &mut [u8]) -> bool {
-        let mut peers_to_notify = self.accounts.recv_staging_finished_head();
-        if peers_to_notify.len() == 0 {
-            return false;
-        }
-        for (head, account_id, peers) in peers_to_notify.drain(..) {
-            for p in peers {
-                if p == self.peer_num {
-                    continue; // don't notify self
-                }
-                let addr = match self.peer_ids.get_address(&p) {
-                    Some(a) => a,
-                    None => {
-                        error!(
-                            "[{}] Tried to send notification to peer but could not find addr.",
-                            self.log_id()
-                        );
-                        continue;
-                    }
-                };
-                // send an account config update before every upload
-                if let Some(update) = self.accounts.get_update(&account_id) {
-                    let payload = Payload::AccountUpdate(update);
-                    self.send(payload, addr, packet_buffer);
-                }
-                trace!("[{}] Sending new head to {}", self.log_id(), p[0..4].to_string());
-                let payload = Payload::Head(head.clone());
-                self.send(payload, addr, packet_buffer);
+        let peers_to_notify = match self.accounts.recv_staging_finished_head(){
+            Some(p) => p,
+            None => { return false;}
+        };
+        let (head, account_id, account_update, peers) = peers_to_notify;
+        for p in peers {
+            if p == self.peer_num {
+                continue; // don't notify self
             }
-            info!("[{}] Staging finished.  Notification sent to peers.", self.log_id());
-            self.verify_init(account_id, true, packet_buffer);
+            let addr = match self.peer_ids.get_address(&p) {
+                Some(a) => a,
+                None => {
+                    error!(
+                        "[{}] Tried to send notification to peer but could not find addr.",
+                        self.log_id()
+                    );
+                    continue;
+                }
+            };
+            let payload = Payload::AccountUpdate(account_update.clone());
+            self.send(payload, addr, packet_buffer);
+            trace!("[{}] Sending new head to {}", self.log_id(), p[0..4].to_string());
+            let payload = Payload::Head(head.clone());
+            self.send(payload, addr, packet_buffer);
         }
-        return true;
+        info!("[{}] Staging finished.  Notification sent to peers.", self.log_id());
+        self.verify_init(account_id, true, packet_buffer);
+        true
     }
 
     /// Begins the upload process

@@ -15,14 +15,21 @@ pub trait Signed {
     /// signature to empty so we don't sign a different signature.
     fn msg(&self) -> Vec<u8>;
 
+    /// Set signature
     fn set_sig(&mut self, sig: Vec<u8>);
 
-    /// Signature
+    /// Get signature
     fn sig(&self) -> &[u8];
+
+    /// Get nonce for this payload
+    fn nonce(&self) -> u64;
 
     /// Account must be public key in hex format
     fn account(&self) -> String;
 
+    /// Sign a payload msg with given key
+    ///
+    /// Sets payload signature
     fn sign(&mut self, crypto: &Crypto) {
         let msg = self.msg();
         assert_eq!(self.account(), crypto.pub_hex());
@@ -98,6 +105,7 @@ pub struct AccountUpdate {
     pub account: AccountKey,
     pub config: AccountConfig,
     pub signature: Vec<u8>,
+    pub nonce: u64,
 }
 
 impl Signed for AccountUpdate {
@@ -114,6 +122,10 @@ impl Signed for AccountUpdate {
 
     fn sig(&self) -> &[u8] {
         &self.signature[..]
+    }
+
+    fn nonce(&self) -> u64 {
+        self.nonce
     }
 
     fn account(&self) -> String {
@@ -152,6 +164,7 @@ pub struct Head {
     pub file_tree_size: u64,
     pub uploading_peer: String,
     pub signature: Vec<u8>,
+    pub nonce: u64,
 }
 
 impl Signed for Head {
@@ -168,6 +181,10 @@ impl Signed for Head {
 
     fn sig(&self) -> &[u8] {
         &self.signature[..]
+    }
+
+    fn nonce(&self) -> u64 {
+        self.nonce
     }
 
     fn account(&self) -> String {
@@ -317,12 +334,14 @@ mod test {
         let file_tree_size = 1;
         let uploading_peer = String::from("1");
         let signature = [1, 2, 3].to_vec();
+        let nonce = 1_u64;
         let mut head = Head {
             account,
             file_tree_hash,
             file_tree_size,
             uploading_peer,
             signature,
+            nonce,
         };
         assert!(!head.verify());
         head.sign(&crypto);

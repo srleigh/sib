@@ -33,6 +33,8 @@ pub struct AccountConfig {
     pub storage: Vec<PeerShardAssignment>,
     /// Public key of owner of account stored as hex
     public_key: PeerKey,
+    /// Nonce for all account actions to prevent replay attacks
+    nonce: u64,
 }
 
 /// Which peer shall store which shards
@@ -136,33 +138,6 @@ impl Accounts {
                 update.account
             );
         }
-    }
-
-    pub fn get_update(&self, account_key: &AccountKey) -> Option<AccountUpdate> {
-        if let Some(account) = self.accounts.get(account_key) {
-            let config = account.get_config();
-            let mut update = AccountUpdate {
-                account: account_key.clone(),
-                config,
-                signature: Vec::new(),
-            };
-            if let Some(ref master_key) = account.master_key {
-                update.sign(master_key);
-                return Some(update);
-            } else {
-                warn!(
-                    "Account does not have authority to sign account updates.\nAccount: {}",
-                    account_key
-                );
-                return None;
-            }
-        } else {
-            warn!(
-                "Tried to get account update, but account does not exist.  Ignoring.\nAccount: {}",
-                account_key
-            );
-        }
-        None
     }
 
     pub fn remove_account(&mut self, account: String) {
@@ -282,25 +257,31 @@ impl Accounts {
     }
 
     /// If staging has just finished return the signed head, account and peers to notify
-    pub fn recv_staging_finished_head(&mut self) -> Vec<(Head, AccountKey, Vec<PeerKey>)> {
-        let mut out = Vec::new();
+    pub fn recv_staging_finished_head(&mut self) -> Option<(Head, AccountKey, AccountUpdate, Vec<PeerKey>)> {
         for (account_id, account) in self.accounts.iter_mut() {
-            if let Some(mut head) = account.local_fs.recv_staging_finished_head() {
-                if let Some(ref master_key) = account.master_key {
-                    head.sign(master_key);
-                    let mut peers: Vec<PeerKey> = Vec::new();
-                    for shard_assignments in account.config.storage.iter() {
-                        let peer = shard_assignments.peer_num.clone();
-                        peers.push(peer);
-                    }
-                    out.push((head.clone(), account_id.clone(), peers));
-                } else {
+            let mut head = match account.local_fs.recv_staging_finished_head() {
+                Some(h) => h,
+                None => {continue},
+            };
+            let mut account_update = account.create_account_update();
+            head.nonce = account.next_nonce();
+            let master_key = match &(account.master_key) {
+                Some(k) => k,
+                None => {
                     error!("Tried to sign head, but no master key for account {:?}", account_id);
-                    assert!(false);
-                }
+                    return None;
+                },
+            };
+            account_update.sign(master_key);
+            head.sign(master_key);
+            let mut peers: Vec<PeerKey> = Vec::new();
+            for shard_assignments in account.config.storage.iter() {
+                let peer = shard_assignments.peer_num.clone();
+                peers.push(peer);
             }
+            return Some((head, account_id.clone(), account_update, peers));
         }
-        out
+        None
     }
 
     pub fn set_master_key(&mut self, account_id: &str, password: &str) {
@@ -447,6 +428,18 @@ impl Account {
             verification: Account::empty_verification(),
             my_shards_cache: Vec::new(),
             congested_shards_cache: Vec::new(),
+        }
+    }
+
+    /// Create an AccountUpdate payload from current state
+    pub fn create_account_update(&mut self) -> AccountUpdate {
+        let mut config_no_nonce = self.config.clone();
+        config_no_nonce.nonce = 0_64;
+        AccountUpdate {
+            account: self.config.public_key.clone(),
+            config: config_no_nonce,
+            signature: Vec::new(),
+            nonce: self.next_nonce(),
         }
     }
 
@@ -728,6 +721,22 @@ impl Account {
     pub fn get_config(&self) -> AccountConfig {
         self.config.clone()
     }
+
+    /// Get next nonce to use
+    ///
+    /// Increments nonce, so safe to call repeatedly
+    pub fn next_nonce(&mut self) -> u64 {
+        self.config.nonce += 1;
+        self.config.nonce
+    }
+
+    pub fn set_nonce(&mut self, nonce: u64) {
+        self.config.nonce = nonce;
+    }
+
+    pub fn verify_nonce(&self, nonce: u64) -> bool {
+        return nonce > self.config.nonce;
+    }
 }
 
 impl AccountConfig {
@@ -735,6 +744,7 @@ impl AccountConfig {
         AccountConfig {
             storage: Vec::new(),
             public_key: String::new(),
+            nonce: 0,
         }
     }
 
@@ -745,15 +755,17 @@ impl AccountConfig {
 
     /// Creates emtpy config if config files doesn't exist
     pub fn load(account_path: &Path) -> AccountConfig {
-        use serde::Deserialize;
-        let config_path = Path::new(account_path).join("config.json");
-        if config_path.exists() {
-            let json_str = std::fs::read_to_string(config_path.clone())
-                .expect(&format!("Could not open config.json file: {:?}", config_path));
-            let config: AccountConfig = serde_json::from_str(&json_str).expect("Could not parse config.json file");
-            return config;
-        } else {
+        let path = Path::new(account_path).join("config.json");
+        if !path.exists() {
+            info!("Couldn't find account config, using default");
             return AccountConfig::new();
+        }
+        match crate::util::read_from_json(&path){
+            Ok(c) => c,
+            Err(e) => {
+                error!("Couldn't load account config, using default\nError: {:?}", e);
+                AccountConfig::new()
+            }
         }
     }
 }
