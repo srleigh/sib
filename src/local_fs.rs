@@ -188,8 +188,8 @@ impl LocalFS {
         // Hash all files in source folder and remove duplicates
         let mut all_hashes_no_dupe: HashMap<String, Vec<PathBuf>> = HashMap::new();
         let mut hashes_size: Vec<(u64, String)> = Vec::new();
-        let mut path_hash_size = LocalFS::hash_size_all_files(&sync_path, &sib_path);
-        for (path, hash, size) in path_hash_size.drain(..) {
+        let path_hash_size = LocalFS::hash_size_all_files(&sync_path, &sib_path);
+        for (path, hash, size) in path_hash_size {
             if let Some(paths) = all_hashes_no_dupe.get_mut(&hash) {
                 paths.push(path);
             } else {
