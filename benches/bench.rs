@@ -1,9 +1,9 @@
-use bsk;
-use bsk::crypto::*;
-use bsk::payloads::*;
-use bsk::swarm::*;
-use bsk::tune::*;
-use bsk::util::*;
+use bkt;
+use bkt::crypto::*;
+use bkt::payloads::*;
+use bkt::swarm::*;
+use bkt::tune::*;
+use bkt::util::*;
 use criterion::*;
 use std::fs::*;
 use std::net::*;

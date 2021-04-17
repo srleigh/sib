@@ -159,7 +159,7 @@ impl LocalFS {
             .par_drain(..)
             .filter_map(|p| match File::open(&p) {
                 Ok(mut f) => {
-                    let hash = crate::util::sha256_file(&f);
+                    let hash = crate::util::hash_file(&f);
                     let size = f.seek(SeekFrom::End(0)).unwrap();
                     Some((p, hash, size))
                 }
@@ -236,7 +236,7 @@ impl LocalFS {
             }
             let mut size_paths = FileSizePaths::new();
             size_paths.encrypt(&key, size_paths_dat);
-            let hash = crate::util::sha256_strings(&hashes);
+            let hash = crate::util::hash_strings(&hashes);
             let entry = BlobEntry {
                 shards: shard_hashes,
                 size_paths,
@@ -249,7 +249,7 @@ impl LocalFS {
 
         // Write file tree to own shard
         let file_tree_json = file_tree.encode();
-        let file_tree_hash = crate::util::sha256_hash(&file_tree_json.as_bytes());
+        let file_tree_hash = crate::util::hash_slice(&file_tree_json.as_bytes());
         let account: String = account_path.file_name().unwrap().to_str().unwrap().parse().unwrap();
         let head = Head {
             account,

@@ -188,7 +188,7 @@ impl Shard {
         f.seek(SeekFrom::Start(0)).expect("Seek error");
         if let Some(fname) = self.path.file_name() {
             let filename_hash: ShardHash = fname.to_string_lossy().to_string();
-            let content_hash = crate::util::sha256_file(f);
+            let content_hash = crate::util::hash_file(f);
             if content_hash == filename_hash {
                 self.chunker.set_hash_verified();
                 return true;
@@ -290,7 +290,7 @@ impl Shards {
             .enumerate()
             .map(|(idx, mut f)| {
                 f.seek(SeekFrom::Start(0)).expect("Seek error");
-                let hash = crate::util::sha256_file(&f);
+                let hash = crate::util::hash_file(&f);
                 drop(f);
                 self.delete(&hash);
                 let store_path = Path::new(&self.account_path).join("store/").join(hash.clone());
@@ -382,11 +382,11 @@ impl Shards {
             offset_from_start += size;
             Shards::checkout_decrypt(key, &mut file_out, &mut file_temp);
             Shards::checkout_decompress(&mut file_temp, &mut file_out);
-            file_hashes.push(crate::util::sha256_file(&file_out));
+            file_hashes.push(crate::util::hash_file(&file_out));
             drop(file_out);
             self.checkout_copy_to_outpaths(&path_out, out_paths, &hash);
         }
-        let blob_hash = crate::util::sha256_strings(&file_hashes);
+        let blob_hash = crate::util::hash_strings(&file_hashes);
         assert!(blob_hash == hash);
     }
 
@@ -719,10 +719,10 @@ mod test {
         pub fn checkout_compare(&mut self, f_size: usize, shard_hashes: Vec<ShardHash>) {
             let mut out_paths: Vec<PathBuf> = Vec::new();
             out_paths.push(PathBuf::from("test.txt"));
-            let hash = sha256_file(&File::open(&self.p_in).unwrap());
+            let hash = hash_file(&File::open(&self.p_in).unwrap());
             let mut hash_vec: Vec<String> = Vec::new();
             hash_vec.push(hash);
-            let hash = sha256_strings(&hash_vec);
+            let hash = hash_strings(&hash_vec);
             remove_file(&self.p_in).unwrap();
 
             let mut size_paths: Vec<(u64, Vec<PathBuf>)> = Vec::new();
@@ -802,12 +802,12 @@ mod test {
         out_paths.push(PathBuf::from("test.txt"));
         let mut out_paths2: Vec<PathBuf> = Vec::new();
         out_paths2.push(PathBuf::from("test2.txt"));
-        let hash = sha256_file(&File::open(&base.p_in).unwrap());
-        let hash2 = sha256_file(&File::open(&p_in2).unwrap());
+        let hash = hash_file(&File::open(&base.p_in).unwrap());
+        let hash2 = hash_file(&File::open(&p_in2).unwrap());
         let mut hashes: Vec<String> = Vec::new();
         hashes.push(hash);
         hashes.push(hash2);
-        let blob_hash = sha256_strings(&hashes);
+        let blob_hash = hash_strings(&hashes);
         remove_file(&base.p_in).unwrap();
 
         let mut size_paths: Vec<(u64, Vec<PathBuf>)> = Vec::new();

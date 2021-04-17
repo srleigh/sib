@@ -1,9 +1,9 @@
-use bsk::accounts::Account;
-use bsk::cli::{Cli, VerifyInfo};
-use bsk::crypto::Crypto;
-use bsk::peer::Peer;
-use bsk::dht::Dht;
-use bsk::util::{read_from_json, setup_logger, write_random_file};
+use bkt::accounts::Account;
+use bkt::cli::{Cli, VerifyInfo};
+use bkt::crypto::Crypto;
+use bkt::peer::Peer;
+use bkt::dht::Dht;
+use bkt::util::{read_from_json, setup_logger, write_random_file};
 use clap::App;
 use log::{info, warn};
 use std::net::SocketAddr;
@@ -17,9 +17,9 @@ fn main() {
             "\nBasketly CLI has two main modes: Command, Server
 
 ## Basic Setup
-    1. Create new account. eg. $ bsk --account --pwd BatteryHorseStaple
+    1. Create new account. eg. $ bkt --account --pwd BatteryHorseStaple
          Record the AccountKey
-    2. Create new peer. eg. $ bsk --server --port 12121 --pwd BatteryHorseStaple
+    2. Create new peer. eg. $ bkt --server --port 12121 --pwd BatteryHorseStaple
          Observe your new PeerKey in terminal (scroll up, or restart server if you missed it)
     3. Close server
     4. Get PeerKey, IP, port from peers you want to share with
@@ -29,17 +29,17 @@ fn main() {
     7. Create this folder for all peers you want to share with .sib/YourAccountKey/
     8. Restart server as in step 2
     9. Add files to your sync folder
-   10. Upload files to peers: $ bsk --port 12121 --upload
-   11. Download files back from peers: $ bsk --port 12121 --download
+   10. Upload files to peers: $ bkt --port 12121 --upload
+   11. Download files back from peers: $ bkt --port 12121 --download
 
 ## Commands
    Sends commands to a Basketly server
-   Send upload command: $ bsk --port 8888 --upload
-   Send verify command: $ bsk --port 8888 --verify
+   Send upload command: $ bkt --port 8888 --upload
+   Send verify command: $ bkt --port 8888 --verify
    See help for more commands
 
 ## Server: Starts a Basketly server
-   Start basic server: $ bsk --server --pwd 0",
+   Start basic server: $ bkt --server --pwd 0",
         )
         .arg("-s, --server 'Start server'")
         .arg("-p, --port=[PORT] 'Peer port'")
@@ -151,8 +151,8 @@ fn playground(num_peers: u8) {
     write_random_file(med_file, 10_000.0);
     let large_file = Path::new(&cwd).join("l.txt");
     write_random_file(large_file, 100_000.0);
-    info!("Run server: $ cd sync0 && bsk --server --pwd 0");
-    info!("Run server: $ cd sync1 && bsk --server --pwd 1");
+    info!("Run server: $ cd sync0 && bkt --server --pwd 0");
+    info!("Run server: $ cd sync1 && bkt --server --pwd 1");
 }
 
 /// Determine which peer address to use

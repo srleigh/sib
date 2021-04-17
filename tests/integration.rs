@@ -1,10 +1,10 @@
-use bsk::accounts::*;
-use bsk::cli::{Cli, VerifyInfo};
-use bsk::crypto::*;
-use bsk::payloads::*;
-use bsk::peer::*;
-use bsk::dht::Dht;
-use bsk::util::*;
+use bkt::accounts::*;
+use bkt::cli::{Cli, VerifyInfo};
+use bkt::crypto::*;
+use bkt::payloads::*;
+use bkt::peer::*;
+use bkt::dht::Dht;
+use bkt::util::*;
 use log::*;
 use std::error::Error;
 use std::fs::*;
