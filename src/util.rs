@@ -2,6 +2,7 @@ use data_encoding::BASE32_NOPAD;
 use log::error;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use blake2::Blake2b;
 use std::convert::TryInto;
 use std::fs::{create_dir_all, read_dir, write, File};
 use std::io::{BufReader, Error, ErrorKind, Read, Seek, SeekFrom, Write};
@@ -73,7 +74,7 @@ pub fn read_from_json<Obj: serde::de::DeserializeOwned>(path: &Path) -> std::io:
 /// Compute a sha256 digest of a file
 ///
 /// Very low RAM usage because file is streamed
-pub fn sha256_file(file: &File) -> String {
+pub fn sha256_file1(file: &File) -> String {
     let mut input = BufReader::new(file);
     let mut hasher = Sha256::new();
     let mut buf = [0_u8; 1024];
@@ -88,20 +89,54 @@ pub fn sha256_file(file: &File) -> String {
     BASE32_NOPAD.encode(&result_arr)
 }
 
-pub fn sha256_hash(data: &[u8]) -> String {
+/// Compute a sha256 digest of a file
+///
+/// Very low RAM usage because file is streamed
+pub fn sha256_file(file: &File) -> String {
+    let mut input = BufReader::new(file);
+    let mut hasher = Blake2b::new();
+    let mut buf = [0_u8; 1024];
+    loop {
+        let bytes_read = input.read(&mut buf).unwrap();
+        if bytes_read == 0 {
+            break;
+        }
+        hasher.update(&buf[0..bytes_read]);
+    }
+    let result_arr = hasher.finalize();
+    BASE32_NOPAD.encode(&result_arr[..])
+}
+
+pub fn sha256_hash1(data: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(data);
     let result_arr: [u8; 32] = hasher.finalize().try_into().expect("Could not compute file hash");
     BASE32_NOPAD.encode(&result_arr)
 }
 
-pub fn sha256_strings(strs: &Vec<String>) -> String {
+pub fn sha256_hash(data: &[u8]) -> String {
+    let mut hasher = Blake2b::new();
+    hasher.update(data);
+    let result_arr = hasher.finalize();
+    BASE32_NOPAD.encode(&result_arr[..])
+}
+
+pub fn sha256_strings1(strs: &Vec<String>) -> String {
     let mut hasher = Sha256::new();
     for s in strs {
         hasher.update(s);
     }
     let result_arr: [u8; 32] = hasher.finalize().try_into().expect("Could not compute file hash");
     BASE32_NOPAD.encode(&result_arr)
+}
+
+pub fn sha256_strings(strs: &Vec<String>) -> String {
+    let mut hasher = Blake2b::new();
+    for s in strs {
+        hasher.update(s);
+    }
+    let result_arr = hasher.finalize();
+    BASE32_NOPAD.encode(&result_arr[..])
 }
 
 /// Convert and string to a vector of bool

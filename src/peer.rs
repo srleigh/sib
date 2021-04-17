@@ -449,7 +449,7 @@ impl Peer {
         }
     }
 
-    fn cycle_dht(&mut self, now: &Instant, packet_buffer: &mut [u8]) {
+    fn cycle_dht(&mut self, now: &Instant, _packet_buffer: &mut [u8]) {
         if self.next_dht_update_time > *now {
             return;
         }
