@@ -3,7 +3,6 @@ use crate::crypto::Crypto;
 use crate::tune::{CHUNK_SIZE, PACKET_BUFFER_LEN};
 use crate::util::{AccountKey, PeerKey, ShardHash};
 use arrayvec::ArrayVec;
-use data_encoding::BASE32;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
@@ -32,8 +31,7 @@ pub trait Signed {
     }
 
     fn verify(&self) -> bool {
-        //let pub_key = hex::decode(self.account()).expect("Failed to extract public key from account number");
-        let pub_key = BASE32
+        let pub_key = data_encoding::BASE32_NOPAD
             .decode(&self.account().as_bytes())
             .expect("Failed to extract public key from account number");
         let msg = self.msg();

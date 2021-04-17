@@ -1,7 +1,7 @@
 use crate::crypto::Crypto;
 use crate::payloads::PeerId;
 use crate::util::PeerKey;
-use data_encoding::BASE32;
+use data_encoding::BASE32_NOPAD;
 use log::{debug, error, info, trace, warn};
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -10,8 +10,8 @@ use std::time::{Duration, SystemTime};
 
 /// Xor distance between two keys
 fn dist_xor(key1: &PeerKey, key2: &PeerKey) -> u32 {
-    let b1 = BASE32.decode(&key1.as_bytes()).unwrap();
-    let b2 = BASE32.decode(&key2.as_bytes()).unwrap();
+    let b1 = BASE32_NOPAD.decode(&key1.as_bytes()).unwrap();
+    let b2 = BASE32_NOPAD.decode(&key2.as_bytes()).unwrap();
     if b1.len() != b2.len() {
         return u32::MAX;
     }
@@ -30,11 +30,11 @@ fn dist_xor(key1: &PeerKey, key2: &PeerKey) -> u32 {
 fn flip_random_bit(key: &mut PeerKey) {
     use rand::Rng;
     let mut rng = rand::thread_rng();
-    let mut k = BASE32.decode(&key.as_bytes()).unwrap();
+    let mut k = BASE32_NOPAD.decode(&key.as_bytes()).unwrap();
     let byte = rng.gen_range(0..k.len());
     let bit = rng.gen_range(0..8);
     k[byte] ^= 1_u8 << bit;
-    *key = BASE32.encode(&k);
+    *key = BASE32_NOPAD.encode(&k);
 }
 
 /// Store this many of the closest neighbours
@@ -289,21 +289,21 @@ mod test {
     #[test]
     fn dist_test() -> Result<(), Box<dyn Error>> {
         init_logger();
-        let key1 = BASE32.encode(&[1, 2, 3]);
+        let key1 = BASE32_NOPAD.encode(&[1, 2, 3]);
         let key2 = key1.clone();
         assert_eq!(dist_xor(&key1, &key2), 0_u32);
 
-        let key1 = BASE32.encode(&[1, 2, 3]);
-        let key2 = BASE32.encode(&[1, 2, 2]);
+        let key1 = BASE32_NOPAD.encode(&[1, 2, 3]);
+        let key2 = BASE32_NOPAD.encode(&[1, 2, 2]);
         assert_eq!(dist_xor(&key1, &key2), 1_u32);
 
-        let key1 = BASE32.encode(&[1, 2, 3, 4, 5, 6, 7, 8, 9, 0]);
-        let key2 = BASE32.encode(&[2, 3, 3, 4, 5, 6, 7, 8, 9, 0]);
-        let key3 = BASE32.encode(&[12, 13, 13, 14, 15, 16, 17, 18, 19, 10]);
+        let key1 = BASE32_NOPAD.encode(&[1, 2, 3, 4, 5, 6, 7, 8, 9, 0]);
+        let key2 = BASE32_NOPAD.encode(&[2, 3, 3, 4, 5, 6, 7, 8, 9, 0]);
+        let key3 = BASE32_NOPAD.encode(&[12, 13, 13, 14, 15, 16, 17, 18, 19, 10]);
         assert!(dist_xor(&key2, &key3) > dist_xor(&key1, &key2));
         assert_eq!(dist_xor(&key2, &key3), dist_xor(&key3, &key2));
 
-        let mut key1 = BASE32.encode(&[1, 2, 3]);
+        let mut key1 = BASE32_NOPAD.encode(&[1, 2, 3]);
         let key2 = key1.clone();
         flip_random_bit(&mut key1);
         assert_eq!(dist_xor(&key1, &key2), 1_u32);

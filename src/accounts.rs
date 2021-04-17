@@ -692,7 +692,7 @@ impl Account {
     }
 
     pub fn verify(&self, message: &[u8], sig: &[u8]) -> bool {
-        let raw_key = data_encoding::BASE32
+        let raw_key = data_encoding::BASE32_NOPAD
             .decode(&self.config.public_key.as_bytes())
             .unwrap();
         Crypto::verify(&raw_key, message, sig)

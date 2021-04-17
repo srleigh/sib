@@ -1,4 +1,4 @@
-use data_encoding::BASE32;
+use data_encoding::BASE32_NOPAD;
 use log::error;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -82,14 +82,14 @@ pub fn sha256_file(file: &File) -> String {
         hasher.update(&buf[0..bytes_read]);
     }
     let result_arr: [u8; 32] = hasher.finalize().try_into().expect("Could not compute file hash");
-    BASE32.encode(&result_arr)
+    BASE32_NOPAD.encode(&result_arr)
 }
 
 pub fn sha256_hash(data: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(data);
     let result_arr: [u8; 32] = hasher.finalize().try_into().expect("Could not compute file hash");
-    BASE32.encode(&result_arr)
+    BASE32_NOPAD.encode(&result_arr)
 }
 
 pub fn sha256_strings(strs: &Vec<String>) -> String {
@@ -98,7 +98,7 @@ pub fn sha256_strings(strs: &Vec<String>) -> String {
         hasher.update(s);
     }
     let result_arr: [u8; 32] = hasher.finalize().try_into().expect("Could not compute file hash");
-    BASE32.encode(&result_arr)
+    BASE32_NOPAD.encode(&result_arr)
 }
 
 /// Convert and string to a vector of bool

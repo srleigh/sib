@@ -1,4 +1,4 @@
-use data_encoding::BASE32;
+use data_encoding::BASE32_NOPAD;
 use log::{debug, error, info, trace, warn};
 use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, CHACHA20_POLY1305};
 use ring::pbkdf2::{derive, PBKDF2_HMAC_SHA256};
@@ -148,19 +148,19 @@ impl Crypto {
     }
 
     pub fn pub_hex(&self) -> String {
-        BASE32.encode(&self.raw_public_key())
+        BASE32_NOPAD.encode(&self.raw_public_key())
     }
 
     pub fn save(&self, account_path: &Path) {
         let seed_path = Path::new(account_path).join("seed.json");
-        let seed_string = BASE32.encode(&self.seed);
+        let seed_string = BASE32_NOPAD.encode(&self.seed);
         let _ = crate::util::write_to_json(&seed_string, &seed_path);
     }
 
     pub fn load(account_path: &Path) -> Crypto {
         let seed_path = Path::new(account_path).join("seed.json");
         let seed_string: String = crate::util::read_from_json(&seed_path).unwrap();
-        let seed_vec: Vec<u8> = BASE32.decode(&seed_string.as_bytes()).unwrap();
+        let seed_vec: Vec<u8> = BASE32_NOPAD.decode(&seed_string.as_bytes()).unwrap();
         assert!(seed_vec.len() == 32);
         let mut seed = [0_u8; 32];
         for (idx, val) in seed_vec.iter().enumerate() {
