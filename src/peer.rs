@@ -455,6 +455,8 @@ impl Peer {
         }
         debug!("[{}] Cycle DHT", self.peer_num[0..4].to_string());
         self.next_dht_update_time  = *now + Duration::new(5, 0);
+
+        // TODO send next dht query
     }
 
     /// Route new packets for processing
