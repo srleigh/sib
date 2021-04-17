@@ -119,6 +119,8 @@ impl Dht {
     }
 
     /// Randomly remove neighbours until fits within MAX_NEIGHBOURS
+    ///
+    /// Don't remove very close neighbours to self
     pub fn prune(&mut self) {
         use rand::Rng;
         if self.neighbours.len() <= MAX_NEIGHBOURS + 100 {
@@ -135,32 +137,42 @@ impl Dht {
         }
     }
 
-    /// Find closest neighour to given key and add to neighbours
+    /// When building or updating DHT get the next key to query
     ///
-    /// This function returns that key to look for.  Does random walks from self.key for varying
-    /// distances up to MAX_QUERY_FLIPS (in xor distance).
-    pub fn next_query(&mut self) -> PeerKey {
-        let mut k = self.key.clone();
-        for _ in 0..self.query_flips {
-            flip_random_bit(&mut k);
+    /// Does random walks from self.key for varying distances 
+    /// up to MAX_QUERY_FLIPS (in xor distance).
+    /// Return (query key, Peer to send query to)
+    pub fn next_query(&mut self) -> (PeerKey, PeerId) {
+        loop {
+            let mut k = self.key.clone();
+            for _ in 0..self.query_flips {
+                flip_random_bit(&mut k);
+            }
+            self.query_flips += 1;
+            if self.query_flips > MAX_QUERY_FLIPS {
+                self.query_flips = 1;
+            }
+            let closest = self.get_n_closest(1, &k);
+            if closest[0].peer_num != self.key {  // don't query ourselves
+                return (k, closest[0].clone());
+            }
         }
-        self.query_flips += 1;
-        if self.query_flips > MAX_QUERY_FLIPS {
-            self.query_flips = 1;
-        }
-        k
     }
 
     /// Get N closest peers to given key
     ///
     /// May return less than N peers if fewer then that are known.
     /// Does not return self key.
-    pub fn get_n_closest(&mut self, n: usize, key: &PeerKey) -> Vec<(PeerKey, DhtVal)> {
+    pub fn get_n_closest(&mut self, n: usize, key: &PeerKey) -> Vec<PeerId> {
         self.sort(key);
-        let mut closest: Vec<(PeerKey, DhtVal)> = Vec::new();
+        let mut closest: Vec<PeerId> = Vec::new();
         for i in 0..n {
             if self.neighbours.len() > i {
-                closest.push(self.neighbours[i].clone());
+                let peer_id = PeerId{
+                    peer_num: self.neighbours[i].0.clone(),
+                    addr: self.neighbours[i].1.addr.clone(),
+                };
+                closest.push(peer_id);
             }
         }
         closest

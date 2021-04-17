@@ -61,6 +61,7 @@ pub enum Payload {
     Relay(Relay),
     Connections(Connections),
     AccountUpdate(AccountUpdate),
+    DhtUpdate(DhtUpdate),
 }
 
 pub fn payload_to_str(payload: &Payload) -> String {
@@ -81,7 +82,16 @@ pub fn payload_to_str(payload: &Payload) -> String {
         Payload::Relay(_) => String::from("Relay"),
         Payload::Connections(_) => String::from("Connections"),
         Payload::AccountUpdate(_) => String::from("AccountUpdate"),
+        Payload::DhtUpdate(_) => String::from("DhtUpdate"),
     }
+}
+
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub enum DhtUpdate {
+    /// Ask for nearest keys
+    Query(PeerKey),
+    /// List of PeerIds nearest to given one
+    Response(Vec<PeerId>),
 }
 
 /// New configuration for an account

@@ -42,6 +42,7 @@ pub struct Peer {
     next_reconnect_time: Instant,          // Next time to try reconnecting to unconnected peers
     next_exit_time: Instant,               // Next time to stop cycling and exit
     next_congestion_time: Instant,         // Next time to reduce congestion packet counts
+    next_dht_update_time: Instant,         // Next time to update DHT
     // All peers and all of their active connections (to other peers).  Used for relaying.
     // Key:           Peer we can contact
     // i32:           Timeout.  When reaches 0 we should consider data to be expired.
@@ -83,6 +84,7 @@ impl Peer {
             next_reconnect_time: Instant::now() + Duration::new(5, 0),
             next_exit_time: Instant::now() + Duration::new(60 * 60 * 24 * 365 * 100, 0), // exit in 100 years
             next_congestion_time: Instant::now() + Duration::new(6, 0),
+            next_dht_update_time: Instant::now() + Duration::new(3, 0),
             peer_connections: HashMap::new(),
             in_flight_chunk_requests: HashMap::new(),
             term: NonBlockingTerm::new(),
@@ -293,6 +295,7 @@ impl Peer {
         self.cycle_forward_connections(&now, packet_buffer);
         self.cycle_reconnect(&now);
         self.cycle_discovery(&now, packet_buffer);
+        self.cycle_dht(&now, packet_buffer);
         self.cycle_keep_alive(&now, packet_buffer);
         self.cycle_uptime_measure(&now, packet_buffer);
         self.cycle_status(&now);
@@ -429,7 +432,6 @@ impl Peer {
         let size = payload
             .encode_into(packet_buffer)
             .expect("Failed to encode broadcast packet");
-        //let broadcast_data = payload.encode().expect("Failed to encode broadcast packet");
         for (peer_num, peer) in self.peer_ids.iter() {
             if *peer_num == self.peer_num {
                 continue;
@@ -445,6 +447,14 @@ impl Peer {
                 );
             }
         }
+    }
+
+    fn cycle_dht(&mut self, now: &Instant, packet_buffer: &mut [u8]) {
+        if self.next_dht_update_time > *now {
+            return;
+        }
+        debug!("[{}] Cycle DHT", self.peer_num[0..4].to_string());
+        self.next_dht_update_time  = *now + Duration::new(5, 0);
     }
 
     /// Route new packets for processing
@@ -509,6 +519,24 @@ impl Peer {
                 }
                 Payload::AccountUpdate(a) => {
                     self.process_account_update(a);
+                }
+                Payload::DhtUpdate(u) => {
+                    self.process_dht_update(u, addr, packet_buffer);
+                }
+            }
+        }
+    }
+
+    fn process_dht_update(&mut self, update: DhtUpdate, addr: SocketAddr, packet_buffer: &mut [u8]) {
+        match update {
+            DhtUpdate::Query(peer_key) => {
+                let response = DhtUpdate::Response(self.peer_ids.get_n_closest(10, &peer_key));
+                let payload = Payload::DhtUpdate(response);
+                self.send(payload, addr, packet_buffer);
+            }
+            DhtUpdate::Response(peer_id_vec) => {
+                for pid in peer_id_vec {
+                    self.peer_ids.set(pid);
                 }
             }
         }
