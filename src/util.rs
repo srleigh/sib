@@ -12,6 +12,9 @@ pub fn none_addr() -> SocketAddr {
     SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0)
 }
 
+/// Create socket address from string
+///
+/// Eg. addr("127.0.0.1:123")
 pub fn addr(a: &str) -> SocketAddr {
     a.parse().unwrap()
 }
