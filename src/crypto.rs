@@ -6,7 +6,20 @@ use ring::signature::KeyPair;
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::Path;
-use crate::tune::{TAG_LEN, NONCE_LEN, ENCRYPTED_BLOCK_SIZE, MAX_ENCRYPTION_BYTES};
+
+/// Encryption tag length
+const TAG_LEN: usize = 16;
+
+/// Encryption nonce length
+const NONCE_LEN: usize = 12;
+
+/// Maximum size of encrypted block of data
+const ENCRYPTED_BLOCK_SIZE: usize = 1024 * 32;
+
+/// Max amount of data to encrypt at once.
+/// RAM usage during encryption/decryption will be about this many bytes.
+const MAX_ENCRYPTION_BYTES: usize = ENCRYPTED_BLOCK_SIZE - TAG_LEN - NONCE_LEN;
+
 
 /// Maintains two keys
 ///
@@ -37,6 +50,11 @@ impl Crypto {
             signing_key_pair,
             seed,
         }
+    }
+
+    /// How many nonces will be required to encrypt a file of this size
+    pub fn nonces_required(size: u64) -> u64 {
+        size % (MAX_ENCRYPTION_BYTES as u64)
     }
 
     /// Must append returned tag and nonce to end of data for decryption

@@ -216,7 +216,7 @@ impl LocalFS {
                     }
                 };
                 tot_size += size;
-                required_nonces += size % (crate::tune::MAX_ENCRYPTION_BYTES as u64);
+                required_nonces += crate::crypto::Crypto::nonces_required(size);
                 let paths = all_hashes_no_dupe.remove(&hash).unwrap();
                 in_paths.push(paths[0].clone());
                 hashes.push(hash);

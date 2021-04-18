@@ -41,23 +41,3 @@ pub const MAX_ENCODING_SHARD_SIZE: usize = 1024 * 8;
 /// Max bytes of a file to encode/decode at once (to save RAM).
 pub const MAX_ENCODING_SECTION_SIZE: usize = MAX_ENCODING_SHARD_SIZE * DATA_SHARDS;
 
-
-
-/// Encryption
-/// ----------
-
-/// Encryption tag length
-/// Not really tunabled because fixed by encryption algorithm, but other tunable params depend it
-pub const TAG_LEN: usize = 16;
-
-/// Encryption nonce length
-/// Not really tunabled because fixed by encryption algorithm, but other tunable params depend it
-pub const NONCE_LEN: usize = 12;
-
-/// Maximum size of encrypted block of data
-pub const ENCRYPTED_BLOCK_SIZE: usize = 1024 * 32;
-
-/// Max amount of data to encrypt at once.
-/// RAM usage during encryption/decryption will be about this many bytes.
-pub const MAX_ENCRYPTION_BYTES: usize = ENCRYPTED_BLOCK_SIZE - TAG_LEN - NONCE_LEN;
-
