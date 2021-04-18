@@ -81,7 +81,7 @@ impl LocalFS {
     /// Beging staging in parallel thread
     ///
     /// Fails if staging already in progress
-    pub fn begin_stage_parallel(&mut self, peer_num: String, key: Arc<Crypto>) {
+    pub fn begin_stage_parallel(&mut self, peer_num: String, key: Arc<Crypto>, nonce: u64) {
         use std::sync::mpsc::channel;
         use std::thread;
 
@@ -95,7 +95,7 @@ impl LocalFS {
         let shards = self.shards.clone();
 
         thread::spawn(move || {
-            let head = LocalFS::stage(shards, &account_path, peer_num, key);
+            let head = LocalFS::stage(shards, &account_path, peer_num, key, nonce);
             sender.send(head).unwrap();
         });
 
@@ -107,7 +107,7 @@ impl LocalFS {
     /// Probably only useful for testing
     fn stage_blocking(&mut self, peer_num: String, key: Arc<Crypto>) -> Head {
         use std::{thread, time};
-        self.begin_stage_parallel(peer_num, key);
+        self.begin_stage_parallel(peer_num, key, 0_u64);
         loop {
             if let Some(head) = self.recv_staging_finished_head() {
                 self.save_head(head.clone());
@@ -178,7 +178,7 @@ impl LocalFS {
     ///
     /// Returns resulting head file
     // TODO this is a beast of a function
-    fn stage(mut shards: Shards, account_path: &Path, peer_num: String, key: Arc<Crypto>) -> Head {
+    fn stage(mut shards: Shards, account_path: &Path, peer_num: String, key: Arc<Crypto>, nonce: u64) -> Head {
         use std::io::{Seek, SeekFrom};
         let sync_path = account_path.parent().unwrap().parent().unwrap();
         let sib_path = Path::new(account_path.parent().unwrap());
@@ -230,7 +230,7 @@ impl LocalFS {
             if tot_size == 0 {
                 break;
             }
-            let (sizes, shard_hashes) = shards.stage(&in_paths, &key);
+            let (sizes, shard_hashes) = shards.stage(&in_paths, &key, nonce);
             for (idx, s) in sizes.iter().enumerate() {
                 size_paths_dat[idx].0 = *s as u64;
             }

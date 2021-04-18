@@ -264,7 +264,7 @@ impl Shards {
     /// Return sizes of files before encoding.
     /// This is necessary because file may be padded for encoding.
     /// Return hashes of all shards.
-    pub fn stage(&mut self, in_paths: &Vec<PathBuf>, key: &Crypto) -> (Vec<usize>, Vec<ShardHash>) {
+    pub fn stage(&mut self, in_paths: &Vec<PathBuf>, key: &Crypto, nonce: u64) -> (Vec<usize>, Vec<ShardHash>) {
         create_dir_all(&Path::new(&self.account_path).join("temp")).unwrap();
 
         let temp_fname = crate::util::random_string(0.02);
@@ -274,7 +274,7 @@ impl Shards {
         let mut sizes: Vec<usize> = Vec::new();
         for in_path in in_paths.iter() {
             Shards::stage_compress(in_path, &mut f_compressed);
-            let size = Shards::stage_encrypt(key, &mut f_compressed, &mut f_encrypted_combined);
+            let size = Shards::stage_encrypt(key, &mut f_compressed, &mut f_encrypted_combined, nonce);
             sizes.push(size as usize);
         }
         let _ = remove_file(p_compressed);
@@ -317,9 +317,9 @@ impl Shards {
     /// Stage encrypt
     ///
     /// Return number of bytes written
-    fn stage_encrypt(key: &Crypto, from: &mut File, to: &mut File) -> usize {
+    fn stage_encrypt(key: &Crypto, from: &mut File, to: &mut File, nonce: u64) -> usize {
         from.seek(SeekFrom::Start(0)).unwrap();
-        let size = key.encrypt_file(from, to);
+        let size = key.encrypt_file(from, to, nonce);
         from.seek(SeekFrom::Start(0)).unwrap();
         from.set_len(0).unwrap(); // try to not actually write anything to disk
         size
@@ -739,7 +739,7 @@ mod test {
         let mut base = Fixture::new("stage_checkout_normal");
         let mut in_paths: Vec<PathBuf> = Vec::new();
         in_paths.push(base.p_in.clone());
-        let (f_sizes, shard_hashes) = base.shards.stage(&in_paths, &base.key);
+        let (f_sizes, shard_hashes) = base.shards.stage(&in_paths, &base.key, 0);
         base.checkout_compare(f_sizes[0], shard_hashes);
         let p = base.p.clone();
         drop(base);
@@ -752,7 +752,7 @@ mod test {
         let mut base = Fixture::new("stage_checkout_missing_shard");
         let mut in_paths: Vec<PathBuf> = Vec::new();
         in_paths.push(base.p_in.clone());
-        let (f_sizes, mut shard_hashes) = base.shards.stage(&in_paths, &base.key);
+        let (f_sizes, mut shard_hashes) = base.shards.stage(&in_paths, &base.key, 0);
 
         // incorrect shard hash that doesn't exist
         shard_hashes[0] = String::from("1234");
@@ -769,7 +769,7 @@ mod test {
         let mut base = Fixture::new("stage_checkout_corrupt_shard");
         let mut in_paths: Vec<PathBuf> = Vec::new();
         in_paths.push(base.p_in.clone());
-        let (f_sizes, shard_hashes) = base.shards.stage(&in_paths, &base.key);
+        let (f_sizes, shard_hashes) = base.shards.stage(&in_paths, &base.key, 0);
 
         // write incorrect contents to shard
         base.shards.flush_all();
@@ -796,7 +796,7 @@ mod test {
         copy(&p_in2, &p_in_compare2).unwrap();
         in_paths.push(p_in2.clone());
 
-        let (f_sizes, shard_hashes) = base.shards.stage(&in_paths, &base.key);
+        let (f_sizes, shard_hashes) = base.shards.stage(&in_paths, &base.key, 0);
 
         let mut out_paths: Vec<PathBuf> = Vec::new();
         out_paths.push(PathBuf::from("test.txt"));

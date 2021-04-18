@@ -8,6 +8,7 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 const TAG_LEN: usize = 16;
+const NONCE_LEN: usize = 12;
 
 /// Maintains two keys
 ///
@@ -31,6 +32,8 @@ impl Crypto {
         let (key_encrypt, signing_key_pair) = Crypto::derive_keys(&seed);
         let tag_len = key_encrypt.algorithm().tag_len();
         assert!(tag_len == TAG_LEN);
+        let nonce_len = key_encrypt.algorithm().nonce_len();
+        assert!(nonce_len == NONCE_LEN);
         Crypto {
             key_encrypt,
             signing_key_pair,
@@ -38,7 +41,9 @@ impl Crypto {
         }
     }
 
-    pub fn encrypt(&self, data: &mut [u8]) -> [u8; TAG_LEN] {
+    pub fn encrypt(&self, data: &mut [u8], nonce2: u128) -> ([u8; TAG_LEN], [u8; NONCE_LEN]) {
+        let b = nonce2.to_le_bytes();  // only keep 12 least significant bytes
+        let b2 = &b[0..12];
         let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; // TODO this is bad
         let best_nonce = Nonce::assume_unique_for_key(nonce);
         let additional_data = Aad::empty();
@@ -50,7 +55,7 @@ impl Crypto {
         for i in 0..TAG_LEN {
             out[i] = tag.as_ref()[i];
         }
-        return out;
+        return (out, nonce);
     }
 
     /// Assumes the encryption tag was appended to data.
@@ -59,19 +64,28 @@ impl Crypto {
         let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; // TODO this is bad
         let best_nonce = Nonce::assume_unique_for_key(nonce);
         let additional_data = Aad::empty();
+        let len_data = data.len();
+        let mut noncearr = [0_u8;12];
+        for i in 0..NONCE_LEN {
+            noncearr[i] = data[len_data - i - 1];
+        }
+        let ref mut data_less_tag = &mut data[0..(len_data - TAG_LEN)];
+        //let ref mut data_less_tag = &mut data[0..len_data];
+        let ref mut data_less_tag = &mut data[0..(len_data - NONCE_LEN)];
         let _ = self
             .key_encrypt
-            .open_in_place(best_nonce, additional_data, &mut data)
+            //.open_in_place(best_nonce, additional_data, &mut data)
+            .open_in_place(best_nonce, additional_data, data_less_tag)
             .unwrap();
-        let len_data = data.len();
-        return &mut data[0..(len_data - TAG_LEN)];
+        return &mut data[0..(len_data - TAG_LEN - NONCE_LEN)];
+        //return &mut data[0..(len_data - TAG_LEN)];
     }
 
     /// Encrypt a file piece by piece using little RAM
     ///
     /// Must be decrypted with self.decrypt_file()
     /// Return number of bytes written, 0 if error
-    pub fn encrypt_file(&self, f_in: &mut File, f_out: &mut File) -> usize {
+    pub fn encrypt_file(&self, f_in: &mut File, f_out: &mut File, nonce: u64) -> usize {
         let mut data = [0_u8; crate::tune::MAX_ENCRYPTION_BYTES];
         let mut out_size = 0_usize;
         loop {
@@ -85,9 +99,11 @@ impl Crypto {
             if bytes_read == 0 {
                 break;
             }
-            let tag = self.encrypt(&mut data[0..bytes_read]);
+            let (tag, nonce) = self.encrypt(&mut data[0..bytes_read], nonce as u128);
             f_out.write(&data[0..bytes_read]).unwrap();
             f_out.write(&tag).unwrap();
+            f_out.write(&nonce).unwrap();
+            out_size += bytes_read + tag.len() + nonce.len();
             out_size += bytes_read + tag.len();
         }
         out_size
@@ -207,7 +223,7 @@ mod test {
             .create(true)
             .open(test_path_temp)?;
         let encrypt = Crypto::new("hunter2");
-        encrypt.encrypt_file(&mut test_file_in, &mut test_file_temp);
+        encrypt.encrypt_file(&mut test_file_in, &mut test_file_temp, 0);
         test_file_temp.flush()?;
         test_file_temp.seek(SeekFrom::Start(0))?;
         let mut test_file_out = OpenOptions::new()

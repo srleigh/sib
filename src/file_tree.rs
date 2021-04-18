@@ -40,8 +40,9 @@ impl FileSizePaths {
 
     pub fn encrypt(&mut self, key: &Crypto, size_paths: Vec<(u64, Vec<PathBuf>)>) {
         self.dat = bincode::serialize(&size_paths).unwrap();
-        let tag = key.encrypt(&mut self.dat);
+        let (tag, nonce) = key.encrypt(&mut self.dat, 0);  // TODO fix nonce
         self.dat.extend(&tag);
+        self.dat.extend(&nonce);
     }
 
     pub fn decrypt(&self, key: &Crypto) -> Vec<(u64, Vec<PathBuf>)> {

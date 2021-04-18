@@ -123,21 +123,21 @@ impl Accounts {
     }
 
     pub fn update_config(&mut self, update: AccountUpdate) {
-        if !update.verify() {
-            warn!(
-                "Tried to update account config, but verification failed.  Ignoring.\nAccount: {}",
-                update.account
-            );
+         let account = match self.accounts.get_mut(&update.account) {
+             Some(a) => a,
+             None => {
+                warn!("Tried to update account config, but account does not exist.  Ignoring.");
+                warn!("Account: {}", update.account);
+                return;
+             }
+         };
+        if !update.verify(account.config.nonce) {
+            warn!("Tried to update account config, but verification failed.  Ignoring.");
+            warn!("Account: {}", update.account);
             return;
         }
-        if let Some(account) = self.accounts.get_mut(&update.account) {
-            account.set_config(update.config);
-        } else {
-            warn!(
-                "Tried to update account config, but account does not exist.  Ignoring.\nAccount: {}",
-                update.account
-            );
-        }
+        account.set_config(update.config);
+        account.config.nonce = update.nonce;
     }
 
     pub fn remove_account(&mut self, account: String) {
@@ -296,21 +296,21 @@ impl Accounts {
     ///
     /// Downloading responsible shards will begin
     pub fn new_head(&mut self, head: Head) {
-        if let Some(ref mut account) = self.accounts.get_mut(&head.account) {
-            if head.verify() {
-                account.local_fs.new_head(head);
+        let ref mut account = match self.accounts.get_mut(&head.account) {
+            Some(a) => a,
+            None => {
+                error!("Tried to access account in new_head, but account does not exist");
+                error!("Account: {:?}", head.account);
                 return;
             }
-            warn!(
-                "Failed to verify new head, ignoring.  Account: {:?}, file_tree_hash: {:?}",
-                head.account, head.file_tree_hash
-            );
+        };
+        if !head.verify(account.config.nonce) {
+            warn!("Failed to verify new head, ignoring.");
+            warn!("Account: {:?}, file_tree_hash: {:?}", head.account, head.file_tree_hash);
             return;
         }
-        error!(
-            "Tried to access account {:?} in new_head, but account does not exist",
-            head.account
-        );
+        account.config.nonce = head.nonce;
+        account.local_fs.new_head(head);
     }
 
     /// Remove any shards for this peer of this account if not needed
@@ -341,26 +341,28 @@ impl Accounts {
     /// Issues log error/warning on failure
     pub fn begin_stage(&mut self, account_id: &str, peer_num: String) {
         let p_log = peer_num[0..4].to_string();
-        if let Some(ref mut account) = self.accounts.get_mut(account_id) {
-            if account.local_fs.is_staging() {
-                warn!("[{}] Already staging.  Ignoring new staging request", peer_num);
+        let ref mut account = match self.accounts.get_mut(account_id) {
+            Some(a) => a,
+            None => {
+                error!("[{}] Tried to stage to non-existing account.", p_log);
+                error!("Account: {}", account_id);
                 return;
             }
-            if let Some(key) = account.master_key.clone() {
-                info!("[{}] Beginning staging", p_log);
-                account.local_fs.begin_stage_parallel(peer_num, key);
-            } else {
-                error!(
-                    "[{}] Tried to stage, but account does not have master key.\nAccount: {}",
-                    p_log, account_id
-                );
-            }
-        } else {
-            error!(
-                "[{}] Tried to stage to non-existing account.\nAccount: {}",
-                p_log, account_id
-            );
+        };
+        if account.local_fs.is_staging() {
+            warn!("[{}] Already staging.  Ignoring new staging request", peer_num);
+            return;
         }
+        let key = match account.master_key.clone() {
+            Some(k) => k,
+            None => {
+                error!("[{}] Tried to stage, but account does not have master key.", p_log);
+                error!("Account: {}", account_id);
+                return;
+            }
+        };
+        info!("[{}] Beginning staging", p_log);
+        account.local_fs.begin_stage_parallel(peer_num, key, account.config.nonce);
     }
 
     pub fn load_head(&self, account_id: &str) -> Option<ShardHash> {

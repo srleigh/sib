@@ -6,6 +6,7 @@ use arrayvec::ArrayVec;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use log::warn;
 
 /// Allows payloads to be signed and verified
 pub trait Signed {
@@ -37,7 +38,17 @@ pub trait Signed {
         self.set_sig(sig);
     }
 
-    fn verify(&self) -> bool {
+    /// Verify signature and nonce
+    ///
+    /// Given nonce will be compared with nonce in message to ensure only new messages are
+    /// accepted.  Once verified the nonce from this message should be saved as the new nonce
+    /// for the account.
+    fn verify(&self, last_nonce: u64) -> bool {
+        if self.nonce() <= last_nonce {
+            warn!("Payload nonce failure.");
+            warn!("Message nonce: {}, account nonce: {}", self.nonce(), last_nonce);
+            return false;
+        }
         let pub_key = data_encoding::BASE32_NOPAD
             .decode(&self.account().as_bytes())
             .expect("Failed to extract public key from account number");
@@ -334,7 +345,7 @@ mod test {
         let file_tree_size = 1;
         let uploading_peer = String::from("1");
         let signature = [1, 2, 3].to_vec();
-        let nonce = 1_u64;
+        let nonce = 5_u64;
         let mut head = Head {
             account,
             file_tree_hash,
@@ -343,9 +354,10 @@ mod test {
             signature,
             nonce,
         };
-        assert!(!head.verify());
+        assert!(!head.verify(4));  // signature fail
         head.sign(&crypto);
-        assert!(head.verify());
+        assert!(!head.verify(6));  // nonce fail
+        assert!(head.verify(4));
         Ok(())
     }
 }
