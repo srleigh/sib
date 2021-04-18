@@ -39,7 +39,7 @@ impl Crypto {
         }
     }
 
-    /// Must append tag and nonce to end of data for decryption
+    /// Must append returned tag and nonce to end of data for decryption
     pub fn encrypt(&self, data: &mut [u8], nonce_in: u128) -> ([u8; TAG_LEN], [u8; NONCE_LEN]) {
         let mut nonce = [0_u8;NONCE_LEN];
         // keep only 12 least significant bytes
@@ -59,6 +59,8 @@ impl Crypto {
         return (out, nonce);
     }
 
+    /// Decrypt data in place
+    ///
     /// Assumes the encryption tag and nonce was appended to data.
     /// Output is adjusted to remove tag and nonce.
     pub fn decrypt<'in_out>(&self, data: &'in_out mut [u8]) -> &'in_out mut [u8] {
@@ -82,6 +84,7 @@ impl Crypto {
     ///
     /// Must be decrypted with self.decrypt_file().
     /// Return number of bytes written, 0 if error.
+    /// Also returns the next nonce to use since this function may use several nonces.
     pub fn encrypt_file(&self, f_in: &mut File, f_out: &mut File, nonce: u128) -> (usize, u128) {
         let mut data = [0_u8; ENCRYPTED_BLOCK_SIZE];
         let mut out_size = 0_usize;

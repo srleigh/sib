@@ -72,10 +72,11 @@ $ tc qdisc del dev lo root netem
  A
 [ ] setup real relay peer on holtzner vps? 
 [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
+[ ] pick salt for passwords
+[ ] codable local peer discovery to test DHT
  B
-[ ] finish nonce.  Should be different value for each encoded shard
 [ ] output timings for staging, upload, downloading commands
-[ ] release with MIT?
+[ ] release with AGPL?
 [ ] auto-switch peers if low uptime
 [ ] verify outputs redundancy calculation to cli
     [ ] give user estimation on likelihood of total file loss
@@ -124,6 +125,7 @@ $ tc qdisc del dev lo root netem
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] finish nonce.  Should be different value for each encoded shard
 [x] use smallvec crate to simplify crypto functions
 [x] make nonce
 [x] rename project to Basketly
