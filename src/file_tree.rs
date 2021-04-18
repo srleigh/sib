@@ -38,11 +38,11 @@ impl FileSizePaths {
         FileSizePaths { dat: Vec::new() }
     }
 
-    pub fn encrypt(&mut self, key: &Crypto, size_paths: Vec<(u64, Vec<PathBuf>)>) {
+    pub fn encrypt(&mut self, key: &Crypto, size_paths: Vec<(u64, Vec<PathBuf>)>, nonce: u128) {
         self.dat = bincode::serialize(&size_paths).unwrap();
-        let (tag, nonce) = key.encrypt(&mut self.dat, 0);  // TODO fix nonce
+        let (tag, nonce_array) = key.encrypt(&mut self.dat, nonce);  // TODO fix nonce
         self.dat.extend(&tag);
-        self.dat.extend(&nonce);
+        self.dat.extend(&nonce_array);
     }
 
     pub fn decrypt(&self, key: &Crypto) -> Vec<(u64, Vec<PathBuf>)> {
@@ -217,7 +217,7 @@ mod test {
         let mut size_paths = FileSizePaths::new();
         let mut s: Vec<(u64, Vec<PathBuf>)> = Vec::new();
         s.push((99, vec![path]));
-        size_paths.encrypt(&key, s);
+        size_paths.encrypt(&key, s, 0);
         ft_in.blobs.insert(
             String::from("123"),
             BlobEntry {

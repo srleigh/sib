@@ -239,7 +239,8 @@ impl LocalFS {
                 size_paths_dat[idx].0 = *s as u64;
             }
             let mut size_paths = FileSizePaths::new();
-            size_paths.encrypt(&key, size_paths_dat);
+            size_paths.encrypt(&key, size_paths_dat, shard_nonce);
+            shard_nonce += 1;
             let hash = crate::util::hash_strings(&hashes);
             let entry = BlobEntry {
                 shards: shard_hashes,
