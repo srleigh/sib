@@ -42,14 +42,17 @@ impl Crypto {
     }
 
     pub fn encrypt(&self, data: &mut [u8], nonce2: u128) -> ([u8; TAG_LEN], [u8; NONCE_LEN]) {
-        let b = nonce2.to_le_bytes();  // only keep 12 least significant bytes
-        let b2 = &b[0..12];
-        let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; // TODO this is bad
-        let best_nonce = Nonce::assume_unique_for_key(nonce);
+        let mut nonce = [0_u8;NONCE_LEN];
+        // keep only 12 least significant bytes
+        for i in 0..NONCE_LEN{
+            nonce[i] = nonce2.to_le_bytes()[i];
+        }
+        let n = Nonce::assume_unique_for_key(nonce);
+        
         let additional_data = Aad::empty();
         let tag = self
             .key_encrypt
-            .seal_in_place_separate_tag(best_nonce, additional_data, data)
+            .seal_in_place_separate_tag(n, additional_data, data)
             .unwrap();
         let mut out = [0_u8; TAG_LEN];
         for i in 0..TAG_LEN {
@@ -60,25 +63,23 @@ impl Crypto {
 
     /// Assumes the encryption tag was appended to data.
     /// Output is already adjusted to remove tag.
-    pub fn decrypt<'in_out>(&self, mut data: &'in_out mut [u8]) -> &'in_out mut [u8] {
-        let nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; // TODO this is bad
-        let best_nonce = Nonce::assume_unique_for_key(nonce);
-        let additional_data = Aad::empty();
+    pub fn decrypt<'in_out>(&self, data: &'in_out mut [u8]) -> &'in_out mut [u8] {
         let len_data = data.len();
         let mut noncearr = [0_u8;12];
-        for i in 0..NONCE_LEN {
-            noncearr[i] = data[len_data - i - 1];
+        let data_offset = len_data - NONCE_LEN;
+        // copy nonce from end of data
+        for i in 0..NONCE_LEN {  
+            noncearr[i] = data[i + data_offset];
         }
-        let ref mut data_less_tag = &mut data[0..(len_data - TAG_LEN)];
-        //let ref mut data_less_tag = &mut data[0..len_data];
-        let ref mut data_less_tag = &mut data[0..(len_data - NONCE_LEN)];
+        let n = Nonce::assume_unique_for_key(noncearr);
+
+        let additional_data = Aad::empty();
+        let ref mut data_less_nonce = &mut data[0..(len_data - NONCE_LEN)];
         let _ = self
             .key_encrypt
-            //.open_in_place(best_nonce, additional_data, &mut data)
-            .open_in_place(best_nonce, additional_data, data_less_tag)
+            .open_in_place(n, additional_data, data_less_nonce)
             .unwrap();
         return &mut data[0..(len_data - TAG_LEN - NONCE_LEN)];
-        //return &mut data[0..(len_data - TAG_LEN)];
     }
 
     /// Encrypt a file piece by piece using little RAM
@@ -99,12 +100,11 @@ impl Crypto {
             if bytes_read == 0 {
                 break;
             }
-            let (tag, nonce) = self.encrypt(&mut data[0..bytes_read], nonce as u128);
+            let (tag, nonce2) = self.encrypt(&mut data[0..bytes_read], nonce as u128);
             f_out.write(&data[0..bytes_read]).unwrap();
             f_out.write(&tag).unwrap();
-            f_out.write(&nonce).unwrap();
-            out_size += bytes_read + tag.len() + nonce.len();
-            out_size += bytes_read + tag.len();
+            f_out.write(&nonce2).unwrap();
+            out_size += bytes_read + tag.len() + nonce2.len();
         }
         out_size
     }
@@ -113,7 +113,7 @@ impl Crypto {
     ///
     /// Must be encrypted with self.encrypt_file()
     pub fn decrypt_file(&self, f_in: &mut File, f_out: &mut File) {
-        let mut data = [0_u8; crate::tune::MAX_ENCRYPTION_BYTES + TAG_LEN];
+        let mut data = [0_u8; crate::tune::MAX_ENCRYPTION_BYTES + TAG_LEN + NONCE_LEN];
         loop {
             let bytes_read = match f_in.read(&mut data[..]) {
                 Ok(b) => b,
@@ -190,6 +190,7 @@ impl Crypto {
 mod test {
     use super::*;
     use crate::util::*;
+    use crate::tune::*;
     use ring::aead::{Aad, BoundKey, LessSafeKey, Nonce, OpeningKey, SealingKey, UnboundKey, CHACHA20_POLY1305};
     use ring::pbkdf2::{derive, PBKDF2_HMAC_SHA256};
     use ring::rand::SystemRandom;
@@ -210,7 +211,7 @@ mod test {
         let test_path_in = Path::new(&test_path).join("in.txt");
         let test_path_temp = Path::new(&test_path).join("temp.encrypt");
         let test_path_out = Path::new(&test_path).join("out.txt");
-        write_random_file(&test_path_in, 0.1);
+        write_random_file(&test_path_in, MAX_ENCRYPTION_BYTES as f32 * 3_f32 / 1024_f32);
 
         let mut test_file_in = OpenOptions::new()
             .read(true)

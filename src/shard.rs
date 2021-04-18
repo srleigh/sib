@@ -380,7 +380,9 @@ impl Shards {
                 continue;
             }
             offset_from_start += size;
+            //error!("one file starting decrypted");  // DBG
             Shards::checkout_decrypt(key, &mut file_out, &mut file_temp);
+            //error!("one file decrypted");  // DBG
             Shards::checkout_decompress(&mut file_temp, &mut file_out);
             file_hashes.push(crate::util::hash_file(&file_out));
             drop(file_out);
