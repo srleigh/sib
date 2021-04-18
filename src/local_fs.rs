@@ -201,12 +201,14 @@ impl LocalFS {
 
         // Stage one file of each hash (compress, encrypt, encode)
         let mut file_tree = FileTree::new();
+        let mut shard_nonce = (nonce as u128) * (u32::MAX as u128);
         loop {
             // Collect enough files to meet MIN_ENCODING_BYTES
             let mut tot_size = 0_u64;
             let mut hashes: Vec<String> = Vec::new();
             let mut in_paths: Vec<PathBuf> = Vec::new();
             let mut size_paths_dat: Vec<(u64, Vec<PathBuf>)> = Vec::new();
+            let mut required_nonces = 0_u64;
             loop {
                 let (size, hash) = match hashes_size.pop() {
                     Some(x) => x,
@@ -215,6 +217,7 @@ impl LocalFS {
                     }
                 };
                 tot_size += size;
+                required_nonces += size % (crate::tune::MAX_ENCRYPTION_BYTES as u64);
                 let paths = all_hashes_no_dupe.remove(&hash).unwrap();
                 in_paths.push(paths[0].clone());
                 hashes.push(hash);
@@ -230,7 +233,8 @@ impl LocalFS {
             if tot_size == 0 {
                 break;
             }
-            let (sizes, shard_hashes) = shards.stage(&in_paths, &key, nonce);
+            let (sizes, shard_hashes) = shards.stage(&in_paths, &key, shard_nonce);
+            shard_nonce += required_nonces as u128;
             for (idx, s) in sizes.iter().enumerate() {
                 size_paths_dat[idx].0 = *s as u64;
             }

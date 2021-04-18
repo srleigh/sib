@@ -4,8 +4,6 @@ version = "0.1.4"
 authors = ["Steven Leigh <stevenrossleigh@gmail.com>"]
 edition = "2018"
 
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
-
 [lib]
 name = "bkt"
 path = "src/lib.rs"
@@ -35,7 +33,8 @@ data-encoding = "2.3.2"
 bincode = "1.3.3"
 clap = "3.0.0-beta.2"
 env_logger = "0.8.2"
-flate2 = "1.0.19"
+# may need to switch backend of flate2 if not all platforms are compatible zlib-ng
+flate2 = {version = "1.0.19", features = ["zlib-ng-compat"], default-features = false}
 log = "0.4.11"
 mio = { version = "0.7.7", features = ["os-poll", "net"]}
 quiche = "0.7.0"

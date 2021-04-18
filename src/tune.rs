@@ -33,3 +33,17 @@ pub const NUM_REQUESTS_CONGESTED: u32 = 500;
 pub const MIN_ENCODING_BYTES: u64 = 1024 * 1024 * 8;
 
 pub const MAX_UDP_QUEUE_LENGTH: usize = 32;
+
+/// Encryption tag length
+pub const TAG_LEN: usize = 16;
+
+/// Encryption nonce length
+pub const NONCE_LEN: usize = 12;
+
+/// Maximum size of encrypted block of data
+pub const ENCRYPTED_BLOCK_SIZE: usize = 1024 * 32;
+
+/// Max amount of data to encrypt at once.
+/// RAM usage during encryption/decryption will be about this many bytes.
+pub const MAX_ENCRYPTION_BYTES: usize = ENCRYPTED_BLOCK_SIZE - TAG_LEN - NONCE_LEN;
+

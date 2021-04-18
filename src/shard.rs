@@ -264,17 +264,19 @@ impl Shards {
     /// Return sizes of files before encoding.
     /// This is necessary because file may be padded for encoding.
     /// Return hashes of all shards.
-    pub fn stage(&mut self, in_paths: &Vec<PathBuf>, key: &Crypto, nonce: u64) -> (Vec<usize>, Vec<ShardHash>) {
+    pub fn stage(&mut self, in_paths: &Vec<PathBuf>, key: &Crypto, nonce: u128) -> (Vec<usize>, Vec<ShardHash>) {
         create_dir_all(&Path::new(&self.account_path).join("temp")).unwrap();
 
-        let temp_fname = crate::util::random_string(0.02);
+        let temp_fname = nonce.to_string();
         let (p_compressed, mut f_compressed) = self.temp_io_file(&(temp_fname.clone() + "_compressed"));
         let (p_encrypted_combined, mut f_encrypted_combined) =
             self.temp_io_file(&(temp_fname.clone() + "_encrypted_combined"));
         let mut sizes: Vec<usize> = Vec::new();
+        let mut next_nonce = nonce;
         for in_path in in_paths.iter() {
             Shards::stage_compress(in_path, &mut f_compressed);
-            let size = Shards::stage_encrypt(key, &mut f_compressed, &mut f_encrypted_combined, nonce);
+            let (size, n) = Shards::stage_encrypt(key, &mut f_compressed, &mut f_encrypted_combined, next_nonce);
+            next_nonce = n;
             sizes.push(size as usize);
         }
         let _ = remove_file(p_compressed);
@@ -317,12 +319,12 @@ impl Shards {
     /// Stage encrypt
     ///
     /// Return number of bytes written
-    fn stage_encrypt(key: &Crypto, from: &mut File, to: &mut File, nonce: u64) -> usize {
+    fn stage_encrypt(key: &Crypto, from: &mut File, to: &mut File, nonce: u128) -> (usize, u128)  {
         from.seek(SeekFrom::Start(0)).unwrap();
-        let size = key.encrypt_file(from, to, nonce);
+        let (size, next_nonce) = key.encrypt_file(from, to, nonce);
         from.seek(SeekFrom::Start(0)).unwrap();
         from.set_len(0).unwrap(); // try to not actually write anything to disk
-        size
+        (size, next_nonce)
     }
 
     /// Stage RS encode

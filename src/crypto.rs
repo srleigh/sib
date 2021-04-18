@@ -6,17 +6,7 @@ use ring::signature::{KeyPair, Signature};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::Path;
-
-const TAG_LEN: usize = 16;
-
-const NONCE_LEN: usize = 12;
-
-const ENCRYPTED_BLOCK_SIZE: usize = 1024 * 32;
-
-/// Max amount of data to encrypt at once.
-/// RAM usage during encryption/decryption will be about this many bytes.
-const MAX_ENCRYPTION_BYTES: usize = ENCRYPTED_BLOCK_SIZE - TAG_LEN - NONCE_LEN;
-
+use crate::tune::{TAG_LEN, NONCE_LEN, ENCRYPTED_BLOCK_SIZE, MAX_ENCRYPTION_BYTES};
 
 /// Maintains two keys
 ///
@@ -92,27 +82,29 @@ impl Crypto {
     ///
     /// Must be decrypted with self.decrypt_file().
     /// Return number of bytes written, 0 if error.
-    pub fn encrypt_file(&self, f_in: &mut File, f_out: &mut File, nonce: u64) -> usize {
+    pub fn encrypt_file(&self, f_in: &mut File, f_out: &mut File, nonce: u128) -> (usize, u128) {
         let mut data = [0_u8; ENCRYPTED_BLOCK_SIZE];
         let mut out_size = 0_usize;
+        let mut next_nonce = nonce;
         loop {
             let bytes_read = match f_in.read(&mut data[0..MAX_ENCRYPTION_BYTES]) {
                 Ok(b) => b,
                 Err(e) => {
                     error!("Error encrypting file.\nError: {:?}", e);
-                    return 0_usize;
+                    return (0_usize, next_nonce);
                 }
             };
             if bytes_read == 0 {
                 break;
             }
-            let (tag, nonce_out) = self.encrypt(&mut data[0..bytes_read], nonce as u128);
+            let (tag, nonce_out) = self.encrypt(&mut data[0..bytes_read], next_nonce);
             f_out.write(&data[0..bytes_read]).unwrap();
             f_out.write(&tag).unwrap();
             f_out.write(&nonce_out).unwrap();
             out_size += bytes_read + tag.len() + nonce_out.len();
+            next_nonce += 1;
         }
-        out_size
+        (out_size, next_nonce)
     }
 
     /// Decrypt a file piece by piece using little RAM
