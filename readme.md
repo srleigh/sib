@@ -73,8 +73,7 @@ $ tc qdisc del dev lo root netem
 [ ] setup real relay peer on holtzner vps? 
 [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
  B
-[ ] make nonce
-[ ] make threaded socket class.  That will be about 45% speedup for transfers based on profiling
+[ ] finish nonce.  Should be different value for each encoded shard
 [ ] output timings for staging, upload, downloading commands
 [ ] release with MIT?
 [ ] auto-switch peers if low uptime
@@ -92,6 +91,7 @@ $ tc qdisc del dev lo root netem
 [ ] Checkout should not overwrite local changes (make copy with slightly different name)
 [ ] Find peers automatic on internet
  C
+[ ] make threaded socket class.  That will be about 45% speedup for transfers based on profiling
 [ ] peers restart syncing an upload if server is reset
     [ ] sync command that downloads any missing shards
 [ ] Auto restart server on crash (which I'm sure will never happen)
@@ -124,6 +124,8 @@ $ tc qdisc del dev lo root netem
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] use smallvec crate to simplify crypto functions
+[x] make nonce
 [x] rename project to Basketly
 [x] fix ignored tests
 [x] collect stats on peers (eg. uptime)

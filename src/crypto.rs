@@ -8,7 +8,15 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 const TAG_LEN: usize = 16;
+
 const NONCE_LEN: usize = 12;
+
+const ENCRYPTED_BLOCK_SIZE: usize = 1024 * 32;
+
+/// Max amount of data to encrypt at once.
+/// RAM usage during encryption/decryption will be about this many bytes.
+const MAX_ENCRYPTION_BYTES: usize = ENCRYPTED_BLOCK_SIZE - TAG_LEN - NONCE_LEN;
+
 
 /// Maintains two keys
 ///
@@ -41,18 +49,18 @@ impl Crypto {
         }
     }
 
-    pub fn encrypt(&self, data: &mut [u8], nonce2: u128) -> ([u8; TAG_LEN], [u8; NONCE_LEN]) {
+    /// Must append tag and nonce to end of data for decryption
+    pub fn encrypt(&self, data: &mut [u8], nonce_in: u128) -> ([u8; TAG_LEN], [u8; NONCE_LEN]) {
         let mut nonce = [0_u8;NONCE_LEN];
         // keep only 12 least significant bytes
         for i in 0..NONCE_LEN{
-            nonce[i] = nonce2.to_le_bytes()[i];
+            nonce[i] = nonce_in.to_le_bytes()[i];
         }
         let n = Nonce::assume_unique_for_key(nonce);
         
-        let additional_data = Aad::empty();
         let tag = self
             .key_encrypt
-            .seal_in_place_separate_tag(n, additional_data, data)
+            .seal_in_place_separate_tag(n, Aad::empty(), data)
             .unwrap();
         let mut out = [0_u8; TAG_LEN];
         for i in 0..TAG_LEN {
@@ -61,36 +69,34 @@ impl Crypto {
         return (out, nonce);
     }
 
-    /// Assumes the encryption tag was appended to data.
-    /// Output is already adjusted to remove tag.
+    /// Assumes the encryption tag and nonce was appended to data.
+    /// Output is adjusted to remove tag and nonce.
     pub fn decrypt<'in_out>(&self, data: &'in_out mut [u8]) -> &'in_out mut [u8] {
         let len_data = data.len();
-        let mut noncearr = [0_u8;12];
+        let mut nonce = [0_u8;12];
         let data_offset = len_data - NONCE_LEN;
-        // copy nonce from end of data
         for i in 0..NONCE_LEN {  
-            noncearr[i] = data[i + data_offset];
+            nonce[i] = data[i + data_offset];
         }
-        let n = Nonce::assume_unique_for_key(noncearr);
+        let n = Nonce::assume_unique_for_key(nonce);
 
-        let additional_data = Aad::empty();
         let ref mut data_less_nonce = &mut data[0..(len_data - NONCE_LEN)];
         let _ = self
             .key_encrypt
-            .open_in_place(n, additional_data, data_less_nonce)
+            .open_in_place(n, Aad::empty(), data_less_nonce)
             .unwrap();
         return &mut data[0..(len_data - TAG_LEN - NONCE_LEN)];
     }
 
     /// Encrypt a file piece by piece using little RAM
     ///
-    /// Must be decrypted with self.decrypt_file()
-    /// Return number of bytes written, 0 if error
+    /// Must be decrypted with self.decrypt_file().
+    /// Return number of bytes written, 0 if error.
     pub fn encrypt_file(&self, f_in: &mut File, f_out: &mut File, nonce: u64) -> usize {
-        let mut data = [0_u8; crate::tune::MAX_ENCRYPTION_BYTES];
+        let mut data = [0_u8; ENCRYPTED_BLOCK_SIZE];
         let mut out_size = 0_usize;
         loop {
-            let bytes_read = match f_in.read(&mut data[..]) {
+            let bytes_read = match f_in.read(&mut data[0..MAX_ENCRYPTION_BYTES]) {
                 Ok(b) => b,
                 Err(e) => {
                     error!("Error encrypting file.\nError: {:?}", e);
@@ -100,11 +106,11 @@ impl Crypto {
             if bytes_read == 0 {
                 break;
             }
-            let (tag, nonce2) = self.encrypt(&mut data[0..bytes_read], nonce as u128);
+            let (tag, nonce_out) = self.encrypt(&mut data[0..bytes_read], nonce as u128);
             f_out.write(&data[0..bytes_read]).unwrap();
             f_out.write(&tag).unwrap();
-            f_out.write(&nonce2).unwrap();
-            out_size += bytes_read + tag.len() + nonce2.len();
+            f_out.write(&nonce_out).unwrap();
+            out_size += bytes_read + tag.len() + nonce_out.len();
         }
         out_size
     }
@@ -113,7 +119,7 @@ impl Crypto {
     ///
     /// Must be encrypted with self.encrypt_file()
     pub fn decrypt_file(&self, f_in: &mut File, f_out: &mut File) {
-        let mut data = [0_u8; crate::tune::MAX_ENCRYPTION_BYTES + TAG_LEN + NONCE_LEN];
+        let mut data = [0_u8; ENCRYPTED_BLOCK_SIZE];
         loop {
             let bytes_read = match f_in.read(&mut data[..]) {
                 Ok(b) => b,
@@ -135,7 +141,7 @@ impl Crypto {
         let mut seed = [0; 32];
         //        TODO comment back in
         //        #[cfg(not(test))]
-        //        let iterations = 100_000;  // really slow for testing
+        //        let iterations = 500_000;  // really slow for testing
         //        #[cfg(test)]
         let iterations = 10;
         let n = std::num::NonZeroU32::new(iterations).unwrap();

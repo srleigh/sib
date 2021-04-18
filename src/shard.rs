@@ -369,20 +369,17 @@ impl Shards {
         let mut file_hashes: Vec<String> = Vec::new();
         for (_idx, (size, out_paths)) in size_paths.iter().enumerate() {
             let (path_out, mut file_out) = self.temp_io_file(&(hash.clone() + "_out"));
+            // TODO this section copy is not needed if we decrypt with an offset
             if let Err(e) =
                 crate::util::copy_file_section(&mut file_decoded, &mut file_out, offset_from_start, 0, *size)
             {
-                error!(
-                    "Error checking out files. Error: {:?}\nBlob: {:?}\nFiles: {:?}",
-                    e, hash, out_paths
-                );
+                error!("Error checking out files.\nError: {:?}", e);
+                error!("Blob: {:?}\nFiles: {:?}",hash, out_paths);
                 offset_from_start += size;
                 continue;
             }
             offset_from_start += size;
-            //error!("one file starting decrypted");  // DBG
             Shards::checkout_decrypt(key, &mut file_out, &mut file_temp);
-            //error!("one file decrypted");  // DBG
             Shards::checkout_decompress(&mut file_temp, &mut file_out);
             file_hashes.push(crate::util::hash_file(&file_out));
             drop(file_out);
