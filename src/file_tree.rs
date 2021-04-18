@@ -1,6 +1,6 @@
 use crate::crypto::Crypto;
 use crate::util::ShardHash;
-use log::{info, trace, warn};
+use log::trace;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;

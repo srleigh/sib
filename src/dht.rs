@@ -2,11 +2,10 @@ use crate::crypto::Crypto;
 use crate::payloads::PeerId;
 use crate::util::PeerKey;
 use data_encoding::BASE32_NOPAD;
-use log::{debug, error, info, trace, warn};
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::Path;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 /// Xor distance between two keys
 fn dist_xor(key1: &PeerKey, key2: &PeerKey) -> u32 {

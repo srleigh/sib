@@ -6,12 +6,12 @@ use crate::non_block_term::NonBlockingTerm;
 use crate::payloads::*;
 use crate::stats::PeerStats;
 use crate::tune::CHUNK_SIZE;
-use crate::util::{AccountKey, PeerKey, ShardHash};
+use crate::util::PeerKey;
 use arrayvec::ArrayVec;
 use log::{debug, error, info, trace, warn};
-use mio::{Events, Interest, Poll, Token};
+use mio::{Events, Poll};
 use std::collections::{HashMap, HashSet};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -990,7 +990,6 @@ impl Drop for Peer {
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::crypto::*;
     use crate::swarm::*;
     use crate::tune::*;
     use crate::util::*;

@@ -1,6 +1,6 @@
 use crate::tune::CHUNK_SIZE;
-use log::{debug, error, info, trace, warn};
-use std::fs::{create_dir_all, read, remove_dir_all, write, File};
+use log::{error};
+use std::fs::{create_dir_all, read, write};
 use std::path::{Path, PathBuf};
 
 pub struct Chunker {
@@ -130,7 +130,7 @@ mod test {
     use super::*;
     use crate::util::*;
     use std::error::Error;
-    use std::fs::create_dir_all;
+    use std::fs::*;
 
     #[test]
     fn get_set() -> Result<(), Box<dyn Error>> {

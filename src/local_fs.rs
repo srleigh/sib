@@ -1,12 +1,12 @@
 use crate::crypto::Crypto;
 use crate::file_tree::{BlobEntry, FileSizePaths, FileTree, FileTreeChunkIter, FileTreeShardIter};
 use crate::payloads::{Head, RequestChunk, SaveChunk};
-use crate::shard::{Shard, Shards};
+use crate::shard::Shards;
 use crate::tune::NUM_SHARDS;
-use crate::util::{setup_logger, PeerKey, ShardHash};
-use log::{debug, error, info, trace, warn};
+use crate::util::{PeerKey, ShardHash};
+use log::{debug, error, info, warn};
 use std::collections::{HashMap, HashSet};
-use std::fs::{read, read_dir, read_to_string, write, File};
+use std::fs::{read_dir, read_to_string, File};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
@@ -179,7 +179,6 @@ impl LocalFS {
     /// Returns resulting head file
     // TODO this is a beast of a function
     fn stage(mut shards: Shards, account_path: &Path, peer_num: String, key: Arc<Crypto>, nonce: u64) -> Head {
-        use std::io::{Seek, SeekFrom};
         let sync_path = account_path.parent().unwrap().parent().unwrap();
         let sib_path = Path::new(account_path.parent().unwrap());
         let store_path = Path::new(&account_path).join("store");

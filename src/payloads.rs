@@ -5,7 +5,7 @@ use crate::util::{AccountKey, PeerKey, ShardHash};
 use arrayvec::ArrayVec;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use std::net::SocketAddr;
 use log::warn;
 
 /// Allows payloads to be signed and verified
@@ -325,7 +325,6 @@ mod test {
     use super::*;
     use std::error::Error;
     use std::result::Result;
-    use std::{thread, time};
 
     #[test]
     fn encode_decode() -> Result<(), Box<dyn Error>> {

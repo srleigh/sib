@@ -3,11 +3,10 @@ use crate::net_quiche::Net;
 use crate::payloads::{payload_to_str, Clean, Download, Payload, VerifyOverall, VerifyOverallStatusTransfering};
 use crate::tune::{CHUNK_SIZE, PACKET_BUFFER_LEN};
 use crate::util::PeerKey;
-use log::{debug, error, info, trace, warn};
+use log::{debug, error, info, warn};
 use std::error::Error;
-use std::io::Write;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
-use std::path::{Path, PathBuf};
+use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::time::Instant;
 use std::{thread, time};
 

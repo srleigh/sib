@@ -2,7 +2,7 @@ use crate::util::PeerKey;
 use log::{debug, error};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub enum UpTimeRequestState {
@@ -156,7 +156,6 @@ mod test {
     use super::*;
     use crate::util::*;
     use std::error::Error;
-    use std::fs::*;
     use std::result::Result;
 
     #[test]

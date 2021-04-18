@@ -1,9 +1,8 @@
 use data_encoding::BASE32_NOPAD;
 use log::error;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use blake2::{Blake2b, Digest};
-use std::convert::TryInto;
-use std::fs::{create_dir_all, read_dir, write, File};
+use std::fs::{create_dir_all, write, File};
 use std::io::{BufReader, Error, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};

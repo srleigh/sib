@@ -1,6 +1,6 @@
 use crate::crypto::Crypto;
 use crate::local_fs::{LocalFS, RequestBy};
-use crate::payloads::{AccountUpdate, Download, Head, RequestChunk, SaveChunk, Signed, VerifyOverallStatusTransfering};
+use crate::payloads::{AccountUpdate, Download, Head, RequestChunk, Signed, VerifyOverallStatusTransfering};
 use crate::tune::NUM_SHARDS;
 use crate::util::{string_to_vec_bool, vec_bool_or, AccountKey, PeerKey, ShardHash};
 use log::{error, info, warn};
@@ -778,7 +778,6 @@ mod test {
     use crate::util::*;
     use std::error::Error;
     use std::fs::*;
-    use std::net::*;
     use std::result::Result;
 
     #[test]

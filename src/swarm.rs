@@ -3,11 +3,9 @@ use crate::payloads::*;
 use crate::peer::*;
 use crate::tune::*;
 use crate::util::*;
-use log::error;
 use std::fs::*;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::*;
-use std::{thread, time};
 
 pub struct Swarm {
     pub peers: Vec<Peer>,

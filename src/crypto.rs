@@ -1,8 +1,8 @@
 use data_encoding::BASE32_NOPAD;
-use log::{debug, error, info, trace, warn};
+use log::error;
 use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, CHACHA20_POLY1305};
 use ring::pbkdf2::{derive, PBKDF2_HMAC_SHA256};
-use ring::signature::{KeyPair, Signature};
+use ring::signature::KeyPair;
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::Path;
@@ -191,16 +191,13 @@ impl Crypto {
 mod test {
     use super::*;
     use crate::util::*;
-    use crate::tune::*;
-    use ring::aead::{Aad, BoundKey, LessSafeKey, Nonce, OpeningKey, SealingKey, UnboundKey, CHACHA20_POLY1305};
+    use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, CHACHA20_POLY1305};
     use ring::pbkdf2::{derive, PBKDF2_HMAC_SHA256};
     use ring::rand::SystemRandom;
-    use ring::signature::*;
     use ring::*;
     use std::error::Error;
     use std::fs::*;
     use std::io::*;
-    use std::path::*;
     use std::result::Result;
 
     #[test]

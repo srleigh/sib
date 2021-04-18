@@ -1,6 +1,6 @@
 use log::{debug, error, info, trace, warn};
 use mio::net::UdpSocket;
-use quiche::{accept, connect, Config, ConnectionId};
+use quiche::{accept, connect, ConnectionId};
 use std::collections::{HashMap, VecDeque};
 use std::io::{Error, ErrorKind};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -598,8 +598,6 @@ mod test {
     use crate::tune::*;
     use crate::util::*;
     use std::error::Error;
-    use std::fs::*;
-    use std::net::*;
     use std::result::Result;
 
     #[test]

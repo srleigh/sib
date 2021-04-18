@@ -3,9 +3,9 @@ use crate::crypto::Crypto;
 use crate::payloads::SaveChunk;
 use crate::tune::CHUNK_SIZE;
 use crate::util::ShardHash;
-use log::{debug, error, info, trace, warn};
+use log::{error, trace, warn};
 use std::collections::HashMap;
-use std::fs::{create_dir_all, read, remove_dir_all, remove_file, write, File, OpenOptions};
+use std::fs::{create_dir_all, remove_file, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
@@ -666,6 +666,7 @@ mod test {
     use std::error::Error;
     use std::fs::*;
     use std::result::Result;
+    use log::info;
 
     #[test]
     fn open_close() -> Result<(), Box<dyn Error>> {

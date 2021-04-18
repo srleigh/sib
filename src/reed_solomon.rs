@@ -1,6 +1,5 @@
 use crate::tune::{DATA_SHARDS, MAX_ENCODING_SECTION_SIZE, MAX_ENCODING_SHARD_SIZE, PARITY_SHARDS};
 use reed_solomon_erasure::galois_8::ReedSolomon;
-use reed_solomon_erasure::shards;
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom, Write};
 
@@ -115,6 +114,7 @@ impl RSEnoder {
 #[cfg(test)]
 mod test {
     use super::*;
+    use reed_solomon_erasure::shards;
 
     #[test]
     fn encode_decode_simple() {

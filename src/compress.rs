@@ -1,7 +1,6 @@
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use flate2::Compression;
-use log::{debug, info, trace, warn};
 use std::fs::File;
 use std::io::prelude::*;
 use std::io::{copy, BufReader};
@@ -42,10 +41,10 @@ impl Compress {
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::util::*;
     use std::error::Error;
     use std::fs::*;
     use std::result::Result;
+    use log::trace;
 
     #[test]
     fn compress_decompress() -> Result<(), Box<dyn Error>> {
