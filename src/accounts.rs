@@ -105,10 +105,8 @@ impl Accounts {
             // downloading which is impossible without master key.
             if let Some(ref key) = account.master_key {
                 if account.local_fs.cycle(key.clone()) {
-                    info!(
-                        "Checkout for account {} finished",
-                        account.public_key()[0..4].to_string()
-                    );
+                    let act_str = account.public_key()[0..4].to_string();
+                    info!("Checkout for account {} finished", act_str);
                     download_finished = true;
                 }
             }
@@ -151,10 +149,8 @@ impl Accounts {
         if let Some(account) = self.accounts.get_mut(account_num) {
             return account.local_fs.verify_percent(hash, &my_shards);
         } else {
-            warn!(
-                "Tried to verify non-existent account\naccount: {:?}\nhash: {:?}",
-                account_num, hash
-            );
+            warn!("Tried to verify non-existent account.");
+            warn!("Account: {:?}\nHash: {:?}", account_num, hash);
             return (0, -1);
         }
     }
@@ -174,10 +170,8 @@ impl Accounts {
             }
             return Download::StatusPending(0, -1);
         }
-        error!(
-            "Tried to get download status, but could not find account\nAccount: {}",
-            account_num
-        );
+        error!("Tried to get download status, but could not find account.");
+        error!("Account: {}", account_num);
         Download::StatusFailed() // TODO find better way to detect failure
     }
 
@@ -192,10 +186,8 @@ impl Accounts {
         if let Some(account) = self.accounts.get_mut(account_num) {
             return account.local_fs.get_chunk(hash, chunk_idx, buf);
         }
-        error!(
-            "Tried to get chunk, but could not find account\nAccount: {}",
-            account_num
-        );
+        error!("Tried to get chunk, but could not find account.");
+        error!("Account: {}", account_num);
         (0, 0)
     }
 
@@ -216,10 +208,8 @@ impl Accounts {
         if let Some(account) = self.accounts.get(account_num) {
             return account.get_shards(peer_num);
         }
-        error!(
-            "Tried to get shards, but account doesn't exist.\nAccount: {}\npeer_num: {}",
-            account_num, peer_num
-        );
+        error!("Tried to get shards, but account doesn't exist.");
+        error!("Account: {}\npeer_num: {}", account_num, peer_num);
         string_to_vec_bool("00000000")
     }
 
