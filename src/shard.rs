@@ -269,13 +269,12 @@ impl Shards {
 
         let temp_fname = nonce.to_string();
         let (p_compressed, mut f_compressed) = self.temp_io_file(&(temp_fname.clone() + "_compressed"));
-        let (p_encrypted_combined, mut f_encrypted_combined) =
-            self.temp_io_file(&(temp_fname.clone() + "_encrypted_combined"));
+        let (p_encrypted, mut f_encrypted) = self.temp_io_file(&(temp_fname.clone() + "_encrypted"));
         let mut sizes: Vec<usize> = Vec::new();
         let mut next_nonce = nonce;
         for in_path in in_paths.iter() {
             Shards::stage_compress(in_path, &mut f_compressed);
-            let (size, n) = Shards::stage_encrypt(key, &mut f_compressed, &mut f_encrypted_combined, next_nonce);
+            let (size, n) = Shards::stage_encrypt(key, &mut f_compressed, &mut f_encrypted, next_nonce);
             next_nonce = n;
             sizes.push(size as usize);
         }
@@ -283,27 +282,30 @@ impl Shards {
 
         let mut p_shards: Vec<PathBuf> = Vec::new();
         let mut f_shards: Vec<File> = Vec::new();
-        self.stage_encode(&mut f_encrypted_combined, &temp_fname, &mut p_shards, &mut f_shards);
-        let _ = remove_file(p_encrypted_combined);
+        self.stage_encode(&mut f_encrypted, &temp_fname, &mut p_shards, &mut f_shards);
+        let _ = remove_file(p_encrypted);
 
-        // Move to store folder
-        let shard_hashes = f_shards
+        let shard_hashes: Vec<ShardHash> = f_shards
             .drain(..)
             .enumerate()
-            .map(|(idx, mut f)| {
+            .map(|(_, mut f)| {
                 f.seek(SeekFrom::Start(0)).expect("Seek error");
                 let hash = crate::util::hash_file(&f);
                 drop(f);
-                self.delete(&hash);
-                let store_path = Path::new(&self.account_path).join("store/").join(hash.clone());
-                std::fs::rename(&p_shards[idx], &store_path).expect(&format!(
-                    "Failed to move staging shard file.  From {:?} \nTo: {:?}\nSync file{:?}",
-                    p_shards[idx], store_path, in_paths
-                ));
-                self.init_shard(0, hash.clone());
                 hash
             })
             .collect();
+
+        // Move to store folder
+        for (idx, hash) in shard_hashes.iter().enumerate(){
+            self.delete(&hash);
+            let store_path = Path::new(&self.account_path).join("store/").join(hash.clone());
+            std::fs::rename(&p_shards[idx], &store_path).expect(&format!(
+                "Failed to move staging shard file.  From {:?} \nTo: {:?}\nSync file{:?}",
+                p_shards[idx], store_path, in_paths
+            ));
+            self.init_shard(0, hash.clone());
+        }
 
         (sizes, shard_hashes)
     }
@@ -448,17 +450,13 @@ impl Shards {
                 // Last file will not be copied, but moved.  This case is hit a lot when no
                 // duplicates exist
                 if let Err(e) = std::fs::rename(from_path, &out_path_absolute) {
-                    error!(
-                        "Failed to rename decoded file {:?}, blob: {:?}.\nError: {:?}",
-                        out_path_absolute, hash, e
-                    );
+                    error!("Failed to rename decoded file {:?}", out_path_absolute);
+                    error!("Blob: {:?}.\nError: {:?}", hash, e);
                 }
             } else {
                 if let Err(e) = std::fs::copy(from_path, &out_path_absolute) {
-                    error!(
-                        "Failed to copy decoded file {:?}, blob: {:?}.\nError: {:?}",
-                        out_path_absolute, hash, e
-                    );
+                    error!("Failed to copy decoded file {:?}", out_path_absolute);
+                    error!("Blob: {:?}.\nError: {:?}", hash, e);
                 }
             }
         }
@@ -468,7 +466,7 @@ impl Shards {
     ///
     /// Caller is responsible to cleanup
     fn temp_io_file(&self, name: &str) -> (PathBuf, File) {
-        let temp_path = PathBuf::from(&self.account_path).join(String::from("temp/") + name);
+        let temp_path = Path::new(&self.account_path).join("temp").join(name);
         let temp_file = OpenOptions::new()
             .read(true)
             .write(true)

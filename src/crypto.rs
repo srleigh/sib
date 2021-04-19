@@ -57,6 +57,11 @@ impl Crypto {
         size % (MAX_ENCRYPTION_BYTES as u64)
     }
 
+    /// Size of data once encrypted
+    pub fn encrypted_size(size: u64) -> u64 {
+        size + TAG_LEN as u64 + NONCE_LEN as u64
+    }
+
     /// Must append returned tag and nonce to end of data for decryption
     pub fn encrypt(&self, data: &mut [u8], nonce_in: u128) -> ([u8; TAG_LEN], [u8; NONCE_LEN]) {
         let mut nonce = [0_u8;NONCE_LEN];

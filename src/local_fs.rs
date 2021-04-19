@@ -39,7 +39,7 @@ enum DownloadState {
     Done,
 }
 
-pub struct FileTreeRequestState {
+struct FileTreeRequestState {
     pub hash: ShardHash,
     pub peer_num: String,
     pub chunk_idx: u64,
@@ -130,16 +130,14 @@ impl LocalFS {
     pub fn recv_staging_finished_head(&mut self) -> Option<Head> {
         let head = match &self.staging_receiver {
             Some(r) => match r.try_recv() {
-                Ok(h) => Some(h),
-                _ => None,
+                Ok(h) => h,
+                _ => {return None;},
             },
-            None => None,
+            None => {return None;},
         };
-        if let Some(ref some_head) = head {
-            self.staging_receiver = None;
-            self.save_head(some_head.clone());
-        }
-        return head;
+        self.staging_receiver = None;
+        self.save_head(head.clone());
+        return Some(head);
     }
 
     /// Compute hashes and sizes of all files in sync folder
@@ -155,6 +153,7 @@ impl LocalFS {
             .filter(|entry| !entry.path().starts_with(&sib_path))
             .map(|entry| PathBuf::from(entry.path()))
             .collect();
+
         paths
             .par_drain(..)
             .filter_map(|p| match File::open(&p) {
@@ -164,10 +163,8 @@ impl LocalFS {
                     Some((p, hash, size))
                 }
                 Err(e) => {
-                    error!(
-                        "Failed to read path while staging.  Skipping.\nPath: {:?}\nError: {:?}",
-                        p, e
-                    );
+                    error!("Failed to read path while staging.  Skipping.");
+                    error!("Path: {:?}\nError: {:?}", p, e);
                     None
                 }
             })
@@ -196,7 +193,7 @@ impl LocalFS {
                 hashes_size.push((size, hash));
             }
         }
-        hashes_size.sort_by(|a, b| a.0.cmp(&b.0));
+        hashes_size.sort_by(|a, b| a.0.cmp(&b.0));  // sort by size
 
         // Stage one file of each hash (compress, encrypt, encode)
         let mut file_tree = FileTree::new();
