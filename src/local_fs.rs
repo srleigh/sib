@@ -176,6 +176,7 @@ impl LocalFS {
     /// Returns resulting head file
     // TODO this is a beast of a function
     fn stage(mut shards: Shards, account_path: &Path, peer_num: String, key: Arc<Crypto>, nonce: u64) -> Head {
+        use rayon::prelude::*;
         let sync_path = account_path.parent().unwrap().parent().unwrap();
         let sib_path = Path::new(account_path.parent().unwrap());
         let store_path = Path::new(&account_path).join("store");
@@ -195,15 +196,19 @@ impl LocalFS {
         }
         hashes_size.sort_by(|a, b| a.0.cmp(&b.0));  // sort by size
 
-        // Stage one file of each hash (compress, encrypt, encode)
-        let mut file_tree = FileTree::new();
+        struct StagePackage{
+            pub hashes: Vec<String>,
+            pub in_paths: Vec<PathBuf>,
+            pub size_paths: Vec<(u64, Vec<PathBuf>)>,
+            pub nonce: u128,
+        }
+
         let mut shard_nonce = (nonce as u128) * (u32::MAX as u128);
+        let mut stage_packages: Vec<StagePackage> = Vec::new();
         loop {
             // Collect enough files to meet MIN_ENCODING_BYTES
             let mut tot_size = 0_u64;
-            let mut hashes: Vec<String> = Vec::new();
-            let mut in_paths: Vec<PathBuf> = Vec::new();
-            let mut size_paths_dat: Vec<(u64, Vec<PathBuf>)> = Vec::new();
+            let mut sp = StagePackage { hashes: Vec::new(), in_paths: Vec::new(), size_paths: Vec::new(), nonce: shard_nonce};
             let mut required_nonces = 0_u64;
             loop {
                 let (size, hash) = match hashes_size.pop() {
@@ -215,13 +220,13 @@ impl LocalFS {
                 tot_size += size;
                 required_nonces += crate::crypto::Crypto::nonces_required(size);
                 let paths = all_hashes_no_dupe.remove(&hash).unwrap();
-                in_paths.push(paths[0].clone());
-                hashes.push(hash);
+                sp.in_paths.push(paths[0].clone());
+                sp.hashes.push(hash);
                 let relative_paths = paths
                     .iter()
                     .map(|p| PathBuf::from(p.strip_prefix(sync_path).expect("Failed to find root source path")))
                     .collect();
-                size_paths_dat.push((0_u64, relative_paths));
+                sp.size_paths.push((0_u64, relative_paths));
                 if tot_size > crate::tune::MIN_ENCODING_BYTES {
                     break;
                 }
@@ -229,19 +234,31 @@ impl LocalFS {
             if tot_size == 0 {
                 break;
             }
-            let (sizes, shard_hashes) = shards.stage(&in_paths, &key, shard_nonce);
-            shard_nonce += required_nonces as u128;
-            for (idx, s) in sizes.iter().enumerate() {
-                size_paths_dat[idx].0 = *s as u64;
-            }
-            let mut size_paths = FileSizePaths::new();
-            size_paths.encrypt(&key, size_paths_dat, shard_nonce);
-            shard_nonce += 1;
-            let hash = crate::util::hash_strings(&hashes);
-            let entry = BlobEntry {
-                shards: shard_hashes,
-                size_paths,
-            };
+            stage_packages.push(sp);
+            shard_nonce += required_nonces as u128 + 1u128;  // one extra to encrypt size_paths
+        }
+
+        // Stage one file of each hash (compress, encrypt, encode)
+        let mut hash_entries: Vec<(ShardHash, BlobEntry)> = stage_packages
+            .par_drain(..)
+            .map(|mut sp|{
+                let (sizes, shard_hashes) = shards.clone().stage(&sp.in_paths, &key, sp.nonce+1);
+                for (idx, s) in sizes.iter().enumerate() {
+                    sp.size_paths[idx].0 = *s as u64;
+                }
+                let mut size_paths = FileSizePaths::new();
+                size_paths.encrypt(&key, sp.size_paths, sp.nonce);
+                let hash = crate::util::hash_strings(&sp.hashes);
+                let entry = BlobEntry {
+                    shards: shard_hashes,
+                    size_paths,
+                };
+                (hash, entry)
+            })
+            .collect();
+
+        let mut file_tree = FileTree::new();
+        for (hash, entry) in hash_entries.drain(..) {
             file_tree.blobs.insert(hash, entry);
         }
 

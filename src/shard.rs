@@ -268,8 +268,8 @@ impl Shards {
         create_dir_all(&Path::new(&self.account_path).join("temp")).unwrap();
 
         let temp_fname = nonce.to_string();
-        let (p_compressed, mut f_compressed) = self.temp_io_file(&(temp_fname.clone() + "_compressed"));
-        let (p_encrypted, mut f_encrypted) = self.temp_io_file(&(temp_fname.clone() + "_encrypted"));
+        let (p_compressed, mut f_compressed) = Shards::temp_io_file(&self.account_path, &(temp_fname.clone() + "_compressed"));
+        let (p_encrypted, mut f_encrypted) = Shards::temp_io_file(&self.account_path, &(temp_fname.clone() + "_encrypted"));
         let mut sizes: Vec<usize> = Vec::new();
         let mut next_nonce = nonce;
         for in_path in in_paths.iter() {
@@ -282,7 +282,7 @@ impl Shards {
 
         let mut p_shards: Vec<PathBuf> = Vec::new();
         let mut f_shards: Vec<File> = Vec::new();
-        self.stage_encode(&mut f_encrypted, &temp_fname, &mut p_shards, &mut f_shards);
+        Shards::stage_encode(&self.account_path, &mut f_encrypted, &temp_fname, &mut p_shards, &mut f_shards);
         let _ = remove_file(p_encrypted);
 
         let shard_hashes: Vec<ShardHash> = f_shards
@@ -331,7 +331,7 @@ impl Shards {
 
     /// Stage RS encode
     fn stage_encode(
-        &self,
+        account_path: &Path,
         from: &mut File,
         temp_fname: &String,
         shard_paths: &mut Vec<PathBuf>,
@@ -340,7 +340,7 @@ impl Shards {
         from.seek(SeekFrom::Start(0)).unwrap();
         for i in 0..(crate::tune::DATA_SHARDS + crate::tune::PARITY_SHARDS) {
             let temp_shard_f_name = temp_fname.clone() + "_" + &i.to_string();
-            let (temp_shard_path, temp_shard_file) = self.temp_io_file(&temp_shard_f_name);
+            let (temp_shard_path, temp_shard_file) = Shards::temp_io_file(account_path, &temp_shard_f_name);
             shard_paths.push(temp_shard_path);
             shard_files.push(temp_shard_file);
         }
@@ -365,14 +365,14 @@ impl Shards {
         trace!("Checking out {}", hash);
         let temp_folder = Path::new(&self.account_path).join("temp");
         create_dir_all(&temp_folder).unwrap();
-        let (_, mut file_temp) = self.temp_io_file(&(hash.clone() + "_temp"));
+        let (_, mut file_temp) = Shards::temp_io_file(&self.account_path, &(hash.clone() + "_temp"));
 
-        let (_, mut file_decoded) = self.temp_io_file(&(hash.clone() + "_decoded"));
+        let (_, mut file_decoded) = Shards::temp_io_file(&self.account_path, &(hash.clone() + "_decoded"));
         self.checkout_decode(&hash, &shard_hashes, total_size, &mut file_decoded);
         let mut offset_from_start = 0;
         let mut file_hashes: Vec<String> = Vec::new();
         for (_idx, (size, out_paths)) in size_paths.iter().enumerate() {
-            let (path_out, mut file_out) = self.temp_io_file(&(hash.clone() + "_out"));
+            let (path_out, mut file_out) = Shards::temp_io_file(&self.account_path, &(hash.clone() + "_out"));
             // TODO this section copy is not needed if we decrypt with an offset
             if let Err(e) =
                 crate::util::copy_file_section(&mut file_decoded, &mut file_out, offset_from_start, 0, *size)
@@ -465,8 +465,8 @@ impl Shards {
     /// Helper to create a temporary file
     ///
     /// Caller is responsible to cleanup
-    fn temp_io_file(&self, name: &str) -> (PathBuf, File) {
-        let temp_path = Path::new(&self.account_path).join("temp").join(name);
+    fn temp_io_file(account_path: &Path, name: &str) -> (PathBuf, File) {
+        let temp_path = Path::new(account_path).join("temp").join(name);
         let temp_file = OpenOptions::new()
             .read(true)
             .write(true)
