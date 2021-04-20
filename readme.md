@@ -70,6 +70,7 @@ $ tc qdisc del dev lo root netem
 
 #### Todo
  A
+[ ] bug: shard hashes are non-deterministic.  make test for that
 [ ] setup real relay peer on holtzner vps? 
 [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
 [ ] pick salt for passwords
