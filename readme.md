@@ -71,36 +71,36 @@ $ tc qdisc del dev lo root netem
 
 #### Todo
  A
+[ ] staging progress bar
 [ ] setup real relay peer on holtzner vps? 
 [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
-[ ] codable local peer discovery to test DHT
-[ ] don't re-stage files that are already in store
+[ ] Checkout should not overwrite local changes (make copy with slightly different name)
+    Would need to compare two file trees and only replace file if hash does not match old file tree hash
  B
+[ ] don't re-stage files that are already in store
 [ ] release as source available
-[ ] auto-switch peers if low uptime
 [ ] verify outputs redundancy calculation to cli
     [ ] give user estimation on likelihood of total file loss
-[ ] cli searches for local peers if no ip/port provided
-    [ ] save found peers somewhere so next time is fast
-[ ] integration tests
-    [ ] peer discovery
 [ ] robustness tests.  Upload/download/clean/verify/exit/restart/latency many many times.  Also lot of files.
 [ ] authenticate more important payload commands
     [ ] verify
+    [ ] download
 [ ] STUN server.  (Use irc channel as backup STUN signal server?)
-[ ] Checkout should not overwrite local changes (make copy with slightly different name)
-[ ] Find peers automatic on internet
+[ ] DHT
+    [ ] Find peers automatic on internet
+    [ ] codable local peer discovery to test DHT
+    [ ] integration tests peer discovery
+    [ ] auto-switch peers if low uptime
  C
+[ ] cli searches for local peers if no ip/port provided
+    [ ] save found peers somewhere so next time is fast
 [ ] make threaded socket class.  That will be about 45% speedup for transfers based on profiling
-[ ] peers restart syncing an upload if server is reset
-    [ ] sync command that downloads any missing shards
-[ ] Auto restart server on crash (which I'm sure will never happen)
+[ ] Auto restart server on crash which I'm sure will never happen
 [ ] fix 80 million todos I left behind
 [ ] can select how many parity/data shards for each account
 [ ] broadcast channel safer
 [ ] Quic protocol encryption
 [ ] Checkout should only remove files that file tree says to remove instead of all files
-[ ] sha256 calculations are expensive and it seems like we maybe do too many
 [ ] automatic download
 [ ] gui
 [ ] update program automatically
@@ -111,7 +111,6 @@ $ tc qdisc del dev lo root netem
 [ ] Partial folder sync
 [ ] configurable upload/download bandwidth limits
 [ ] Handle multiple uploads and downloads (non-concurrent)
-[ ] Upload new PeerId json to all peers
 [ ] Handle two peers both uploading changes
 [ ] Add chaos monkey for testing
 [ ] Over 128 peers (>8 bit RS codes)
@@ -124,6 +123,10 @@ $ tc qdisc del dev lo root netem
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] peers restart syncing an upload if server is reset
+    [x] sync command that downloads any missing shards
+[x] Upload new PeerId json to all peers
+[x] sha256 calculations are expensive and it seems like we maybe do too many
 [x] authenticate more important payload commands
     [x] clean
 [x] pick salt for passwords

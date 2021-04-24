@@ -379,7 +379,7 @@ impl Shards {
         let (_, mut file_temp) = Shards::temp_io_file(&self.account_path, &(hash.clone() + "_temp"));
 
         let (_, mut file_decoded) = Shards::temp_io_file(&self.account_path, &(hash.clone() + "_decoded"));
-        self.checkout_decode(&hash, &shard_hashes, total_size, &mut file_decoded);
+        self.checkout_decode(&shard_hashes, total_size, &mut file_decoded);
         let mut offset_from_start = 0;
         let mut file_hashes: Vec<String> = Vec::new();
         for (_idx, (size, out_paths)) in size_paths.iter().enumerate() {
@@ -405,7 +405,7 @@ impl Shards {
     }
 
     /// Checkout RS decoding step
-    fn checkout_decode(&mut self, hash: &String, shard_hashes: &Vec<String>, total_size: u64, file_out: &mut File) {
+    fn checkout_decode(&mut self, shard_hashes: &Vec<String>, total_size: u64, file_out: &mut File) {
         let rs_encoder = crate::reed_solomon::RSEnoder::new();
         let mut shard_files: Vec<Option<File>> = Vec::new();
         for shard_hash in shard_hashes {
@@ -417,7 +417,7 @@ impl Shards {
             // the mean time.  Possible to get file reference from shard?
             self.flush(&shard_hash);
             if !self.verify_hash(&shard_hash) {
-                warn!("Checkout with corrupt shard\nBlob: {}\nShard: {}", hash, shard_hash);
+                warn!("Checkout with corrupt shard\nShard: {}", shard_hash);
                 shard_files.push(None);
                 continue;
             }
