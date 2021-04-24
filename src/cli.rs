@@ -225,6 +225,7 @@ impl Cli {
 
     /// Ok on success, Err if failed
     pub fn verify(&mut self, timeout_sec: u32, detail: VerifyInfo) -> Result<(), Box<dyn Error>> {
+        let start_time = Instant::now();
         let key = self.master_key.pub_hex();
         self.send(Payload::VerifyOverall(VerifyOverall::Init(key.clone())))?;
         info!("Sent verify command");
@@ -242,12 +243,17 @@ impl Cli {
                     VerifyOverall::StatusTransfering(stat) => {
                         if stat.verified_chunks > 0 && stat.verified_chunks == stat.total_chunks {
                             Cli::print_stats(&detail, &stat);
-                            info!("Verification success");
+                            let total_time = Instant::now() - start_time;
+                            info!("Verification success.  Total time: {:?}s", total_time.as_secs());
                             return Ok(());
                         }
                         if last_report_secs > 5 || Cli::is_staging_payload(&last_payload) {
                             Cli::print_stats(&detail, &stat);
                             last_report_secs = 0;
+                        }
+                        if Cli::is_staging_payload(&last_payload){
+                            let staging_time = Instant::now() - start_time;
+                            info!("Staging time: {:?}s", staging_time.as_secs());
                         }
                     }
                     VerifyOverall::StatusStaging(_) => {

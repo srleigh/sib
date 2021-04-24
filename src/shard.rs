@@ -264,7 +264,7 @@ impl Shards {
     /// Return sizes of files before encoding.
     /// This is necessary because file may be padded for encoding.
     /// Return hashes of all shards.
-    // TODO nonce is not used
+    // TODO nonce is not used because it means shards for duplicate files are different
     pub fn stage(&mut self, in_paths: &Vec<PathBuf>, key: &Crypto, nonce: u128) -> (Vec<usize>, Vec<ShardHash>) {
         create_dir_all(&Path::new(&self.account_path).join("temp")).unwrap();
 

@@ -70,7 +70,6 @@ $ tc qdisc del dev lo root netem
 
 #### Todo
  A
-[ ] bug: shard hashes are non-deterministic.  make test for that
 [ ] setup real relay peer on holtzner vps? 
 [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
 [ ] pick salt for passwords
@@ -126,6 +125,7 @@ $ tc qdisc del dev lo root netem
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] bug: shard hashes are non-deterministic.  make test for that
 [x] finish nonce.  Should be different value for each encoded shard
 [x] use smallvec crate to simplify crypto functions
 [x] make nonce
