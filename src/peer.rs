@@ -522,6 +522,9 @@ impl Peer {
                 Payload::AccountUpdate(a) => {
                     self.process_account_update(a);
                 }
+                Payload::RequestAccountUpdate(a) => {
+                    self.process_request_account_update(a, addr, packet_buffer);
+                }
                 Payload::DhtUpdate(u) => {
                     self.process_dht_update(u, addr, packet_buffer);
                 }
@@ -574,6 +577,14 @@ impl Peer {
         self.accounts.update_config(update);
     }
 
+    fn process_request_account_update(&mut self, request: RequestAccountUpdate, addr: SocketAddr, packet_buffer: &mut [u8]) {
+        if let Some(mut account_update) = self.accounts.create_account_update(&request.account) {
+            self.accounts.sign(&mut account_update);
+            let payload = Payload::AccountUpdate(account_update);
+            self.send(payload, addr, packet_buffer);
+        }
+    }
+
     fn process_save_chunk(&mut self, chunk: SaveChunk) {
         let entry = self
             .in_flight_chunk_requests
@@ -592,12 +603,8 @@ impl Peer {
     fn process_relay(&mut self, relay_payload: Relay, packet_buffer: &mut [u8]) {
         if let Ok(payload) = Payload::decode(&relay_payload.payload[..]) {
             if let Some(addr) = self.peer_ids.get_address(&relay_payload.peer_num) {
-                trace!(
-                    "[{}] Forwarding packet to {}\nPayload type: {}",
-                    self.log_id(),
-                    relay_payload.peer_num,
-                    payload_to_str(&payload)
-                );
+                trace!("[{}] Forwarding packet to {}", self.log_id(), relay_payload.peer_num);
+                trace!("Payload type: {}", payload_to_str(&payload));
                 self.send(payload, addr, packet_buffer);
             } else {
                 error!(
@@ -612,22 +619,27 @@ impl Peer {
 
     /// Clean local fs of old shards
     fn process_clean(&mut self, clean: Clean, packet_buffer: &mut [u8]) {
+        if !self.accounts.verify_update_nonce(&clean) {
+            error!("[{}] Failed to verify clean payload.  Not cleaning", self.log_id());
+            error!("Payload: {:?}", clean);
+            return;
+        }
         info!("[{}] Cleaning unecessary shards", self.log_id());
-        match clean {
-            Clean::Init(account) => {
-                self.clean_all(account.clone(), packet_buffer);
-                self.accounts.clean_peers_shards(&account, &self.peer_num);
-            }
-            Clean::Do(account) => {
-                self.accounts.clean_peers_shards(&account, &self.peer_num);
-            }
+        self.accounts.clean_peers_shards(&clean.account, &self.peer_num);
+        if clean.init{
+            self.clean_all(clean.account.clone(), packet_buffer);
         }
     }
 
-    /// Send clean command to all peers
+    /// Send clean command to all peers except self
     pub fn clean_all(&mut self, account: String, packet_buffer: &mut [u8]) {
-        for (_peer_num, peer) in self.peer_ids.clone().iter() {
-            self.send(Payload::Clean(Clean::Do(account.clone())), peer.addr, packet_buffer);
+        let mut clean = Clean{init:false, account, signature:Vec::new(), nonce:0};
+        self.accounts.sign(&mut clean);
+        for (peer_num, peer) in self.peer_ids.clone().iter() {
+            if *peer_num == self.peer_num {
+                continue;
+            }
+            self.send(Payload::Clean(clean.clone()), peer.addr, packet_buffer);
         }
     }
 

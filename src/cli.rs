@@ -1,13 +1,13 @@
 use crate::crypto::Crypto;
 use crate::net_quiche::Net;
-use crate::payloads::{payload_to_str, Clean, Download, Payload, VerifyOverall, VerifyOverallStatusTransfering};
+use crate::payloads::{payload_to_str, Clean, Download, Payload, VerifyOverall, VerifyOverallStatusTransfering, Signed, RequestAccountUpdate};
 use crate::tune::{CHUNK_SIZE, PACKET_BUFFER_LEN};
-use crate::util::PeerKey;
+use crate::util::{PeerKey, AccountKey};
 use log::{debug, error, info, warn};
 use std::error::Error;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Instant, Duration};
 use std::{thread, time};
 
 /// Show simple, or detailed info for CLI verification feedback
@@ -95,13 +95,14 @@ impl Cli {
 
     /// Send download command, and wait until finished
     pub fn download(&mut self, timeout_sec: u32) -> Result<bool, Box<dyn Error>> {
+        let start_time = Instant::now();
         let account = self.master_key.pub_hex();
         let payload = Download::Init(account.clone());
         self.send(Payload::Download(payload))?;
         info!("Sent download command");
         let payload = Download::RequestStatus(account.clone());
-        let mut secs = 0; // time spent verifying
         let mut last_report_secs = 6; // last time message was printed
+        let mut doing_checkout = false;
         loop {
             debug!("Sending request for download status");
             self.send(Payload::Download(payload.clone()))?;
@@ -109,13 +110,20 @@ impl Cli {
             if let Payload::Download(download) = payload.clone() {
                 match download {
                     Download::StatusDone() => {
-                        info!("Download finished");
+                        let total_time = Instant::now() - start_time;
+                        info!("Download finished.  Total time: {:?}s", total_time.as_secs());
                         return Ok(true);
                     }
                     Download::StatusPending(ver, tot) => {
+                        let transfer_complete = ver > 0 && ver == tot;
+                        if transfer_complete && !doing_checkout {
+                            let trasfer_time = Instant::now() - start_time;
+                            info!("Data transfer finished in {:?}s.  Doing checkout...", trasfer_time.as_secs());
+                            doing_checkout = true;
+                        }
                         if last_report_secs > 5 {
-                            if ver > 0 && ver == tot {
-                                info!("Data transfer finished.  Doing checkout...");
+                            if doing_checkout {
+                                info!("Doing checkout...");
                             } else {
                                 info!(" {}", Cli::format_chunks(ver, tot));
                             }
@@ -140,19 +148,36 @@ impl Cli {
             }
             last_report_secs += 1;
             thread::sleep(time::Duration::from_secs(1));
-            secs += 1;
-            if secs > timeout_sec {
+            if Instant::now() > (start_time + Duration::from_secs(timeout_sec as u64)) {
                 warn!("Download timeout");
                 Err("Download timeout")?
             }
         }
     }
 
+    /// Get latest account nonce so we can send authenticated commands
+    fn get_account_nonce(&mut self, account: AccountKey) -> Result<u64, Box<dyn Error>> {
+        debug!("Requesting nonce for account:\n{:?}", account);
+        let request = RequestAccountUpdate{account};
+        self.send(Payload::RequestAccountUpdate(request))?;
+        let payload = self.wait_for_payload("account_update")?;
+        match payload {
+            Payload::AccountUpdate(a) => Ok(a.nonce),
+            _ => {
+                error!("Unexpected payload: {:?}", payload);
+                Err("Nonce request failed")?
+            }
+        }
+    }
+
     /// Send clean command
     pub fn clean(&mut self) -> Result<(), Box<dyn Error>> {
-        let key = self.master_key.pub_hex();
         info!("Sending clean command");
-        self.send(Payload::Clean(Clean::Init(key)))?;
+        let key = self.master_key.pub_hex();
+        let nonce = self.get_account_nonce(key.clone())?;
+        let mut clean = Clean{init:true, account: key, signature:Vec::new(), nonce: nonce+1};
+        clean.sign(&self.master_key);
+        self.send(Payload::Clean(clean))?;
         Ok(())
     }
 
@@ -223,13 +248,12 @@ impl Cli {
         false
     }
 
-    /// Ok on success, Err if failed
+    /// Ok on success, Err if failed or timed out
     pub fn verify(&mut self, timeout_sec: u32, detail: VerifyInfo) -> Result<(), Box<dyn Error>> {
         let start_time = Instant::now();
         let key = self.master_key.pub_hex();
         self.send(Payload::VerifyOverall(VerifyOverall::Init(key.clone())))?;
         info!("Sent verify command");
-        let mut secs = 0; // time spent verifying
         let mut last_report_secs = 0; // last time message was printed
         let mut last_payload = Payload::None; // last payload received
         loop {
@@ -247,13 +271,13 @@ impl Cli {
                             info!("Verification success.  Total time: {:?}s", total_time.as_secs());
                             return Ok(());
                         }
+                        if Cli::is_staging_payload(&last_payload){
+                            let staging_time = Instant::now() - start_time;
+                            info!("Staging finished in {:?}s", staging_time.as_secs());
+                        }
                         if last_report_secs > 5 || Cli::is_staging_payload(&last_payload) {
                             Cli::print_stats(&detail, &stat);
                             last_report_secs = 0;
-                        }
-                        if Cli::is_staging_payload(&last_payload){
-                            let staging_time = Instant::now() - start_time;
-                            info!("Staging time: {:?}s", staging_time.as_secs());
                         }
                     }
                     VerifyOverall::StatusStaging(_) => {
@@ -279,9 +303,8 @@ impl Cli {
             }
             last_report_secs += 1;
             last_payload = payload;
-            thread::sleep(time::Duration::from_secs(1));
-            secs += 1;
-            if secs > timeout_sec {
+            thread::sleep(Duration::from_secs(1));
+            if Instant::now() > (start_time + Duration::from_secs(timeout_sec as u64)) {
                 warn!("Verification timeout");
                 Err("Verification timeout")?
             }

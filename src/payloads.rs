@@ -9,6 +9,7 @@ use std::net::SocketAddr;
 use log::warn;
 
 /// Allows payloads to be signed and verified
+// TODO this could likely be a proc_macro
 pub trait Signed {
     /// Message to sign as bytes
     ///
@@ -16,14 +17,17 @@ pub trait Signed {
     /// signature to empty so we don't sign a different signature.
     fn msg(&self) -> Vec<u8>;
 
-    /// Set signature
-    fn set_sig(&mut self, sig: Vec<u8>);
-
     /// Get signature
     fn sig(&self) -> &[u8];
 
+    /// Set signature
+    fn set_sig(&mut self, sig: Vec<u8>);
+
     /// Get nonce for this payload
     fn nonce(&self) -> u64;
+
+    /// Set nonce
+    fn set_nonce(&mut self, nonce: u64);
 
     /// Account must be public key in hex format
     fn account(&self) -> String;
@@ -65,18 +69,19 @@ pub enum Payload {
     Ping,
     Pong,
     Exit,
-    Upload(AccountKey),
-    Download(Download),
-    VerifyPeer(VerifyPeer),
-    VerifyOverall(VerifyOverall),
-    Clean(Clean),
+    Upload(AccountKey),            // Should be signed
+    Download(Download),            // Should be signed
+    VerifyPeer(VerifyPeer),        // Should be signed?
+    VerifyOverall(VerifyOverall),  // Should be signed
+    Clean(Clean),                  // Signed
     PeerId(PeerId),
     SaveChunk(SaveChunk),
     RequestChunk(RequestChunk),
-    Head(Head),
+    Head(Head),                    // Signed
     Relay(Relay),
     Connections(Connections),
-    AccountUpdate(AccountUpdate),
+    AccountUpdate(AccountUpdate),  // Signed
+    RequestAccountUpdate(RequestAccountUpdate),
     DhtUpdate(DhtUpdate),
 }
 
@@ -98,6 +103,7 @@ pub fn payload_to_str(payload: &Payload) -> String {
         Payload::Relay(_) => String::from("Relay"),
         Payload::Connections(_) => String::from("Connections"),
         Payload::AccountUpdate(_) => String::from("AccountUpdate"),
+        Payload::RequestAccountUpdate(_) => String::from("RequestAccountUpdate"),
         Payload::DhtUpdate(_) => String::from("DhtUpdate"),
     }
 }
@@ -108,6 +114,12 @@ pub enum DhtUpdate {
     Query(PeerKey),
     /// List of PeerIds nearest to given one
     Response(Vec<PeerId>),
+}
+
+/// Request account configuration
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub struct RequestAccountUpdate {
+    pub account: AccountKey,
 }
 
 /// New configuration for an account
@@ -139,6 +151,10 @@ impl Signed for AccountUpdate {
         self.nonce
     }
 
+    fn set_nonce(&mut self, nonce: u64) {
+        self.nonce = nonce;
+    }
+
     fn account(&self) -> String {
         self.account.clone()
     }
@@ -154,14 +170,44 @@ pub struct Connections {
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct Relay {
     pub peer_num: String,
-    //pub payload: Vec<u8>,
     pub payload: ArrayVec<[u8; PACKET_BUFFER_LEN]>,
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
-pub enum Clean {
-    Init(String), // Shall send clean command to all peers (account)
-    Do(String),   // Shall clean (account)
+pub struct Clean {
+    pub init: bool,
+    pub account: AccountKey,
+    pub signature: Vec<u8>,
+    pub nonce: u64,
+}
+
+impl Signed for Clean {
+    fn msg(&self) -> Vec<u8> {
+        let mut my_clone = self.clone();
+        my_clone.signature.clear();
+        let msg = bincode::serialize(&my_clone).unwrap();
+        msg
+    }
+
+    fn set_sig(&mut self, sig: Vec<u8>) {
+        self.signature = sig;
+    }
+
+    fn sig(&self) -> &[u8] {
+        &self.signature[..]
+    }
+
+    fn nonce(&self) -> u64 {
+        self.nonce
+    }
+
+    fn set_nonce(&mut self, nonce: u64) {
+        self.nonce = nonce;
+    }
+
+    fn account(&self) -> String {
+        self.account.clone()
+    }
 }
 
 /// Upload new head file to peer
@@ -196,6 +242,10 @@ impl Signed for Head {
 
     fn nonce(&self) -> u64 {
         self.nonce
+    }
+
+    fn set_nonce(&mut self, nonce: u64) {
+        self.nonce = nonce;
     }
 
     fn account(&self) -> String {

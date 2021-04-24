@@ -155,7 +155,7 @@ impl Crypto {
     }
 
     fn derive_seed(password: &str) -> [u8; 32] {
-        let salt = [0, 1, 2, 3, 4, 5, 6, 7]; // TODO this is bad
+        let salt = [194, 236, 73, 130, 186, 100, 254, 193, 171, 44, 188, 198, 131, 138, 24, 68];
         let mut seed = [0; 32];
         //        TODO comment back in
         //        #[cfg(not(test))]

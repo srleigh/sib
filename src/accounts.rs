@@ -274,6 +274,13 @@ impl Accounts {
         None
     }
 
+    pub fn create_account_update(&mut self, account_id: &AccountKey) -> Option<AccountUpdate> {
+        if let Some(ref mut account) = self.accounts.get_mut(account_id) {
+            return Some(account.create_account_update());
+        }
+        None
+    }
+
     pub fn set_master_key(&mut self, account_id: &str, password: &str) {
         if let Some(ref mut account) = self.accounts.get_mut(account_id) {
             account.set_master_key(password);
@@ -316,6 +323,19 @@ impl Accounts {
                 "Tried to clean shards but could not find account.\n Account: {}",
                 account_id
             );
+        }
+    }
+
+    pub fn verify_update_nonce(&mut self, payload: &dyn Signed) -> bool {
+        if let Some(ref mut account) = self.accounts.get_mut(&payload.account()) {
+            return account.verify_update_nonce(payload)
+        }
+        false
+    }
+
+    pub fn sign(&mut self, payload: &mut dyn Signed) {
+        if let Some(ref mut account) = self.accounts.get_mut(&payload.account()) {
+            account.sign(payload);
         }
     }
 
@@ -434,6 +454,28 @@ impl Account {
             signature: Vec::new(),
             nonce: self.next_nonce(),
         }
+    }
+
+    /// Verify payload and update account nonce if successs
+    pub fn verify_update_nonce(&mut self, payload: &dyn Signed) -> bool {
+        let verified = payload.verify(self.config.nonce);
+        if verified {
+            self.config.nonce = payload.nonce();
+        }
+        verified
+    }
+
+    /// Sign a payload with the next nonce
+    pub fn sign(&mut self, payload: &mut dyn Signed) {
+        payload.set_nonce(self.next_nonce());
+        let master_key = match &(self.master_key) {
+            Some(k) => k,
+            None => {
+                error!("Tried to sign payload, but no master key for account {:?}", self.config.public_key);
+                return ;
+            },
+        };
+        payload.sign(master_key);
     }
 
     pub fn might_request_download(&self) -> bool {

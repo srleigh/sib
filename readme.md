@@ -50,6 +50,7 @@ How do peers know eachother's IP and port?  What about NAT?
 - local shard store is concurrent hash map so many threads/connections can access at once
 - checkout and staging happends in own thread
 - each peer connection gets his own tokio task?
+- making separate thread just for socket io would reduce transfer cpu bottleneck by almost 50%
 
 #### CPU Profiling
 Generate flamegraph eg.
@@ -72,11 +73,10 @@ $ tc qdisc del dev lo root netem
  A
 [ ] setup real relay peer on holtzner vps? 
 [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
-[ ] pick salt for passwords
 [ ] codable local peer discovery to test DHT
+[ ] don't re-stage files that are already in store
  B
-[ ] output timings for staging, upload, downloading commands
-[ ] release with AGPL?
+[ ] release as source available
 [ ] auto-switch peers if low uptime
 [ ] verify outputs redundancy calculation to cli
     [ ] give user estimation on likelihood of total file loss
@@ -86,7 +86,6 @@ $ tc qdisc del dev lo root netem
     [ ] peer discovery
 [ ] robustness tests.  Upload/download/clean/verify/exit/restart/latency many many times.  Also lot of files.
 [ ] authenticate more important payload commands
-    [ ] clean
     [ ] verify
 [ ] STUN server.  (Use irc channel as backup STUN signal server?)
 [ ] Checkout should not overwrite local changes (make copy with slightly different name)
@@ -125,6 +124,10 @@ $ tc qdisc del dev lo root netem
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] authenticate more important payload commands
+    [x] clean
+[x] pick salt for passwords
+[x] output timings for staging, upload, downloading commands
 [x] bug: shard hashes are non-deterministic.  make test for that
 [x] finish nonce.  Should be different value for each encoded shard
 [x] use smallvec crate to simplify crypto functions
