@@ -1,6 +1,6 @@
 use crate::crypto::Crypto;
 use crate::net_quiche::Net;
-use crate::payloads::{payload_to_str, Clean, Download, Payload, VerifyOverall, VerifyOverallStatusTransfering, Signed, RequestAccountUpdate};
+use crate::payloads::{payload_to_str, Clean, Download, Payload, VerifyOverall, VerifyOverallStatusTransfering, Signed, RequestAccountUpdate, Upload};
 use crate::tune::{CHUNK_SIZE, PACKET_BUFFER_LEN};
 use crate::util::{PeerKey, AccountKey};
 use log::{debug, error, info, warn};
@@ -69,7 +69,11 @@ impl Cli {
     /// Send upload command
     pub fn upload(&mut self) -> Result<(), Box<dyn Error>> {
         info!("Sending upload command");
-        self.send(Payload::Upload(self.master_key.pub_hex()))?;
+        let account = self.master_key.pub_hex();
+        let nonce = self.get_next_nonce(account.clone())?;
+        let mut upload = Upload{account, signature: Vec::new(), nonce};
+        upload.sign(&self.master_key);
+        self.send(Payload::Upload(upload))?;
         Ok(())
     }
 
@@ -90,7 +94,7 @@ impl Cli {
             _ => {}
         }
         error!("Never got pong response from peer");
-        Err("")?
+        Err("Never got pong response from peer")?
     }
 
     /// Send download command, and wait until finished
@@ -156,13 +160,13 @@ impl Cli {
     }
 
     /// Get latest account nonce so we can send authenticated commands
-    fn get_account_nonce(&mut self, account: AccountKey) -> Result<u64, Box<dyn Error>> {
+    fn get_next_nonce(&mut self, account: AccountKey) -> Result<u64, Box<dyn Error>> {
         debug!("Requesting nonce for account:\n{:?}", account);
         let request = RequestAccountUpdate{account};
         self.send(Payload::RequestAccountUpdate(request))?;
         let payload = self.wait_for_payload("account_update")?;
         match payload {
-            Payload::AccountUpdate(a) => Ok(a.nonce),
+            Payload::AccountUpdate(a) => Ok(a.nonce+1),
             _ => {
                 error!("Unexpected payload: {:?}", payload);
                 Err("Nonce request failed")?
@@ -174,8 +178,8 @@ impl Cli {
     pub fn clean(&mut self) -> Result<(), Box<dyn Error>> {
         info!("Sending clean command");
         let key = self.master_key.pub_hex();
-        let nonce = self.get_account_nonce(key.clone())?;
-        let mut clean = Clean{init:true, account: key, signature:Vec::new(), nonce: nonce+1};
+        let nonce = self.get_next_nonce(key.clone())?;
+        let mut clean = Clean{init:true, account: key, signature:Vec::new(), nonce: nonce};
         clean.sign(&self.master_key);
         self.send(Payload::Clean(clean))?;
         Ok(())

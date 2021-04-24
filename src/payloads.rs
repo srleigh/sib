@@ -63,13 +63,14 @@ pub trait Signed {
 }
 
 /// These are all the messages peers can send to eachother
+// TODO which of these payloads should be signed?
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum Payload {
     None,
     Ping,
     Pong,
     Exit,
-    Upload(AccountKey),            // Should be signed
+    Upload(Upload),                // Signed
     Download(Download),            // Should be signed
     VerifyPeer(VerifyPeer),        // Should be signed?
     VerifyOverall(VerifyOverall),  // Should be signed
@@ -105,6 +106,43 @@ pub fn payload_to_str(payload: &Payload) -> String {
         Payload::AccountUpdate(_) => String::from("AccountUpdate"),
         Payload::RequestAccountUpdate(_) => String::from("RequestAccountUpdate"),
         Payload::DhtUpdate(_) => String::from("DhtUpdate"),
+    }
+}
+
+/// Tell peer to begin upload for an account
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub struct Upload {
+    pub account: AccountKey,
+    pub signature: Vec<u8>,
+    pub nonce: u64,
+}
+
+impl Signed for Upload {
+    fn msg(&self) -> Vec<u8> {
+        let mut my_clone = self.clone();
+        my_clone.signature.clear();
+        let msg = bincode::serialize(&my_clone).unwrap();
+        msg
+    }
+
+    fn set_sig(&mut self, sig: Vec<u8>) {
+        self.signature = sig;
+    }
+
+    fn sig(&self) -> &[u8] {
+        &self.signature[..]
+    }
+
+    fn nonce(&self) -> u64 {
+        self.nonce
+    }
+
+    fn set_nonce(&mut self, nonce: u64) {
+        self.nonce = nonce;
+    }
+
+    fn account(&self) -> String {
+        self.account.clone()
     }
 }
 
