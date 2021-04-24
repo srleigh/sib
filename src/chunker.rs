@@ -1,5 +1,5 @@
 use crate::tune::CHUNK_SIZE;
-use log::{error};
+use log::error;
 use std::fs::{create_dir_all, read, write};
 use std::path::{Path, PathBuf};
 

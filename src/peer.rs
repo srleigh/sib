@@ -6,7 +6,7 @@ use crate::non_block_term::NonBlockingTerm;
 use crate::payloads::*;
 use crate::stats::PeerStats;
 use crate::tune::CHUNK_SIZE;
-use crate::util::{PeerKey, AccountKey};
+use crate::util::{AccountKey, PeerKey};
 use arrayvec::ArrayVec;
 use log::{debug, error, info, trace, warn};
 use mio::{Events, Poll};
@@ -57,13 +57,7 @@ pub struct Peer {
 }
 
 impl Peer {
-    fn new_base(
-        sync_path: &Path,
-        my_addr: &SocketAddr,
-        peer_ids: Dht,
-        peer_num: String,
-        accounts: Accounts,
-    ) -> Peer {
+    fn new_base(sync_path: &Path, my_addr: &SocketAddr, peer_ids: Dht, peer_num: String, accounts: Accounts) -> Peer {
         info!("[{}] Initializing peer", peer_num[0..4].to_string());
         let stats = PeerStats::load(sync_path);
         let mut p = Peer {
@@ -173,8 +167,8 @@ impl Peer {
         let connected_peers: Vec<PeerKey> = self
             .peer_ids
             .iter()
-            .filter(|(_,peer)| self.net.is_established(peer.addr))
-            .map(|(peer_num,_)| peer_num.clone())
+            .filter(|(_, peer)| self.net.is_established(peer.addr))
+            .map(|(peer_num, _)| peer_num.clone())
             .collect();
         let payload = Payload::Connections(Connections {
             peer_nums: connected_peers,
@@ -454,7 +448,7 @@ impl Peer {
             return;
         }
         debug!("[{}] Cycle DHT", self.peer_num[0..4].to_string());
-        self.next_dht_update_time  = *now + Duration::new(5, 0);
+        self.next_dht_update_time = *now + Duration::new(5, 0);
 
         // TODO send next dht query
     }
@@ -577,7 +571,12 @@ impl Peer {
         self.accounts.update_config(update);
     }
 
-    fn process_request_account_update(&mut self, request: RequestAccountUpdate, addr: SocketAddr, packet_buffer: &mut [u8]) {
+    fn process_request_account_update(
+        &mut self,
+        request: RequestAccountUpdate,
+        addr: SocketAddr,
+        packet_buffer: &mut [u8],
+    ) {
         if let Some(mut account_update) = self.accounts.create_account_update(&request.account) {
             self.accounts.sign(&mut account_update);
             let payload = Payload::AccountUpdate(account_update);
@@ -626,14 +625,19 @@ impl Peer {
         }
         info!("[{}] Cleaning unecessary shards", self.log_id());
         self.accounts.clean_peers_shards(&clean.account, &self.peer_num);
-        if clean.init{
+        if clean.init {
             self.clean_all(clean.account.clone(), packet_buffer);
         }
     }
 
     /// Send clean command to all peers except self
     pub fn clean_all(&mut self, account: String, packet_buffer: &mut [u8]) {
-        let mut clean = Clean{init:false, account, signature:Vec::new(), nonce:0};
+        let mut clean = Clean {
+            init: false,
+            account,
+            signature: Vec::new(),
+            nonce: 0,
+        };
         self.accounts.sign(&mut clean);
         for (peer_num, peer) in self.peer_ids.clone().iter() {
             if *peer_num == self.peer_num {
@@ -668,11 +672,8 @@ impl Peer {
                 } else if self.verify_init(account_key.clone(), true, packet_buffer) {
                     info!("[{}] Verification process started for account {}", self.log_id(), a_str);
                 } else {
-                    warn!(
-                        "[{}] Verification process failed to start for account {}",
-                        self.log_id(),
-                        a_str
-                    );
+                    warn!("[{}] Verification process failed to start.", self.log_id());
+                    warn!("Account {}", a_str);
                     let status = VerifyOverall::StatusFailed(account_key.clone());
                     self.send(Payload::VerifyOverall(status), addr, packet_buffer);
                 }
@@ -731,11 +732,8 @@ impl Peer {
                         info!("[{}] All peers verified for account {}", self.log_id(), act);
                     }
                 } else {
-                    warn!(
-                        "[{}] Got verification for non-existent account\nAccount: {}",
-                        self.log_id(),
-                        account_key
-                    );
+                    warn!("[{}] Got verification for non-existent account", self.log_id());
+                    warn!("Account: {}", account_key);
                 }
             }
         }
@@ -748,11 +746,8 @@ impl Peer {
     fn verify_init(&mut self, account_key: String, reset: bool, packet_buffer: &mut [u8]) -> bool {
         let (head_hash, peers_to_verify) = self.accounts.verify_init(&account_key, self.peer_num.clone(), reset);
         if head_hash == String::new() {
-            warn!(
-                "[{}] Failed to start verification.\nAccount: {}",
-                self.log_id(),
-                account_key
-            );
+            warn!("[{}] Failed to start verification.", self.log_id());
+            warn!("Account: {}", account_key);
             return false;
         }
         let mut success = true;
@@ -805,17 +800,12 @@ impl Peer {
                 hash: request.hash,
                 shard_size: shard_size,
                 chunk_idx: request.chunk_idx,
-                //data: packet_buffer[0..chunk_size as usize].to_vec(),
                 data,
             };
             self.send(Payload::SaveChunk(save_chunk), addr, packet_buffer);
         } else {
-            warn!(
-                "[{}] Got request for chunk I don't have.\nRequest: {:?}\nFrom: {:?}",
-                self.log_id(),
-                request,
-                addr
-            );
+            warn!("[{}] Got request for chunk I don't have.", self.log_id());
+            warn!("Request: {:?}\nFrom: {:?}", request, addr);
         }
     }
 
@@ -824,9 +814,11 @@ impl Peer {
     /// True when staging just finished.  Sends out verification
     /// to all peers.
     fn cycle_staging_finished(&mut self, packet_buffer: &mut [u8]) -> bool {
-        let peers_to_notify = match self.accounts.recv_staging_finished_head(){
+        let peers_to_notify = match self.accounts.recv_staging_finished_head() {
             Some(p) => p,
-            None => { return false;}
+            None => {
+                return false;
+            }
         };
         let (head, account_id, account_update, peers) = peers_to_notify;
         for p in peers {
@@ -870,7 +862,7 @@ impl Peer {
     fn upload_helper(&mut self, account: &AccountKey) {
         info!("[{}] Got upload command.  Beginning staging.", self.log_id());
         self.accounts.begin_stage(&account, self.peer_num.clone());
-     }
+    }
 
     pub fn process_download(&mut self, download: Download, addr: SocketAddr, packet_buffer: &mut [u8]) {
         match download {
@@ -900,10 +892,8 @@ impl Peer {
             let size = match pay.encode_into(packet_buffer) {
                 Ok(s) => s,
                 Err(e) => {
-                    error!(
-                        "Failed trying to encode payload.  Skipping it.\nPayload: {:?}\nError:{:?}",
-                        pay, e
-                    );
+                    error!("Failed trying to encode payload.  Skipping it.");
+                    error!("Payload: {:?}\nError:{:?}", pay, e);
                     return;
                 }
             };
@@ -1011,10 +1001,10 @@ impl Drop for Peer {
 #[cfg(test)]
 mod test {
     use super::*;
+    use crate::dht::*;
     use crate::swarm::*;
     use crate::tune::*;
     use crate::util::*;
-    use crate::dht::*;
     use std::error::Error;
     use std::fs::*;
     use std::result::Result;
@@ -1090,9 +1080,17 @@ mod test {
         write("./test_peer_relay/sync0/test.txt", large_string)?;
 
         // give peers 0,2 wrong address to eachother.  They will try to communicate through peer 1
-        let dht_val = DhtVal{addr: addr("127.0.0.1:1000"), last_contact: None, in_account: true};
-        swarm.peers[0].peer_ids.insert_val(Crypto::new(&String::from("2")).pub_hex(), dht_val.clone());
-        swarm.peers[2].peer_ids.insert_val(Crypto::new(&String::from("0")).pub_hex(), dht_val);
+        let dht_val = DhtVal {
+            addr: addr("127.0.0.1:1000"),
+            last_contact: None,
+            in_account: true,
+        };
+        swarm.peers[0]
+            .peer_ids
+            .insert_val(Crypto::new(&String::from("2")).pub_hex(), dht_val.clone());
+        swarm.peers[2]
+            .peer_ids
+            .insert_val(Crypto::new(&String::from("0")).pub_hex(), dht_val);
 
         // give time to make connections and share connection data
         std::thread::sleep(std::time::Duration::from_secs(10));

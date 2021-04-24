@@ -42,10 +42,10 @@ impl Compress {
 #[cfg(test)]
 mod test {
     use super::*;
+    use log::trace;
     use std::error::Error;
     use std::fs::*;
     use std::result::Result;
-    use log::trace;
 
     #[test]
     fn compress_decompress() -> Result<(), Box<dyn Error>> {

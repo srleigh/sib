@@ -1,9 +1,9 @@
 use bkt::accounts::*;
 use bkt::cli::{Cli, VerifyInfo};
 use bkt::crypto::*;
+use bkt::dht::Dht;
 use bkt::payloads::*;
 use bkt::peer::*;
-use bkt::dht::Dht;
 use bkt::util::*;
 use log::*;
 use std::error::Error;

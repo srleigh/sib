@@ -20,7 +20,6 @@ const ENCRYPTED_BLOCK_SIZE: usize = 1024 * 32;
 /// RAM usage during encryption/decryption will be about this many bytes.
 const MAX_ENCRYPTION_BYTES: usize = ENCRYPTED_BLOCK_SIZE - TAG_LEN - NONCE_LEN;
 
-
 /// Maintains two keys
 ///
 /// One for encrypting and decrypting shards quickly.
@@ -64,13 +63,13 @@ impl Crypto {
 
     /// Must append returned tag and nonce to end of data for decryption
     pub fn encrypt(&self, data: &mut [u8], nonce_in: u128) -> ([u8; TAG_LEN], [u8; NONCE_LEN]) {
-        let mut nonce = [0_u8;NONCE_LEN];
+        let mut nonce = [0_u8; NONCE_LEN];
         // keep only 12 least significant bytes
-        for i in 0..NONCE_LEN{
+        for i in 0..NONCE_LEN {
             nonce[i] = nonce_in.to_le_bytes()[i];
         }
         let n = Nonce::assume_unique_for_key(nonce);
-        
+
         let tag = self
             .key_encrypt
             .seal_in_place_separate_tag(n, Aad::empty(), data)
@@ -88,9 +87,9 @@ impl Crypto {
     /// Output is adjusted to remove tag and nonce.
     pub fn decrypt<'in_out>(&self, data: &'in_out mut [u8]) -> &'in_out mut [u8] {
         let len_data = data.len();
-        let mut nonce = [0_u8;12];
+        let mut nonce = [0_u8; 12];
         let data_offset = len_data - NONCE_LEN;
-        for i in 0..NONCE_LEN {  
+        for i in 0..NONCE_LEN {
             nonce[i] = data[i + data_offset];
         }
         let n = Nonce::assume_unique_for_key(nonce);
@@ -155,7 +154,9 @@ impl Crypto {
     }
 
     fn derive_seed(password: &str) -> [u8; 32] {
-        let salt = [194, 236, 73, 130, 186, 100, 254, 193, 171, 44, 188, 198, 131, 138, 24, 68];
+        let salt = [
+            194, 236, 73, 130, 186, 100, 254, 193, 171, 44, 188, 198, 131, 138, 24, 68,
+        ];
         let mut seed = [0; 32];
         //        TODO comment back in
         //        #[cfg(not(test))]
@@ -234,25 +235,13 @@ mod test {
         let test_path_out = Path::new(&test_path).join("out.txt");
         write_random_file(&test_path_in, MAX_ENCRYPTION_BYTES as f32 * 3_f32 / 1024_f32);
 
-        let mut test_file_in = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .open(test_path_in)?;
-        let mut test_file_temp = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .open(test_path_temp)?;
+        let mut test_file_in = new_io_file(&test_path_in)?;
+        let mut test_file_temp = new_io_file(&test_path_temp)?;
         let encrypt = Crypto::new("hunter2");
         encrypt.encrypt_file(&mut test_file_in, &mut test_file_temp, 0);
         test_file_temp.flush()?;
         test_file_temp.seek(SeekFrom::Start(0))?;
-        let mut test_file_out = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .open(test_path_out)?;
+        let mut test_file_out = new_io_file(&test_path_out)?;
         encrypt.decrypt_file(&mut test_file_temp, &mut test_file_out);
 
         let mut data_out = Vec::new();

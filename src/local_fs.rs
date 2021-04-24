@@ -132,9 +132,13 @@ impl LocalFS {
         let head = match &self.staging_receiver {
             Some(r) => match r.try_recv() {
                 Ok(h) => h,
-                _ => {return None;},
+                _ => {
+                    return None;
+                }
             },
-            None => {return None;},
+            None => {
+                return None;
+            }
         };
         self.staging_receiver = None;
         self.save_head(head.clone());
@@ -195,9 +199,9 @@ impl LocalFS {
                 hashes_size.push((size, hash));
             }
         }
-        hashes_size.sort_by(|a, b| a.0.cmp(&b.0));  // sort by size
+        hashes_size.sort_by(|a, b| a.0.cmp(&b.0)); // sort by size
 
-        struct StagePackage{
+        struct StagePackage {
             pub hashes: Vec<String>,
             pub in_paths: Vec<PathBuf>,
             pub size_paths: Vec<(u64, Vec<PathBuf>)>,
@@ -209,7 +213,12 @@ impl LocalFS {
         loop {
             // Collect enough files to meet MIN_ENCODING_BYTES
             let mut tot_size = 0_u64;
-            let mut sp = StagePackage { hashes: Vec::new(), in_paths: Vec::new(), size_paths: Vec::new(), nonce: shard_nonce};
+            let mut sp = StagePackage {
+                hashes: Vec::new(),
+                in_paths: Vec::new(),
+                size_paths: Vec::new(),
+                nonce: shard_nonce,
+            };
             let mut required_nonces = 0_u64;
             loop {
                 let (size, hash) = match hashes_size.pop() {
@@ -236,14 +245,14 @@ impl LocalFS {
                 break;
             }
             stage_packages.push(sp);
-            shard_nonce += required_nonces as u128 + 1u128;  // one extra to encrypt size_paths
+            shard_nonce += required_nonces as u128 + 1u128; // one extra to encrypt size_paths
         }
 
         // Stage one file of each hash (compress, encrypt, encode)
         let mut hash_entries: Vec<(ShardHash, BlobEntry)> = stage_packages
             .par_drain(..)
-            .map(|mut sp|{
-                let (sizes, shard_hashes) = shards.clone().stage(&sp.in_paths, &key, sp.nonce+1);
+            .map(|mut sp| {
+                let (sizes, shard_hashes) = shards.clone().stage(&sp.in_paths, &key, sp.nonce + 1);
                 for (idx, s) in sizes.iter().enumerate() {
                     sp.size_paths[idx].0 = *s as u64;
                 }

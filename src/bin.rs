@@ -1,8 +1,8 @@
 use bkt::accounts::Account;
 use bkt::cli::{Cli, VerifyInfo};
 use bkt::crypto::Crypto;
-use bkt::peer::Peer;
 use bkt::dht::Dht;
+use bkt::peer::Peer;
 use bkt::util::{read_from_json, setup_logger, write_random_file};
 use clap::App;
 use log::{info, warn};

@@ -2,10 +2,10 @@ use crate::chunker::Chunker;
 use crate::crypto::Crypto;
 use crate::payloads::SaveChunk;
 use crate::tune::CHUNK_SIZE;
-use crate::util::ShardHash;
+use crate::util::{new_io_file, ShardHash};
 use log::{error, trace, warn};
 use std::collections::HashMap;
-use std::fs::{create_dir_all, remove_file, File, OpenOptions};
+use std::fs::{create_dir_all, remove_file, File};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
@@ -47,7 +47,7 @@ impl Shard {
 
     pub fn open(&mut self) {
         self.file = None; // close in case already open
-        match OpenOptions::new().read(true).write(true).create(true).open(&self.path) {
+        match new_io_file(&self.path) {
             Ok(f) => self.file = Some(f),
             Err(e) => panic!(
                 "Could not open shard file: {}, Error: {:?}",
@@ -269,8 +269,10 @@ impl Shards {
         create_dir_all(&Path::new(&self.account_path).join("temp")).unwrap();
 
         let temp_fname = nonce.to_string();
-        let (p_compressed, mut f_compressed) = Shards::temp_io_file(&self.account_path, &(temp_fname.clone() + "_compressed"));
-        let (p_encrypted, mut f_encrypted) = Shards::temp_io_file(&self.account_path, &(temp_fname.clone() + "_encrypted"));
+        let (p_compressed, mut f_compressed) =
+            Shards::temp_io_file(&self.account_path, &(temp_fname.clone() + "_compressed"));
+        let (p_encrypted, mut f_encrypted) =
+            Shards::temp_io_file(&self.account_path, &(temp_fname.clone() + "_encrypted"));
         let mut sizes: Vec<usize> = Vec::new();
         let mut _next_nonce = nonce;
         for in_path in in_paths.iter() {
@@ -284,7 +286,13 @@ impl Shards {
 
         let mut p_shards: Vec<PathBuf> = Vec::new();
         let mut f_shards: Vec<File> = Vec::new();
-        Shards::stage_encode(&self.account_path, &mut f_encrypted, &temp_fname, &mut p_shards, &mut f_shards);
+        Shards::stage_encode(
+            &self.account_path,
+            &mut f_encrypted,
+            &temp_fname,
+            &mut p_shards,
+            &mut f_shards,
+        );
         let _ = remove_file(p_encrypted);
 
         // hash all shards
@@ -300,7 +308,7 @@ impl Shards {
             .collect();
 
         // Move to store folder
-        for (idx, hash) in shard_hashes.iter().enumerate(){
+        for (idx, hash) in shard_hashes.iter().enumerate() {
             self.delete(&hash);
             let store_path = Path::new(&self.account_path).join("store/").join(hash.clone());
             std::fs::rename(&p_shards[idx], &store_path).expect(&format!(
@@ -324,7 +332,7 @@ impl Shards {
     /// Stage encrypt
     ///
     /// Return number of bytes written
-    fn stage_encrypt(key: &Crypto, from: &mut File, to: &mut File, nonce: u128) -> (usize, u128)  {
+    fn stage_encrypt(key: &Crypto, from: &mut File, to: &mut File, nonce: u128) -> (usize, u128) {
         from.seek(SeekFrom::Start(0)).unwrap();
         let (size, next_nonce) = key.encrypt_file(from, to, nonce);
         from.seek(SeekFrom::Start(0)).unwrap();
@@ -381,7 +389,7 @@ impl Shards {
                 crate::util::copy_file_section(&mut file_decoded, &mut file_out, offset_from_start, 0, *size)
             {
                 error!("Error checking out files.\nError: {:?}", e);
-                error!("Blob: {:?}\nFiles: {:?}",hash, out_paths);
+                error!("Blob: {:?}\nFiles: {:?}", hash, out_paths);
                 offset_from_start += size;
                 continue;
             }
@@ -470,12 +478,7 @@ impl Shards {
     /// Caller is responsible to cleanup
     fn temp_io_file(account_path: &Path, name: &str) -> (PathBuf, File) {
         let temp_path = Path::new(account_path).join("temp").join(name);
-        let temp_file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .open(&temp_path)
-            .expect(&format!("Failed to create temp file at {:?}", temp_path));
+        let temp_file = new_io_file(&temp_path).expect(&format!("Failed to create temp file at {:?}", temp_path));
         (PathBuf::from(temp_path), temp_file)
     }
 
@@ -664,10 +667,10 @@ impl Shards {
 mod test {
     use super::*;
     use crate::util::*;
+    use log::info;
     use std::error::Error;
     use std::fs::*;
     use std::result::Result;
-    use log::info;
 
     #[test]
     fn open_close() -> Result<(), Box<dyn Error>> {
@@ -776,7 +779,7 @@ mod test {
             shard_hashes2 = shard_hashes.clone();
             base.checkout_compare(f_sizes[0], shard_hashes);
         }
-        
+
         assert_eq!(f_sizes1, f_sizes2);
         assert_eq!(shard_hashes1, shard_hashes2);
 

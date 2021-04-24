@@ -121,14 +121,14 @@ impl Accounts {
     }
 
     pub fn update_config(&mut self, update: AccountUpdate) {
-         let account = match self.accounts.get_mut(&update.account) {
-             Some(a) => a,
-             None => {
+        let account = match self.accounts.get_mut(&update.account) {
+            Some(a) => a,
+            None => {
                 warn!("Tried to update account config, but account does not exist.  Ignoring.");
                 warn!("Account: {}", update.account);
                 return;
-             }
-         };
+            }
+        };
         if !update.verify(account.config.nonce) {
             warn!("Tried to update account config, but verification failed.  Ignoring.");
             warn!("Account: {}", update.account);
@@ -251,7 +251,7 @@ impl Accounts {
         for (account_id, account) in self.accounts.iter_mut() {
             let mut head = match account.local_fs.recv_staging_finished_head() {
                 Some(h) => h,
-                None => {continue},
+                None => continue,
             };
             let mut account_update = account.create_account_update();
             head.nonce = account.next_nonce();
@@ -260,7 +260,7 @@ impl Accounts {
                 None => {
                     error!("Tried to sign head, but no master key for account {:?}", account_id);
                     return None;
-                },
+                }
             };
             account_update.sign(master_key);
             head.sign(master_key);
@@ -328,7 +328,7 @@ impl Accounts {
 
     pub fn verify_update_nonce(&mut self, payload: &dyn Signed) -> bool {
         if let Some(ref mut account) = self.accounts.get_mut(&payload.account()) {
-            return account.verify_update_nonce(payload)
+            return account.verify_update_nonce(payload);
         }
         false
     }
@@ -372,7 +372,9 @@ impl Accounts {
             }
         };
         info!("[{}] Beginning staging", p_log);
-        account.local_fs.begin_stage_parallel(peer_num, key, account.config.nonce);
+        account
+            .local_fs
+            .begin_stage_parallel(peer_num, key, account.config.nonce);
         account.config.nonce += 2;
     }
 
@@ -471,9 +473,12 @@ impl Account {
         let master_key = match &(self.master_key) {
             Some(k) => k,
             None => {
-                error!("Tried to sign payload, but no master key for account {:?}", self.config.public_key);
-                return ;
-            },
+                error!(
+                    "Tried to sign payload, but no master key for account {:?}",
+                    self.config.public_key
+                );
+                return;
+            }
         };
         payload.sign(master_key);
     }
@@ -795,7 +800,7 @@ impl AccountConfig {
             info!("Couldn't find account config, using default");
             return AccountConfig::new();
         }
-        match crate::util::read_from_json(&path){
+        match crate::util::read_from_json(&path) {
             Ok(c) => c,
             Err(e) => {
                 error!("Couldn't load account config, using default\nError: {:?}", e);

@@ -1,13 +1,16 @@
 use crate::crypto::Crypto;
 use crate::net_quiche::Net;
-use crate::payloads::{payload_to_str, Clean, Download, Payload, VerifyOverall, VerifyOverallStatusTransfering, Signed, RequestAccountUpdate, Upload};
+use crate::payloads::{
+    payload_to_str, Clean, Download, Payload, RequestAccountUpdate, Signed, Upload, VerifyOverall,
+    VerifyOverallStatusTransfering,
+};
 use crate::tune::{CHUNK_SIZE, PACKET_BUFFER_LEN};
-use crate::util::{PeerKey, AccountKey};
+use crate::util::{AccountKey, PeerKey};
 use log::{debug, error, info, warn};
 use std::error::Error;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::time::{Instant, Duration};
+use std::time::{Duration, Instant};
 use std::{thread, time};
 
 /// Show simple, or detailed info for CLI verification feedback
@@ -71,7 +74,11 @@ impl Cli {
         info!("Sending upload command");
         let account = self.master_key.pub_hex();
         let nonce = self.get_next_nonce(account.clone())?;
-        let mut upload = Upload{account, signature: Vec::new(), nonce};
+        let mut upload = Upload {
+            account,
+            signature: Vec::new(),
+            nonce,
+        };
         upload.sign(&self.master_key);
         self.send(Payload::Upload(upload))?;
         Ok(())
@@ -122,7 +129,10 @@ impl Cli {
                         let transfer_complete = ver > 0 && ver == tot;
                         if transfer_complete && !doing_checkout {
                             let trasfer_time = Instant::now() - start_time;
-                            info!("Data transfer finished in {:?}s.  Doing checkout...", trasfer_time.as_secs());
+                            info!(
+                                "Data transfer finished in {:?}s.  Doing checkout...",
+                                trasfer_time.as_secs()
+                            );
                             doing_checkout = true;
                         }
                         if last_report_secs > 5 {
@@ -162,11 +172,11 @@ impl Cli {
     /// Get latest account nonce so we can send authenticated commands
     fn get_next_nonce(&mut self, account: AccountKey) -> Result<u64, Box<dyn Error>> {
         debug!("Requesting nonce for account:\n{:?}", account);
-        let request = RequestAccountUpdate{account};
+        let request = RequestAccountUpdate { account };
         self.send(Payload::RequestAccountUpdate(request))?;
         let payload = self.wait_for_payload("account_update")?;
         match payload {
-            Payload::AccountUpdate(a) => Ok(a.nonce+1),
+            Payload::AccountUpdate(a) => Ok(a.nonce + 1),
             _ => {
                 error!("Unexpected payload: {:?}", payload);
                 Err("Nonce request failed")?
@@ -179,7 +189,12 @@ impl Cli {
         info!("Sending clean command");
         let key = self.master_key.pub_hex();
         let nonce = self.get_next_nonce(key.clone())?;
-        let mut clean = Clean{init:true, account: key, signature:Vec::new(), nonce: nonce};
+        let mut clean = Clean {
+            init: true,
+            account: key,
+            signature: Vec::new(),
+            nonce: nonce,
+        };
         clean.sign(&self.master_key);
         self.send(Payload::Clean(clean))?;
         Ok(())
@@ -275,7 +290,7 @@ impl Cli {
                             info!("Verification success.  Total time: {:?}s", total_time.as_secs());
                             return Ok(());
                         }
-                        if Cli::is_staging_payload(&last_payload){
+                        if Cli::is_staging_payload(&last_payload) {
                             let staging_time = Instant::now() - start_time;
                             info!("Staging finished in {:?}s", staging_time.as_secs());
                         }

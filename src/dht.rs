@@ -138,7 +138,7 @@ impl Dht {
 
     /// When building or updating DHT get the next key to query
     ///
-    /// Does random walks from self.key for varying distances 
+    /// Does random walks from self.key for varying distances
     /// up to MAX_QUERY_FLIPS (in xor distance).
     /// Return (query key, Peer to send query to)
     pub fn next_query(&mut self) -> (PeerKey, PeerId) {
@@ -152,7 +152,8 @@ impl Dht {
                 self.query_flips = 1;
             }
             let closest = self.get_n_closest(1, &k);
-            if closest[0].peer_num != self.key {  // don't query ourselves
+            if closest[0].peer_num != self.key {
+                // don't query ourselves
                 return (k, closest[0].clone());
             }
         }
@@ -167,7 +168,7 @@ impl Dht {
         let mut closest: Vec<PeerId> = Vec::new();
         for i in 0..n {
             if self.neighbours.len() > i {
-                let peer_id = PeerId{
+                let peer_id = PeerId {
                     peer_num: self.neighbours[i].0.clone(),
                     addr: self.neighbours[i].1.addr.clone(),
                 };
@@ -267,7 +268,6 @@ impl Dht {
         self.neighbours.iter()
     }
 }
-
 
 #[cfg(test)]
 mod test {

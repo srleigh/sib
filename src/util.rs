@@ -1,11 +1,11 @@
+use blake2::{Blake2b, Digest};
 use data_encoding::BASE32_NOPAD;
 use log::error;
 use serde::Serialize;
-use blake2::{Blake2b, Digest};
-use std::fs::{create_dir_all, write, File};
+use std::fs::{create_dir_all, write, File, OpenOptions};
 use std::io::{BufReader, Error, ErrorKind, Read, Seek, SeekFrom, Write};
-use std::path::{Path, PathBuf};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::path::{Path, PathBuf};
 
 pub fn none_addr() -> SocketAddr {
     SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0)
@@ -67,6 +67,11 @@ pub fn read_from_json<Obj: serde::de::DeserializeOwned>(path: &Path) -> std::io:
         }
     };
     Ok(obj)
+}
+
+/// Create new file with both in and out permissions
+pub fn new_io_file(path: &Path) -> std::io::Result<File> {
+    OpenOptions::new().read(true).write(true).create(true).open(path)
 }
 
 /// Compute a cryptgraphic hash of a file

@@ -3,10 +3,10 @@ use crate::crypto::Crypto;
 use crate::tune::{CHUNK_SIZE, PACKET_BUFFER_LEN};
 use crate::util::{AccountKey, PeerKey, ShardHash};
 use arrayvec::ArrayVec;
+use log::warn;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::SocketAddr;
-use log::warn;
 
 /// Allows payloads to be signed and verified
 // TODO this could likely be a proc_macro
@@ -70,18 +70,18 @@ pub enum Payload {
     Ping,
     Pong,
     Exit,
-    Upload(Upload),                // Signed
-    Download(Download),            // Should be signed
-    VerifyPeer(VerifyPeer),        // Should be signed?
-    VerifyOverall(VerifyOverall),  // Should be signed
-    Clean(Clean),                  // Signed
+    Upload(Upload),               // Signed
+    Download(Download),           // Should be signed
+    VerifyPeer(VerifyPeer),       // Should be signed?
+    VerifyOverall(VerifyOverall), // Should be signed
+    Clean(Clean),                 // Signed
     PeerId(PeerId),
     SaveChunk(SaveChunk),
     RequestChunk(RequestChunk),
-    Head(Head),                    // Signed
+    Head(Head), // Signed
     Relay(Relay),
     Connections(Connections),
-    AccountUpdate(AccountUpdate),  // Signed
+    AccountUpdate(AccountUpdate), // Signed
     RequestAccountUpdate(RequestAccountUpdate),
     DhtUpdate(DhtUpdate),
 }
@@ -441,9 +441,9 @@ mod test {
             signature,
             nonce,
         };
-        assert!(!head.verify(4));  // signature fail
+        assert!(!head.verify(4)); // signature fail
         head.sign(&crypto);
-        assert!(!head.verify(6));  // nonce fail
+        assert!(!head.verify(6)); // nonce fail
         assert!(head.verify(4));
         Ok(())
     }

@@ -21,7 +21,6 @@ pub const MIN_ENCODING_BYTES: u64 = 1024 * 1024 * 8;
 
 pub const MAX_UDP_QUEUE_LENGTH: usize = 32;
 
-
 /// Encoding
 /// --------
 
@@ -40,4 +39,3 @@ pub const MAX_ENCODING_SHARD_SIZE: usize = 1024 * 8;
 
 /// Max bytes of a file to encode/decode at once (to save RAM).
 pub const MAX_ENCODING_SECTION_SIZE: usize = MAX_ENCODING_SHARD_SIZE * DATA_SHARDS;
-
