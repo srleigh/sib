@@ -81,6 +81,7 @@ impl LocalFS {
     /// Beging staging in parallel thread
     ///
     /// Fails if staging already in progress
+    /// Uses 2 nonces.
     pub fn begin_stage_parallel(&mut self, peer_num: String, key: Arc<Crypto>, nonce: u64) {
         use std::sync::mpsc::channel;
         use std::thread;
@@ -247,7 +248,8 @@ impl LocalFS {
                     sp.size_paths[idx].0 = *s as u64;
                 }
                 let mut size_paths = FileSizePaths::new();
-                size_paths.encrypt(&key, sp.size_paths, sp.nonce);
+                //size_paths.encrypt(&key, sp.size_paths, sp.nonce);
+                size_paths.encrypt(&key, sp.size_paths, 0);
                 let hash = crate::util::hash_strings(&sp.hashes);
                 let entry = BlobEntry {
                     shards: shard_hashes,
@@ -275,7 +277,7 @@ impl LocalFS {
             file_tree_size: file_tree_json.len() as u64,
             uploading_peer: peer_num,
             signature: Vec::new(),
-            nonce: 1_u64,  // TODO real nonce?
+            nonce: nonce + 1,
         };
         shards.write_all(file_tree_hash, &file_tree_json.into(), 0);
         head

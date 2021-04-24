@@ -264,6 +264,7 @@ impl Shards {
     /// Return sizes of files before encoding.
     /// This is necessary because file may be padded for encoding.
     /// Return hashes of all shards.
+    // TODO nonce is not used
     pub fn stage(&mut self, in_paths: &Vec<PathBuf>, key: &Crypto, nonce: u128) -> (Vec<usize>, Vec<ShardHash>) {
         create_dir_all(&Path::new(&self.account_path).join("temp")).unwrap();
 
@@ -271,11 +272,12 @@ impl Shards {
         let (p_compressed, mut f_compressed) = Shards::temp_io_file(&self.account_path, &(temp_fname.clone() + "_compressed"));
         let (p_encrypted, mut f_encrypted) = Shards::temp_io_file(&self.account_path, &(temp_fname.clone() + "_encrypted"));
         let mut sizes: Vec<usize> = Vec::new();
-        let mut next_nonce = nonce;
+        let mut _next_nonce = nonce;
         for in_path in in_paths.iter() {
             Shards::stage_compress(in_path, &mut f_compressed);
-            let (size, n) = Shards::stage_encrypt(key, &mut f_compressed, &mut f_encrypted, next_nonce);
-            next_nonce = n;
+            //let (size, n) = Shards::stage_encrypt(key, &mut f_compressed, &mut f_encrypted, next_nonce);
+            let (size, n) = Shards::stage_encrypt(key, &mut f_compressed, &mut f_encrypted, 0);
+            _next_nonce = n;
             sizes.push(size as usize);
         }
         let _ = remove_file(p_compressed);
@@ -285,6 +287,7 @@ impl Shards {
         Shards::stage_encode(&self.account_path, &mut f_encrypted, &temp_fname, &mut p_shards, &mut f_shards);
         let _ = remove_file(p_encrypted);
 
+        // hash all shards
         let shard_hashes: Vec<ShardHash> = f_shards
             .drain(..)
             .enumerate()
@@ -700,7 +703,8 @@ mod test {
             let p_store = Path::new(&p).join("sync/.sib/0/store");
             let shards = Shards::new(&p_account);
             create_dir_all(&p_store).unwrap();
-            write_random_file(&p_in, 10.0);
+            //write_random_file(&p_in, 10.0);  // DBG
+            write_random_file(&p_in, 1.0);
             create_dir_all(&p_in_compare.parent().unwrap()).unwrap();
             copy(&p_in, &p_in_compare).unwrap();
             let key = Crypto::new("hunter2");
@@ -741,6 +745,41 @@ mod test {
         in_paths.push(base.p_in.clone());
         let (f_sizes, shard_hashes) = base.shards.stage(&in_paths, &base.key, 0);
         base.checkout_compare(f_sizes[0], shard_hashes);
+        let p = base.p.clone();
+        drop(base);
+        remove_dir_all(&p).unwrap();
+        Ok(())
+    }
+
+    // Make sure shards hashes are deterministic.
+    // Hash same file two times and compare.
+    #[test]
+    fn stage_deterministic_hash() -> Result<(), Box<dyn Error>> {
+        let mut base = Fixture::new("stage_deterministic_hash");
+        let mut in_paths: Vec<PathBuf> = Vec::new();
+        in_paths.push(base.p_in.clone());
+
+        let f_sizes1;
+        let shard_hashes1;
+        {
+            let (f_sizes, shard_hashes) = base.shards.stage(&in_paths, &base.key, 0);
+            f_sizes1 = f_sizes.clone();
+            shard_hashes1 = shard_hashes.clone();
+            base.checkout_compare(f_sizes[0], shard_hashes);
+        }
+
+        let f_sizes2;
+        let shard_hashes2;
+        {
+            let (f_sizes, shard_hashes) = base.shards.stage(&in_paths, &base.key, 0);
+            f_sizes2 = f_sizes.clone();
+            shard_hashes2 = shard_hashes.clone();
+            base.checkout_compare(f_sizes[0], shard_hashes);
+        }
+        
+        assert_eq!(f_sizes1, f_sizes2);
+        assert_eq!(shard_hashes1, shard_hashes2);
+
         let p = base.p.clone();
         drop(base);
         remove_dir_all(&p).unwrap();

@@ -353,6 +353,7 @@ impl Accounts {
         };
         info!("[{}] Beginning staging", p_log);
         account.local_fs.begin_stage_parallel(peer_num, key, account.config.nonce);
+        account.config.nonce += 2;
     }
 
     pub fn load_head(&self, account_id: &str) -> Option<ShardHash> {
