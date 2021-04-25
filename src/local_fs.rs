@@ -184,10 +184,13 @@ impl LocalFS {
     }
 
     /// Remove paths that we don't need to stage because they were already staged in last version
-    fn remove_unchanged(path_hash_size: Vec<(PathBuf, String, u64)>, last_file_tree: Option<FileTree>, key: &Arc<Crypto>) -> Vec<(PathBuf, String, u64)>{
+    ///
+    /// Return Vec of hashes that each blob makes up
+    fn remove_unchanged(path_hash_size: &Vec<(PathBuf, String, u64)>, last_file_tree: Option<FileTree>, key: &Arc<Crypto>) ->
+        Vec<Vec<(u64, String)>>{
         let ft = match last_file_tree{
             Some(ft) => ft,
-            None => {return path_hash_size;},
+            None => {return Vec::new();},
         };
 
         let mut path_hash_map: HashMap<PathBuf, String> = HashMap::new();
@@ -195,23 +198,23 @@ impl LocalFS {
             path_hash_map.insert(path, hash);
         }
 
-        for (blob_hash, blob_entry) in ft.blobs{
+        let mut out: Vec<Vec<(u64, String)>> = Vec::new();
+        for (_blob_hash, blob_entry) in ft.blobs{
             let size_paths = blob_entry.size_paths.decrypt(key);
-            let mut hashes: Vec<String> = Vec::new();
+            let mut hashes: Vec<(u64, String)> = Vec::new();
             let mut is_match = true;
             for (size, paths) in size_paths {
                 match path_hash_map.get(&paths[0]){
-                    Some(hash) => {hashes.push(hash.clone());}
+                    Some(hash) => {hashes.push((size, hash.clone()));}
                     None => {is_match = false; break;},
                 }
             }
             if !is_match {
                 continue;
             }
-            // TODO finish here
-
+            out.push(hashes);
         }
-        path_hash_size
+        out
     }
 
     /// Prepare all files in sib folder for uploading to peers
@@ -229,7 +232,7 @@ impl LocalFS {
         let mut all_hashes_no_dupe: HashMap<String, Vec<PathBuf>> = HashMap::new();
         let mut hashes_size: Vec<(u64, String)> = Vec::new();
         let path_hash_size = LocalFS::hash_size_all_files(&sync_path, &sib_path);
-        let path_hash_size = LocalFS::remove_unchanged(path_hash_size, last_file_tree, &key);
+        let _ = LocalFS::remove_unchanged(&path_hash_size, last_file_tree, &key);
         for (path, hash, size) in path_hash_size {
             if let Some(paths) = all_hashes_no_dupe.get_mut(&hash) {
                 paths.push(path);
