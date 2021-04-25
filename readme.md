@@ -1,4 +1,14 @@
 #### Scratch
+New staging steps to not re-stage existing unchanged files
+- pass old file tree to stage function
+- go through all blobs in old file tree and if any match current sync folder then don't restage
+- to find matches:
+  - make hashmap of sync folder (key: path, val: hash)
+  - iterate blobs, for each blob:
+    - if all path exist and combined hash matches then
+      - we keep this blob and its shards
+      - we record each hash for the matching path so we can update size_paths for that blob if necessary
+
 
 #### Basic User Startup Guide
 ## First Setup Config

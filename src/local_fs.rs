@@ -94,9 +94,16 @@ impl LocalFS {
         let (sender, receiver) = channel::<Head>();
         let account_path = self.account_path.clone();
         let shards = self.shards.clone();
+        let mut file_tree = None;
+        if self.has_head(){
+            if let Ok(file_tree_hash) = self.load_head(){
+                let file_tree_str = self.shards.read_to_string(&file_tree_hash);
+                file_tree = Some(FileTree::decode(&file_tree_str));
+            }
+        }
 
         thread::spawn(move || {
-            let head = LocalFS::stage(shards, &account_path, peer_num, key, nonce);
+            let head = LocalFS::stage(shards, &account_path, peer_num, key, nonce, file_tree);
             sender.send(head).unwrap();
         });
 
@@ -180,7 +187,7 @@ impl LocalFS {
     ///
     /// Returns resulting head file
     // TODO this is a beast of a function
-    fn stage(mut shards: Shards, account_path: &Path, peer_num: String, key: Arc<Crypto>, nonce: u64) -> Head {
+    fn stage(mut shards: Shards, account_path: &Path, peer_num: String, key: Arc<Crypto>, nonce: u64, last_file_tree: Option<FileTree>) -> Head {
         use rayon::prelude::*;
         let sync_path = account_path.parent().unwrap().parent().unwrap();
         let sib_path = Path::new(account_path.parent().unwrap());
@@ -701,12 +708,18 @@ impl LocalFS {
         }
     }
 
+    fn has_head(&self) -> bool {
+        let head_path = Path::new(&self.account_path).join("head.json");
+        return head_path.exists()
+    }
+
+    /// Returns the hash of file tree pointed to by current HEAD
     pub fn load_head(&self) -> std::io::Result<ShardHash> {
         if let Some(ref head) = self.head_cache {
             return Ok(head.file_tree_hash.clone());
         } else {
             let head_path = Path::new(&self.account_path).join("head.json");
-            let head: Head = crate::util::read_from_json(&head_path).unwrap();
+            let head: Head = crate::util::read_from_json(&head_path)?;
             return Ok(head.file_tree_hash);
         }
     }
