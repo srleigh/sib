@@ -186,7 +186,7 @@ impl LocalFS {
     /// Remove paths that we don't need to stage because they were already staged in last version
     ///
     /// Return Vec of hashes that each blob makes up
-    fn remove_unchanged(path_hash_size: &mut Vec<(PathBuf, String, u64)>, last_file_tree: Option<FileTree>, key: &Arc<Crypto>) -> FileTree{
+    fn remove_unchanged(path_hash_size: &mut Vec<(PathBuf, String, u64)>, last_file_tree: Option<FileTree>, key: &Arc<Crypto>, sync_path: &Path) -> FileTree{
         let mut file_tree = FileTree::new();
         let last_file_tree = match last_file_tree{
             Some(ft) => ft,
@@ -195,7 +195,8 @@ impl LocalFS {
 
         let mut path_hash_map: HashMap<PathBuf, String> = HashMap::new();
         for (path, hash, _size) in path_hash_size.iter().cloned() {
-            path_hash_map.insert(path, hash);
+            let relative_path = PathBuf::from(path.strip_prefix(sync_path).expect("Failed to find root source path"));
+            path_hash_map.insert(relative_path, hash);
         }
 
         let mut all_hashes_no_dupe: HashMap<String, Vec<PathBuf>> = HashMap::new();
@@ -240,7 +241,7 @@ impl LocalFS {
                     size_paths.push((sizes[idx], relative_paths));
                 }
                 else {
-                    error!("Staging logical error.  Could not find hash");
+                    panic!("Staging logical error.  Could not find hash");
                 }
             }
 
@@ -273,7 +274,7 @@ impl LocalFS {
 
         // Hash all files in source folder and remove duplicates
         let mut path_hash_size = LocalFS::hash_size_all_files(&sync_path, &sib_path);
-        let mut file_tree = LocalFS::remove_unchanged(&mut path_hash_size, last_file_tree, &key);
+        let mut file_tree = LocalFS::remove_unchanged(&mut path_hash_size, last_file_tree, &key, &sync_path);
         let mut all_hashes_no_dupe: HashMap<String, Vec<PathBuf>> = HashMap::new();
         let mut hashes_size: Vec<(u64, String)> = Vec::new();
         for (path, hash, size) in path_hash_size {

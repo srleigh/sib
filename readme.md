@@ -87,8 +87,7 @@ $ tc qdisc del dev lo root netem
 [ ] Checkout should not overwrite local changes (make copy with slightly different name)
     Would need to compare two file trees and only replace file if hash does not match old file tree hash
  B
-[ ] enable nonce
-[ ] don't re-stage files that are already in store
+[ ] enable nonce, make sure no threading issues (eg. staging in parallel)
 [ ] release as source available
 [ ] verify outputs redundancy calculation to cli
     [ ] give user estimation on likelihood of total file loss
@@ -134,6 +133,7 @@ $ tc qdisc del dev lo root netem
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 
 #### Done
+[x] don't re-stage files that are already in store
 [x] peers restart syncing an upload if server is reset
     [x] sync command that downloads any missing shards
 [x] Upload new PeerId json to all peers
