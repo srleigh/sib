@@ -87,6 +87,7 @@ $ tc qdisc del dev lo root netem
 [ ] Checkout should not overwrite local changes (make copy with slightly different name)
     Would need to compare two file trees and only replace file if hash does not match old file tree hash
  B
+[ ] enable nonce
 [ ] don't re-stage files that are already in store
 [ ] release as source available
 [ ] verify outputs redundancy calculation to cli
