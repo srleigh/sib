@@ -222,15 +222,11 @@ impl LocalFS {
                     Some(hash) => hash,
                     None => {is_match = false; break;},
                 };
-                if !shards.all_chunks_received(hash){
-                    is_match = false;
-                    break;
-                }
                 hashes.push(hash.clone());
                 sizes.push(size);
             }
             if !is_match {
-                continue;  // a path is missing or not currently in store
+                continue;  // a path is missing
             }
             let new_blob_hash = crate::util::hash_strings(&hashes);
             if new_blob_hash != blob_hash {
