@@ -264,7 +264,6 @@ impl Shards {
     /// Return sizes of files before encoding.
     /// This is necessary because file may be padded for encoding.
     /// Return hashes of all shards.
-    // TODO nonce is not used because it means shards for duplicate files are different
     pub fn stage(&mut self, in_paths: &Vec<PathBuf>, key: &Crypto, nonce: u128) -> (Vec<usize>, Vec<ShardHash>) {
         create_dir_all(&Path::new(&self.account_path).join("temp")).unwrap();
 
@@ -274,12 +273,11 @@ impl Shards {
         let (p_encrypted, mut f_encrypted) =
             Shards::temp_io_file(&self.account_path, &(temp_fname.clone() + "_encrypted"));
         let mut sizes: Vec<usize> = Vec::new();
-        let mut _next_nonce = nonce;
+        let mut next_nonce = nonce;
         for in_path in in_paths.iter() {
             Shards::stage_compress(in_path, &mut f_compressed);
-            //let (size, n) = Shards::stage_encrypt(key, &mut f_compressed, &mut f_encrypted, next_nonce);
-            let (size, n) = Shards::stage_encrypt(key, &mut f_compressed, &mut f_encrypted, 0);
-            _next_nonce = n;
+            let (size, n) = Shards::stage_encrypt(key, &mut f_compressed, &mut f_encrypted, next_nonce);
+            next_nonce = n;
             sizes.push(size as usize);
         }
         let _ = remove_file(p_compressed);

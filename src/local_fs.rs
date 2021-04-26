@@ -187,7 +187,7 @@ impl LocalFS {
     ///
     /// Return file tree with the blobs we can reuse.
     /// Any paths with reused shards will be removed from path_hash_size.
-    fn remove_unchanged(path_hash_size: &mut Vec<(PathBuf, String, u64)>, last_file_tree: Option<FileTree>, key: &Arc<Crypto>, sync_path: &Path, shards: &Shards) -> FileTree{
+    fn remove_unchanged(path_hash_size: &mut Vec<(PathBuf, String, u64)>, last_file_tree: Option<FileTree>, key: &Arc<Crypto>, sync_path: &Path, shards: &Shards, nonce: &mut u128) -> FileTree{
         let mut file_tree = FileTree::new();
         let last_file_tree = match last_file_tree{
             Some(ft) => ft,
@@ -252,7 +252,8 @@ impl LocalFS {
             }
 
             let mut encrypted_size_paths = FileSizePaths::new();
-            encrypted_size_paths.encrypt(key, size_paths, 0);  // TODO fix nonce
+            encrypted_size_paths.encrypt(key, size_paths, *nonce);
+            *nonce += 1;
             let entry = BlobEntry {
                 shards: blob_entry.shards,  // use old shards
                 size_paths: encrypted_size_paths,  // may have different paths
@@ -280,7 +281,8 @@ impl LocalFS {
 
         // Hash all files in source folder and remove duplicates
         let mut path_hash_size = LocalFS::hash_size_all_files(&sync_path, &sib_path);
-        let mut file_tree = LocalFS::remove_unchanged(&mut path_hash_size, last_file_tree, &key, &sync_path, &shards);
+        let mut sub_nonce = (nonce as u128) * (u32::MAX as u128);
+        let mut file_tree = LocalFS::remove_unchanged(&mut path_hash_size, last_file_tree, &key, &sync_path, &shards, &mut sub_nonce);
         let mut all_hashes_no_dupe: HashMap<String, Vec<PathBuf>> = HashMap::new();
         let mut hashes_size: Vec<(u64, String)> = Vec::new();
         for (path, hash, size) in path_hash_size {
@@ -301,7 +303,6 @@ impl LocalFS {
             pub nonce: u128,
         }
 
-        let mut shard_nonce = (nonce as u128) * (u32::MAX as u128);
         let mut stage_packages: Vec<StagePackage> = Vec::new();
         loop {
             // Collect enough files to meet MIN_ENCODING_BYTES
@@ -310,7 +311,7 @@ impl LocalFS {
                 hashes: Vec::new(),
                 in_paths: Vec::new(),
                 size_paths: Vec::new(),
-                nonce: shard_nonce,
+                nonce:sub_nonce,
             };
             let mut required_nonces = 0_u64;
             loop {
@@ -341,7 +342,7 @@ impl LocalFS {
                 break;
             }
             stage_packages.push(sp);
-            shard_nonce += required_nonces as u128 + 1u128; // one extra to encrypt size_paths
+            sub_nonce += required_nonces as u128 + 1u128; // one extra to encrypt size_paths
         }
 
         // Stage one file of each hash (compress, encrypt, encode)
@@ -353,8 +354,7 @@ impl LocalFS {
                     sp.size_paths[idx].0 = *s as u64;
                 }
                 let mut size_paths = FileSizePaths::new();
-                //size_paths.encrypt(&key, sp.size_paths, sp.nonce);
-                size_paths.encrypt(&key, sp.size_paths, 0);
+                size_paths.encrypt(&key, sp.size_paths, sp.nonce);
                 let hash = crate::util::hash_strings(&sp.hashes);
                 let entry = BlobEntry {
                     shards: shard_hashes,

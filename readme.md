@@ -87,7 +87,6 @@ $ tc qdisc del dev lo root netem
 [ ] Checkout should not overwrite local changes (make copy with slightly different name)
     Would need to compare two file trees and only replace file if hash does not match old file tree hash
  B
-[ ] enable nonce, make sure no threading issues (eg. staging in parallel)
 [ ] release as source available
 [ ] verify outputs redundancy calculation to cli
     [ ] give user estimation on likelihood of total file loss
@@ -131,8 +130,10 @@ $ tc qdisc del dev lo root netem
 [ ] Run unit tests and coverage on github
 [ ] Chunks and shards should be purged from memory once in a while
 [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
+[ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 #### Done
+[x] enable nonce, make sure no threading issues (eg. staging in parallel)
 [x] don't re-stage files that are already in store
 [x] peers restart syncing an upload if server is reset
     [x] sync command that downloads any missing shards
