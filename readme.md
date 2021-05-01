@@ -1,14 +1,14 @@
 #### Scratch
-New staging steps to not re-stage existing unchanged files
-- pass old file tree to stage function
-- go through all blobs in old file tree and if any match current sync folder then don't restage
-- to find matches:
-  - make hashmap of sync folder (key: path, val: hash)
-  - iterate blobs, for each blob:
-    - if all path exist and combined hash matches then
-      - we keep this blob and its shards
-      - we record each hash for the matching path so we can update size_paths for that blob if necessary
-
+Checkout process so we don't overwrite modified files:
+- if output path hash is same we don't care
+- if output path is different we need to look at old file tree
+  - if old file tree has same hash as current file then we can overwrite
+  - if old file tree has differnt hash than current file then we make copy with new name
+  - if path exists in old file tree but not in new file tree and current 
+      file has same hash as old file tree then delete file
+  - if sync folder does not have same checkout state as last file tree then what?
+      Apply all intermediate file tree changes successively?
+      Any time we get a new head we should download all changes and check it out if possible
 
 #### Basic User Startup Guide
 ## First Setup Config
@@ -81,6 +81,7 @@ $ tc qdisc del dev lo root netem
 
 #### Todo
  A
+[ ] staging should not use more than 1GB if no shards are saved on local peer
 [ ] staging progress bar
 [ ] setup real relay peer on holtzner vps? 
 [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)

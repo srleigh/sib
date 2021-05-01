@@ -19,7 +19,7 @@ debug = true
 
 [profile.bench]
 debug = true
-lto = true
+#lto = true
 
 [profile.dev]
 debug = true

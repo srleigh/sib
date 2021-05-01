@@ -6,7 +6,7 @@ use crate::non_block_term::NonBlockingTerm;
 use crate::payloads::*;
 use crate::stats::PeerStats;
 use crate::tune::CHUNK_SIZE;
-use crate::util::{AccountKey, PeerKey};
+use crate::util::PeerKey;
 use arrayvec::ArrayVec;
 use log::{debug, error, info, trace, warn};
 use mio::{Events, Poll};
@@ -856,12 +856,8 @@ impl Peer {
             error!("Payload: {:?}", upload);
             return;
         }
-        self.upload_helper(&upload.account);
-    }
-
-    fn upload_helper(&mut self, account: &AccountKey) {
         info!("[{}] Got upload command.  Beginning staging.", self.log_id());
-        self.accounts.begin_stage(&account, self.peer_num.clone());
+        self.accounts.begin_staging(&upload.account, self.peer_num.clone());
     }
 
     pub fn process_download(&mut self, download: Download, addr: SocketAddr, packet_buffer: &mut [u8]) {
@@ -928,6 +924,7 @@ impl Peer {
         None
     }
 
+    /// Try to receive any network packet
     fn recv(&mut self, packet_buffer: &mut [u8], now: &Instant) -> Option<(Payload, SocketAddr)> {
         let (len, addr) = self.net.recv_any_quic_packet(packet_buffer);
         if len > 0 {
@@ -1014,6 +1011,10 @@ mod test {
         Crypto::new(&pwd).pub_hex()
     }
 
+    fn upload_helper(peer: &mut Peer, account: &AccountKey) {
+        peer.accounts.begin_staging(&account, peer.peer_num.clone());
+    }
+
     #[test]
     fn transfer_two_accounts() -> Result<(), Box<dyn Error>> {
         init_logger();
@@ -1052,7 +1053,7 @@ mod test {
         swarm.cycle(3);
 
         write("./test_peer_transfer_two_accounts/sync0/test.txt", random_string(0.1))?;
-        swarm.peers[0].upload_helper(&account_id.clone());
+        upload_helper(&mut swarm.peers[0], &account_id.clone());
         swarm.cycle_until_verify(account_id.clone());
         assert!(swarm.peers[0].all_verified(&account_id.clone()));
 
@@ -1095,7 +1096,7 @@ mod test {
         // give time to make connections and share connection data
         std::thread::sleep(std::time::Duration::from_secs(10));
         swarm.cycle(10);
-        swarm.peers[0].upload_helper(&accnt("hunter2"));
+        upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
         swarm.peers[2].accounts.begin_download(&accnt("hunter2"));
         swarm.cycle_until_download();
@@ -1108,7 +1109,7 @@ mod test {
         init_logger();
         let mut swarm = Swarm::new("test_peer_clean", 8);
         write("./test_peer_clean/sync0/test.txt", random_string(0.1))?;
-        swarm.peers[0].upload_helper(&accnt("hunter2"));
+        upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
         swarm.peers[2].accounts.begin_download(&accnt("hunter2"));
         swarm.cycle_until_download();
@@ -1123,7 +1124,7 @@ mod test {
         init_logger();
         let mut swarm = Swarm::new("test_peer_verify", 8);
         write("./test_peer_verify/sync0/test.txt", random_string(0.1))?;
-        swarm.peers[0].upload_helper(&accnt("hunter2"));
+        upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
         let account_id = Crypto::new("hunter2").pub_hex();
         assert!(swarm.peers[0].all_verified(&account_id));
@@ -1135,7 +1136,7 @@ mod test {
         init_logger();
         let mut swarm = Swarm::new("test_peer_transfer_many_peers", 8);
         write("./test_peer_transfer_many_peers/sync0/test.txt", random_string(1.0))?;
-        swarm.peers[0].upload_helper(&accnt("hunter2"));
+        upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
         swarm.peers[2].accounts.begin_download(&accnt("hunter2"));
         swarm.cycle_until_download();
@@ -1152,7 +1153,7 @@ mod test {
         let mut swarm = Swarm::new("test_peer_transfer_three_peers", 3);
         let large_string = random_string(1.0);
         write("./test_peer_transfer_three_peers/sync0/test.txt", large_string)?;
-        swarm.peers[0].upload_helper(&accnt("hunter2"));
+        upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
         swarm.peers[2].accounts.begin_download(&accnt("hunter2"));
         swarm.cycle_until_download();
@@ -1171,7 +1172,7 @@ mod test {
         write("./test_peer_transfer_several_files/sync0/test0.txt", &large_string)?;
         write("./test_peer_transfer_several_files/sync0/test1.txt", &large_string)?;
         write("./test_peer_transfer_several_files/sync0/test2.txt", large_string)?;
-        swarm.peers[0].upload_helper(&accnt("hunter2"));
+        upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
         swarm.peers[1].accounts.begin_download(&accnt("hunter2"));
         swarm.cycle_until_download();
@@ -1190,7 +1191,7 @@ mod test {
             let fname = String::from("./transfer_a_lot_of_files/sync0/test") + &i.to_string() + ".txt";
             write_random_file(fname, 0.1);
         }
-        swarm.peers[0].upload_helper(&accnt("hunter2"));
+        upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
         swarm.peers[1].accounts.begin_download(&accnt("hunter2"));
         swarm.cycle_until_download();
@@ -1204,7 +1205,7 @@ mod test {
         let mut swarm = Swarm::new("test_peer_transfer_small_file", 2);
         let small_string = random_string(0.1); // 0.1KB
         write("./test_peer_transfer_small_file/sync0/test.txt", &small_string)?;
-        swarm.peers[0].upload_helper(&accnt("hunter2"));
+        upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
         swarm.peers[1].accounts.begin_download(&accnt("hunter2"));
         swarm.cycle_until_download();
@@ -1225,7 +1226,7 @@ mod test {
                 String::from("./test_peer_two_upload_downloads/sync0/test") + &i.to_string() + ".txt",
                 &small_string,
             )?;
-            swarm.peers[0].upload_helper(&accnt("hunter2"));
+            upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
             swarm.cycle_until_verify(accnt("hunter2"));
             swarm.peers[1].accounts.begin_download(&accnt("hunter2"));
             swarm.cycle_until_download();
@@ -1243,7 +1244,7 @@ mod test {
         let mut swarm = Swarm::new("test_peer_transfer_large_file", 2);
         let large_string = random_string(1000.0); // 1MB
         write("./test_peer_transfer_large_file/sync0/test.txt", large_string)?;
-        swarm.peers[0].upload_helper(&accnt("hunter2"));
+        upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
         swarm.peers[1].accounts.begin_download(&accnt("hunter2"));
         swarm.cycle_until_download();
@@ -1286,7 +1287,7 @@ mod test {
         let mut swarm = Swarm::new("test_peer_congestion", 2);
         let large_string = random_string(10000.0); // 10MB, at 500B per request that is 200 requests
         write("./test_peer_congestion/sync0/test.txt", large_string)?;
-        swarm.peers[0].upload_helper(&accnt("hunter2"));
+        upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
         swarm.peers[1].accounts.begin_download(&accnt("hunter2"));
         swarm.cycle(10); // let first chunk of all shards transfer

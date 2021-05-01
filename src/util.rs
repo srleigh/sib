@@ -254,9 +254,11 @@ pub fn init_logger() {
         .start(log::LevelFilter::Trace);
 }
 
-pub type ShardHash = String; // hash of a shard
-pub type AccountKey = String; // public key for an account
-pub type PeerKey = String; // public key for a peer
+pub type ShardHash = String;  // Hash of a shard
+pub type AccountKey = String; // Public key for an account
+pub type PeerKey = String;    // Public key for a peer
+pub type Hash = String;       // General hash
+
 
 // Global mutable ports
 //

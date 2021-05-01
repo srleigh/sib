@@ -1,5 +1,5 @@
 use crate::crypto::Crypto;
-use crate::util::ShardHash;
+use crate::util::{Hash, ShardHash, PeerKey};
 use log::trace;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -10,15 +10,16 @@ use std::path::PathBuf;
 /// If all blobs are available this can be used to reconstruct a sync folder.
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct FileTree {
-    pub peer_num: String,                  // peer that uploaded this fileTree
-    pub blobs: HashMap<String, BlobEntry>, // key: hash of decompressed file(s)
+    pub peer_num: PeerKey,                 // peer that uploaded this fileTree
+    pub blobs: HashMap<Hash, BlobEntry>, // key: hash of decompressed file(s)
+    //pub predecessor: Hash,                 // Hash of previous fileTree
 }
 
 /// One BlobEntry can reproduce one or more files
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct BlobEntry {
-    pub shards: Vec<ShardHash>, // All shards that make up this file(s)
-    pub size_paths: FileSizePaths,
+    pub shards: Vec<ShardHash>,     // All shards that make up this file(s)
+    pub size_paths: FileSizePaths,  // All paths that this blob consists of and size of each file
 }
 
 /// All paths in sync folder that a set of shards can reproduce
@@ -57,6 +58,7 @@ impl FileTree {
         FileTree {
             peer_num: String::from("-1"),
             blobs: HashMap::new(),
+            //predecessor: String::from("-1"),
         }
     }
 

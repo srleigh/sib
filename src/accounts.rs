@@ -349,7 +349,7 @@ impl Accounts {
     /// Try to begin staging
     ///
     /// Issues log error/warning on failure
-    pub fn begin_stage(&mut self, account_id: &str, peer_num: String) {
+    pub fn begin_staging(&mut self, account_id: &str, peer_num: String) {
         let p_log = peer_num[0..4].to_string();
         let ref mut account = match self.accounts.get_mut(account_id) {
             Some(a) => a,
@@ -374,7 +374,7 @@ impl Accounts {
         info!("[{}] Beginning staging", p_log);
         account
             .local_fs
-            .begin_stage_parallel(peer_num, key, account.config.nonce);
+            .begin_staging(peer_num, key, account.config.nonce);
         account.config.nonce += 2;
     }
 

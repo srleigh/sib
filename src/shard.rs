@@ -362,7 +362,6 @@ impl Shards {
     /// Checkout a single "blob"
     ///
     /// Decode shards, decrypt, decompress, and copy output to sync folder.
-    /// All based on file streaming so should be able to checkout huge files without RAM issues.
     pub fn checkout(
         &mut self,
         hash: String,
