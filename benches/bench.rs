@@ -50,10 +50,12 @@ fn stage(c: &mut Criterion) {
     let large_string = random_string(1024.0 * 10.0);
     write("./bench_stage/sync0/test.txt", large_string).unwrap();
     let key = default_crypto();
+    let mut nonce = 10_u64;
     group.bench_function("bench", |b| {
         b.iter(|| {
-            let mut upload = Upload{account: key.pub_hex().clone(), signature: Vec::new(), nonce: 100};
+            let mut upload = Upload{account: key.pub_hex().clone(), signature: Vec::new(), nonce};
             upload.sign(&key);
+            nonce += 10;
             swarm.peers[0].process_upload(upload);
             swarm.cycle_until_staging_done();
         })
@@ -164,8 +166,10 @@ fn transfer_parameterized(
             kilo_bytes as f32,
         );
     }
+    let mut nonce = 10_u64;
     if !measure_upload {
-        let mut upload = Upload{account: key.pub_hex().clone(), signature: Vec::new(), nonce: 0};
+        let mut upload = Upload{account: key.pub_hex().clone(), signature: Vec::new(), nonce};
+        nonce += 10;
         upload.sign(&key);
         swarm.peers[0].process_upload(upload);
         swarm.cycle_until_verify(account.clone());
@@ -174,7 +178,8 @@ fn transfer_parameterized(
     group.bench_function(name, |b| {
         b.iter(|| {
             if measure_upload {
-                let mut upload = Upload{account: key.pub_hex().clone(), signature: Vec::new(), nonce: 0};
+                let mut upload = Upload{account: key.pub_hex().clone(), signature: Vec::new(), nonce};
+                nonce += 10;
                 upload.sign(&key);
                 swarm.peers[0].process_upload(upload);
                 swarm.cycle_until_verify(account.clone());

@@ -275,7 +275,14 @@ impl Shards {
         let mut sizes: Vec<usize> = Vec::new();
         let mut next_nonce = nonce;
         for in_path in in_paths.iter() {
+            f_compressed.seek(SeekFrom::Start(0)).unwrap();
+            f_compressed.set_len(0).unwrap();
+            //f_compressed.write(&0_u64).unwrap();  // reserve space to prepend compressed size (u64)
             Shards::stage_compress(in_path, &mut f_compressed);
+            //let encrypted_size = Crypto::encrypted_size(f_encrypted.seek(SeekFrom::End(0)).unwrap() - 8);
+            //f_compressed.seek(SeekFrom::Start(0)).unwrap();
+            //f_compressed.write(&encrypted_size).unwrap();  // TODO finish saving size here
+            //instead of in filetre
             let (size, n) = Shards::stage_encrypt(key, &mut f_compressed, &mut f_encrypted, next_nonce);
             next_nonce = n;
             sizes.push(size as usize);
@@ -321,8 +328,8 @@ impl Shards {
 
     /// Stage compress
     fn stage_compress(from: &PathBuf, to: &mut File) {
-        to.seek(SeekFrom::Start(0)).unwrap();
-        to.set_len(0).unwrap();
+        //to.seek(SeekFrom::Start(0)).unwrap();
+        //to.set_len(0).unwrap();
         let f_in = File::open(from).expect("Failed to open path while staging shard");
         crate::compress::Compress::compress_file(&f_in, to);
     }
