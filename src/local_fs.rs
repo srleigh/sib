@@ -1,5 +1,5 @@
 use crate::crypto::Crypto;
-use crate::file_tree::{BlobEntry, FileSizePaths, FileTree, FileTreeChunkIter, FileTreeShardIter};
+use crate::file_tree::{BlobEntry, FileSizePathsEncrypted, FileSizePaths, FileTree, FileTreeChunkIter, FileTreeShardIter};
 use crate::payloads::{Head, RequestChunk, SaveChunk};
 use crate::shard::Shards;
 use crate::tune::NUM_SHARDS;
@@ -50,7 +50,7 @@ struct FileTreeRequestState {
 struct StagePackage {
     pub hashes: Vec<String>,
     pub in_paths: Vec<PathBuf>,
-    pub size_paths: Vec<(u64, Vec<PathBuf>)>,
+    pub size_paths: Vec<FileSizePaths>,
     pub nonce: u128,
 }
 
@@ -212,13 +212,13 @@ impl LocalFS {
             let mut hashes: Vec<String> = Vec::new();
             let mut sizes: Vec<u64> = Vec::new();
             let mut is_match = true;
-            for (size, paths) in size_paths {
-                let hash = match path_hash_map.get(&paths[0]){
+            for sp in size_paths {
+                let hash = match path_hash_map.get(&sp.paths[0]){
                     Some(hash) => hash,
                     None => {is_match = false; break;},
                 };
                 hashes.push(hash.clone());
-                sizes.push(size);
+                sizes.push(sp.size);
             }
             if !is_match {
                 continue;  // a path is missing
@@ -228,21 +228,21 @@ impl LocalFS {
                 continue;  // a file's contents has changed
             }
 
-            let mut size_paths: Vec<(u64, Vec<PathBuf>)> = Vec::new();
+            let mut size_paths: Vec<FileSizePaths> = Vec::new();
             for (idx, hash) in hashes.iter().enumerate() {
                 if let Some(paths) = all_hashes_no_dupe.remove(hash){
                     let relative_paths = paths
                         .iter()
                         .map(|p| PathBuf::from(p.strip_prefix(sync_path).expect("Failed to find root source path")))
                         .collect();
-                    size_paths.push((sizes[idx], relative_paths));
+                    size_paths.push(FileSizePaths{size: sizes[idx], paths: relative_paths});
                 }
                 else {
                     panic!("Staging logical error.  Could not find hash");
                 }
             }
 
-            let mut encrypted_size_paths = FileSizePaths::new();
+            let mut encrypted_size_paths = FileSizePathsEncrypted::new();
             encrypted_size_paths.encrypt(key, size_paths, *nonce);
             *nonce += 1;
             let entry = BlobEntry {
@@ -302,7 +302,7 @@ impl LocalFS {
                     .iter()
                     .map(|p| PathBuf::from(p.strip_prefix(sync_path).expect("Failed to find root source path")))
                     .collect();
-                sp.size_paths.push((0_u64, relative_paths));
+                sp.size_paths.push(FileSizePaths{size: 0_u64, paths: relative_paths});
                 if tot_size > crate::tune::MIN_ENCODING_BYTES {
                     break;
                 }
@@ -324,9 +324,9 @@ impl LocalFS {
             .map(|mut sp| {
                 let (sizes, shard_hashes) = shards.clone().stage(&sp.in_paths, &key, sp.nonce + 1);
                 for (idx, s) in sizes.iter().enumerate() {
-                    sp.size_paths[idx].0 = *s as u64;
+                    sp.size_paths[idx].size = *s as u64;
                 }
-                let mut size_paths = FileSizePaths::new();
+                let mut size_paths = FileSizePathsEncrypted::new();
                 size_paths.encrypt(&key, sp.size_paths, sp.nonce);
                 let hash = crate::util::hash_strings(&sp.hashes);
                 let entry = BlobEntry {

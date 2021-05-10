@@ -11,45 +11,50 @@ use std::path::PathBuf;
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct FileTree {
     pub peer_num: PeerKey,                 // peer that uploaded this fileTree
-    pub blobs: HashMap<Hash, BlobEntry>, // key: hash of decompressed file(s)
+    pub blobs: HashMap<Hash, BlobEntry>,   // key: hash of decompressed file(s)  // TODO remove this hash
     //pub predecessor: Hash,                 // Hash of previous fileTree
 }
 
 /// One BlobEntry can reproduce one or more files
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct BlobEntry {
-    pub shards: Vec<ShardHash>,     // All shards that make up this file(s)
-    pub size_paths: FileSizePaths,  // All paths that this blob consists of and size of each file
+    pub shards: Vec<ShardHash>,              // All shards that make up this file(s)
+    pub size_paths: FileSizePathsEncrypted,  // All paths that this blob consists of and size of each file
+}
+
+/// This is an encrypted data version of FileSizePaths to hide file names and sizes from peers.
+/// Can be decrypted with the account key.
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub struct FileSizePathsEncrypted {
+    dat: Vec<u8>,
 }
 
 /// All paths in sync folder that a set of shards can reproduce
 ///
-/// This is an encrypted data structure to hide file names and sizes from peers.
-/// Can be decrypted with the account key.
 /// The unencrypted data has format: Vec<(u64, Vec<PathBuf>)>
-/// u64     : size of each output file
-/// PathBuf : relative path of each output file
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct FileSizePaths {
-    dat: Vec<u8>,
+    pub size: u64,            // size of each output file
+    pub paths: Vec<PathBuf>,  // Relative path of each output file
 }
 
-impl FileSizePaths {
-    pub fn new() -> FileSizePaths {
-        FileSizePaths { dat: Vec::new() }
+impl FileSizePathsEncrypted {
+    pub fn new() -> FileSizePathsEncrypted {
+        FileSizePathsEncrypted { dat: Vec::new() }
     }
 
-    pub fn encrypt(&mut self, key: &Crypto, size_paths: Vec<(u64, Vec<PathBuf>)>, nonce: u128) {
+    pub fn encrypt(&mut self, key: &Crypto, size_paths: Vec<FileSizePaths>, nonce: u128) {
         self.dat = bincode::serialize(&size_paths).unwrap();
         let (tag, nonce_array) = key.encrypt(&mut self.dat, nonce);
         self.dat.extend(&tag);
         self.dat.extend(&nonce_array);
     }
 
-    pub fn decrypt(&self, key: &Crypto) -> Vec<(u64, Vec<PathBuf>)> {
+    pub fn decrypt(&self, key: &Crypto) -> Vec<FileSizePaths> {
         let mut data = self.dat.clone();
         let data = key.decrypt(&mut data);
-        bincode::deserialize(data).unwrap()
+        let size_paths: Vec<FileSizePaths> = bincode::deserialize(data).unwrap();
+        size_paths
     }
 }
 
@@ -216,9 +221,9 @@ mod test {
         let mut path = PathBuf::new();
         path.push("testing");
         let key = Crypto::new("hunter2");
-        let mut size_paths = FileSizePaths::new();
-        let mut s: Vec<(u64, Vec<PathBuf>)> = Vec::new();
-        s.push((99, vec![path]));
+        let mut size_paths = FileSizePathsEncrypted::new();
+        let mut s: Vec<FileSizePaths> = Vec::new();
+        s.push(FileSizePaths{size: 99, paths: vec![path]});
         size_paths.encrypt(&key, s, 0);
         ft_in.blobs.insert(
             String::from("123"),

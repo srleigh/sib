@@ -1,5 +1,6 @@
 #### Scratch
 Checkout process so we don't overwrite modified files:
+- first check that all files match the current head.  Any files that dont match have been changed/added, so don't overwrite those
 - if output path hash is same we don't care
 - if output path is different we need to look at old file tree
   - if old file tree has same hash as current file then we can overwrite

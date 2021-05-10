@@ -3,6 +3,7 @@ use crate::crypto::Crypto;
 use crate::payloads::SaveChunk;
 use crate::tune::CHUNK_SIZE;
 use crate::util::{new_io_file, ShardHash};
+use crate::file_tree::FileSizePaths;
 use log::{error, trace, warn};
 use std::collections::HashMap;
 use std::fs::{create_dir_all, remove_file, File};
@@ -261,9 +262,9 @@ impl Shards {
 
     /// Compress, encrypt, encode, and move to store folder
     ///
+    /// Return hashes of all shards.
     /// Return sizes of files before encoding.
     /// This is necessary because file may be padded for encoding.
-    /// Return hashes of all shards.
     pub fn stage(&mut self, in_paths: &Vec<PathBuf>, key: &Crypto, nonce: u128) -> (Vec<usize>, Vec<ShardHash>) {
         create_dir_all(&Path::new(&self.account_path).join("temp")).unwrap();
 
@@ -275,14 +276,7 @@ impl Shards {
         let mut sizes: Vec<usize> = Vec::new();
         let mut next_nonce = nonce;
         for in_path in in_paths.iter() {
-            f_compressed.seek(SeekFrom::Start(0)).unwrap();
-            f_compressed.set_len(0).unwrap();
-            //f_compressed.write(&0_u64).unwrap();  // reserve space to prepend compressed size (u64)
             Shards::stage_compress(in_path, &mut f_compressed);
-            //let encrypted_size = Crypto::encrypted_size(f_encrypted.seek(SeekFrom::End(0)).unwrap() - 8);
-            //f_compressed.seek(SeekFrom::Start(0)).unwrap();
-            //f_compressed.write(&encrypted_size).unwrap();  // TODO finish saving size here
-            //instead of in filetre
             let (size, n) = Shards::stage_encrypt(key, &mut f_compressed, &mut f_encrypted, next_nonce);
             next_nonce = n;
             sizes.push(size as usize);
@@ -328,8 +322,8 @@ impl Shards {
 
     /// Stage compress
     fn stage_compress(from: &PathBuf, to: &mut File) {
-        //to.seek(SeekFrom::Start(0)).unwrap();
-        //to.set_len(0).unwrap();
+        to.seek(SeekFrom::Start(0)).unwrap();
+        to.set_len(0).unwrap();
         let f_in = File::open(from).expect("Failed to open path while staging shard");
         crate::compress::Compress::compress_file(&f_in, to);
     }
@@ -373,10 +367,10 @@ impl Shards {
         &mut self,
         hash: String,
         shard_hashes: Vec<String>,
-        size_paths: Vec<(u64, Vec<PathBuf>)>,
+        size_paths: Vec<FileSizePaths>,
         key: &Crypto,
     ) {
-        let total_size: u64 = size_paths.iter().map(|(s, _)| s).sum();
+        let total_size: u64 = size_paths.iter().map(|x| x.size).sum();
         trace!("Checking out {}", hash);
         let temp_folder = Path::new(&self.account_path).join("temp");
         create_dir_all(&temp_folder).unwrap();
@@ -386,23 +380,23 @@ impl Shards {
         self.checkout_decode(&shard_hashes, total_size, &mut file_decoded);
         let mut offset_from_start = 0;
         let mut file_hashes: Vec<String> = Vec::new();
-        for (_idx, (size, out_paths)) in size_paths.iter().enumerate() {
+        for (_idx, sp) in size_paths.iter().enumerate() {
             let (path_out, mut file_out) = Shards::temp_io_file(&self.account_path, &(hash.clone() + "_out"));
             // TODO this section copy is not needed if we decrypt with an offset
             if let Err(e) =
-                crate::util::copy_file_section(&mut file_decoded, &mut file_out, offset_from_start, 0, *size)
+                crate::util::copy_file_section(&mut file_decoded, &mut file_out, offset_from_start, 0, sp.size)
             {
                 error!("Error checking out files.\nError: {:?}", e);
-                error!("Blob: {:?}\nFiles: {:?}", hash, out_paths);
-                offset_from_start += size;
+                error!("Blob: {:?}\nFiles: {:?}", hash, sp.paths);
+                offset_from_start += sp.size;
                 continue;
             }
-            offset_from_start += size;
+            offset_from_start += sp.size;
             Shards::checkout_decrypt(key, &mut file_out, &mut file_temp);
             Shards::checkout_decompress(&mut file_temp, &mut file_out);
             file_hashes.push(crate::util::hash_file(&file_out));
             drop(file_out);
-            self.checkout_copy_to_outpaths(&path_out, out_paths, &hash);
+            self.checkout_copy_to_outpaths(&path_out, &sp.paths, &hash);
         }
         let blob_hash = crate::util::hash_strings(&file_hashes);
         assert!(blob_hash == hash);
@@ -736,8 +730,8 @@ mod test {
             let hash = hash_strings(&hash_vec);
             remove_file(&self.p_in).unwrap();
 
-            let mut size_paths: Vec<(u64, Vec<PathBuf>)> = Vec::new();
-            size_paths.push((f_size as u64, out_paths));
+            let mut size_paths: Vec<FileSizePaths> = Vec::new();
+            size_paths.push(FileSizePaths{size: f_size as u64, paths: out_paths});
             self.shards.checkout(hash, shard_hashes, size_paths, &self.key);
 
             self.shards.flush_all();
@@ -856,9 +850,9 @@ mod test {
         let blob_hash = hash_strings(&hashes);
         remove_file(&base.p_in).unwrap();
 
-        let mut size_paths: Vec<(u64, Vec<PathBuf>)> = Vec::new();
-        size_paths.push((f_sizes[0] as u64, out_paths));
-        size_paths.push((f_sizes[1] as u64, out_paths2));
+        let mut size_paths: Vec<FileSizePaths> = Vec::new();
+        size_paths.push(FileSizePaths{size: f_sizes[0] as u64, paths: out_paths});
+        size_paths.push(FileSizePaths{size: f_sizes[1] as u64, paths: out_paths2});
         base.shards.checkout(blob_hash, shard_hashes, size_paths, &base.key);
         base.shards.flush_all();
         tree_compare(base.p_in.parent().unwrap(), base.p_in_compare.parent().unwrap());
