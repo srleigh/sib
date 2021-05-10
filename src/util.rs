@@ -220,6 +220,11 @@ pub fn copy_file_section(
     }
 }
 
+/// Convert all paths to paths relative to a root path
+pub fn relative_paths(paths: &Vec<PathBuf>, root: &Path) -> Vec<PathBuf> {
+    paths.iter().map(|p| PathBuf::from(p.strip_prefix(root).expect("Failed to find root source path"))).collect()
+}
+
 pub fn write_random_file<P: AsRef<Path>>(path: P, kilo_bytes: f32) {
     let p = std::env::current_dir().unwrap();
     let mut p = PathBuf::from(p);

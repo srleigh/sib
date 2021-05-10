@@ -5,7 +5,7 @@ use crate::file_tree::{
 use crate::payloads::{Head, RequestChunk, SaveChunk};
 use crate::shard::Shards;
 use crate::tune::NUM_SHARDS;
-use crate::util::{PeerKey, ShardHash};
+use crate::util::{Hash, relative_paths, PeerKey, ShardHash};
 use log::{debug, error, info, warn};
 use std::collections::{HashMap, HashSet};
 use std::fs::{read_dir, read_to_string, File};
@@ -49,7 +49,6 @@ struct FileTreeRequestState {
 
 /// Collect data in independent staging packages so they can be staged in parallel
 struct StagePackage {
-    pub hashes: Vec<String>,
     pub in_paths: Vec<PathBuf>,
     pub size_paths: Vec<FileSizePaths>,
     pub nonce: u128,
@@ -150,7 +149,7 @@ impl LocalFS {
     /// Compute hashes and sizes of all files in sync folder
     ///
     /// Done in parallel
-    fn hash_size_all_files(path: &Path, sib_path: &Path) -> Vec<(PathBuf, String, u64)> {
+    fn hash_size_all_files(path: &Path, sib_path: &Path) -> HashMap<Hash, (u64, Vec<PathBuf>)> {
         use rayon::prelude::*;
         use std::io::{Seek, SeekFrom};
         let mut paths: Vec<PathBuf> = walkdir::WalkDir::new(path)
@@ -161,7 +160,7 @@ impl LocalFS {
             .map(|entry| PathBuf::from(entry.path()))
             .collect();
 
-        paths
+        let path_hash_size:Vec<(PathBuf, String, u64)> = paths
             .par_drain(..)
             .filter_map(|p| match File::open(&p) {
                 Ok(mut f) => {
@@ -175,15 +174,25 @@ impl LocalFS {
                     None
                 }
             })
-            .collect()
+            .collect();
+
+        let mut file_hashes: HashMap<Hash, (u64, Vec<PathBuf>)> = HashMap::new();
+        for (path, hash, size) in path_hash_size.iter().cloned() {
+            if let Some((_size, paths)) = file_hashes.get_mut(&hash) {
+                paths.push(path);
+            } else {
+                file_hashes.insert(hash, (size, vec![path; 1]));
+            }
+        }
+        file_hashes
     }
 
     /// Remove paths that we don't need to stage because they were already staged in last version
     ///
     /// Return blobs we can reuse.
-    /// Any paths with reused shards will be removed from path_hash_size.
+    /// Any paths with reused shards will be removed from file_hashes.
     fn remove_unchanged(
-        path_hash_size: &mut Vec<(PathBuf, String, u64)>,
+        file_hashes: &mut HashMap<Hash, (u64, Vec<PathBuf>)>,
         last_file_tree: Option<FileTree>,
         key: &Arc<Crypto>,
         sync_path: &Path,
@@ -196,43 +205,28 @@ impl LocalFS {
             }
         };
 
-        // make hashmap for fast lookup by hash
-        let mut all_hashes_no_dupe: HashMap<String, Vec<PathBuf>> = HashMap::new();
-        for (path, hash, _size) in path_hash_size.iter().cloned() {
-            if let Some(paths) = all_hashes_no_dupe.get_mut(&hash) {
-                paths.push(path);
-            } else {
-                all_hashes_no_dupe.insert(hash, vec![path; 1]);
-            }
-        }
-
-        let mut reused_blobs: Vec<BlobEntry> = Vec::new();
-
         // iterate all blobs in old file tree and find any we can reuse
+        let mut reused_blobs: Vec<BlobEntry> = Vec::new();
         for blob_entry in last_file_tree.blobs {
             let size_paths = blob_entry.size_paths.decrypt(key);
             let mut is_match = true;
-            for sp in size_paths.clone() {
-                if !all_hashes_no_dupe.contains_key(&sp.hash) {
+            for sp in size_paths.iter() {
+                if !file_hashes.contains_key(&sp.hash) {
                     is_match = false;
                     break;
                 }
             }
             if !is_match {
-                continue; // a path is missing
+                continue; // a hash is missing
             }
 
             let mut size_paths_new: Vec<FileSizePaths> = Vec::new();
             for sp in size_paths {
-                if let Some(paths) = all_hashes_no_dupe.remove(&sp.hash) {
-                    let relative_paths = paths
-                        .iter()
-                        .map(|p| PathBuf::from(p.strip_prefix(sync_path).expect("Failed to find root source path")))
-                        .collect();
+                if let Some((_size, paths)) = file_hashes.remove(&sp.hash) {
                     size_paths_new.push(FileSizePaths {
                         size: sp.size,
                         hash: sp.hash,
-                        paths: relative_paths,
+                        paths: relative_paths(&paths, sync_path),
                     });
                 } else {
                     panic!("Staging logical error during staging.  Could not find hash");
@@ -247,26 +241,17 @@ impl LocalFS {
             };
             reused_blobs.push(entry);
         }
-
-        path_hash_size.retain(|(_path, hash, _size)| all_hashes_no_dupe.contains_key(hash));
-
         reused_blobs
     }
 
     fn build_stage_packages(
-        path_hash_size: Vec<(PathBuf, String, u64)>,
+        mut file_hashes: HashMap<Hash, (u64, Vec<PathBuf>)>,
         sync_path: &Path,
         sub_nonce: &mut u128,
     ) -> Vec<StagePackage> {
-        let mut all_hashes_no_dupe: HashMap<String, Vec<PathBuf>> = HashMap::new();
         let mut hashes_size: Vec<(u64, String)> = Vec::new();
-        for (path, hash, size) in path_hash_size {
-            if let Some(paths) = all_hashes_no_dupe.get_mut(&hash) {
-                paths.push(path);
-            } else {
-                all_hashes_no_dupe.insert(hash.clone(), vec![path; 1]);
-                hashes_size.push((size, hash));
-            }
+        for (hash, (size, _paths)) in file_hashes.iter() {
+            hashes_size.push((*size, hash.clone()));
         }
         hashes_size.sort_by(|a, b| a.0.cmp(&b.0)); // sort by size
 
@@ -275,7 +260,6 @@ impl LocalFS {
             // Collect enough files to meet MIN_ENCODING_BYTES
             let mut tot_size = 0_u64;
             let mut sp = StagePackage {
-                hashes: Vec::new(),
                 in_paths: Vec::new(),
                 size_paths: Vec::new(),
                 nonce: *sub_nonce,
@@ -293,17 +277,12 @@ impl LocalFS {
                 };
                 tot_size += size;
                 required_nonces += crate::crypto::Crypto::nonces_required(size);
-                let paths = all_hashes_no_dupe.remove(&hash).unwrap();
+                let (_size, paths) = file_hashes.remove(&hash).unwrap();
                 sp.in_paths.push(paths[0].clone());
-                sp.hashes.push(hash.clone());
-                let relative_paths = paths
-                    .iter()
-                    .map(|p| PathBuf::from(p.strip_prefix(sync_path).expect("Failed to find root source path")))
-                    .collect();
                 sp.size_paths.push(FileSizePaths {
                     size: 0_u64,
                     hash,
-                    paths: relative_paths,
+                    paths: relative_paths(&paths, sync_path),
                 });
                 if tot_size > crate::tune::MIN_ENCODING_BYTES {
                     break;
@@ -357,19 +336,19 @@ impl LocalFS {
         std::fs::create_dir_all(&store_path).expect("Failed to create store folder");
         let mut sub_nonce = (nonce as u128) * (u32::MAX as u128);
 
-        let mut path_hash_size = LocalFS::hash_size_all_files(&sync_path, &sib_path);
-        let reused_blobs =
-            LocalFS::remove_unchanged(&mut path_hash_size, last_file_tree, &key, &sync_path, &mut sub_nonce);
-        let stage_packages = LocalFS::build_stage_packages(path_hash_size, &sync_path, &mut sub_nonce);
-        let new_blobs = LocalFS::stage_packages(stage_packages, &shards, &key);
-
+        let mut file_hashes = LocalFS::hash_size_all_files(&sync_path, &sib_path);
         let mut file_tree = FileTree::new();
-        for entry in reused_blobs {
-            file_tree.blobs.push(entry);
+        {
+            let mut reused_blobs =
+                LocalFS::remove_unchanged(&mut file_hashes, last_file_tree, &key, &sync_path, &mut sub_nonce);
+            file_tree.blobs.append(&mut reused_blobs);
         }
-        for entry in new_blobs {
-            file_tree.blobs.push(entry);
+        {
+            let stage_packages = LocalFS::build_stage_packages(file_hashes, &sync_path, &mut sub_nonce);
+            let mut new_blobs = LocalFS::stage_packages(stage_packages, &shards, &key);
+            file_tree.blobs.append(&mut new_blobs);
         }
+
         file_tree.peer_num = peer_num.clone();
         debug!("\nStaged file tree: \n{}", file_tree.encode());
 
