@@ -372,9 +372,7 @@ impl Accounts {
             }
         };
         info!("[{}] Beginning staging", p_log);
-        account
-            .local_fs
-            .begin_staging(peer_num, key, account.config.nonce);
+        account.local_fs.begin_staging(peer_num, key, account.config.nonce);
         account.config.nonce += 2;
     }
 

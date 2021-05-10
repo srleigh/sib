@@ -53,7 +53,11 @@ fn stage(c: &mut Criterion) {
     let mut nonce = 10_u64;
     group.bench_function("bench", |b| {
         b.iter(|| {
-            let mut upload = Upload{account: key.pub_hex().clone(), signature: Vec::new(), nonce};
+            let mut upload = Upload {
+                account: key.pub_hex().clone(),
+                signature: Vec::new(),
+                nonce,
+            };
             upload.sign(&key);
             nonce += 10;
             swarm.peers[0].process_upload(upload);
@@ -168,7 +172,11 @@ fn transfer_parameterized(
     }
     let mut nonce = 10_u64;
     if !measure_upload {
-        let mut upload = Upload{account: key.pub_hex().clone(), signature: Vec::new(), nonce};
+        let mut upload = Upload {
+            account: key.pub_hex().clone(),
+            signature: Vec::new(),
+            nonce,
+        };
         nonce += 10;
         upload.sign(&key);
         swarm.peers[0].process_upload(upload);
@@ -178,7 +186,11 @@ fn transfer_parameterized(
     group.bench_function(name, |b| {
         b.iter(|| {
             if measure_upload {
-                let mut upload = Upload{account: key.pub_hex().clone(), signature: Vec::new(), nonce};
+                let mut upload = Upload {
+                    account: key.pub_hex().clone(),
+                    signature: Vec::new(),
+                    nonce,
+                };
                 nonce += 10;
                 upload.sign(&key);
                 swarm.peers[0].process_upload(upload);

@@ -1,9 +1,9 @@
 use crate::chunker::Chunker;
 use crate::crypto::Crypto;
+use crate::file_tree::FileSizePaths;
 use crate::payloads::SaveChunk;
 use crate::tune::CHUNK_SIZE;
 use crate::util::{new_io_file, ShardHash};
-use crate::file_tree::FileSizePaths;
 use log::{error, trace, warn};
 use std::collections::HashMap;
 use std::fs::{create_dir_all, remove_file, File};
@@ -363,13 +363,7 @@ impl Shards {
     /// Checkout a single "blob"
     ///
     /// Decode shards, decrypt, decompress, and copy output to sync folder.
-    pub fn checkout(
-        &mut self,
-        hash: String,
-        shard_hashes: Vec<String>,
-        size_paths: Vec<FileSizePaths>,
-        key: &Crypto,
-    ) {
+    pub fn checkout(&mut self, hash: String, shard_hashes: Vec<String>, size_paths: Vec<FileSizePaths>, key: &Crypto) {
         let total_size: u64 = size_paths.iter().map(|x| x.size).sum();
         trace!("Checking out {}", hash);
         let temp_folder = Path::new(&self.account_path).join("temp");
@@ -730,7 +724,11 @@ mod test {
             remove_file(&self.p_in).unwrap();
 
             let mut size_paths: Vec<FileSizePaths> = Vec::new();
-            size_paths.push(FileSizePaths{size: f_size as u64, hash: hash.clone(), paths: out_paths});
+            size_paths.push(FileSizePaths {
+                size: f_size as u64,
+                hash: hash.clone(),
+                paths: out_paths,
+            });
             self.shards.checkout(hash, shard_hashes, size_paths, &self.key);
 
             self.shards.flush_all();
@@ -850,8 +848,16 @@ mod test {
         remove_file(&base.p_in).unwrap();
 
         let mut size_paths: Vec<FileSizePaths> = Vec::new();
-        size_paths.push(FileSizePaths{size: f_sizes[0] as u64, hash: hash, paths: out_paths});
-        size_paths.push(FileSizePaths{size: f_sizes[1] as u64, hash: hash2, paths: out_paths2});
+        size_paths.push(FileSizePaths {
+            size: f_sizes[0] as u64,
+            hash: hash,
+            paths: out_paths,
+        });
+        size_paths.push(FileSizePaths {
+            size: f_sizes[1] as u64,
+            hash: hash2,
+            paths: out_paths2,
+        });
         base.shards.checkout(blob_hash, shard_hashes, size_paths, &base.key);
         base.shards.flush_all();
         tree_compare(base.p_in.parent().unwrap(), base.p_in_compare.parent().unwrap());

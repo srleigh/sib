@@ -1,5 +1,5 @@
 use crate::crypto::Crypto;
-use crate::util::{Hash, ShardHash, PeerKey};
+use crate::util::{Hash, PeerKey, ShardHash};
 use log::trace;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -9,7 +9,7 @@ use std::path::PathBuf;
 /// If all blobs are available this can be used to reconstruct a sync folder.
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct FileTree {
-    pub peer_num: PeerKey,      // peer that uploaded this fileTree
+    pub peer_num: PeerKey, // peer that uploaded this fileTree
     pub blobs: Vec<BlobEntry>,
     //pub predecessor: Hash,    // Hash of previous fileTree
 }
@@ -17,8 +17,8 @@ pub struct FileTree {
 /// One BlobEntry can reproduce one or more files
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct BlobEntry {
-    pub shards: Vec<ShardHash>,              // All shards that make up this file(s)
-    pub size_paths: FileSizePathsEncrypted,  // All paths that this blob consists of and size of each file
+    pub shards: Vec<ShardHash>,             // All shards that make up this file(s)
+    pub size_paths: FileSizePathsEncrypted, // All paths that this blob consists of and size of each file
 }
 
 /// All paths in sync folder that a set of shards can reproduce
@@ -26,9 +26,9 @@ pub struct BlobEntry {
 /// The unencrypted data has format: Vec<(u64, Vec<PathBuf>)>
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct FileSizePaths {
-    pub size: u64,            // Size of file
-    pub hash: Hash,           // Decrypted hash of file
-    pub paths: Vec<PathBuf>,  // Relative path of each output file
+    pub size: u64,           // Size of file
+    pub hash: Hash,          // Decrypted hash of file
+    pub paths: Vec<PathBuf>, // Relative path of each output file
 }
 
 /// This is an encrypted data version of FileSizePaths to hide file names and sizes from peers.
@@ -40,7 +40,11 @@ pub struct FileSizePathsEncrypted {
 
 impl FileSizePaths {
     pub fn empty() -> FileSizePaths {
-        FileSizePaths{size: 0_u64, hash: String::new(), paths: Vec::new()}
+        FileSizePaths {
+            size: 0_u64,
+            hash: String::new(),
+            paths: Vec::new(),
+        }
     }
 }
 
@@ -49,12 +53,12 @@ impl FileSizePathsEncrypted {
         FileSizePathsEncrypted { dat: Vec::new() }
     }
 
-    pub fn encrypt(key: &Crypto, size_paths: Vec<FileSizePaths>, nonce: u128) -> FileSizePathsEncrypted{
+    pub fn encrypt(key: &Crypto, size_paths: Vec<FileSizePaths>, nonce: u128) -> FileSizePathsEncrypted {
         let mut dat: Vec<u8> = bincode::serialize(&size_paths).unwrap();
         let (tag, nonce_array) = key.encrypt(&mut dat, nonce);
         dat.extend(&tag);
         dat.extend(&nonce_array);
-        FileSizePathsEncrypted{dat}
+        FileSizePathsEncrypted { dat }
     }
 
     pub fn decrypt(&self, key: &Crypto) -> Vec<FileSizePaths> {
@@ -229,14 +233,16 @@ mod test {
         path.push("testing");
         let key = Crypto::new("hunter2");
         let mut s: Vec<FileSizePaths> = Vec::new();
-        s.push(FileSizePaths{size: 99, hash: String::new(), paths: vec![path]});
+        s.push(FileSizePaths {
+            size: 99,
+            hash: String::new(),
+            paths: vec![path],
+        });
         let size_paths = FileSizePathsEncrypted::encrypt(&key, s, 0);
-        ft_in.blobs.push(
-            BlobEntry {
-                shards: vec![String::from("456")],
-                size_paths,
-            }
-        );
+        ft_in.blobs.push(BlobEntry {
+            shards: vec![String::from("456")],
+            size_paths,
+        });
         let json_str = ft_in.encode();
         println!("{}", json_str);
         let ft_out = FileTree::decode(&json_str);
