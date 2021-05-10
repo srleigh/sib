@@ -394,12 +394,11 @@ impl Shards {
             offset_from_start += sp.size;
             Shards::checkout_decrypt(key, &mut file_out, &mut file_temp);
             Shards::checkout_decompress(&mut file_temp, &mut file_out);
+            // TODO double check that output hash equals hash from file tree
             file_hashes.push(crate::util::hash_file(&file_out));
             drop(file_out);
             self.checkout_copy_to_outpaths(&path_out, &sp.paths, &hash);
         }
-        let blob_hash = crate::util::hash_strings(&file_hashes);
-        assert!(blob_hash == hash);
     }
 
     /// Checkout RS decoding step
@@ -731,7 +730,7 @@ mod test {
             remove_file(&self.p_in).unwrap();
 
             let mut size_paths: Vec<FileSizePaths> = Vec::new();
-            size_paths.push(FileSizePaths{size: f_size as u64, paths: out_paths});
+            size_paths.push(FileSizePaths{size: f_size as u64, hash: hash.clone(), paths: out_paths});
             self.shards.checkout(hash, shard_hashes, size_paths, &self.key);
 
             self.shards.flush_all();
@@ -845,14 +844,14 @@ mod test {
         let hash = hash_file(&File::open(&base.p_in).unwrap());
         let hash2 = hash_file(&File::open(&p_in2).unwrap());
         let mut hashes: Vec<String> = Vec::new();
-        hashes.push(hash);
-        hashes.push(hash2);
+        hashes.push(hash.clone());
+        hashes.push(hash2.clone());
         let blob_hash = hash_strings(&hashes);
         remove_file(&base.p_in).unwrap();
 
         let mut size_paths: Vec<FileSizePaths> = Vec::new();
-        size_paths.push(FileSizePaths{size: f_sizes[0] as u64, paths: out_paths});
-        size_paths.push(FileSizePaths{size: f_sizes[1] as u64, paths: out_paths2});
+        size_paths.push(FileSizePaths{size: f_sizes[0] as u64, hash: hash, paths: out_paths});
+        size_paths.push(FileSizePaths{size: f_sizes[1] as u64, hash: hash2, paths: out_paths2});
         base.shards.checkout(blob_hash, shard_hashes, size_paths, &base.key);
         base.shards.flush_all();
         tree_compare(base.p_in.parent().unwrap(), base.p_in_compare.parent().unwrap());

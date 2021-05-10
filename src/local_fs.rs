@@ -181,18 +181,11 @@ impl LocalFS {
     ///
     /// Return blobs we can reuse.
     /// Any paths with reused shards will be removed from path_hash_size.
-    fn remove_unchanged(path_hash_size: &mut Vec<(PathBuf, String, u64)>, last_file_tree: Option<FileTree>, key: &Arc<Crypto>, sync_path: &Path, nonce: &mut u128) -> Vec<(ShardHash, BlobEntry)>{
+    fn remove_unchanged(path_hash_size: &mut Vec<(PathBuf, String, u64)>, last_file_tree: Option<FileTree>, key: &Arc<Crypto>, sync_path: &Path, nonce: &mut u128) -> Vec<BlobEntry>{
         let last_file_tree = match last_file_tree{
             Some(ft) => ft,
             None => {return Vec::new();},
         };
-
-        // make hashmap for fast lookup by path
-        let mut path_hash_map: HashMap<PathBuf, String> = HashMap::new();
-        for (path, hash, _size) in path_hash_size.iter().cloned() {
-            let relative_path = PathBuf::from(path.strip_prefix(sync_path).expect("Failed to find root source path"));
-            path_hash_map.insert(relative_path, hash);
-        }
 
         // make hashmap for fast lookup by hash
         let mut all_hashes_no_dupe: HashMap<String, Vec<PathBuf>> = HashMap::new();
@@ -204,52 +197,43 @@ impl LocalFS {
             }
         }
 
-        let mut reused_blobs: Vec<(ShardHash, BlobEntry)> = Vec::new();
+        let mut reused_blobs: Vec<BlobEntry> = Vec::new();
 
         // iterate all blobs in old file tree and find any we can reuse
-        for (blob_hash, blob_entry) in last_file_tree.blobs{
+        for blob_entry in last_file_tree.blobs{
             let size_paths = blob_entry.size_paths.decrypt(key);
-            let mut hashes: Vec<String> = Vec::new();
-            let mut sizes: Vec<u64> = Vec::new();
             let mut is_match = true;
-            for sp in size_paths {
-                let hash = match path_hash_map.get(&sp.paths[0]){
-                    Some(hash) => hash,
-                    None => {is_match = false; break;},
-                };
-                hashes.push(hash.clone());
-                sizes.push(sp.size);
+            for sp in size_paths.clone() {
+                if !all_hashes_no_dupe.contains_key(&sp.hash){
+                    is_match = false;
+                    break;
+                }
             }
             if !is_match {
                 continue;  // a path is missing
             }
-            let new_blob_hash = crate::util::hash_strings(&hashes);
-            if new_blob_hash != blob_hash {
-                continue;  // a file's contents has changed
-            }
 
-            let mut size_paths: Vec<FileSizePaths> = Vec::new();
-            for (idx, hash) in hashes.iter().enumerate() {
-                if let Some(paths) = all_hashes_no_dupe.remove(hash){
+            let mut size_paths_new: Vec<FileSizePaths> = Vec::new();
+            for sp in size_paths {
+                if let Some(paths) = all_hashes_no_dupe.remove(&sp.hash){
                     let relative_paths = paths
                         .iter()
                         .map(|p| PathBuf::from(p.strip_prefix(sync_path).expect("Failed to find root source path")))
                         .collect();
-                    size_paths.push(FileSizePaths{size: sizes[idx], paths: relative_paths});
+                    size_paths_new.push(FileSizePaths{size: sp.size, hash: sp.hash, paths: relative_paths});
                 }
                 else {
-                    panic!("Staging logical error.  Could not find hash");
+                    panic!("Staging logical error during staging.  Could not find hash");
                 }
             }
 
-            let mut encrypted_size_paths = FileSizePathsEncrypted::new();
-            encrypted_size_paths.encrypt(key, size_paths, *nonce);
+            let encrypted_size_paths = FileSizePathsEncrypted::encrypt(key, size_paths_new, *nonce);
             *nonce += 1;
             let entry = BlobEntry {
                 shards: blob_entry.shards,  // use old shards
                 size_paths: encrypted_size_paths,  // may have different paths
             };
-            reused_blobs.push((blob_hash, entry));
+            reused_blobs.push(entry);
         }
         
         path_hash_size.retain(|(_path, hash, _size)| {
@@ -297,12 +281,12 @@ impl LocalFS {
                 required_nonces += crate::crypto::Crypto::nonces_required(size);
                 let paths = all_hashes_no_dupe.remove(&hash).unwrap();
                 sp.in_paths.push(paths[0].clone());
-                sp.hashes.push(hash);
+                sp.hashes.push(hash.clone());
                 let relative_paths = paths
                     .iter()
                     .map(|p| PathBuf::from(p.strip_prefix(sync_path).expect("Failed to find root source path")))
                     .collect();
-                sp.size_paths.push(FileSizePaths{size: 0_u64, paths: relative_paths});
+                sp.size_paths.push(FileSizePaths{size: 0_u64, hash, paths: relative_paths});
                 if tot_size > crate::tune::MIN_ENCODING_BYTES {
                     break;
                 }
@@ -317,26 +301,24 @@ impl LocalFS {
     }
 
     /// Stage the packages (compress, encrypt, encode)
-    fn stage_packages(mut stage_packages: Vec<StagePackage>, shards: &Shards, key: &Arc<Crypto>) ->Vec<(ShardHash, BlobEntry)> {
+    fn stage_packages(mut stage_packages: Vec<StagePackage>, shards: &Shards, key: &Arc<Crypto>) ->Vec<BlobEntry> {
         use rayon::prelude::*;
-        let hash_entries: Vec<(ShardHash, BlobEntry)> = stage_packages
+        let blob_entries: Vec<BlobEntry> = stage_packages
             .par_drain(..)
             .map(|mut sp| {
                 let (sizes, shard_hashes) = shards.clone().stage(&sp.in_paths, &key, sp.nonce + 1);
                 for (idx, s) in sizes.iter().enumerate() {
                     sp.size_paths[idx].size = *s as u64;
                 }
-                let mut size_paths = FileSizePathsEncrypted::new();
-                size_paths.encrypt(&key, sp.size_paths, sp.nonce);
-                let hash = crate::util::hash_strings(&sp.hashes);
+                let size_paths = FileSizePathsEncrypted::encrypt(&key, sp.size_paths, sp.nonce);
                 let entry = BlobEntry {
                     shards: shard_hashes,
                     size_paths,
                 };
-                (hash, entry)
+                entry
             })
             .collect();
-        hash_entries
+        blob_entries
     }
 
     /// Prepare all files in sync folder for uploading to peers
@@ -356,11 +338,11 @@ impl LocalFS {
         let new_blobs = LocalFS::stage_packages(stage_packages, &shards, &key);
 
         let mut file_tree = FileTree::new();
-        for (hash, entry) in reused_blobs {
-            file_tree.blobs.insert(hash, entry);
+        for entry in reused_blobs {
+            file_tree.blobs.push(entry);
         }
-        for (hash, entry) in new_blobs {
-            file_tree.blobs.insert(hash, entry);
+        for entry in new_blobs {
+            file_tree.blobs.push(entry);
         }
         file_tree.peer_num = peer_num.clone();
         debug!("\nStaged file tree: \n{}", file_tree.encode());
@@ -504,9 +486,9 @@ impl LocalFS {
         let file_tree_path = Path::new(account_path).join("store").join(file_tree_hash);
         let mut file_tree = FileTree::decode(&read_to_string(file_tree_path).expect("Failed reading file tree"));
         debug!("Checking out file tree: \n{}", file_tree.encode());
-        for (hash, blob_entry) in file_tree.blobs.drain() {
+        for blob_entry in file_tree.blobs.drain(..) {
             let size_paths = blob_entry.size_paths.decrypt(&key);
-            shards.checkout(hash, blob_entry.shards, size_paths, &key);
+            shards.checkout(size_paths[0].hash.clone(), blob_entry.shards, size_paths, &key);
         }
     }
 
@@ -737,7 +719,7 @@ impl LocalFS {
         };
 
         let mut fully_received_shards: Vec<ShardHash> = Vec::new();
-        for (_hash, entry) in file_tree.blobs.iter() {
+        for entry in file_tree.blobs.iter() {
             let mut failed_verify: Vec<ShardHash> = entry
                 .shards
                 .iter()
@@ -762,7 +744,7 @@ impl LocalFS {
             _ => return false,
         };
 
-        for (_hash, entry) in file_tree.blobs.iter() {
+        for entry in file_tree.blobs.iter() {
             let received_shards = entry
                 .shards
                 .iter()

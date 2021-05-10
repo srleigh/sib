@@ -2,7 +2,6 @@ use crate::crypto::Crypto;
 use crate::util::{Hash, ShardHash, PeerKey};
 use log::trace;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use std::path::PathBuf;
 
 /// Store a list of all files and corresponding blobs
@@ -10,9 +9,9 @@ use std::path::PathBuf;
 /// If all blobs are available this can be used to reconstruct a sync folder.
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct FileTree {
-    pub peer_num: PeerKey,                 // peer that uploaded this fileTree
-    pub blobs: HashMap<Hash, BlobEntry>,   // key: hash of decompressed file(s)  // TODO remove this hash
-    //pub predecessor: Hash,                 // Hash of previous fileTree
+    pub peer_num: PeerKey,      // peer that uploaded this fileTree
+    pub blobs: Vec<BlobEntry>,
+    //pub predecessor: Hash,    // Hash of previous fileTree
 }
 
 /// One BlobEntry can reproduce one or more files
@@ -22,6 +21,16 @@ pub struct BlobEntry {
     pub size_paths: FileSizePathsEncrypted,  // All paths that this blob consists of and size of each file
 }
 
+/// All paths in sync folder that a set of shards can reproduce
+///
+/// The unencrypted data has format: Vec<(u64, Vec<PathBuf>)>
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub struct FileSizePaths {
+    pub size: u64,            // Size of file
+    pub hash: Hash,           // Decrypted hash of file
+    pub paths: Vec<PathBuf>,  // Relative path of each output file
+}
+
 /// This is an encrypted data version of FileSizePaths to hide file names and sizes from peers.
 /// Can be decrypted with the account key.
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
@@ -29,13 +38,10 @@ pub struct FileSizePathsEncrypted {
     dat: Vec<u8>,
 }
 
-/// All paths in sync folder that a set of shards can reproduce
-///
-/// The unencrypted data has format: Vec<(u64, Vec<PathBuf>)>
-#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
-pub struct FileSizePaths {
-    pub size: u64,            // size of each output file
-    pub paths: Vec<PathBuf>,  // Relative path of each output file
+impl FileSizePaths {
+    pub fn empty() -> FileSizePaths {
+        FileSizePaths{size: 0_u64, hash: String::new(), paths: Vec::new()}
+    }
 }
 
 impl FileSizePathsEncrypted {
@@ -43,11 +49,12 @@ impl FileSizePathsEncrypted {
         FileSizePathsEncrypted { dat: Vec::new() }
     }
 
-    pub fn encrypt(&mut self, key: &Crypto, size_paths: Vec<FileSizePaths>, nonce: u128) {
-        self.dat = bincode::serialize(&size_paths).unwrap();
-        let (tag, nonce_array) = key.encrypt(&mut self.dat, nonce);
-        self.dat.extend(&tag);
-        self.dat.extend(&nonce_array);
+    pub fn encrypt(key: &Crypto, size_paths: Vec<FileSizePaths>, nonce: u128) -> FileSizePathsEncrypted{
+        let mut dat: Vec<u8> = bincode::serialize(&size_paths).unwrap();
+        let (tag, nonce_array) = key.encrypt(&mut dat, nonce);
+        dat.extend(&tag);
+        dat.extend(&nonce_array);
+        FileSizePathsEncrypted{dat}
     }
 
     pub fn decrypt(&self, key: &Crypto) -> Vec<FileSizePaths> {
@@ -62,7 +69,7 @@ impl FileTree {
     pub fn new() -> FileTree {
         FileTree {
             peer_num: String::from("-1"),
-            blobs: HashMap::new(),
+            blobs: Vec::new(),
             //predecessor: String::from("-1"),
         }
     }
@@ -100,7 +107,7 @@ impl FileTreeShardIter {
 
     /// Return shard num, shard hash
     pub fn current(&mut self) -> Option<(usize, ShardHash)> {
-        if let Some((_key, blob_entry)) = self.file_tree.blobs.iter().nth(self.blob_idx) {
+        if let Some(blob_entry) = self.file_tree.blobs.iter().nth(self.blob_idx) {
             let ref shards = blob_entry.shards;
             if let Some(shard_hash) = shards.iter().nth(self.shard_idx) {
                 return Some((self.shard_idx, shard_hash.clone()));
@@ -133,7 +140,7 @@ impl Iterator for FileTreeShardIter {
         }
 
         loop {
-            if let Some((_key, blob_entry)) = self.file_tree.blobs.iter().nth(self.blob_idx) {
+            if let Some(blob_entry) = self.file_tree.blobs.iter().nth(self.blob_idx) {
                 let ref shards = blob_entry.shards;
                 if let Some(shard_hash) = shards.iter().nth(self.shard_idx) {
                     return Some((self.shard_idx, shard_hash.clone()));
@@ -221,16 +228,14 @@ mod test {
         let mut path = PathBuf::new();
         path.push("testing");
         let key = Crypto::new("hunter2");
-        let mut size_paths = FileSizePathsEncrypted::new();
         let mut s: Vec<FileSizePaths> = Vec::new();
-        s.push(FileSizePaths{size: 99, paths: vec![path]});
-        size_paths.encrypt(&key, s, 0);
-        ft_in.blobs.insert(
-            String::from("123"),
+        s.push(FileSizePaths{size: 99, hash: String::new(), paths: vec![path]});
+        let size_paths = FileSizePathsEncrypted::encrypt(&key, s, 0);
+        ft_in.blobs.push(
             BlobEntry {
                 shards: vec![String::from("456")],
                 size_paths,
-            },
+            }
         );
         let json_str = ft_in.encode();
         println!("{}", json_str);
