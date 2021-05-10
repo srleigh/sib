@@ -3,7 +3,7 @@ use bkt::cli::{Cli, VerifyInfo};
 use bkt::crypto::Crypto;
 use bkt::dht::Dht;
 use bkt::peer::Peer;
-use bkt::util::{read_from_json, setup_logger, write_random_file};
+use bkt::util::{read_from_json, write_random_file};
 use clap::App;
 use log::{info, warn};
 use std::net::SocketAddr;
@@ -237,3 +237,19 @@ fn get_local_ip() -> String {
     }
     return String::from("127.0.0.1");
 }
+
+/// Setup logger with given log level
+///
+/// Log level is configured by env var RUST_LOG
+/// Eg. $ RUST_LOG=info ./sib -s
+/// Eg. $ RUST_LOG=debug cargo test
+fn setup_logger(level: log::LevelFilter) {
+    let logger = env_logger::Builder::new()
+        .filter(None, level)
+        .parse_env("RUST_LOG")
+        .build();
+    // Fails if async_log is already running
+    let _ = async_log::Logger::wrap(logger, || 0) // should capture thread id instead of 0
+        .start(log::LevelFilter::Trace);
+}
+

@@ -130,24 +130,6 @@ pub fn vec_bool_or(in_out_vec: &mut Vec<bool>, in_vec: &Vec<bool>) {
     }
 }
 
-/// Create a string of random alphanumeric characters
-///
-/// 100 characters per line
-pub fn random_string(kilo_bytes: f32) -> String {
-    use rand::distributions::Alphanumeric;
-    use rand::Rng;
-    let mut large_string = String::new();
-    let mut rng = rand::thread_rng();
-    let bytes = (kilo_bytes * 1024.0) as u64;
-    for i in 1..bytes {
-        large_string.push_str(&String::from(char::from(rng.sample(Alphanumeric))));
-        if i % 100 == 0 {
-            large_string.push('\n');
-        }
-    }
-    large_string
-}
-
 /// Compare folders and files between two paths
 ///
 /// Ignores .sib folder
@@ -225,6 +207,25 @@ pub fn relative_paths(paths: &Vec<PathBuf>, root: &Path) -> Vec<PathBuf> {
     paths.iter().map(|p| PathBuf::from(p.strip_prefix(root).expect("Failed to find root source path"))).collect()
 }
 
+/// Create a string of random alphanumeric characters
+///
+/// 100 characters per line
+pub fn random_string(kilo_bytes: f32) -> String {
+    use rand::distributions::Alphanumeric;
+    use rand::Rng;
+    let mut large_string = String::new();
+    let mut rng = rand::thread_rng();
+    let bytes = (kilo_bytes * 1024.0) as u64;
+    for i in 1..bytes {
+        large_string.push_str(&String::from(char::from(rng.sample(Alphanumeric))));
+        if i % 100 == 0 {
+            large_string.push('\n');
+        }
+    }
+    large_string
+}
+
+/// Write random data to file
 pub fn write_random_file<P: AsRef<Path>>(path: P, kilo_bytes: f32) {
     let p = std::env::current_dir().unwrap();
     let mut p = PathBuf::from(p);
@@ -233,22 +234,7 @@ pub fn write_random_file<P: AsRef<Path>>(path: P, kilo_bytes: f32) {
     write(p, random_string(kilo_bytes)).unwrap();
 }
 
-/// Setup logger with given log level
-///
-/// Log level is configured by env var RUST_LOG
-/// Eg. $ RUST_LOG=info ./sib -s
-/// Eg. $ RUST_LOG=debug cargo test
-pub fn setup_logger(level: log::LevelFilter) {
-    let logger = env_logger::Builder::new()
-        .filter(None, level)
-        .parse_env("RUST_LOG")
-        .build();
-    // Fails if async_log is already running
-    let _ = async_log::Logger::wrap(logger, || 0) // should capture thread id instead of 0
-        .start(log::LevelFilter::Trace);
-}
-
-/// Setup logger
+/// Initialize logger
 ///
 /// Log level is configured by env var RUST_LOG
 /// Eg. $ RUST_LOG=info ./sib -s
