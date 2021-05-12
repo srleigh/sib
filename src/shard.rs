@@ -267,12 +267,12 @@ impl Shards {
     /// This is necessary because file may be padded for encoding.
     pub fn stage(&mut self, in_paths: &Vec<PathBuf>, key: &Crypto, nonce: u128) -> (Vec<usize>, Vec<ShardHash>) {
         create_dir_all(&Path::new(&self.account_path).join("temp")).unwrap();
-
         let temp_fname = nonce.to_string();
-        let (p_compressed, mut f_compressed) =
-            Shards::temp_io_file(&self.account_path, &(temp_fname.clone() + "_compressed"));
-        let (p_encrypted, mut f_encrypted) =
-            Shards::temp_io_file(&self.account_path, &(temp_fname.clone() + "_encrypted"));
+        let name_compressed = temp_fname.clone() + "_compressed";
+        let (p_compressed, mut f_compressed) = Shards::temp_io_file(&self.account_path, &name_compressed);
+        let name_encrypted = temp_fname.clone() + "_encrypted";
+        let (p_encrypted, mut f_encrypted) = Shards::temp_io_file(&self.account_path, &name_encrypted);
+
         let mut sizes: Vec<usize> = Vec::new();
         let mut next_nonce = nonce;
         for in_path in in_paths.iter() {

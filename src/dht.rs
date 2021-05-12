@@ -104,13 +104,6 @@ impl Dht {
 
     pub fn load(path: &Path) -> Dht {
         crate::util::read_from_json(path).unwrap()
-        //match crate::util::read_from_json(path){
-        //    Ok(p) => p,
-        //    Err(e) => {
-        //        error!("Could not read dht.json.  Using default.\nError: {:?}", e);
-        //        Dht::new()
-        //    }
-        //}
     }
 
     pub fn save(&self, path: &Path) {
