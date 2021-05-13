@@ -21,7 +21,7 @@ pub struct LocalFS {
     // Receives notification from a possible staging thread if staging has finished
     staging_receiver: Option<Receiver<Head>>,
     // Returns true when finished checkout
-    checkout_receiver: Option<Receiver<bool>>,
+    checkout_receiver: Option<Receiver<Head>>,
     // Cache Head so we don't have to parse json every time we need it
     head_cache: Option<Head>,
     // Cache shard iter so we don't have to parse json every time we need it
@@ -429,17 +429,16 @@ impl LocalFS {
     /// None when no checkout in progress.
     /// Returns True/False only once per checkout.
     pub fn checkout_just_succeeded(&mut self) -> Option<bool> {
-        let success = match &self.checkout_receiver {
+        let checkout_head = match &self.checkout_receiver {
             Some(r) => match r.try_recv() {
-                Ok(success) => Some(success),
-                _ => None,
+                Ok(checkout_head) => checkout_head,
+                _ => return None,
             },
-            None => None,
+            None => return None,
         };
-        if success.is_some() {
-            self.checkout_receiver = None;
-        }
-        return success;
+        self.checkout_receiver = None;
+        self.save_checkout_head(checkout_head);
+        return Some(true);
     }
 
     pub fn is_checkout_in_progress(&self) -> bool {
@@ -462,10 +461,9 @@ impl LocalFS {
 
     /// Does checkout in a parallel thread to not block main thread
     ///
-    /// Would be fairly easy to spawn multiple threads for faster checkout.
-    /// Currently single thread is still very fast, and also very simple to develop/debug.
-    /// Likely later when we start optimizing more this will use more threads.
+    /// Returns new checkout head to self.checkout_receiver when finished.
     pub fn begin_checkout(&mut self, key: Arc<Crypto>) -> bool {
+        // Likely later when optimizing more this will use more threads.
         use std::sync::mpsc::channel;
         use std::thread;
 
@@ -487,14 +485,14 @@ impl LocalFS {
         }
 
         self.clear_sync_folder();  // TODO remove
-        let (sender, receiver) = channel::<bool>();
+        let (sender, receiver) = channel::<Head>();
         let account_path = self.account_path.clone();
         let shards = self.shards.clone();
 
         info!("Doing checkout of file tree\n{}", current_head.file_tree_hash);
         thread::spawn(move || {
-            LocalFS::checkout(shards, &account_path, current_head, checkout_head, key);
-            sender.send(true).unwrap();
+            LocalFS::checkout(shards, &account_path, current_head.clone(), checkout_head, key);
+            sender.send(current_head).unwrap();
         });
 
         self.checkout_receiver = Some(receiver);
@@ -512,11 +510,14 @@ impl LocalFS {
         let mut new_file_tree = FileTree::decode(&read_to_string(new_file_tree_path).expect("Failed reading file tree"));
 
         let file_hashes = LocalFS::hash_size_all_files(&sync_path);
+        // 1. During checkout below remove files from file_hashes if they have been reused
+        // 2. Afterwards go through fileTree from checkout_head and remove any files (from file
+        //    system) also in file_hashes.
 
         debug!("Checking out file tree: \n{}", new_file_tree.encode());
         for blob_entry in new_file_tree.blobs.drain(..) {
             let size_paths = blob_entry.size_paths.decrypt(&key);
-            shards.checkout(size_paths[0].hash.clone(), blob_entry.shards, size_paths, &key);
+            shards.checkout(blob_entry.shards, size_paths, &key);
         }
     }
 
@@ -834,16 +835,11 @@ impl LocalFS {
         crate::util::write_to_json(&checkout_head, &self.checkout_head_path() ).unwrap();
     }
 
-//    fn has_checkout_head(&self) -> bool {
-//        self.checkout_head_path().exists()
-//    }
-
     /// Returns the head used for last checkout
     pub fn load_checkout_head(&self) -> Option<Head> {
         if !self.checkout_head_path().exists(){
             return None;
         }
-        let checkout_head: Head;
         if let Ok(checkout_head) = crate::util::read_from_json(&self.checkout_head_path()){
             return Some(checkout_head);
         }

@@ -3,7 +3,7 @@ use crate::crypto::Crypto;
 use crate::file_tree::FileSizePaths;
 use crate::payloads::SaveChunk;
 use crate::tune::CHUNK_SIZE;
-use crate::util::{new_io_file, ShardHash};
+use crate::util::{Hash, new_io_file, ShardHash};
 use log::{error, trace, warn};
 use std::collections::HashMap;
 use std::fs::{create_dir_all, remove_file, File};
@@ -363,24 +363,23 @@ impl Shards {
     /// Checkout a single "blob"
     ///
     /// Decode shards, decrypt, decompress, and copy output to sync folder.
-    pub fn checkout(&mut self, hash: String, shard_hashes: Vec<String>, size_paths: Vec<FileSizePaths>, key: &Crypto) {
+    pub fn checkout(&mut self, shard_hashes: Vec<String>, size_paths: Vec<FileSizePaths>, key: &Crypto) {
+        use crate::util::copy_file_section;
         let total_size: u64 = size_paths.iter().map(|x| x.size).sum();
-        trace!("Checking out {}", hash);
+        let random_string = size_paths[0].hash.clone();
         let temp_folder = Path::new(&self.account_path).join("temp");
         create_dir_all(&temp_folder).unwrap();
-        let (_, mut file_temp) = Shards::temp_io_file(&self.account_path, &(hash.clone() + "_temp"));
-
-        let (_, mut file_decoded) = Shards::temp_io_file(&self.account_path, &(hash.clone() + "_decoded"));
+        let (_, mut file_temp) = Shards::temp_io_file(&self.account_path, &(random_string.clone() + "_temp"));
+        let (_, mut file_decoded) = Shards::temp_io_file(&self.account_path, &(random_string.clone() + "_decoded"));
         self.checkout_decode(&shard_hashes, total_size, &mut file_decoded);
         let mut offset_from_start = 0;
         for (_idx, sp) in size_paths.iter().enumerate() {
-            let (path_out, mut file_out) = Shards::temp_io_file(&self.account_path, &(hash.clone() + "_out"));
+            let (path_out, mut file_out) = Shards::temp_io_file(&self.account_path, &(random_string.clone() + "_out"));
             // TODO this section copy is not needed if we decrypt with an offset
-            if let Err(e) =
-                crate::util::copy_file_section(&mut file_decoded, &mut file_out, offset_from_start, 0, sp.size)
+            if let Err(e) = copy_file_section(&mut file_decoded, &mut file_out, offset_from_start, 0, sp.size)
             {
                 error!("Error checking out files.\nError: {:?}", e);
-                error!("Blob: {:?}\nFiles: {:?}", hash, sp.paths);
+                error!("Decrypted hash: {:?}\nFiles: {:?}", sp.hash, sp.paths);
                 offset_from_start += sp.size;
                 continue;
             }
@@ -397,7 +396,7 @@ impl Shards {
                 error!("Above paths will not be checked out");
                 continue;
             }
-            self.checkout_copy_to_outpaths(&path_out, &sp.paths, &hash);
+            self.checkout_copy_to_outpaths(&path_out, &sp.paths, &out_hash);
         }
     }
 
@@ -448,7 +447,7 @@ impl Shards {
     }
 
     /// Copy/Move reconstructed blob to output path(s)
-    fn checkout_copy_to_outpaths(&self, from_path: &Path, out_paths: &Vec<PathBuf>, hash: &String) {
+    fn checkout_copy_to_outpaths(&self, from_path: &Path, out_paths: &Vec<PathBuf>, hash: &Hash) {
         let out_paths_len = out_paths.len();
         for (idx, p) in out_paths.iter().enumerate() {
             let real_account_path = self.account_path.parent().unwrap().parent().unwrap();
@@ -459,12 +458,12 @@ impl Shards {
                 // duplicates exist
                 if let Err(e) = std::fs::rename(from_path, &out_path_absolute) {
                     error!("Failed to rename decoded file {:?}", out_path_absolute);
-                    error!("Blob: {:?}.\nError: {:?}", hash, e);
+                    error!("Decoded hash: {:?}.\nError: {:?}", hash, e);
                 }
             } else {
                 if let Err(e) = std::fs::copy(from_path, &out_path_absolute) {
                     error!("Failed to copy decoded file {:?}", out_path_absolute);
-                    error!("Blob: {:?}.\nError: {:?}", hash, e);
+                    error!("Decoded hash: {:?}.\nError: {:?}", hash, e);
                 }
             }
         }
@@ -732,7 +731,7 @@ mod test {
                 hash: hash.clone(),
                 paths: out_paths,
             });
-            self.shards.checkout(hash, shard_hashes, size_paths, &self.key);
+            self.shards.checkout(shard_hashes, size_paths, &self.key);
 
             self.shards.flush_all();
             tree_compare(self.p_in.parent().unwrap(), self.p_in_compare.parent().unwrap());
@@ -861,7 +860,7 @@ mod test {
             hash: hash2,
             paths: out_paths2,
         });
-        base.shards.checkout(blob_hash, shard_hashes, size_paths, &base.key);
+        base.shards.checkout(shard_hashes, size_paths, &base.key);
         base.shards.flush_all();
         tree_compare(base.p_in.parent().unwrap(), base.p_in_compare.parent().unwrap());
 
