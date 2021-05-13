@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 
+/// Manage the local files for one account
 pub struct LocalFS {
     shards: Shards,
     download_state: DownloadState,
@@ -105,7 +106,7 @@ impl LocalFS {
         let shards = self.shards.clone();
         let mut file_tree = None;
         if self.has_head() {
-            if let Ok(file_tree_hash) = self.load_head() {
+            if let Ok(file_tree_hash) = self.current_file_tree_hash() {
                 let file_tree_str = self.shards.read_to_string(&file_tree_hash);
                 file_tree = Some(FileTree::decode(&file_tree_str));
             }
@@ -368,6 +369,8 @@ impl LocalFS {
         head
     }
 
+    /// Monitors download progress and does checkout when ready
+    ///
     /// True when downloading and checkout just finished
     pub fn cycle(&mut self, key: Arc<Crypto>) -> bool {
         if let Some(success) = self.checkout_just_succeeded() {
@@ -388,10 +391,20 @@ impl LocalFS {
         if !self.enough_shards_for_checkout() {
             return false;
         }
-        let head_hash = self.load_head().unwrap();
-        info!("Downloads finished, doing checkout of file tree\n{}", head_hash);
-        self.begin_checkout(&head_hash, key);
+        info!("Download finished");
+        self.begin_checkout(key);
         false
+    }
+
+    fn is_sync_folder_empty(&self) -> bool {
+        let sib_path = Path::new(self.account_path.parent().unwrap());
+        let sync_path = self.account_path.parent().unwrap().parent().unwrap();
+        let files_in_sync_folder = read_dir(sync_path)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|x| !x.path().starts_with(&sib_path)) // ignore all files in .sib folder
+            .count();
+        files_in_sync_folder == 0
     }
 
     /// Remove all files and folders in sync folder (besides .sib folder)
@@ -452,7 +465,7 @@ impl LocalFS {
     /// Would be fairly easy to spawn multiple threads for faster checkout.
     /// Currently single thread is still very fast, and also very simple to develop/debug.
     /// Likely later when we start optimizing more this will use more threads.
-    pub fn begin_checkout(&mut self, new_file_tree_hash: &str, key: Arc<Crypto>) -> bool {
+    pub fn begin_checkout(&mut self, key: Arc<Crypto>) -> bool {
         use std::sync::mpsc::channel;
         use std::thread;
 
@@ -461,14 +474,26 @@ impl LocalFS {
             return false;
         }
 
-        self.clear_sync_folder();
+        let current_head = self.load_head().unwrap();
+        let checkout_head = self.load_checkout_head();
+        if let Some(ref h) = checkout_head{
+            if h.account != current_head.account {
+                if !self.is_sync_folder_empty() {
+                    error!("Current checkout is not from same account.  Aborting checkout.");
+                    error!("Remove all old files in sync folder to checkout from new account.");
+                    return false;
+                }
+            }
+        }
+
+        self.clear_sync_folder();  // TODO remove
         let (sender, receiver) = channel::<bool>();
-        let new_file_tree_hash_clone = String::from(new_file_tree_hash);
         let account_path = self.account_path.clone();
         let shards = self.shards.clone();
 
+        info!("Doing checkout of file tree\n{}", current_head.file_tree_hash);
         thread::spawn(move || {
-            LocalFS::checkout(shards, &account_path, &new_file_tree_hash_clone, key);
+            LocalFS::checkout(shards, &account_path, current_head, checkout_head, key);
             sender.send(true).unwrap();
         });
 
@@ -478,10 +503,11 @@ impl LocalFS {
 
     /// Look through existing sync folder and delete any files that match current head.
     /// All remaining files shall be renamed to *_old.* if there is a conflict.
-    fn checkout(mut shards: Shards, account_path: &Path, new_file_tree_hash: &str, key: Arc<Crypto>) {
+    fn checkout(mut shards: Shards, account_path: &Path, current_head: Head, checkout_head: Option<Head>, key: Arc<Crypto>) {
         let sync_path = account_path.parent().unwrap().parent().unwrap();
-        let sib_path = Path::new(account_path.parent().unwrap());
+        //let sib_path = Path::new(account_path.parent().unwrap());
         let store_path = Path::new(account_path).join("store");
+        let new_file_tree_hash = current_head.file_tree_hash;
         let new_file_tree_path = store_path.join(new_file_tree_hash);
         let mut new_file_tree = FileTree::decode(&read_to_string(new_file_tree_path).expect("Failed reading file tree"));
 
@@ -672,7 +698,7 @@ impl LocalFS {
     }
 
     pub fn begin_download(&mut self) {
-        let tree_iter = self.make_file_tree_iter(&self.load_head().unwrap());
+        let tree_iter = self.make_file_tree_iter(&self.current_file_tree_hash().unwrap());
         self.download_state = DownloadState::ShardsChunk0((tree_iter, None));
     }
 
@@ -782,14 +808,20 @@ impl LocalFS {
         self.head_path().exists()
     }
 
-    /// Returns the hash of file tree pointed to by current head
-    pub fn load_head(&self) -> std::io::Result<Hash> {
+    /// Returns the current head
+    pub fn load_head(&self) -> std::io::Result<Head> {
         if let Some(ref head) = self.head_cache {
-            return Ok(head.file_tree_hash.clone());
+            return Ok(head.clone());
         } else {
             let head: Head = crate::util::read_from_json(&self.head_path())?;
-            return Ok(head.file_tree_hash);
+            return Ok(head);
         }
+    }
+
+    /// Returns the hash of file tree pointed to by current head
+    pub fn current_file_tree_hash(&self) -> std::io::Result<Hash> {
+        let head = self.load_head()?;
+        Ok(head.file_tree_hash)
     }
 
     /// Path to head file for checkout
@@ -802,14 +834,20 @@ impl LocalFS {
         crate::util::write_to_json(&checkout_head, &self.checkout_head_path() ).unwrap();
     }
 
-    fn has_checkout_head(&self) -> bool {
-        self.checkout_head_path().exists()
-    }
+//    fn has_checkout_head(&self) -> bool {
+//        self.checkout_head_path().exists()
+//    }
 
-    /// Returns the hash of file tree pointed to by current checkout head
-    pub fn load_checkout_head(&self) -> std::io::Result<Hash> {
-        let checkout_head: Head = crate::util::read_from_json(&self.checkout_head_path())?;
-        return Ok(checkout_head.file_tree_hash);
+    /// Returns the head used for last checkout
+    pub fn load_checkout_head(&self) -> Option<Head> {
+        if !self.checkout_head_path().exists(){
+            return None;
+        }
+        let checkout_head: Head;
+        if let Ok(checkout_head) = crate::util::read_from_json(&self.checkout_head_path()){
+            return Some(checkout_head);
+        }
+        None
     }
 
     /// Caches result so subsequent calls are fast
@@ -849,7 +887,7 @@ impl LocalFS {
 
     /// Remove all shards not referenced by current file tree
     pub fn clean(&mut self, shards: &Vec<bool>) {
-        let file_tree_hash = self.load_head().unwrap();
+        let file_tree_hash = self.current_file_tree_hash().unwrap();
         let tree_iter = self.make_file_tree_iter(&file_tree_hash);
         let mut my_hashes: HashSet<ShardHash> = tree_iter
             .filter(|(shard_idx, _)| shards[*shard_idx as usize])
@@ -914,9 +952,10 @@ mod test {
     }
 
     /// Checkout and block until finished
-    fn checkout_blocking(local_fs: &mut LocalFS, file_tree_hash: &str, key: Arc<Crypto>) {
+    fn checkout_blocking(local_fs: &mut LocalFS, head: &Head, key: Arc<Crypto>) {
         use std::{thread, time};
-        local_fs.begin_checkout(file_tree_hash, key);
+        local_fs.save_head(head.clone());
+        local_fs.begin_checkout(key);
         loop {
             if let Some(_success) = local_fs.checkout_just_succeeded() {
                 return;
@@ -943,7 +982,7 @@ mod test {
         let key = Arc::new(Crypto::new("hunter2"));
         let head_1 = stage_blocking(&mut local_fs, String::from("7"), key.clone());
         remove_file(&p_test_file)?;
-        checkout_blocking(&mut local_fs, &head_1.file_tree_hash, key.clone());
+        checkout_blocking(&mut local_fs, &head_1, key.clone());
         let head_2 = stage_blocking(&mut local_fs, String::from("7"), key);
         assert_eq!(head_1.file_tree_hash, head_2.file_tree_hash);
 
@@ -971,7 +1010,7 @@ mod test {
         remove_file(&p_test_file)?;
         drop(local_fs);
         let mut local_fs = LocalFS::new(&p_account); // reload local_fs
-        checkout_blocking(&mut local_fs, &head_1.file_tree_hash, key.clone());
+        checkout_blocking(&mut local_fs, &head_1, key.clone());
         let head_2 = stage_blocking(&mut local_fs, String::from("7"), key);
         assert_eq!(head_1.file_tree_hash, head_2.file_tree_hash);
 
@@ -1014,7 +1053,7 @@ mod test {
         let head_1 = stage_blocking(&mut local_fs, String::from("7"), key.clone());
         remove_file("./temp_local_fs_stage_checkout_folder/sync/b.txt")?;
         remove_dir_all("./temp_local_fs_stage_checkout_folder/sync/folder/")?;
-        checkout_blocking(&mut local_fs, &head_1.file_tree_hash, key.clone());
+        checkout_blocking(&mut local_fs, &head_1, key.clone());
 
         tree_compare(&p_compare, &p_sync);
 
@@ -1059,7 +1098,7 @@ mod test {
         let head_1 = stage_blocking(&mut local_fs, String::from("7"), key.clone());
         remove_file("./temp_local_fs_duplicate/sync/b.txt")?;
         remove_file("./temp_local_fs_duplicate/sync/c.txt")?;
-        checkout_blocking(&mut local_fs, &head_1.file_tree_hash, key.clone());
+        checkout_blocking(&mut local_fs, &head_1, key.clone());
 
         tree_compare(&p_compare, &p_sync);
 

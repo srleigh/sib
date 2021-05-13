@@ -164,8 +164,8 @@ impl Accounts {
             }
 
             let all_shards = vec![true; NUM_SHARDS];
-            if let Some(head) = account.load_head() {
-                let (ver, tot) = account.local_fs.verify_percent(head, &all_shards);
+            if let Some(file_tree_hash) = account.current_file_tree_hash() {
+                let (ver, tot) = account.local_fs.verify_percent(file_tree_hash, &all_shards);
                 return Download::StatusPending(ver, tot);
             }
             return Download::StatusPending(0, -1);
@@ -376,13 +376,6 @@ impl Accounts {
         account.config.nonce += 2;
     }
 
-    pub fn load_head(&self, account_id: &str) -> Option<ShardHash> {
-        if let Some(ref account) = self.accounts.get(account_id) {
-            return account.load_head();
-        }
-        None
-    }
-
     pub fn verification_started(&self, account_key: &str) -> bool {
         if let Some(account) = &self.accounts.get(account_key) {
             return account.verification_started();
@@ -530,7 +523,7 @@ impl Account {
         if reset {
             self.verification = Account::empty_verification();
         }
-        let head_hash = match self.load_head() {
+        let head_hash = match self.current_file_tree_hash() {
             Some(x) => x,
             None => {
                 let p = peer_num[0..4].to_string();
@@ -567,7 +560,7 @@ impl Account {
             // When staging is finished the verification process will start automatically.
             return true;
         }
-        if let Some(local_head) = self.load_head() {
+        if let Some(local_head) = self.current_file_tree_hash() {
             let (_verified_peers, hash) = &self.verification;
             if *hash != local_head {
                 return false; // Verification doesn't match current head, or was never started
@@ -580,7 +573,7 @@ impl Account {
     pub fn verify_stats(&self) -> VerifyOverallStatusTransfering {
         use std::convert::TryFrom;
         let account = self.config.public_key.clone();
-        let local_head = match self.load_head() {
+        let local_head = match self.current_file_tree_hash() {
             Some(x) => x,
             _ => {
                 return VerifyOverallStatusTransfering::insufficient_data(account);
@@ -654,9 +647,12 @@ impl Account {
         return stats;
     }
 
-    /// Have all peers verified that they store are required shards of this account?
+    /// Have all peers verified that they store all required shards of this account?
+    ///
+    /// Returns a fraction of verified chunks to all chunks.
+    /// Returns -1 for all chunks if currently unknown how many chunks there are.
     pub fn verified_percent(&self) -> (i64, i64) {
-        let local_head = match self.load_head() {
+        let local_head = match self.current_file_tree_hash() {
             Some(x) => x,
             _ => return (0, -1),
         };
@@ -680,9 +676,12 @@ impl Account {
         (total_verified_chunks, total_chunks)
     }
 
-    pub fn load_head(&self) -> Option<ShardHash> {
-        if let Ok(head) = self.local_fs.load_head() {
-            return Some(head);
+    /// Get file tree hash pointed to by current head
+    ///
+    /// None when there is no head yet, or error reading it
+    pub fn current_file_tree_hash(&self) -> Option<ShardHash> {
+        if let Ok(h) = self.local_fs.current_file_tree_hash() {
+            return Some(h);
         }
         None
     }

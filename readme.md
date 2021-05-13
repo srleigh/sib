@@ -88,6 +88,7 @@ $ tc qdisc del dev lo root netem
 [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
 [ ] Checkout should not overwrite local changes (make copy with slightly different name)
     Would need to compare two file trees and only replace file if hash does not match old file tree hash
+[ ] Can stage/checkout multiple accounts at once.  This is not right
  B
 [ ] release as source available
 [ ] verify outputs redundancy calculation to cli

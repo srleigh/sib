@@ -373,7 +373,6 @@ impl Shards {
         let (_, mut file_decoded) = Shards::temp_io_file(&self.account_path, &(hash.clone() + "_decoded"));
         self.checkout_decode(&shard_hashes, total_size, &mut file_decoded);
         let mut offset_from_start = 0;
-        let mut file_hashes: Vec<String> = Vec::new();
         for (_idx, sp) in size_paths.iter().enumerate() {
             let (path_out, mut file_out) = Shards::temp_io_file(&self.account_path, &(hash.clone() + "_out"));
             // TODO this section copy is not needed if we decrypt with an offset
@@ -388,9 +387,16 @@ impl Shards {
             offset_from_start += sp.size;
             Shards::checkout_decrypt(key, &mut file_out, &mut file_temp);
             Shards::checkout_decompress(&mut file_temp, &mut file_out);
-            // TODO double check that output hash equals hash from file tree
-            file_hashes.push(crate::util::hash_file(&file_out));
+            let out_hash =crate::util::hash_file(&file_out);
             drop(file_out);
+            if sp.hash != out_hash{
+                error!("Checkout failure.  Hash of decrypted file does not match.");
+                error!("Expected:\n{}", sp.hash);
+                error!("Actual:\n{}", out_hash);
+                error!("Affected paths: \n{:?}", sp.paths);
+                error!("Above paths will not be checked out");
+                continue;
+            }
             self.checkout_copy_to_outpaths(&path_out, &sp.paths, &hash);
         }
     }
@@ -718,9 +724,6 @@ mod test {
             let mut out_paths: Vec<PathBuf> = Vec::new();
             out_paths.push(PathBuf::from("test.txt"));
             let hash = hash_file(&File::open(&self.p_in).unwrap());
-            let mut hash_vec: Vec<String> = Vec::new();
-            hash_vec.push(hash);
-            let hash = hash_strings(&hash_vec);
             remove_file(&self.p_in).unwrap();
 
             let mut size_paths: Vec<FileSizePaths> = Vec::new();
