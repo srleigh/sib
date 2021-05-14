@@ -4,8 +4,8 @@ use crate::file_tree::FileSizePaths;
 use crate::payloads::SaveChunk;
 use crate::tune::CHUNK_SIZE;
 use crate::util::{Hash, new_io_file, ShardHash};
-use log::{error, trace, warn};
-use std::collections::HashMap;
+use log::{error, warn};
+use std::collections::{HashMap, HashSet};
 use std::fs::{create_dir_all, remove_file, File};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -363,7 +363,7 @@ impl Shards {
     /// Checkout a single "blob"
     ///
     /// Decode shards, decrypt, decompress, and copy output to sync folder.
-    pub fn checkout(&mut self, shard_hashes: Vec<String>, size_paths: Vec<FileSizePaths>, key: &Crypto) {
+    pub fn checkout(&mut self, shard_hashes: Vec<String>, mut size_paths: Vec<FileSizePaths>, key: &Crypto, file_hashes: &mut HashMap<Hash, (u64, Vec<PathBuf>)>) {
         use crate::util::copy_file_section;
         let total_size: u64 = size_paths.iter().map(|x| x.size).sum();
         let random_string = size_paths[0].hash.clone();
@@ -371,9 +371,38 @@ impl Shards {
         create_dir_all(&temp_folder).unwrap();
         let (_, mut file_temp) = Shards::temp_io_file(&self.account_path, &(random_string.clone() + "_temp"));
         let (_, mut file_decoded) = Shards::temp_io_file(&self.account_path, &(random_string.clone() + "_decoded"));
+
         self.checkout_decode(&shard_hashes, total_size, &mut file_decoded);
         let mut offset_from_start = 0;
-        for (_idx, sp) in size_paths.iter().enumerate() {
+        for sp in size_paths.drain(..) {
+            if let Some((_, mut old_paths)) = file_hashes.remove(&sp.hash) {
+                // TODO always makes one copy, even if not needed, which is probably true a lot
+                let temp_path = Path::new(&self.account_path).join("temp").join(random_string.clone() + "_temp_old");
+                if let Err(e) = std::fs::copy(&old_paths[0], &temp_path) {
+                    error!("Error copying old file for temp usage.");
+                    error!("Error: {:?}", e);
+                    error!("Skipping output paths:");
+                    error!("{:?}", sp.paths);
+                    offset_from_start += sp.size;
+                    continue;
+                }
+
+                let mut new_paths_map: HashSet<PathBuf> = sp.paths.clone().drain(..).collect();
+                let mut not_in_checkout: Vec<PathBuf> = Vec::new();
+                for old_path in old_paths.drain(..){
+                    if new_paths_map.contains(&old_path){
+                        new_paths_map.remove(&old_path);
+                    }
+                    else{
+                        not_in_checkout.push(old_path);
+                    }
+                }
+                file_hashes.insert(sp.hash.clone(), (0_u64, not_in_checkout));
+                let out_paths: Vec<PathBuf> =  new_paths_map.drain().collect();
+                self.checkout_copy_to_outpaths(&temp_path, &out_paths, &sp.hash);
+                offset_from_start += sp.size;
+                continue;
+            }
             let (path_out, mut file_out) = Shards::temp_io_file(&self.account_path, &(random_string.clone() + "_out"));
             // TODO this section copy is not needed if we decrypt with an offset
             if let Err(e) = copy_file_section(&mut file_decoded, &mut file_out, offset_from_start, 0, sp.size)
@@ -449,9 +478,9 @@ impl Shards {
     /// Copy/Move reconstructed blob to output path(s)
     fn checkout_copy_to_outpaths(&self, from_path: &Path, out_paths: &Vec<PathBuf>, hash: &Hash) {
         let out_paths_len = out_paths.len();
+        let sync_path = self.account_path.parent().unwrap().parent().unwrap();
         for (idx, p) in out_paths.iter().enumerate() {
-            let real_account_path = self.account_path.parent().unwrap().parent().unwrap();
-            let out_path_absolute = Path::new(real_account_path).join(p);
+            let out_path_absolute = Path::new(sync_path).join(p);
             let _ = create_dir_all(out_path_absolute.parent().unwrap());
             if idx == out_paths_len - 1 {
                 // Last file will not be copied, but moved.  This case is hit a lot when no
@@ -731,7 +760,8 @@ mod test {
                 hash: hash.clone(),
                 paths: out_paths,
             });
-            self.shards.checkout(shard_hashes, size_paths, &self.key);
+            let mut file_hashes: HashMap<Hash, (u64, Vec<PathBuf>)> = HashMap::new();
+            self.shards.checkout(shard_hashes, size_paths, &self.key, &mut file_hashes);
 
             self.shards.flush_all();
             tree_compare(self.p_in.parent().unwrap(), self.p_in_compare.parent().unwrap());
@@ -846,7 +876,7 @@ mod test {
         let mut hashes: Vec<String> = Vec::new();
         hashes.push(hash.clone());
         hashes.push(hash2.clone());
-        let blob_hash = hash_strings(&hashes);
+        let _blob_hash = hash_strings(&hashes);
         remove_file(&base.p_in).unwrap();
 
         let mut size_paths: Vec<FileSizePaths> = Vec::new();
@@ -860,7 +890,8 @@ mod test {
             hash: hash2,
             paths: out_paths2,
         });
-        base.shards.checkout(shard_hashes, size_paths, &base.key);
+        let mut file_hashes: HashMap<Hash, (u64, Vec<PathBuf>)> = HashMap::new();
+        base.shards.checkout(shard_hashes, size_paths, &base.key, &mut file_hashes);
         base.shards.flush_all();
         tree_compare(base.p_in.parent().unwrap(), base.p_in_compare.parent().unwrap());
 

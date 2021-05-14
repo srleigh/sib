@@ -509,7 +509,7 @@ impl LocalFS {
         let new_file_tree_path = store_path.join(new_file_tree_hash);
         let mut new_file_tree = FileTree::decode(&read_to_string(new_file_tree_path).expect("Failed reading file tree"));
 
-        let file_hashes = LocalFS::hash_size_all_files(&sync_path);
+        let mut file_hashes = LocalFS::hash_size_all_files(&sync_path);
         // 1. During checkout below remove files from file_hashes if they have been reused
         // 2. Afterwards go through fileTree from checkout_head and remove any files (from file
         //    system) also in file_hashes.
@@ -517,7 +517,7 @@ impl LocalFS {
         debug!("Checking out file tree: \n{}", new_file_tree.encode());
         for blob_entry in new_file_tree.blobs.drain(..) {
             let size_paths = blob_entry.size_paths.decrypt(&key);
-            shards.checkout(blob_entry.shards, size_paths, &key);
+            shards.checkout(blob_entry.shards, size_paths, &key, &mut file_hashes);
         }
     }
 
