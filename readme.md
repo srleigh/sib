@@ -1,7 +1,7 @@
 #### Scratch
 How to minimize HD space usage during upload?  Currently peer must first shard all files which can be 2x current size of sync folder.
 1. Shard one file, then upload small FileTree, repeat for each file.  Finally upload one final FileTree and clean?
-1. 
+1. ???
 
 #### Basic User Startup Guide
 ## First Setup Config
@@ -20,6 +20,7 @@ How to minimize HD space usage during upload?  Currently peer must first shard a
 1. Download files from peers back into your sync folder: `$ bkt --download --pwd {yourAccountPassword}`
 
 #### Folder Structure
+```
 - sync
   |- .sib                  // Hidden folder with where all Baskelty info is kept
   |  |- peers.json         // IP address and public keys of each known peer
@@ -41,6 +42,7 @@ How to minimize HD space usage during upload?  Currently peer must first shard a
   |- synced_files          // User puts all files here they want to backup
      |- FluffyTheCat.jpg
      |- Diary.txt
+```
 
 #### Accounts
 - Each account has private key to sign commands to peers
@@ -89,186 +91,184 @@ $ tc qdisc del dev lo root netem
 
 #### Todo
  A
-[ ] move head file to account folder
-[ ] staging should not use more than 1GB if no shards are saved on local peer
-[ ] staging progress bar
-[ ] setup real relay peer on holtzner vps? 
-[ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
+- [ ] move head file to account folder
+- [ ] staging should not use more than 1GB if no shards are saved on local peer
+- [ ] staging progress bar
+- [ ] setup real relay peer on holtzner vps? 
+- [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
  B
-[ ] Fix benchmarks, they are going way to fast now, something must be caching
-[ ] Can stage/checkout multiple accounts at once.  This is not right
-[ ] release as source available
-[ ] verify outputs redundancy calculation to cli
-    [ ] give user estimation on likelihood of total file loss
-[ ] robustness tests.  Upload/download/clean/verify/exit/restart/latency many many times.  Also lot of files.
-[ ] authenticate more important payload commands
-    [ ] verify
-    [ ] download
-[ ] STUN server.  (Use irc channel as backup STUN signal server?)
-[ ] DHT
-    [ ] Find peers automatic on internet
-    [ ] codable local peer discovery to test DHT
-    [ ] integration tests peer discovery
-    [ ] auto-switch peers if low uptime
+- [ ] Fix benchmarks, they are going way to fast now, something must be caching
+- [ ] Can stage/checkout multiple accounts at once.  This is not right
+- [ ] release as source available
+- [ ] verify outputs redundancy calculation to cli
+      - [ ] give user estimation on likelihood of total file loss
+- [ ] robustness tests.  Upload/download/clean/verify/exit/restart/latency many many times.  Also lot of files.
+- [ ] authenticate more important payload commands
+      - [ ] verify
+      - [ ] download
+- [ ] STUN server.  (Use irc channel as backup STUN signal server?)
+- [ ] DHT
+      - [ ] Find peers automatic on internet
+      - [ ] codable local peer discovery to test DHT
+      - [ ] integration tests peer discovery
+      - [ ] auto-switch peers if low uptime
  C
-[ ] cli searches for local peers if no ip/port provided
-    [ ] save found peers somewhere so next time is fast
-[ ] make threaded socket class.  That will be about 45% speedup for transfers based on profiling
-[ ] Auto restart server on crash which I'm sure will never happen
-[ ] fix 80 million todos I left behind
-[ ] can select how many parity/data shards for each account
-[ ] broadcast channel safer
-[ ] Quic protocol encryption
-[ ] Checkout should only remove files that file tree says to remove instead of all files
-[ ] automatic download
-[ ] gui
-[ ] update program automatically
-[ ] write log to circular file
-[ ] ipv6
-[ ] test on mac/pi?
-[ ] Create documentation in HTML with diagrams (in Mermaid?)
-[ ] Partial folder sync
-[ ] configurable upload/download bandwidth limits
-[ ] Handle multiple uploads and downloads (non-concurrent)
-[ ] Handle two peers both uploading changes
-[ ] Add chaos monkey for testing
-[ ] Over 128 peers (>8 bit RS codes)
-[ ] Watch for file changes
-[ ] Version control.  Each file tree points to the previous
-[ ] Diff file changes to save space
-[ ] Code coverage
-[ ] Run unit tests and coverage on github
-[ ] Chunks and shards should be purged from memory once in a while
-[ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
-[ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
+- [ ] cli searches for local peers if no ip/port provided
+      - [ ] save found peers somewhere so next time is fast
+- [ ] make threaded socket class.  That will be about 45% speedup for transfers based on profiling
+- [ ] Auto restart server on crash which I'm sure will never happen
+- [ ] fix 80 million todos I left behind
+- [ ] can select how many parity/data shards for each account
+- [ ] broadcast channel safer
+- [ ] Quic protocol encryption
+- [ ] Checkout should only remove files that file tree says to remove instead of all files
+- [ ] automatic download
+- [ ] gui
+- [ ] update program automatically
+- [ ] write log to circular file
+- [ ] ipv6
+- [ ] test on mac/pi?
+- [ ] Create documentation in HTML with diagrams (in Mermaid?)
+- [ ] Partial folder sync
+- [ ] configurable upload/download bandwidth limits
+- [ ] Handle multiple uploads and downloads (non-concurrent)
+- [ ] Handle two peers both uploading changes
+- [ ] Add chaos monkey for testing
+- [ ] Over 128 peers (>8 bit RS codes)
+- [ ] Watch for file changes
+- [ ] Version control.  Each file tree points to the previous
+- [ ] Diff file changes to save space
+- [ ] Code coverage
+- [ ] Run unit tests and coverage on github
+- [ ] Chunks and shards should be purged from memory once in a while
+- [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
+- [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 #### Done
 v0.1.5
-[x] on clean don't delete fileTree/blobs related to current checkout
-[x] Checkout should not overwrite local changes (make copy with slightly different name)
+- [x] on clean don't delete fileTree/blobs related to current checkout
+- [x] Checkout should not overwrite local changes (make copy with slightly different name)
     Would need to compare two file trees and only replace file if hash does not match old file tree hash
-[x] on checkout renaming file to "old" can overwrite other old file.  Append number then
-[x] enable nonce, make sure no threading issues (eg. staging in parallel)
-[x] don't re-stage files that are already in store
-[x] peers restart syncing an upload if server is reset
-    [x] sync command that downloads any missing shards
-[x] Upload new PeerId json to all peers
-[x] sha256 calculations are expensive and it seems like we maybe do too many
-[x] authenticate more important payload commands
-    [x] clean
-[x] pick salt for passwords
-[x] output timings for staging, upload, downloading commands
-[x] bug: shard hashes are non-deterministic.  make test for that
-[x] finish nonce.  Should be different value for each encoded shard
-[x] use smallvec crate to simplify crypto functions
-[x] make nonce
-[x] rename project to Basketly
-[x] fix ignored tests
-[x] collect stats on peers (eg. uptime)
-[x] split file tree in to list of shards and encrypt the rest
-[x] RAM usage for staging spikes to approx largest staged file size
+- [x] on checkout renaming file to "old" can overwrite other old file.  Append number then
+- [x] enable nonce, make sure no threading issues (eg. staging in parallel)
+- [x] don't re-stage files that are already in store
+- [x] peers restart syncing an upload if server is reset
+      - [x] sync command that downloads any missing shards
+- [x] Upload new PeerId json to all peers
+- [x] sha256 calculations are expensive and it seems like we maybe do too many
+- [x] authenticate more important payload commands
+      - [x] clean
+- [x] pick salt for passwords
+- [x] output timings for staging, upload, downloading commands
+- [x] bug: shard hashes are non-deterministic.  make test for that
+- [x] finish nonce.  Should be different value for each encoded shard
+- [x] use smallvec crate to simplify crypto functions
+- [x] make nonce
+- [x] rename project to Basketly
+- [x] fix ignored tests
+- [x] collect stats on peers (eg. uptime)
+- [x] split file tree in to list of shards and encrypt the rest
+- [x] RAM usage for staging spikes to approx largest staged file size
     Not that critical because only happens very shortly, but often we want to upload files larger than available RAM
     Probably issue is in encryption/decryption
-[x] small files are really space inefficient
-[x] upload/download cli output chunks in MB, not chunks
-[x] no shard verification repeats from server, only repeats from cli
-[x] fix broken test (probably broken only on WSL)
-[x] bug: flushing chunker is broken because if shard is re-opened chunker will not be
-[x] bug: upload doesn't work with shitty laptop
-[x] bug: sometimes peer verify response to cli has timeout
-[x] show verification of each peer/shard so we know when to switch peers or enough shards are saved to be safe
-[x] handle corrupted shards
-[x] show download status
+- [x] small files are really space inefficient
+- [x] upload/download cli output chunks in MB, not chunks
+- [x] no shard verification repeats from server, only repeats from cli
+- [x] fix broken test (probably broken only on WSL)
+- [x] bug: flushing chunker is broken because if shard is re-opened chunker will not be
+- [x] bug: upload doesn't work with shitty laptop
+- [x] bug: sometimes peer verify response to cli has timeout
+- [x] show verification of each peer/shard so we know when to switch peers or enough shards are saved to be safe
+- [x] handle corrupted shards
+- [x] show download status
     Show number of files left to download out of total
-[x] closing server with by pressing "q" save shards and config before shutdown
-[x] show verification status as decimal percent for long uploads
-[x] show upload status
+- [x] closing server with by pressing "q" save shards and config before shutdown
+- [x] show verification status as decimal percent for long uploads
+- [x] show upload status
     All peers should return a % for verification status.  Overall upload status is aggregate %.
-[x] periodic reconnect attempts should come from both higher and lower peer_num
-[x] transfer is slow with even a little latency
-[x] peer discovery does not work between laptop and PC
-[x] integration tests: two peers, delete all shards from uploader and re-download.  Should still work.
-[x] verify fileTree sha before trying to read
-[x] cpu usage on crappy laptop really sucks on windows when transfering
-Slow transfer
-[x] Uploads in real testing go way way slower than benchmarks and seem to be CPU limited on crappy laptop.
+- [x] periodic reconnect attempts should come from both higher and lower peer_num
+- [x] transfer is slow with even a little latency
+- [x] peer discovery does not work between laptop and PC
+- [x] integration tests: two peers, delete all shards from uploader and re-download.  Should still work.
+- [x] verify fileTree sha before trying to read
+- [x] cpu usage on crappy laptop really sucks on windows when transfering
+- [x] Slow transfer
+- [x] Uploads in real testing go way way slower than benchmarks and seem to be CPU limited on crappy laptop.
     Send/recv counts reset to 0 so maybe connection is resetting a lot.
-[x] Also partly attributed to latency because with 20ms latency it takes 45 sec to transfer 100MB on loopback.
+- [x] Also partly attributed to latency because with 20ms latency it takes 45 sec to transfer 100MB on loopback.
     This normally takes 2 seconds without latency.
-[x] when we process a new packet and have something to send then we should cycle again right away
-[x] CPU at 100% just idling on shitty laptop
-[x] fix bug in cycle_quic_recv
-[x] user interface too awkward always specifying full addresses
-[x] clean didn't work
-[x] fix windows integration test
-[x] transfer files from all peers at once to maximize bandwidth
-[x] integration tests
-    [x] with 8 peers
-    [x] non standard password
-    [x] relay
-    [x] sporadically connecting/missing peer
-[x] RAM on staging can get temporarily pretty big when staging large files.  Eg. try 2GB videos
-[x] RAM usage while uploading/downloading can be huge.
+- [x] when we process a new packet and have something to send then we should cycle again right away
+- [x] CPU at 100% just idling on shitty laptop
+- [x] fix bug in cycle_quic_recv
+- [x] user interface too awkward always specifying full addresses
+- [x] clean didn't work
+- [x] fix windows integration test
+- [x] transfer files from all peers at once to maximize bandwidth
+- [x] integration tests
+      - [x] with 8 peers
+      - [x] non standard password
+      - [x] relay
+      - [x] sporadically connecting/missing peer
+- [x] RAM on staging can get temporarily pretty big when staging large files.  Eg. try 2GB videos
+- [x] RAM usage while uploading/downloading can be huge.
     Seems to only happen with very big files.  Eg. 0.4GB consumes almost no RAM, but 1.7GB takes up 2GB per peer
-[x] Network transfer of large files is really slow.
+- [x] Network transfer of large files is really slow.
     Likely either caused by congestion control or flushing local FS periodically.
-[x] memory usage gets huge with huge files, even after deleting them all.  Purge shards in local_fs?
-[x] RAM gets huge sometimes (2GB).  Think it might be quic congestion window buffer
-[x] Some speed limit on new chunk requests.  In-flight request limit?
+- [x] memory usage gets huge with huge files, even after deleting them all.  Purge shards in local_fs?
+- [x] RAM gets huge sometimes (2GB).  Think it might be quic congestion window buffer
+- [x] Some speed limit on new chunk requests.  In-flight request limit?
     Make in-flight chunk request buffers for each peer.  Only request
     more chunks from from peers that don't have too many in-flight requests.
     In local_fs.get_next_download() will have to track next downloads per peer.
-[x] test more error cases
-[x] Upload and download seems capped at approx 1Mbps
-[x] If staging in progress then verify status sent to cli is: pending
-[x] Upload cli commmand should work like download command.  Continually polls for verification
-[x] crash: send upload, then download command to same peer
-[x] integration clean test
-[x] save all other peer's certificates
-[x] integration restart test
-[x] Add init feature to cli
-[x] integration download test
-[x] integration verify test
-[x] switch peerIds to public key of peer
-[x] switch account num to public key
-[x] sporadic integration test failure
-[x] Unit tests way too slow
-[x] save certificates to .sib folder
-[x] encrypt shards (rust crate: snow or ring)
-[x] rebalance shards on peer change
-[x] read/write account info to file
-[x] test multiple accounts
-[x] accounts
-[x] test relay
-[x] relay
-[x] Also use parallel processing for checkouts
-[x] staging/checkout takes too long and breaks keep-alive/everything else.  Tokio?
-[x] checkout never removes files
-[x] crash: payloads decoding sometimes fails.  Switch to separate streams for each message?
-[x] large files suck.  Uploading 1GB file uses tonnes of RAM.
+- [x] test more error cases
+- [x] Upload and download seems capped at approx 1Mbps
+- [x] If staging in progress then verify status sent to cli is: pending
+- [x] Upload cli commmand should work like download command.  Continually polls for verification
+- [x] crash: send upload, then download command to same peer
+- [x] integration clean test
+- [x] save all other peer's certificates
+- [x] integration restart test
+- [x] Add init feature to cli
+- [x] integration download test
+- [x] integration verify test
+- [x] switch peerIds to public key of peer
+- [x] switch account num to public key
+- [x] sporadic integration test failure
+- [x] Unit tests way too slow
+- [x] save certificates to .sib folder
+- [x] encrypt shards (rust crate: snow or ring)
+- [x] rebalance shards on peer change
+- [x] read/write account info to file
+- [x] test multiple accounts
+- [x] accounts
+- [x] test relay
+- [x] relay
+- [x] Also use parallel processing for checkouts
+- [x] staging/checkout takes too long and breaks keep-alive/everything else.  Tokio?
+- [x] checkout never removes files
+- [x] crash: payloads decoding sometimes fails.  Switch to separate streams for each message?
+- [x] large files suck.  Uploading 1GB file uses tonnes of RAM.
     breakup large files into chunks.  chunk size is parameter (eg. start with 100MB).  Chunks
     should be able to easily fit into RAM.
-[x] move socket recvform to separate thread.  System call is really really slow (better: use Mio)
-[x] show network status
-[x] test on windows?
-[x] upload should automatically send verification
-[x] only requesting first blob
-[x] test for uploading twice
-[x] clean deletes chunk files
-[x] compress
-[x] uploading same file tree causes little file transfer
-[x] multiple peers store same shards
-[x] chunk file actually write
-[x] clean command cleans all peers
-[x] new payload: HEAD, used to indicate new head hash
-[x] able to connect and reconnect with quic
-[x] Fix broadcast
-[x] Quic protocol (rust create: quiche)
-    [x] congestion control
-[x] Fix cli. Should use quic
-[x] reconstruct from missing shards
-[x] broadcast to discover local peers
-[x] command to add/change/update peer info
-
-
+- [x] move socket recvform to separate thread.  System call is really really slow (better: use Mio)
+- [x] show network status
+- [x] test on windows?
+- [x] upload should automatically send verification
+- [x] only requesting first blob
+- [x] test for uploading twice
+- [x] clean deletes chunk files
+- [x] compress
+- [x] uploading same file tree causes little file transfer
+- [x] multiple peers store same shards
+- [x] chunk file actually write
+- [x] clean command cleans all peers
+- [x] new payload: HEAD, used to indicate new head hash
+- [x] able to connect and reconnect with quic
+- [x] Fix broadcast
+- [x] Quic protocol (rust create: quiche)
+      - [x] congestion control
+- [x] Fix cli. Should use quic
+- [x] reconstruct from missing shards
+- [x] broadcast to discover local peers
+- [x] command to add/change/update peer info
 
