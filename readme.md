@@ -1,31 +1,46 @@
 #### Scratch
-Checkout process so we don't overwrite modified files:
-- first check that all files match the current head.  Any files that dont match have been changed/added, so don't overwrite those
-- if output path hash is same we don't care
-- if output path is different we need to look at old file tree
-  - if old file tree has same hash as current file then we can overwrite
-  - if old file tree has differnt hash than current file then we make copy with new name
-  - if path exists in old file tree but not in new file tree and current 
-      file has same hash as old file tree then delete file
-  - if sync folder does not have same checkout state as last file tree then what?
-      Apply all intermediate file tree changes successively?
-      Any time we get a new head we should download all changes and check it out if possible
+How to minimize HD space usage during upload?  Currently peer must first shard all files which can be 2x current size of sync folder.
+1. Shard one file, then upload small FileTree, repeat for each file.  Finally upload one final FileTree and clean?
+1. 
 
 #### Basic User Startup Guide
 ## First Setup Config
-- Add sib exe to path (not necessary, but convenient)
-- Make new folder to use as sync folder
-- Add new account `$ sib --account --pwd {yourAccountPassword}`
-- Start sib server: `$ sib --server -n {yourPeerPassword}`
-- Close sib server to save default config: `$ sib --exit` 
-- To accept new account add the corresponding empty fold in .sib folder
-- To add new peers to existing account add them to .sib/${accountKey}/config.json
-- After config modifications are complete start sib server again
+1. Add bkt exe to path (not necessary, but convenient)
+1. Make new folder to use as sync folder
+1. Add new account `$ bkt --account --pwd {yourAccountPassword}`
+1. Start sib server: `$ bkt --server -n {yourPeerPassword}`
+1. Close sib server to save default config: `$ bkt --exit` 
+1. To accept new account add the corresponding empty fold in .sib folder
+1. To add new peers to existing account add them to .sib/${accountKey}/config.json
+1. After config modifications are complete start bkt server again
 ## Add First Files
-- Add files to your new sync folder
-- Upload files when ready: `$ sib --upload --pwd {yourAccountPassword}`
-- Verify the files have been synced with all peers: `$ sib --verify --pwd {yourAccountPassword}`
-- Download files from peers back into your sync folder: `$ sib --download --pwd {yourAccountPassword}`
+1. Add files to your new sync folder
+1. Upload files when ready: `$ bkt --upload --pwd {yourAccountPassword}`
+1. Verify the files have been synced with all peers: `$ bkt --verify --pwd {yourAccountPassword}`
+1. Download files from peers back into your sync folder: `$ bkt --download --pwd {yourAccountPassword}`
+
+#### Folder Structure
+- sync
+  |- .sib                  // Hidden folder with where all Baskelty info is kept
+  |  |- peers.json         // IP address and public keys of each known peer
+  |  |- checkoutHead.json  // Current checked out head
+  |  |- stats.json         // Peer statistics, like uptime
+  |  |- addr.json          // Local IP/port of server so client can quickly connect if .sib folder is known
+  |  |- account1           // All info for this account.  Named by public account hash.
+  |  |  |- head.json       // Latest head of this account.  Points to latest FileTree.
+  |  |  |- seed.json       // Optional.  Stores private keys to control account
+  |  |  |- config.json     // Which shards should which peer store
+  |  |  |- store
+  |  |     |- shard1       // Actual shard of data
+  |  |     |- shard1_c     // Array of bools indicating which shard chunks have been downloaded already
+  |  |     |- ...
+  |  |     |- shardN
+  |  |     |- shardN_c
+  |  |- ...
+  |  |- accountN           // Can store info for many accounts
+  |- synced_files          // User puts all files here they want to backup
+     |- FluffyTheCat.jpg
+     |- Diary.txt
 
 #### Accounts
 - Each account has private key to sign commands to peers
@@ -34,22 +49,6 @@ Checkout process so we don't overwrite modified files:
 - How does peer accept new account?
   - Each peer maintains a whitelist of allowable accounts
   - Current whitelist is just a directory listing of account folders.  Add new account by adding new folder
-- Folder structure:
-- sync
-  - .sib
-    - peers.json    // IP address and public keys of each known peer
-    - account1
-      - head
-      - account.json  // Optional.  Stores private keys to control account
-      - config.json   // Which shards should which peer store
-      - store
-        - shard1
-        - shard1_c    // Array of bools indicating which shard chunks have been downloaded already
-    - account2
-    - accountn
-  - synced files
-    - myCat.jpg
-    - myDiary.txt
 
 #### Routing
 How do peers know eachother's IP and port?  What about NAT?
@@ -58,10 +57,10 @@ How do peers know eachother's IP and port?  What about NAT?
 - Currently only NAT traversal is relay, maybe stun/upnp/etc. in future
 
 #### Multithreading
-- local shard store is concurrent hash map so many threads/connections can access at once
-- checkout and staging happends in own thread
-- each peer connection gets his own tokio task?
-- making separate thread just for socket io would reduce transfer cpu bottleneck by almost 50%
+- Local shard stores are concurrent hash maps so many threads/connections can access at once
+- Checkout and staging happends in own thread
+- Each peer connection gets his own tokio task?
+- Making separate thread just for socket io would reduce transfer cpu bottleneck by almost 50%
 
 #### CPU Profiling
 Generate flamegraph eg.
@@ -80,13 +79,23 @@ $ tc qdisc add dev lo root netem delay 10ms
 // set rules back to default
 $ tc qdisc del dev lo root netem
 
+#### FAQ
+# Checkout
+**How are checkout conflicts handled?**
+> If paths conflict then old files are renamed to filename_old.  If the last checkout was from another account the checkout will not start unless the sync folder is empty.
+# Uploads
+**Are uploads incremental?**
+> All files/blobs are reused.  Currently all file names and paths are copied every upload
+
 #### Todo
  A
+[ ] move head file to account folder
 [ ] staging should not use more than 1GB if no shards are saved on local peer
 [ ] staging progress bar
 [ ] setup real relay peer on holtzner vps? 
 [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
  B
+[ ] Fix benchmarks, they are going way to fast now, something must be caching
 [ ] Can stage/checkout multiple accounts at once.  This is not right
 [ ] release as source available
 [ ] verify outputs redundancy calculation to cli
@@ -260,14 +269,6 @@ Slow transfer
 [x] reconstruct from missing shards
 [x] broadcast to discover local peers
 [x] command to add/change/update peer info
-
-#### FAQ
-# Checkout
-Q. How are checkout conflicts handled?
-A. Old files are renamed to filename_old
-# Uploads
-Q. Are uploads incremental?
-A. All files/blobs are reused.  Currently all file names and paths are copied every upload
 
 
 
