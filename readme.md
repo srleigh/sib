@@ -66,20 +66,22 @@ How do peers know eachother's IP and port?  What about NAT?
 
 ## CPU Profiling
 Generate flamegraph eg.
+```
 $ sudo sysctl -w kernel.perf_event_paranoid=1
 $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
-Also generates perf data to view with $ perf report
+```
+Also generates perf data to view with `$ perf report`
 
 ## Heap Profiling
 Setup representative scenario and run sib with Heaptrack:
+```
 $ heaptrack sib --server -n0
 $ heaptrack_gui
+```
 
 ## Testing with Latency
-// add 10 ms to loopback
-$ tc qdisc add dev lo root netem delay 10ms
-// set rules back to default
-$ tc qdisc del dev lo root netem
+Add 10 ms to loopback `$ tc qdisc add dev lo root netem delay 10ms`
+Set rules back to default `$ tc qdisc del dev lo root netem`
 
 ## FAQ
 #### Checkout
