@@ -3,7 +3,7 @@ use crate::crypto::Crypto;
 use crate::file_tree::FileSizePaths;
 use crate::payloads::SaveChunk;
 use crate::tune::CHUNK_SIZE;
-use crate::util::{Hash, new_io_file, ShardHash};
+use crate::util::{new_io_file, Hash, ShardHash};
 use log::{error, warn};
 use std::collections::{HashMap, HashSet};
 use std::fs::{create_dir_all, remove_file, File};
@@ -363,7 +363,13 @@ impl Shards {
     /// Checkout a single "blob"
     ///
     /// Decode shards, decrypt, decompress, and copy output to sync folder.
-    pub fn checkout(&mut self, shard_hashes: Vec<String>, mut size_paths: Vec<FileSizePaths>, key: &Crypto, file_hashes: &mut HashMap<Hash, (u64, Vec<PathBuf>)>) {
+    pub fn checkout(
+        &mut self,
+        shard_hashes: Vec<String>,
+        mut size_paths: Vec<FileSizePaths>,
+        key: &Crypto,
+        file_hashes: &mut HashMap<Hash, (u64, Vec<PathBuf>)>,
+    ) {
         use crate::util::copy_file_section;
         let sync_path = PathBuf::from(&(self.account_path.parent().unwrap().parent().unwrap()));
         let total_size: u64 = size_paths.iter().map(|x| x.size).sum();
@@ -380,7 +386,9 @@ impl Shards {
                 // File with given hash already exists in sync folder so no need to decrypt,
                 // decompress.
                 // TODO always makes one copy, even if not needed, which is probably true a lot
-                let temp_path = Path::new(&self.account_path).join("temp").join(random_string.clone() + "_temp_old");
+                let temp_path = Path::new(&self.account_path)
+                    .join("temp")
+                    .join(random_string.clone() + "_temp_old");
                 if let Err(e) = std::fs::copy(&old_paths[0], &temp_path) {
                     error!("Error copying old file for temp usage.");
                     error!("Error: {:?}\nSkipping output files:\n{:?}", e, sp.paths);
@@ -390,25 +398,23 @@ impl Shards {
 
                 let mut new_paths_map: HashSet<PathBuf> = sp.paths.clone().drain(..).collect();
                 let mut not_in_checkout: Vec<PathBuf> = Vec::new();
-                for old_path in old_paths.drain(..){
+                for old_path in old_paths.drain(..) {
                     let old_path_relative = PathBuf::from(old_path.strip_prefix(&sync_path).unwrap());
-                    if new_paths_map.contains(&old_path_relative){
+                    if new_paths_map.contains(&old_path_relative) {
                         new_paths_map.remove(&old_path_relative);
-                    }
-                    else{
+                    } else {
                         not_in_checkout.push(old_path);
                     }
                 }
                 file_hashes.insert(sp.hash.clone(), (0_u64, not_in_checkout));
-                let out_paths: Vec<PathBuf> =  new_paths_map.drain().collect();
+                let out_paths: Vec<PathBuf> = new_paths_map.drain().collect();
                 self.checkout_copy_to_outpaths(&temp_path, &out_paths, &sp.hash);
                 offset_from_start += sp.size;
                 continue;
             }
             let (path_out, mut file_out) = Shards::temp_io_file(&self.account_path, &(random_string.clone() + "_out"));
             // TODO this section copy is not needed if we decrypt with an offset
-            if let Err(e) = copy_file_section(&mut file_decoded, &mut file_out, offset_from_start, 0, sp.size)
-            {
+            if let Err(e) = copy_file_section(&mut file_decoded, &mut file_out, offset_from_start, 0, sp.size) {
                 error!("Error checking out files.\nError: {:?}", e);
                 error!("Decrypted hash: {:?}\nFiles:\n{:?}", sp.hash, sp.paths);
                 offset_from_start += sp.size;
@@ -417,9 +423,9 @@ impl Shards {
             offset_from_start += sp.size;
             Shards::checkout_decrypt(key, &mut file_out, &mut file_temp);
             Shards::checkout_decompress(&mut file_temp, &mut file_out);
-            let out_hash =crate::util::hash_file(&file_out);
+            let out_hash = crate::util::hash_file(&file_out);
             drop(file_out);
-            if sp.hash != out_hash{
+            if sp.hash != out_hash {
                 error!("Checkout failure.  Hash of decrypted file does not match.");
                 error!("Expected:\n{}", sp.hash);
                 error!("Actual:\n{}", out_hash);
@@ -491,11 +497,11 @@ impl Shards {
                 let parent = out_path_absolute.parent().unwrap();
                 let mut idx = 1;
                 // keep adding number to end if renaming already exists
-                loop{
+                loop {
                     let ext = out_path_absolute.extension().unwrap().to_str().unwrap();
                     let stem = out_path_absolute.file_stem().unwrap().to_str().unwrap();
                     let old = parent.join(String::new() + stem + "_old" + &idx.to_string() + "." + ext);
-                    if old.exists(){
+                    if old.exists() {
                         idx += 1;
                         continue;
                     }
@@ -784,7 +790,8 @@ mod test {
                 paths: out_paths,
             });
             let mut file_hashes: HashMap<Hash, (u64, Vec<PathBuf>)> = HashMap::new();
-            self.shards.checkout(shard_hashes, size_paths, &self.key, &mut file_hashes);
+            self.shards
+                .checkout(shard_hashes, size_paths, &self.key, &mut file_hashes);
 
             self.shards.flush_all();
             tree_compare(self.p_in.parent().unwrap(), self.p_in_compare.parent().unwrap());
@@ -915,7 +922,8 @@ mod test {
         remove_file(&p_in2).unwrap();
 
         let mut file_hashes: HashMap<Hash, (u64, Vec<PathBuf>)> = HashMap::new();
-        base.shards.checkout(shard_hashes, size_paths, &base.key, &mut file_hashes);
+        base.shards
+            .checkout(shard_hashes, size_paths, &base.key, &mut file_hashes);
         base.shards.flush_all();
         tree_compare(base.p_in.parent().unwrap(), base.p_in_compare.parent().unwrap());
 

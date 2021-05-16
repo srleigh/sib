@@ -414,6 +414,7 @@ impl Accounts {
         }
     }
 
+    /// Are we currently downloading chunks for any account
     pub fn might_request_download(&self) -> bool {
         for (_account_id, account) in self.accounts.iter() {
             if account.might_request_download() {

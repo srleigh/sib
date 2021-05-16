@@ -261,6 +261,12 @@ Slow transfer
 [x] command to add/change/update peer info
 
 #### FAQ
-### Checkout
+# Checkout
 Q. How are checkout conflicts handled?
 A. Old files are renamed to filename_old
+# Uploads
+Q. Are uploads incremental?
+A. All files/blobs are reused.  Currently all file names and paths are copied every upload
+
+
+

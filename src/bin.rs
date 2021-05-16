@@ -252,4 +252,3 @@ fn setup_logger(level: log::LevelFilter) {
     let _ = async_log::Logger::wrap(logger, || 0) // should capture thread id instead of 0
         .start(log::LevelFilter::Trace);
 }
-

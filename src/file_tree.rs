@@ -91,6 +91,7 @@ impl FileTree {
     }
 }
 
+/// Iterate all shards of a FileTree
 #[derive(Clone)]
 pub struct FileTreeShardIter {
     pub file_tree: FileTree,
@@ -159,6 +160,7 @@ impl Iterator for FileTreeShardIter {
     }
 }
 
+/// Iterate all chunks of a FileTree
 #[derive(Clone)]
 pub struct FileTreeChunkIter {
     pub shard_iter: FileTreeShardIter,

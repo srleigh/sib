@@ -206,7 +206,10 @@ pub fn copy_file_section(
 
 /// Convert all paths to paths relative to a root path
 pub fn relative_paths(paths: &Vec<PathBuf>, root: &Path) -> Vec<PathBuf> {
-    paths.iter().map(|p| PathBuf::from(p.strip_prefix(root).expect("Failed to find root source path"))).collect()
+    paths
+        .iter()
+        .map(|p| PathBuf::from(p.strip_prefix(root).expect("Failed to find root source path")))
+        .collect()
 }
 
 /// Create a string of random alphanumeric characters

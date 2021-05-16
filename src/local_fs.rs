@@ -5,10 +5,10 @@ use crate::file_tree::{
 use crate::payloads::{Head, RequestChunk, SaveChunk};
 use crate::shard::Shards;
 use crate::tune::NUM_SHARDS;
-use crate::util::{Hash, relative_paths, PeerKey, ShardHash};
+use crate::util::{relative_paths, Hash, PeerKey, ShardHash};
 use log::{debug, error, info, warn};
 use std::collections::{HashMap, HashSet};
-use std::fs::{read_dir, read_to_string, File};
+use std::fs::{read_dir, File};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
@@ -162,7 +162,7 @@ impl LocalFS {
             .map(|entry| PathBuf::from(entry.path()))
             .collect();
 
-        let path_hash_size:Vec<(PathBuf, String, u64)> = paths
+        let path_hash_size: Vec<(PathBuf, String, u64)> = paths
             .par_drain(..)
             .filter_map(|p| match File::open(&p) {
                 Ok(mut f) => {
@@ -396,32 +396,15 @@ impl LocalFS {
         false
     }
 
+    /// Are there any files in sync folder
     fn is_sync_folder_empty(&self) -> bool {
         let sib_path = Path::new(self.account_path.parent().unwrap());
-        let sync_path = self.account_path.parent().unwrap().parent().unwrap();
-        let files_in_sync_folder = read_dir(sync_path)
+        let files_in_sync_folder = read_dir(self.sync_path())
             .unwrap()
             .filter_map(Result::ok)
             .filter(|x| !x.path().starts_with(&sib_path)) // ignore all files in .sib folder
             .count();
         files_in_sync_folder == 0
-    }
-
-    /// Remove all files and folders in sync folder (besides .sib folder)
-    fn clear_sync_folder(&self) {
-        let sib_path = Path::new(self.account_path.parent().unwrap());
-        let _ = read_dir(&self.account_path)
-            .unwrap()
-            .filter_map(Result::ok)
-            .filter(|x| !x.path().starts_with(&sib_path)) // ignore all files in .sib folder
-            .map(|x| {
-                if x.path().is_dir() {
-                    let _ = std::fs::remove_dir_all(x.path());
-                } else if x.path().is_file() {
-                    let _ = std::fs::remove_file(x.path());
-                }
-            })
-            .count();
     }
 
     /// True when checkout just succeeded.
@@ -459,11 +442,15 @@ impl LocalFS {
         }
     }
 
+    fn sync_path(&self) -> PathBuf {
+        PathBuf::from(self.account_path.parent().unwrap().parent().unwrap())
+    }
+
     /// Does checkout in a parallel thread to not block main thread
     ///
     /// Returns new checkout head to self.checkout_receiver when finished.
+    /// Returns false directly if checkout did not start.
     pub fn begin_checkout(&mut self, key: Arc<Crypto>) -> bool {
-        // Likely later when optimizing more this will use more threads.
         use std::sync::mpsc::channel;
         use std::thread;
 
@@ -474,7 +461,7 @@ impl LocalFS {
 
         let current_head = self.load_head().unwrap();
         let checkout_head = self.load_checkout_head();
-        if let Some(ref h) = checkout_head{
+        if let Some(ref h) = checkout_head {
             if h.account != current_head.account {
                 if !self.is_sync_folder_empty() {
                     error!("Current checkout is not from same account.  Aborting checkout.");
@@ -484,14 +471,18 @@ impl LocalFS {
             }
         }
 
-        self.clear_sync_folder();  // TODO remove
         let (sender, receiver) = channel::<Head>();
-        let account_path = self.account_path.clone();
-        let shards = self.shards.clone();
+        let sync_path = self.sync_path();
+        let mut shards = self.shards.clone();
 
         info!("Doing checkout of file tree\n{}", current_head.file_tree_hash);
         thread::spawn(move || {
-            LocalFS::checkout(shards, &account_path, current_head.clone(), checkout_head, key);
+            let unused_files = LocalFS::checkout(&mut shards, &sync_path, &current_head, &key);
+            if let Some(checkout_head) = checkout_head {
+                let file_tree_string = shards.read_to_string(&checkout_head.file_tree_hash);
+                let old_file_tree = FileTree::decode(&file_tree_string);
+                LocalFS::checkout_remove_old(&sync_path, old_file_tree, &key, unused_files);
+            }
             sender.send(current_head).unwrap();
         });
 
@@ -499,53 +490,52 @@ impl LocalFS {
         true
     }
 
-    /// Look through existing sync folder and delete any files that match current head.
-    /// All remaining files shall be renamed to *_old.* if there is a conflict.
-    fn checkout(mut shards: Shards, account_path: &Path, current_head: Head, checkout_head: Option<Head>, key: Arc<Crypto>) {
-        let sync_path = account_path.parent().unwrap().parent().unwrap();
-        let store_path = Path::new(account_path).join("store");
-        let new_file_tree_hash = current_head.file_tree_hash;
-        let new_file_tree_path = store_path.join(new_file_tree_hash);
-        let mut new_file_tree = FileTree::decode(&read_to_string(new_file_tree_path).expect("Failed reading file tree"));
-        let mut file_hashes = LocalFS::hash_size_all_files(&sync_path);
-        // 1. During checkout below remove files from file_hashes if they have been reused
-        // 2. Afterwards go through fileTree from checkout_head and remove any files (from file
-        //    system) also in file_hashes.
-
-        debug!("Checking out file tree: \n{}", new_file_tree.encode());
-        for blob_entry in new_file_tree.blobs.drain(..) {
+    /// Checkout given head
+    ///
+    /// All remaining files shall be renamed to *_old#.* if there is a conflict.
+    /// Return list of files in current sync folder that are not part of latest checkout.
+    fn checkout(
+        shards: &mut Shards,
+        sync_path: &Path,
+        head: &Head,
+        key: &Crypto,
+    ) -> HashMap<Hash, (u64, Vec<PathBuf>)> {
+        let mut unused_files = LocalFS::hash_size_all_files(&sync_path);
+        let file_tree_string = shards.read_to_string(&head.file_tree_hash);
+        // Could be switched to mulithreaded par_for for big speedup
+        for blob_entry in FileTree::decode(&file_tree_string).blobs.drain(..) {
             let size_paths = blob_entry.size_paths.decrypt(&key);
-            shards.checkout(blob_entry.shards, size_paths, &key, &mut file_hashes);
+            shards.checkout(blob_entry.shards, size_paths, &key, &mut unused_files);
         }
-        if let Some(checkout_head) = checkout_head{
-            LocalFS::checkout_remove_old(&account_path, checkout_head, &mut file_hashes, key);
-        }
+        unused_files
     }
 
     /// Remove files that existed in old checkout, but not in new
-    fn checkout_remove_old(account_path: &Path, checkout_head: Head, file_hashes: &mut HashMap<Hash, (u64, Vec<PathBuf>)>, key: Arc<Crypto>) {
-        let sync_path = account_path.parent().unwrap().parent().unwrap();
-        let store_path = Path::new(account_path).join("store");
-        let old_file_tree_hash = checkout_head.file_tree_hash;
-        let old_file_tree_path = store_path.join(old_file_tree_hash);
-        let mut old_file_tree = FileTree::decode(&read_to_string(old_file_tree_path).expect("Failed reading file tree"));
+    ///
+    /// We want to remove files that were deleted in a new checkout, but we don't want to remove
+    /// files that were changed locally.
+    fn checkout_remove_old(
+        sync_path: &Path,
+        mut old_file_tree: FileTree,
+        key: &Crypto,
+        mut unused_files: HashMap<Hash, (u64, Vec<PathBuf>)>,
+    ) {
         let mut path_map: HashMap<PathBuf, Hash> = HashMap::new();
-
         for blob_entry in old_file_tree.blobs.drain(..) {
             let size_paths = blob_entry.size_paths.decrypt(&key);
-            for sp in size_paths{
+            for sp in size_paths {
                 for path in sp.paths {
                     path_map.insert(path, sp.hash.clone());
                 }
             }
         }
 
-        for (hash, (_, paths)) in file_hashes.drain(){
+        for (hash, (_, paths)) in unused_files.drain() {
             for p in paths {
                 let p_relative = PathBuf::from(p.strip_prefix(&sync_path).unwrap());
-                if let Some(h) = path_map.get(&p_relative){
+                if let Some(h) = path_map.get(&p_relative) {
                     if *h == hash {
-                        std::fs::remove_file(p).unwrap();
+                        let _ = std::fs::remove_file(p);
                     }
                 }
             }
@@ -819,10 +809,10 @@ impl LocalFS {
     }
 
     /// Path to head file
-    fn head_path(&self) -> PathBuf{
+    fn head_path(&self) -> PathBuf {
         Path::new(self.account_path.parent().unwrap()).join("head.json")
     }
-    
+
     /// Also caches head in RAM for fast loading
     fn save_head(&mut self, head: Head) {
         crate::util::write_to_json(&head, &self.head_path()).unwrap();
@@ -857,21 +847,21 @@ impl LocalFS {
     }
 
     /// Path to head file for checkout
-    fn checkout_head_path(&self) -> PathBuf{
+    fn checkout_head_path(&self) -> PathBuf {
         Path::new(self.account_path.parent().unwrap()).join("checkoutHead.json")
     }
 
     /// Save the head used for last checkout
     fn save_checkout_head(&mut self, checkout_head: Head) {
-        crate::util::write_to_json(&checkout_head, &self.checkout_head_path() ).unwrap();
+        crate::util::write_to_json(&checkout_head, &self.checkout_head_path()).unwrap();
     }
 
     /// Returns the head used for last checkout
     pub fn load_checkout_head(&self) -> Option<Head> {
-        if !self.checkout_head_path().exists(){
+        if !self.checkout_head_path().exists() {
             return None;
         }
-        if let Ok(checkout_head) = crate::util::read_from_json(&self.checkout_head_path()){
+        if let Ok(checkout_head) = crate::util::read_from_json(&self.checkout_head_path()) {
             return Some(checkout_head);
         }
         None
@@ -990,7 +980,6 @@ mod test {
             thread::sleep(time::Duration::from_millis(1));
         }
     }
-
 
     // Basic checkout and stage of single file
     #[test]
