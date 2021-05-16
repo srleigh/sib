@@ -11,7 +11,6 @@ use std::path::PathBuf;
 pub struct FileTree {
     pub peer_num: PeerKey, // peer that uploaded this fileTree
     pub blobs: Vec<BlobEntry>,
-    //pub predecessor: Hash,    // Hash of previous fileTree
 }
 
 /// One BlobEntry can reproduce one or more files
@@ -74,15 +73,16 @@ impl FileTree {
         FileTree {
             peer_num: String::from("-1"),
             blobs: Vec::new(),
-            //predecessor: String::from("-1"),
         }
     }
 
+    /// Encode to json
     pub fn encode(&self) -> String {
         let json_str = serde_json::to_string_pretty(&self).expect("Could not encode fileTree to json format");
         json_str
     }
 
+    /// Decode from json
     pub fn decode(json_str: &str) -> FileTree {
         if let Ok(file_tree) = serde_json::from_str(&json_str) {
             return file_tree;

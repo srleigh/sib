@@ -82,7 +82,6 @@ $ tc qdisc del dev lo root netem
 
 #### Todo
  A
-[ ] on clean don't delete fileTree/blobs related to current checkout
 [ ] staging should not use more than 1GB if no shards are saved on local peer
 [ ] staging progress bar
 [ ] setup real relay peer on holtzner vps? 
@@ -135,6 +134,7 @@ $ tc qdisc del dev lo root netem
 [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 #### Done
+[x] on clean don't delete fileTree/blobs related to current checkout
 [x] Checkout should not overwrite local changes (make copy with slightly different name)
     Would need to compare two file trees and only replace file if hash does not match old file tree hash
 [x] on checkout renaming file to "old" can overwrite other old file.  Append number then

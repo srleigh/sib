@@ -55,6 +55,9 @@ struct StagePackage {
     pub nonce: u128,
 }
 
+/// A hashmap where keys: file hash, paths: all files with that hash, u64: file size
+type MapHashPaths = HashMap<Hash, (u64, Vec<PathBuf>)>;
+
 /// Request a chunk by either a specific peer, or by whichever peer should be storing that shard
 pub enum RequestBy {
     Peer(String),
@@ -150,7 +153,7 @@ impl LocalFS {
     /// Compute hashes and sizes of all files in sync folder
     ///
     /// Done in parallel
-    fn hash_size_all_files(path: &Path) -> HashMap<Hash, (u64, Vec<PathBuf>)> {
+    fn hash_size_all_files(path: &Path) -> MapHashPaths {
         use rayon::prelude::*;
         use std::io::{Seek, SeekFrom};
         let sib_path = Path::new(path).join(".sib");
@@ -178,7 +181,7 @@ impl LocalFS {
             })
             .collect();
 
-        let mut file_hashes: HashMap<Hash, (u64, Vec<PathBuf>)> = HashMap::new();
+        let mut file_hashes: MapHashPaths = HashMap::new();
         for (path, hash, size) in path_hash_size.iter().cloned() {
             if let Some((_size, paths)) = file_hashes.get_mut(&hash) {
                 paths.push(path);
@@ -194,19 +197,12 @@ impl LocalFS {
     /// Return blobs we can reuse.
     /// Any paths with reused shards will be removed from file_hashes.
     fn remove_unchanged(
-        file_hashes: &mut HashMap<Hash, (u64, Vec<PathBuf>)>,
-        last_file_tree: Option<FileTree>,
-        key: &Arc<Crypto>,
+        file_hashes: &mut MapHashPaths,
+        last_file_tree: FileTree,
+        key: &Crypto,
         sync_path: &Path,
         nonce: &mut u128,
     ) -> Vec<BlobEntry> {
-        let last_file_tree = match last_file_tree {
-            Some(ft) => ft,
-            None => {
-                return Vec::new();
-            }
-        };
-
         // iterate all blobs in old file tree and find any we can reuse
         let mut reused_blobs: Vec<BlobEntry> = Vec::new();
         for blob_entry in last_file_tree.blobs {
@@ -247,7 +243,7 @@ impl LocalFS {
     }
 
     fn build_stage_packages(
-        mut file_hashes: HashMap<Hash, (u64, Vec<PathBuf>)>,
+        mut file_hashes: MapHashPaths,
         sync_path: &Path,
         sub_nonce: &mut u128,
     ) -> Vec<StagePackage> {
@@ -300,7 +296,7 @@ impl LocalFS {
     }
 
     /// Stage the packages (compress, encrypt, encode)
-    fn stage_packages(mut stage_packages: Vec<StagePackage>, shards: &Shards, key: &Arc<Crypto>) -> Vec<BlobEntry> {
+    fn stage_packages(mut stage_packages: Vec<StagePackage>, shards: &Shards, key: &Crypto) -> Vec<BlobEntry> {
         use rayon::prelude::*;
         let blob_entries: Vec<BlobEntry> = stage_packages
             .par_drain(..)
@@ -339,7 +335,7 @@ impl LocalFS {
 
         let mut file_hashes = LocalFS::hash_size_all_files(&sync_path);
         let mut file_tree = FileTree::new();
-        {
+        if let Some(last_file_tree) = last_file_tree {
             let mut reused_blobs =
                 LocalFS::remove_unchanged(&mut file_hashes, last_file_tree, &key, &sync_path, &mut sub_nonce);
             file_tree.blobs.append(&mut reused_blobs);
@@ -494,12 +490,7 @@ impl LocalFS {
     ///
     /// All remaining files shall be renamed to *_old#.* if there is a conflict.
     /// Return list of files in current sync folder that are not part of latest checkout.
-    fn checkout(
-        shards: &mut Shards,
-        sync_path: &Path,
-        head: &Head,
-        key: &Crypto,
-    ) -> HashMap<Hash, (u64, Vec<PathBuf>)> {
+    fn checkout(shards: &mut Shards, sync_path: &Path, head: &Head, key: &Crypto) -> MapHashPaths {
         let mut unused_files = LocalFS::hash_size_all_files(&sync_path);
         let file_tree_string = shards.read_to_string(&head.file_tree_hash);
         // Could be switched to mulithreaded par_for for big speedup
@@ -518,7 +509,7 @@ impl LocalFS {
         sync_path: &Path,
         mut old_file_tree: FileTree,
         key: &Crypto,
-        mut unused_files: HashMap<Hash, (u64, Vec<PathBuf>)>,
+        mut unused_files: MapHashPaths,
     ) {
         let mut path_map: HashMap<PathBuf, Hash> = HashMap::new();
         for blob_entry in old_file_tree.blobs.drain(..) {
@@ -902,32 +893,51 @@ impl LocalFS {
         }
     }
 
+
     /// Remove all shards not referenced by current file tree
+    ///
+    /// Also keep FileTree of current checkout
     pub fn clean(&mut self, shards: &Vec<bool>) {
-        let file_tree_hash = self.current_file_tree_hash().unwrap();
-        let tree_iter = self.make_file_tree_iter(&file_tree_hash);
-        let mut my_hashes: HashSet<ShardHash> = tree_iter
-            .filter(|(shard_idx, _)| shards[*shard_idx as usize])
-            .map(|(_, hash)| hash)
-            .collect();
-        // also keep chunk files
-        my_hashes.extend(
-            my_hashes
-                .clone()
-                .iter()
-                .map(|x| String::from(x) + "_c")
-                .collect::<HashSet<ShardHash>>(),
-        );
-        my_hashes.insert(file_tree_hash.clone());
-        my_hashes.insert(String::from(file_tree_hash) + "_c");
+        let mut retain: HashSet<ShardHash> = HashSet::new();
+
+        {
+            let file_tree_hash = self.current_file_tree_hash().unwrap();
+            let tree_iter = self.make_file_tree_iter(&file_tree_hash);
+            retain.extend(
+                tree_iter
+                    .filter(|(shard_idx, _)| shards[*shard_idx as usize])
+                    .map(|(_, hash)| hash)
+                    .collect::<HashSet<Hash>>(),
+            );
+            // also keep chunk files
+            retain.extend(
+                retain
+                    .clone()
+                    .iter()
+                    .map(|x| String::from(x) + "_c")
+                    .collect::<HashSet<Hash>>(),
+            );
+            retain.insert(file_tree_hash.clone());
+            retain.insert(String::from(file_tree_hash) + "_c");
+        }
+
+        if let Some(checkout_head) = self.load_checkout_head(){
+            let account: String = self.account_path.file_name().unwrap().to_str().unwrap().parse().unwrap();
+            if checkout_head.account == account{
+                retain.insert(checkout_head.file_tree_hash.clone());
+                retain.insert(String::from(checkout_head.file_tree_hash) + "_c");
+            }
+        }
+
         let store_path = Path::new(&self.account_path).join("store");
+        self.shards.flush_all();
         read_dir(store_path)
             .unwrap()
             .filter_map(Result::ok)
             .map(|x| {
                 let p = x.path();
                 let hash = String::from(p.file_name().unwrap().to_str().unwrap());
-                if !my_hashes.contains(&hash) {
+                if !retain.contains(&hash) {
                     self.shards.delete(&hash);
                 }
             })
