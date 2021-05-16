@@ -82,6 +82,7 @@ $ tc qdisc del dev lo root netem
 
 #### Todo
  A
+[ ] on checkout renaming file to "old" can overwrite other old file.  Append number then
 [ ] on clean don't delete fileTree/blobs related to current checkout
 [ ] staging should not use more than 1GB if no shards are saved on local peer
 [ ] staging progress bar
