@@ -134,6 +134,7 @@ $ tc qdisc del dev lo root netem
 [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 #### Done
+v0.1.5
 [x] on clean don't delete fileTree/blobs related to current checkout
 [x] Checkout should not overwrite local changes (make copy with slightly different name)
     Would need to compare two file trees and only replace file if hash does not match old file tree hash
