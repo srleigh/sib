@@ -503,12 +503,10 @@ impl LocalFS {
     /// All remaining files shall be renamed to *_old.* if there is a conflict.
     fn checkout(mut shards: Shards, account_path: &Path, current_head: Head, checkout_head: Option<Head>, key: Arc<Crypto>) {
         let sync_path = account_path.parent().unwrap().parent().unwrap();
-        //let sib_path = Path::new(account_path.parent().unwrap());
         let store_path = Path::new(account_path).join("store");
         let new_file_tree_hash = current_head.file_tree_hash;
         let new_file_tree_path = store_path.join(new_file_tree_hash);
         let mut new_file_tree = FileTree::decode(&read_to_string(new_file_tree_path).expect("Failed reading file tree"));
-
         let mut file_hashes = LocalFS::hash_size_all_files(&sync_path);
         // 1. During checkout below remove files from file_hashes if they have been reused
         // 2. Afterwards go through fileTree from checkout_head and remove any files (from file
@@ -518,6 +516,39 @@ impl LocalFS {
         for blob_entry in new_file_tree.blobs.drain(..) {
             let size_paths = blob_entry.size_paths.decrypt(&key);
             shards.checkout(blob_entry.shards, size_paths, &key, &mut file_hashes);
+        }
+        if let Some(checkout_head) = checkout_head{
+            LocalFS::checkout_remove_old(&account_path, checkout_head, &mut file_hashes, key);
+        }
+    }
+
+    /// Remove files that existed in old checkout, but not in new
+    fn checkout_remove_old(account_path: &Path, checkout_head: Head, file_hashes: &mut HashMap<Hash, (u64, Vec<PathBuf>)>, key: Arc<Crypto>) {
+        let sync_path = account_path.parent().unwrap().parent().unwrap();
+        let store_path = Path::new(account_path).join("store");
+        let old_file_tree_hash = checkout_head.file_tree_hash;
+        let old_file_tree_path = store_path.join(old_file_tree_hash);
+        let mut old_file_tree = FileTree::decode(&read_to_string(old_file_tree_path).expect("Failed reading file tree"));
+        let mut path_map: HashMap<PathBuf, Hash> = HashMap::new();
+
+        for blob_entry in old_file_tree.blobs.drain(..) {
+            let size_paths = blob_entry.size_paths.decrypt(&key);
+            for sp in size_paths{
+                for path in sp.paths {
+                    path_map.insert(path, sp.hash.clone());
+                }
+            }
+        }
+
+        for (hash, (_, paths)) in file_hashes.drain(){
+            for p in paths {
+                let p_relative = PathBuf::from(p.strip_prefix(&sync_path).unwrap());
+                if let Some(h) = path_map.get(&p_relative){
+                    if *h == hash {
+                        std::fs::remove_file(p).unwrap();
+                    }
+                }
+            }
         }
     }
 

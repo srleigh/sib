@@ -1222,10 +1222,8 @@ mod test {
         let mut swarm = Swarm::new("test_peer_two_upload_downloads", 2);
         for i in 0..2 {
             let small_string = random_string(0.1); // 0.1KB
-            write(
-                String::from("./test_peer_two_upload_downloads/sync0/test") + &i.to_string() + ".txt",
-                &small_string,
-            )?;
+            let filename = String::from("./test_peer_two_upload_downloads/sync0/test") + &i.to_string() + ".txt";
+            write(filename, &small_string)?;
             upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
             swarm.cycle_until_verify(accnt("hunter2"));
             swarm.peers[1].accounts.begin_download(&accnt("hunter2"));

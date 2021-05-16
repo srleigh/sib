@@ -135,7 +135,9 @@ pub fn vec_bool_or(in_out_vec: &mut Vec<bool>, in_vec: &Vec<bool>) {
 /// Ignores .sib folder
 pub fn tree_compare<P: AsRef<Path>>(path1: P, path2: P) {
     use walkdir::WalkDir;
-    let all_file_paths = |path: P| -> Vec<String> {
+    // Return all file names with relative paths to given path.
+    // Return all hashes of files.
+    let all_files_hashes = |path: P| -> (Vec<String>, Vec<String>) {
         let mut sib_path = PathBuf::from(path.as_ref());
         sib_path.push(".sib");
         let paths: Vec<PathBuf> = WalkDir::new(&path)
@@ -163,12 +165,12 @@ pub fn tree_compare<P: AsRef<Path>>(path1: P, path2: P) {
                 )
             })
             .collect();
-        let mut out = Vec::<String>::new();
-        out.extend(names);
-        out.extend(hashes);
-        out
+        (names, hashes)
     };
-    assert_eq!(all_file_paths(path1), all_file_paths(path2));
+    let (names1, hashes1) = all_files_hashes(path1);
+    let (names2, hashes2) = all_files_hashes(path2);
+    assert_eq!(names1, names2, "\nTree compare, files names not matching.");
+    assert_eq!(hashes1, hashes2, "\n Tree compare, file contents not matching.");
 }
 
 /// Copy part of a file to another

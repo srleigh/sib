@@ -365,6 +365,7 @@ impl Shards {
     /// Decode shards, decrypt, decompress, and copy output to sync folder.
     pub fn checkout(&mut self, shard_hashes: Vec<String>, mut size_paths: Vec<FileSizePaths>, key: &Crypto, file_hashes: &mut HashMap<Hash, (u64, Vec<PathBuf>)>) {
         use crate::util::copy_file_section;
+        let sync_path = PathBuf::from(&(self.account_path.parent().unwrap().parent().unwrap()));
         let total_size: u64 = size_paths.iter().map(|x| x.size).sum();
         let random_string = size_paths[0].hash.clone();
         let temp_folder = Path::new(&self.account_path).join("temp");
@@ -376,13 +377,13 @@ impl Shards {
         let mut offset_from_start = 0;
         for sp in size_paths.drain(..) {
             if let Some((_, mut old_paths)) = file_hashes.remove(&sp.hash) {
+                // File with given hash already exists in sync folder so no need to decrypt,
+                // decompress.
                 // TODO always makes one copy, even if not needed, which is probably true a lot
                 let temp_path = Path::new(&self.account_path).join("temp").join(random_string.clone() + "_temp_old");
                 if let Err(e) = std::fs::copy(&old_paths[0], &temp_path) {
                     error!("Error copying old file for temp usage.");
-                    error!("Error: {:?}", e);
-                    error!("Skipping output paths:");
-                    error!("{:?}", sp.paths);
+                    error!("Error: {:?}\nSkipping output files:\n{:?}", e, sp.paths);
                     offset_from_start += sp.size;
                     continue;
                 }
@@ -390,8 +391,9 @@ impl Shards {
                 let mut new_paths_map: HashSet<PathBuf> = sp.paths.clone().drain(..).collect();
                 let mut not_in_checkout: Vec<PathBuf> = Vec::new();
                 for old_path in old_paths.drain(..){
-                    if new_paths_map.contains(&old_path){
-                        new_paths_map.remove(&old_path);
+                    let old_path_relative = PathBuf::from(old_path.strip_prefix(&sync_path).unwrap());
+                    if new_paths_map.contains(&old_path_relative){
+                        new_paths_map.remove(&old_path_relative);
                     }
                     else{
                         not_in_checkout.push(old_path);
@@ -408,7 +410,7 @@ impl Shards {
             if let Err(e) = copy_file_section(&mut file_decoded, &mut file_out, offset_from_start, 0, sp.size)
             {
                 error!("Error checking out files.\nError: {:?}", e);
-                error!("Decrypted hash: {:?}\nFiles: {:?}", sp.hash, sp.paths);
+                error!("Decrypted hash: {:?}\nFiles:\n{:?}", sp.hash, sp.paths);
                 offset_from_start += sp.size;
                 continue;
             }
@@ -476,12 +478,23 @@ impl Shards {
     }
 
     /// Copy/Move reconstructed blob to output path(s)
+    ///
+    /// If the output path already exists then the old path will be renamed with _old suffix.
     fn checkout_copy_to_outpaths(&self, from_path: &Path, out_paths: &Vec<PathBuf>, hash: &Hash) {
         let out_paths_len = out_paths.len();
         let sync_path = self.account_path.parent().unwrap().parent().unwrap();
         for (idx, p) in out_paths.iter().enumerate() {
             let out_path_absolute = Path::new(sync_path).join(p);
             let _ = create_dir_all(out_path_absolute.parent().unwrap());
+            if out_path_absolute.exists() {
+                let ext = out_path_absolute.extension().unwrap().to_str().unwrap();
+                let stem = out_path_absolute.file_stem().unwrap().to_str().unwrap();
+                let old = out_path_absolute.parent().unwrap().join(String::new() + stem + "_old." + ext);
+                if let Err(e) = std::fs::rename(&out_path_absolute, &old) {
+                    error!("Error renaming conflicting checkout file {:?}", out_path_absolute);
+                    error!("Error: {:?}", e);
+                }
+            }
             if idx == out_paths_len - 1 {
                 // Last file will not be copied, but moved.  This case is hit a lot when no
                 // duplicates exist
@@ -867,29 +880,30 @@ mod test {
 
         let (f_sizes, shard_hashes) = base.shards.stage(&in_paths, &base.key, 0);
 
-        let mut out_paths: Vec<PathBuf> = Vec::new();
-        out_paths.push(PathBuf::from("test.txt"));
-        let mut out_paths2: Vec<PathBuf> = Vec::new();
-        out_paths2.push(PathBuf::from("test2.txt"));
-        let hash = hash_file(&File::open(&base.p_in).unwrap());
-        let hash2 = hash_file(&File::open(&p_in2).unwrap());
-        let mut hashes: Vec<String> = Vec::new();
-        hashes.push(hash.clone());
-        hashes.push(hash2.clone());
-        let _blob_hash = hash_strings(&hashes);
-        remove_file(&base.p_in).unwrap();
-
         let mut size_paths: Vec<FileSizePaths> = Vec::new();
-        size_paths.push(FileSizePaths {
-            size: f_sizes[0] as u64,
-            hash: hash,
-            paths: out_paths,
-        });
-        size_paths.push(FileSizePaths {
-            size: f_sizes[1] as u64,
-            hash: hash2,
-            paths: out_paths2,
-        });
+        {
+            let mut paths: Vec<PathBuf> = Vec::new();
+            paths.push(PathBuf::from("test.txt"));
+            let hash = hash_file(&File::open(&base.p_in).unwrap());
+            size_paths.push(FileSizePaths {
+                size: f_sizes[0] as u64,
+                hash,
+                paths,
+            });
+        }
+        {
+            let mut paths: Vec<PathBuf> = Vec::new();
+            paths.push(PathBuf::from("test2.txt"));
+            let hash = hash_file(&File::open(&p_in2).unwrap());
+            size_paths.push(FileSizePaths {
+                size: f_sizes[1] as u64,
+                hash,
+                paths,
+            });
+        }
+        remove_file(&base.p_in).unwrap();
+        remove_file(&p_in2).unwrap();
+
         let mut file_hashes: HashMap<Hash, (u64, Vec<PathBuf>)> = HashMap::new();
         base.shards.checkout(shard_hashes, size_paths, &base.key, &mut file_hashes);
         base.shards.flush_all();
