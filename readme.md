@@ -1,10 +1,10 @@
-#### Scratch
+## Scratch
 How to minimize HD space usage during upload?  Currently peer must first shard all files which can be 2x current size of sync folder.
 1. Shard one file, then upload small FileTree, repeat for each file.  Finally upload one final FileTree and clean?
 1. ???
 
-#### Basic User Startup Guide
-## First Setup Config
+## Basic User Startup Guide
+#### First Setup Config
 1. Add bkt exe to path (not necessary, but convenient)
 1. Make new folder to use as sync folder
 1. Add new account `$ bkt --account --pwd {yourAccountPassword}`
@@ -13,13 +13,13 @@ How to minimize HD space usage during upload?  Currently peer must first shard a
 1. To accept new account add the corresponding empty fold in .sib folder
 1. To add new peers to existing account add them to .sib/${accountKey}/config.json
 1. After config modifications are complete start bkt server again
-## Add First Files
+#### Add First Files
 1. Add files to your new sync folder
 1. Upload files when ready: `$ bkt --upload --pwd {yourAccountPassword}`
 1. Verify the files have been synced with all peers: `$ bkt --verify --pwd {yourAccountPassword}`
 1. Download files from peers back into your sync folder: `$ bkt --download --pwd {yourAccountPassword}`
 
-#### Folder Structure
+## Folder Structure
 ```
 - sync
   |- .sib                  // Hidden folder with where all Baskelty info is kept
@@ -44,7 +44,7 @@ How to minimize HD space usage during upload?  Currently peer must first shard a
      |- Diary.txt
 ```
 
-#### Accounts
+## Accounts
 - Each account has private key to sign commands to peers
 - Each peer maintains one big list of all peers
 - Each account.json will have public master key, and list of peers and shards
@@ -52,51 +52,52 @@ How to minimize HD space usage during upload?  Currently peer must first shard a
   - Each peer maintains a whitelist of allowable accounts
   - Current whitelist is just a directory listing of account folders.  Add new account by adding new folder
 
-#### Routing
+## Routing
 How do peers know eachother's IP and port?  What about NAT?
 - A DHT maps peer key to IP/port
 - Each peer also shares its connections to all connected peers for relaying
 - Currently only NAT traversal is relay, maybe stun/upnp/etc. in future
 
-#### Multithreading
+## Multithreading
 - Local shard stores are concurrent hash maps so many threads/connections can access at once
 - Checkout and staging happends in own thread
 - Each peer connection gets his own tokio task?
 - Making separate thread just for socket io would reduce transfer cpu bottleneck by almost 50%
 
-#### CPU Profiling
+## CPU Profiling
 Generate flamegraph eg.
 $ sudo sysctl -w kernel.perf_event_paranoid=1
 $ cargo flamegraph --bench bench -- --profile-time=30 --bench -- two_peers
 Also generates perf data to view with $ perf report
 
-#### Heap Profiling
+## Heap Profiling
 Setup representative scenario and run sib with Heaptrack:
 $ heaptrack sib --server -n0
 $ heaptrack_gui
 
-#### Testing with Latency
+## Testing with Latency
 // add 10 ms to loopback
 $ tc qdisc add dev lo root netem delay 10ms
 // set rules back to default
 $ tc qdisc del dev lo root netem
 
-#### FAQ
-# Checkout
+## FAQ
+#### Checkout
 **How are checkout conflicts handled?**
 > If paths conflict then old files are renamed to filename_old.  If the last checkout was from another account the checkout will not start unless the sync folder is empty.
-# Uploads
+#### Uploads
 **Are uploads incremental?**
 > All files/blobs are reused.  Currently all file names and paths are copied every upload
 
-#### Todo
- A
+## Todo
+#### A
 - [ ] move head file to account folder
 - [ ] staging should not use more than 1GB if no shards are saved on local peer
 - [ ] staging progress bar
 - [ ] setup real relay peer on holtzner vps? 
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
- B
+
+#### B
 - [ ] Fix benchmarks, they are going way to fast now, something must be caching
 - [ ] Can stage/checkout multiple accounts at once.  This is not right
 - [ ] release as source available
@@ -112,7 +113,8 @@ $ tc qdisc del dev lo root netem
       - [ ] codable local peer discovery to test DHT
       - [ ] integration tests peer discovery
       - [ ] auto-switch peers if low uptime
- C
+
+#### C
 - [ ] cli searches for local peers if no ip/port provided
       - [ ] save found peers somewhere so next time is fast
 - [ ] make threaded socket class.  That will be about 45% speedup for transfers based on profiling
@@ -144,8 +146,8 @@ $ tc qdisc del dev lo root netem
 - [ ] uploading same file tree causes no file transfer (filetree and chunk 0 are always unnesessarily transfered)
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
-#### Done
-v0.1.5
+## Done
+#### v0.1.5
 - [x] on clean don't delete fileTree/blobs related to current checkout
 - [x] Checkout should not overwrite local changes (make copy with slightly different name)
     Would need to compare two file trees and only replace file if hash does not match old file tree hash
