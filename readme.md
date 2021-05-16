@@ -82,14 +82,11 @@ $ tc qdisc del dev lo root netem
 
 #### Todo
  A
-[ ] on checkout renaming file to "old" can overwrite other old file.  Append number then
 [ ] on clean don't delete fileTree/blobs related to current checkout
 [ ] staging should not use more than 1GB if no shards are saved on local peer
 [ ] staging progress bar
 [ ] setup real relay peer on holtzner vps? 
 [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
-[ ] Checkout should not overwrite local changes (make copy with slightly different name)
-    Would need to compare two file trees and only replace file if hash does not match old file tree hash
  B
 [ ] Can stage/checkout multiple accounts at once.  This is not right
 [ ] release as source available
@@ -138,6 +135,9 @@ $ tc qdisc del dev lo root netem
 [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 #### Done
+[x] Checkout should not overwrite local changes (make copy with slightly different name)
+    Would need to compare two file trees and only replace file if hash does not match old file tree hash
+[x] on checkout renaming file to "old" can overwrite other old file.  Append number then
 [x] enable nonce, make sure no threading issues (eg. staging in parallel)
 [x] don't re-stage files that are already in store
 [x] peers restart syncing an upload if server is reset
@@ -260,3 +260,7 @@ Slow transfer
 [x] broadcast to discover local peers
 [x] command to add/change/update peer info
 
+#### FAQ
+### Checkout
+Q. How are checkout conflicts handled?
+A. Old files are renamed to filename_old

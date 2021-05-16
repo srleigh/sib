@@ -486,13 +486,23 @@ impl Shards {
         for (idx, p) in out_paths.iter().enumerate() {
             let out_path_absolute = Path::new(sync_path).join(p);
             let _ = create_dir_all(out_path_absolute.parent().unwrap());
+            // rename old file if we would overwrite it
             if out_path_absolute.exists() {
-                let ext = out_path_absolute.extension().unwrap().to_str().unwrap();
-                let stem = out_path_absolute.file_stem().unwrap().to_str().unwrap();
-                let old = out_path_absolute.parent().unwrap().join(String::new() + stem + "_old." + ext);
-                if let Err(e) = std::fs::rename(&out_path_absolute, &old) {
-                    error!("Error renaming conflicting checkout file {:?}", out_path_absolute);
-                    error!("Error: {:?}", e);
+                let parent = out_path_absolute.parent().unwrap();
+                let mut idx = 1;
+                // keep adding number to end if renaming already exists
+                loop{
+                    let ext = out_path_absolute.extension().unwrap().to_str().unwrap();
+                    let stem = out_path_absolute.file_stem().unwrap().to_str().unwrap();
+                    let old = parent.join(String::new() + stem + "_old" + &idx.to_string() + "." + ext);
+                    if old.exists(){
+                        idx += 1;
+                        continue;
+                    }
+                    if let Err(e) = std::fs::rename(&out_path_absolute, &old) {
+                        error!("Error renaming conflicting checkout file {:?}", out_path_absolute);
+                        error!("Error: {:?}", e);
+                    }
                 }
             }
             if idx == out_paths_len - 1 {
