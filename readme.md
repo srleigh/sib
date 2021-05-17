@@ -93,13 +93,13 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 
 ## Todo
 #### A
-- [ ] move head file to account folder
-- [ ] staging should not use more than 1GB if no shards are saved on local peer
 - [ ] staging progress bar
 - [ ] setup real relay peer on holtzner vps? 
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
 
 #### B
+- [ ] staging should not use more than 1GB if no shards are saved on local peer
+- [ ] Fix test peer::test::congestion.  It is sporadically hanging
 - [ ] Fix benchmarks, they are going way to fast now, something must be caching
 - [ ] Can stage/checkout multiple accounts at once.  This is not right
 - [ ] release as source available
@@ -150,6 +150,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 
 ## Done
 #### v0.1.5
+- [x] move head file to account folder
 - [x] on clean don't delete fileTree/blobs related to current checkout
 - [x] Checkout should not overwrite local changes (make copy with slightly different name)
     Would need to compare two file trees and only replace file if hash does not match old file tree hash

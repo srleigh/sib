@@ -6,6 +6,23 @@ use std::fs::{create_dir_all, write, File, OpenOptions};
 use std::io::{BufReader, Error, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
+use std::collections::HashMap;
+
+pub type ShardHash = String; // Hash of a shard
+pub type AccountKey = String; // Public key for an account
+pub type PeerKey = String; // Public key for a peer
+pub type Hash = String; // General hash
+
+/// A hashmap where keys: file hash, paths: all files with that hash, u64: file size
+pub type MapHashPaths = HashMap<Hash, (u64, Vec<PathBuf>)>;
+
+// Global mutable ports
+//
+// Ensures ports aren't reused between tests.  Should fetch_add with more than 10 because peer
+// discovery uses current_port+10
+pub static TEST_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(20000);
+// Integration tests are run in separate process, so need separate port counter
+pub static TEST_PORT_INTEGRATION: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(40000);
 
 pub fn none_addr() -> SocketAddr {
     SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0)
@@ -108,6 +125,48 @@ pub fn hash_strings(strs: &Vec<String>) -> String {
     let result_arr = hasher.finalize();
     BASE32_NOPAD.encode(&result_arr[..])
 }
+
+/// Compute hashes and sizes of all files in sync folder
+///
+/// Done in parallel
+pub fn hash_size_all_files(path: &Path) -> MapHashPaths {
+    use rayon::prelude::*;
+    let sib_path = Path::new(path).join(".sib");
+    let mut paths: Vec<PathBuf> = walkdir::WalkDir::new(path)
+        .into_iter()
+        .filter_map(Result::ok)
+        .filter(|entry| !entry.path().is_dir())
+        .filter(|entry| !entry.path().starts_with(&sib_path))
+        .map(|entry| PathBuf::from(entry.path()))
+        .collect();
+
+    let path_hash_size: Vec<(PathBuf, String, u64)> = paths
+        .par_drain(..)
+        .filter_map(|p| match File::open(&p) {
+            Ok(mut f) => {
+                let hash = crate::util::hash_file(&f);
+                let size = f.seek(SeekFrom::End(0)).unwrap();
+                Some((p, hash, size))
+            }
+            Err(e) => {
+                error!("Failed to read path while staging.  Skipping.");
+                error!("Path: {:?}\nError: {:?}", p, e);
+                None
+            }
+        })
+        .collect();
+
+    let mut file_hashes: MapHashPaths = HashMap::new();
+    for (path, hash, size) in path_hash_size.iter().cloned() {
+        if let Some((_size, paths)) = file_hashes.get_mut(&hash) {
+            paths.push(path);
+        } else {
+            file_hashes.insert(hash, (size, vec![path; 1]));
+        }
+    }
+    file_hashes
+}
+
 
 /// Convert and string to a vector of bool
 ///
@@ -249,16 +308,3 @@ pub fn init_logger() {
     let _ = async_log::Logger::wrap(logger, || 0) // should capture thread id instead of 0
         .start(log::LevelFilter::Trace);
 }
-
-pub type ShardHash = String; // Hash of a shard
-pub type AccountKey = String; // Public key for an account
-pub type PeerKey = String; // Public key for a peer
-pub type Hash = String; // General hash
-
-// Global mutable ports
-//
-// Ensures ports aren't reused between tests.  Should fetch_add with more than 10 because peer
-// discovery uses current_port+10
-pub static TEST_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(20000);
-// Integration tests are run in separate process, so need separate port counter
-pub static TEST_PORT_INTEGRATION: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(40000);

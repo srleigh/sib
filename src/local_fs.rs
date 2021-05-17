@@ -5,13 +5,14 @@ use crate::file_tree::{
 use crate::payloads::{Head, RequestChunk, SaveChunk};
 use crate::shard::Shards;
 use crate::tune::NUM_SHARDS;
-use crate::util::{relative_paths, Hash, PeerKey, ShardHash};
+use crate::util::{relative_paths, Hash, PeerKey, ShardHash, hash_size_all_files, MapHashPaths};
 use log::{debug, error, info, warn};
 use std::collections::{HashMap, HashSet};
-use std::fs::{read_dir, File};
+use std::fs::read_dir;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
+use crate::stager::Stager;
 
 /// Manage the local files for one account
 pub struct LocalFS {
@@ -47,16 +48,6 @@ struct FileTreeRequestState {
     pub peer_num: String,
     pub chunk_idx: u64,
 }
-
-/// Collect data in independent staging packages so they can be staged in parallel
-struct StagePackage {
-    pub in_paths: Vec<PathBuf>,
-    pub size_paths: Vec<FileSizePaths>,
-    pub nonce: u128,
-}
-
-/// A hashmap where keys: file hash, paths: all files with that hash, u64: file size
-type MapHashPaths = HashMap<Hash, (u64, Vec<PathBuf>)>;
 
 /// Request a chunk by either a specific peer, or by whichever peer should be storing that shard
 pub enum RequestBy {
@@ -116,7 +107,7 @@ impl LocalFS {
         }
 
         thread::spawn(move || {
-            let head = LocalFS::stage(shards, &account_path, peer_num, key, nonce, file_tree);
+            let head = Stager::stage(shards, &account_path, peer_num, key, nonce, file_tree);
             sender.send(head).unwrap();
         });
 
@@ -148,221 +139,6 @@ impl LocalFS {
         self.staging_receiver = None;
         self.save_head(head.clone());
         return Some(head);
-    }
-
-    /// Compute hashes and sizes of all files in sync folder
-    ///
-    /// Done in parallel
-    fn hash_size_all_files(path: &Path) -> MapHashPaths {
-        use rayon::prelude::*;
-        use std::io::{Seek, SeekFrom};
-        let sib_path = Path::new(path).join(".sib");
-        let mut paths: Vec<PathBuf> = walkdir::WalkDir::new(path)
-            .into_iter()
-            .filter_map(Result::ok)
-            .filter(|entry| !entry.path().is_dir())
-            .filter(|entry| !entry.path().starts_with(&sib_path))
-            .map(|entry| PathBuf::from(entry.path()))
-            .collect();
-
-        let path_hash_size: Vec<(PathBuf, String, u64)> = paths
-            .par_drain(..)
-            .filter_map(|p| match File::open(&p) {
-                Ok(mut f) => {
-                    let hash = crate::util::hash_file(&f);
-                    let size = f.seek(SeekFrom::End(0)).unwrap();
-                    Some((p, hash, size))
-                }
-                Err(e) => {
-                    error!("Failed to read path while staging.  Skipping.");
-                    error!("Path: {:?}\nError: {:?}", p, e);
-                    None
-                }
-            })
-            .collect();
-
-        let mut file_hashes: MapHashPaths = HashMap::new();
-        for (path, hash, size) in path_hash_size.iter().cloned() {
-            if let Some((_size, paths)) = file_hashes.get_mut(&hash) {
-                paths.push(path);
-            } else {
-                file_hashes.insert(hash, (size, vec![path; 1]));
-            }
-        }
-        file_hashes
-    }
-
-    /// Remove paths that we don't need to stage because they were already staged in last version
-    ///
-    /// Return blobs we can reuse.
-    /// Any paths with reused shards will be removed from file_hashes.
-    fn remove_unchanged(
-        file_hashes: &mut MapHashPaths,
-        last_file_tree: FileTree,
-        key: &Crypto,
-        sync_path: &Path,
-        nonce: &mut u128,
-    ) -> Vec<BlobEntry> {
-        // iterate all blobs in old file tree and find any we can reuse
-        let mut reused_blobs: Vec<BlobEntry> = Vec::new();
-        for blob_entry in last_file_tree.blobs {
-            let size_paths = blob_entry.size_paths.decrypt(key);
-            let mut is_match = true;
-            for sp in size_paths.iter() {
-                if !file_hashes.contains_key(&sp.hash) {
-                    is_match = false;
-                    break;
-                }
-            }
-            if !is_match {
-                continue; // a hash is missing
-            }
-
-            let mut size_paths_new: Vec<FileSizePaths> = Vec::new();
-            for sp in size_paths {
-                if let Some((_size, paths)) = file_hashes.remove(&sp.hash) {
-                    size_paths_new.push(FileSizePaths {
-                        size: sp.size,
-                        hash: sp.hash,
-                        paths: relative_paths(&paths, sync_path),
-                    });
-                } else {
-                    panic!("Staging logical error during staging.  Could not find hash");
-                }
-            }
-
-            let encrypted_size_paths = FileSizePathsEncrypted::encrypt(key, size_paths_new, *nonce);
-            *nonce += 1;
-            let entry = BlobEntry {
-                shards: blob_entry.shards,        // use old shards
-                size_paths: encrypted_size_paths, // may have different paths
-            };
-            reused_blobs.push(entry);
-        }
-        reused_blobs
-    }
-
-    fn build_stage_packages(
-        mut file_hashes: MapHashPaths,
-        sync_path: &Path,
-        sub_nonce: &mut u128,
-    ) -> Vec<StagePackage> {
-        let mut hashes_size: Vec<(u64, String)> = Vec::new();
-        for (hash, (size, _paths)) in file_hashes.iter() {
-            hashes_size.push((*size, hash.clone()));
-        }
-        hashes_size.sort_by(|a, b| a.0.cmp(&b.0)); // sort by size
-
-        let mut stage_packages: Vec<StagePackage> = Vec::new();
-        loop {
-            // Collect enough files to meet MIN_ENCODING_BYTES
-            let mut tot_size = 0_u64;
-            let mut sp = StagePackage {
-                in_paths: Vec::new(),
-                size_paths: Vec::new(),
-                nonce: *sub_nonce,
-            };
-            let mut required_nonces = 0_u64;
-            loop {
-                // Try to group files of similar size together.  This avoids cases where a tiny file
-                // gets grouped with a huge one and a change to the small file results in
-                // re-staging the huge one.
-                let (size, hash) = match hashes_size.pop() {
-                    Some(x) => x,
-                    None => {
-                        break;
-                    }
-                };
-                tot_size += size;
-                required_nonces += crate::crypto::Crypto::nonces_required(size);
-                let (_size, paths) = file_hashes.remove(&hash).unwrap();
-                sp.in_paths.push(paths[0].clone());
-                sp.size_paths.push(FileSizePaths {
-                    size: 0_u64,
-                    hash,
-                    paths: relative_paths(&paths, sync_path),
-                });
-                if tot_size > crate::tune::MIN_ENCODING_BYTES {
-                    break;
-                }
-            }
-            if tot_size == 0 {
-                break;
-            }
-            stage_packages.push(sp);
-            *sub_nonce += required_nonces as u128 + 1u128; // one extra to encrypt size_paths
-        }
-        stage_packages
-    }
-
-    /// Stage the packages (compress, encrypt, encode)
-    fn stage_packages(mut stage_packages: Vec<StagePackage>, shards: &Shards, key: &Crypto) -> Vec<BlobEntry> {
-        use rayon::prelude::*;
-        let blob_entries: Vec<BlobEntry> = stage_packages
-            .par_drain(..)
-            .map(|mut sp| {
-                let (sizes, shard_hashes) = shards.clone().stage(&sp.in_paths, &key, sp.nonce + 1);
-                for (idx, s) in sizes.iter().enumerate() {
-                    sp.size_paths[idx].size = *s as u64;
-                }
-                let size_paths = FileSizePathsEncrypted::encrypt(&key, sp.size_paths, sp.nonce);
-                let entry = BlobEntry {
-                    shards: shard_hashes,
-                    size_paths,
-                };
-                entry
-            })
-            .collect();
-        blob_entries
-    }
-
-    /// Prepare all files in sync folder for uploading to peers
-    ///
-    /// Returns resulting head file
-    /// Uses 2 nonces, but uses many sub_nonces for shard encryption.
-    fn stage(
-        mut shards: Shards,
-        account_path: &Path,
-        peer_num: String,
-        key: Arc<Crypto>,
-        nonce: u64,
-        last_file_tree: Option<FileTree>,
-    ) -> Head {
-        let sync_path = account_path.parent().unwrap().parent().unwrap();
-        let store_path = Path::new(&account_path).join("store");
-        std::fs::create_dir_all(&store_path).expect("Failed to create store folder");
-        let mut sub_nonce = (nonce as u128) * (u32::MAX as u128);
-
-        let mut file_hashes = LocalFS::hash_size_all_files(&sync_path);
-        let mut file_tree = FileTree::new();
-        if let Some(last_file_tree) = last_file_tree {
-            let mut reused_blobs =
-                LocalFS::remove_unchanged(&mut file_hashes, last_file_tree, &key, &sync_path, &mut sub_nonce);
-            file_tree.blobs.append(&mut reused_blobs);
-        }
-        {
-            let stage_packages = LocalFS::build_stage_packages(file_hashes, &sync_path, &mut sub_nonce);
-            let mut new_blobs = LocalFS::stage_packages(stage_packages, &shards, &key);
-            file_tree.blobs.append(&mut new_blobs);
-        }
-
-        file_tree.peer_num = peer_num.clone();
-        debug!("\nStaged file tree: \n{}", file_tree.encode());
-
-        // Write file tree to own shard
-        let file_tree_json = file_tree.encode();
-        let file_tree_hash = crate::util::hash_slice(&file_tree_json.as_bytes());
-        let account: String = account_path.file_name().unwrap().to_str().unwrap().parse().unwrap();
-        let head = Head {
-            account,
-            file_tree_hash: file_tree_hash.clone(),
-            file_tree_size: file_tree_json.len() as u64,
-            uploading_peer: peer_num,
-            signature: Vec::new(),
-            nonce: nonce + 1,
-        };
-        shards.write_all(file_tree_hash, &file_tree_json.into(), 0);
-        head
     }
 
     /// Monitors download progress and does checkout when ready
@@ -491,7 +267,7 @@ impl LocalFS {
     /// All remaining files shall be renamed to *_old#.* if there is a conflict.
     /// Return list of files in current sync folder that are not part of latest checkout.
     fn checkout(shards: &mut Shards, sync_path: &Path, head: &Head, key: &Crypto) -> MapHashPaths {
-        let mut unused_files = LocalFS::hash_size_all_files(&sync_path);
+        let mut unused_files = hash_size_all_files(&sync_path);
         let file_tree_string = shards.read_to_string(&head.file_tree_hash);
         // Could be switched to mulithreaded par_for for big speedup
         for blob_entry in FileTree::decode(&file_tree_string).blobs.drain(..) {
@@ -801,7 +577,7 @@ impl LocalFS {
 
     /// Path to head file
     fn head_path(&self) -> PathBuf {
-        Path::new(self.account_path.parent().unwrap()).join("head.json")
+        Path::new(&self.account_path).join("head.json")
     }
 
     /// Also caches head in RAM for fast loading

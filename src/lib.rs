@@ -20,3 +20,4 @@ pub mod stats;
 pub mod swarm;
 pub mod tune;
 pub mod util;
+pub mod stager;
