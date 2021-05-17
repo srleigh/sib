@@ -2,17 +2,22 @@ use crate::crypto::Crypto;
 use crate::file_tree::{BlobEntry, FileSizePaths, FileSizePathsEncrypted, FileTree};
 use crate::payloads::Head;
 use crate::shard::Shards;
-use crate::util::{relative_paths, hash_size_all_files, MapHashPaths};
+use crate::util::{hash_size_all_files, relative_paths, MapHashPaths};
 use log::debug;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::SyncSender;
 use std::sync::Arc;
-
 
 /// Handles staging process in own thread
 pub struct Stager {
-
+    shards: Shards,
+    account_path: PathBuf,
+    peer_num: String,
+    key: Arc<Crypto>,
+    nonce: u64,
+    last_file_tree: Option<FileTree>,
+    sender: SyncSender<Head>,
 }
-
 
 /// Collect data in independent staging packages so they can be staged in parallel
 struct StagePackage {
@@ -21,72 +26,84 @@ struct StagePackage {
     pub nonce: u128,
 }
 
-
-impl Stager{
-    /// Prepare all files in sync folder for uploading to peers
-    ///
-    /// Returns resulting head file
-    /// Uses 2 nonces, but uses many sub_nonces for shard encryption.
-    pub fn stage(
-        mut shards: Shards,
-        account_path: &Path,
+impl Stager {
+    pub fn new(
+        shards: Shards,
+        account_path: PathBuf,
         peer_num: String,
         key: Arc<Crypto>,
         nonce: u64,
         last_file_tree: Option<FileTree>,
-    ) -> Head {
-        let sync_path = account_path.parent().unwrap().parent().unwrap();
-        let store_path = Path::new(&account_path).join("store");
-        std::fs::create_dir_all(&store_path).expect("Failed to create store folder");
-        let mut sub_nonce = (nonce as u128) * (u32::MAX as u128);
+        sender: SyncSender<Head>,
+    ) -> Stager {
+        Stager {
+            shards,
+            account_path,
+            peer_num,
+            key,
+            nonce,
+            last_file_tree,
+            sender,
+        }
+    }
 
-        let mut file_hashes = hash_size_all_files(&sync_path);
+    fn account(&self) -> String {
+        let filename = self.account_path.file_name().unwrap();
+        filename.to_str().unwrap().parse().unwrap()
+    }
+
+    /// Prepare all files in sync folder for uploading to peers
+    ///
+    /// Returns resulting head file
+    /// Uses 2 nonces, but uses many sub_nonces for shard encryption.
+    pub fn stage(&mut self) {
+        let sync_path = PathBuf::from(self.account_path.parent().unwrap().parent().unwrap());
+        let store_path = Path::new(&self.account_path).join("store");
+        std::fs::create_dir_all(&store_path).expect("Failed to create store folder");
+        let mut sub_nonce = (self.nonce as u128) * (u32::MAX as u128);
+
         let mut file_tree = FileTree::new();
-        file_tree.peer_num = peer_num.clone();
-        if let Some(last_file_tree) = last_file_tree {
-            let mut reused_blobs =
-                Stager::remove_unchanged(&mut file_hashes, last_file_tree, &key, &sync_path, &mut sub_nonce);
-            file_tree.blobs.append(&mut reused_blobs);
-        }
-        {
-            let stage_packages = Stager::build_stage_packages(file_hashes, &sync_path, &mut sub_nonce);
-            let mut new_blobs = Stager::stage_packages(stage_packages, &shards, &key);
-            file_tree.blobs.append(&mut new_blobs);
-        }
+        file_tree.peer_num = self.peer_num.clone();
+        let mut file_hashes = hash_size_all_files(&sync_path);
+        let mut reused_blobs = self.remove_unchanged(&mut file_hashes, &mut sub_nonce);
+        file_tree.blobs.append(&mut reused_blobs);
+        let stage_packages = self.build_stage_packages(file_hashes, &mut sub_nonce);
+        let mut new_blobs = Stager::stage_packages(stage_packages, &self.shards, &self.key);
+        file_tree.blobs.append(&mut new_blobs);
 
         debug!("\nStaged file tree: \n{}", file_tree.encode());
 
         // Write file tree to own shard
         let file_tree_json = file_tree.encode();
         let file_tree_hash = crate::util::hash_slice(&file_tree_json.as_bytes());
-        let account: String = account_path.file_name().unwrap().to_str().unwrap().parse().unwrap();
         let head = Head {
-            account,
+            account: self.account(),
             file_tree_hash: file_tree_hash.clone(),
             file_tree_size: file_tree_json.len() as u64,
-            uploading_peer: peer_num,
+            uploading_peer: self.peer_num.clone(),
             signature: Vec::new(),
-            nonce: nonce + 1,
+            nonce: self.nonce + 1,
         };
-        shards.write_all(file_tree_hash, &file_tree_json.into(), 0);
-        head
+        self.shards.write_all(file_tree_hash, &file_tree_json.into(), 0);
+        self.sender.send(head).unwrap(); // TODO send head for incrementally updated file tree
     }
 
     /// Remove paths that we don't need to stage because they were already staged in last version
     ///
     /// Return blobs we can reuse.
     /// Any paths with reused shards will be removed from file_hashes.
-    fn remove_unchanged(
-        file_hashes: &mut MapHashPaths,
-        last_file_tree: FileTree,
-        key: &Crypto,
-        sync_path: &Path,
-        nonce: &mut u128,
-    ) -> Vec<BlobEntry> {
-        // iterate all blobs in old file tree and find any we can reuse
+    fn remove_unchanged(&mut self, file_hashes: &mut MapHashPaths, nonce: &mut u128) -> Vec<BlobEntry> {
+        let last_file_tree = match self.last_file_tree.take() {
+            Some(ft) => ft,
+            None => {
+                return Vec::new();
+            }
+        };
+        // Iterate all blobs in old file tree and find any we can reuse
+        let sync_path = self.account_path.parent().unwrap().parent().unwrap();
         let mut reused_blobs: Vec<BlobEntry> = Vec::new();
         for blob_entry in last_file_tree.blobs {
-            let size_paths = blob_entry.size_paths.decrypt(key);
+            let size_paths = blob_entry.size_paths.decrypt(&self.key);
             let mut is_match = true;
             for sp in size_paths.iter() {
                 if !file_hashes.contains_key(&sp.hash) {
@@ -111,7 +128,7 @@ impl Stager{
                 }
             }
 
-            let encrypted_size_paths = FileSizePathsEncrypted::encrypt(key, size_paths_new, *nonce);
+            let encrypted_size_paths = FileSizePathsEncrypted::encrypt(&self.key, size_paths_new, *nonce);
             *nonce += 1;
             let entry = BlobEntry {
                 shards: blob_entry.shards,        // use old shards
@@ -122,11 +139,8 @@ impl Stager{
         reused_blobs
     }
 
-    fn build_stage_packages(
-        mut file_hashes: MapHashPaths,
-        sync_path: &Path,
-        sub_nonce: &mut u128,
-    ) -> Vec<StagePackage> {
+    fn build_stage_packages(&self, mut file_hashes: MapHashPaths, sub_nonce: &mut u128) -> Vec<StagePackage> {
+        let sync_path = PathBuf::from(self.account_path.parent().unwrap().parent().unwrap());
         let mut hashes_size: Vec<(u64, String)> = Vec::new();
         for (hash, (size, _paths)) in file_hashes.iter() {
             hashes_size.push((*size, hash.clone()));
@@ -160,7 +174,7 @@ impl Stager{
                 sp.size_paths.push(FileSizePaths {
                     size: 0_u64,
                     hash,
-                    paths: relative_paths(&paths, sync_path),
+                    paths: relative_paths(&paths, &sync_path),
                 });
                 if tot_size > crate::tune::MIN_ENCODING_BYTES {
                     break;
@@ -195,5 +209,4 @@ impl Stager{
             .collect();
         blob_entries
     }
-
 }

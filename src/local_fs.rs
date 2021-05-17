@@ -1,18 +1,16 @@
 use crate::crypto::Crypto;
-use crate::file_tree::{
-    BlobEntry, FileSizePaths, FileSizePathsEncrypted, FileTree, FileTreeChunkIter, FileTreeShardIter,
-};
+use crate::file_tree::{FileTree, FileTreeChunkIter, FileTreeShardIter};
 use crate::payloads::{Head, RequestChunk, SaveChunk};
 use crate::shard::Shards;
+use crate::stager::Stager;
 use crate::tune::NUM_SHARDS;
-use crate::util::{relative_paths, Hash, PeerKey, ShardHash, hash_size_all_files, MapHashPaths};
+use crate::util::{hash_size_all_files, Hash, MapHashPaths, PeerKey, ShardHash};
 use log::{debug, error, info, warn};
 use std::collections::{HashMap, HashSet};
 use std::fs::read_dir;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
-use crate::stager::Stager;
 
 /// Manage the local files for one account
 pub struct LocalFS {
@@ -87,7 +85,7 @@ impl LocalFS {
     /// Fails if staging already in progress
     /// Uses 2 nonces.
     pub fn begin_staging(&mut self, peer_num: String, key: Arc<Crypto>, nonce: u64) {
-        use std::sync::mpsc::channel;
+        use std::sync::mpsc::sync_channel;
         use std::thread;
 
         if self.is_staging() {
@@ -95,7 +93,7 @@ impl LocalFS {
             return;
         }
 
-        let (sender, receiver) = channel::<Head>();
+        let (sender, receiver) = sync_channel(0);
         let account_path = self.account_path.clone();
         let shards = self.shards.clone();
         let mut file_tree = None;
@@ -107,8 +105,8 @@ impl LocalFS {
         }
 
         thread::spawn(move || {
-            let head = Stager::stage(shards, &account_path, peer_num, key, nonce, file_tree);
-            sender.send(head).unwrap();
+            let mut stager = Stager::new(shards, account_path, peer_num, key, nonce, file_tree, sender);
+            stager.stage();
         });
 
         self.staging_receiver = Some(receiver);
@@ -125,14 +123,15 @@ impl LocalFS {
     ///
     /// Will only return head one time per staging
     pub fn recv_staging_finished_head(&mut self) -> Option<Head> {
-        let head = match &self.staging_receiver {
-            Some(r) => match r.try_recv() {
-                Ok(h) => h,
-                _ => {
-                    return None;
-                }
-            },
+        let r = match &self.staging_receiver {
+            Some(r) => r,
             None => {
+                return None;
+            }
+        };
+        let head = match r.try_recv() {
+            Ok(h) => h,
+            _ => {
                 return None;
             }
         };
@@ -184,15 +183,16 @@ impl LocalFS {
     /// None when no checkout in progress.
     /// Returns True/False only once per checkout.
     pub fn checkout_just_succeeded(&mut self) -> Option<bool> {
-        let checkout_head = match &self.checkout_receiver {
-            Some(r) => match r.try_recv() {
-                Ok(checkout_head) => checkout_head,
-                _ => return None,
-            },
-            None => return None,
+        let receiver = match &self.checkout_receiver {
+            Some(r) => r,
+            None => {return None;}
+        };
+        let checkout_head = match receiver.try_recv() {
+            Ok(h) => h,
+            _ => {return None;}
         };
         self.checkout_receiver = None;
-        self.save_checkout_head(checkout_head);
+        self.save_checkout_head(&checkout_head);
         return Some(true);
     }
 
@@ -619,7 +619,7 @@ impl LocalFS {
     }
 
     /// Save the head used for last checkout
-    fn save_checkout_head(&mut self, checkout_head: Head) {
+    fn save_checkout_head(&mut self, checkout_head: &Head) {
         crate::util::write_to_json(&checkout_head, &self.checkout_head_path()).unwrap();
     }
 
@@ -669,7 +669,6 @@ impl LocalFS {
         }
     }
 
-
     /// Remove all shards not referenced by current file tree
     ///
     /// Also keep FileTree of current checkout
@@ -697,9 +696,16 @@ impl LocalFS {
             retain.insert(String::from(file_tree_hash) + "_c");
         }
 
-        if let Some(checkout_head) = self.load_checkout_head(){
-            let account: String = self.account_path.file_name().unwrap().to_str().unwrap().parse().unwrap();
-            if checkout_head.account == account{
+        if let Some(checkout_head) = self.load_checkout_head() {
+            let account: String = self
+                .account_path
+                .file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .parse()
+                .unwrap();
+            if checkout_head.account == account {
                 retain.insert(checkout_head.file_tree_hash.clone());
                 retain.insert(String::from(checkout_head.file_tree_hash) + "_c");
             }

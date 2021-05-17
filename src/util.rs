@@ -2,11 +2,11 @@ use blake2::{Blake2b, Digest};
 use data_encoding::BASE32_NOPAD;
 use log::error;
 use serde::Serialize;
+use std::collections::HashMap;
 use std::fs::{create_dir_all, write, File, OpenOptions};
 use std::io::{BufReader, Error, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
-use std::collections::HashMap;
 
 pub type ShardHash = String; // Hash of a shard
 pub type AccountKey = String; // Public key for an account
@@ -166,7 +166,6 @@ pub fn hash_size_all_files(path: &Path) -> MapHashPaths {
     }
     file_hashes
 }
-
 
 /// Convert and string to a vector of bool
 ///
