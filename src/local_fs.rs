@@ -697,15 +697,7 @@ impl LocalFS {
         }
 
         if let Some(checkout_head) = self.load_checkout_head() {
-            let account: String = self
-                .account_path
-                .file_name()
-                .unwrap()
-                .to_str()
-                .unwrap()
-                .parse()
-                .unwrap();
-            if checkout_head.account == account {
+            if checkout_head.account == self.account() {
                 retain.insert(checkout_head.file_tree_hash.clone());
                 retain.insert(String::from(checkout_head.file_tree_hash) + "_c");
             }
@@ -727,14 +719,18 @@ impl LocalFS {
         self.shards.flush_all();
     }
 
+    fn account(&self) -> String {
+        let file_name = self.account_path.file_name().unwrap();
+        file_name.to_str().unwrap().parse().unwrap()
+    }
+
     pub fn get_chunk(&mut self, hash: &ShardHash, chunk_idx: u64, buf: &mut [u8]) -> (u64, u64) {
         self.shards.get_chunk(hash, chunk_idx, buf)
     }
 
     pub fn status(&self) -> String {
         let mut status = String::new();
-        let short_account_name = self.account_path.file_name().unwrap().to_str().unwrap()[0..4].to_string();
-        status.push_str(&format!("FS status\naccount: {}", short_account_name));
+        status.push_str(&format!("FS status\naccount: {}", self.account()[0..4].to_string()));
         return status;
     }
 }

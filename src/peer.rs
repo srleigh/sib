@@ -667,9 +667,11 @@ impl Peer {
             VerifyOverall::Init(account_key) => {
                 let a_str = account_key[0..4].to_string();
                 if self.accounts.is_staging(&account_key) {
-                    info!("[{}] Got verification init while staging for account {}.\nVerification will begin once staging is done.",
-                          self.log_id(), a_str);
-                } else if self.verify_init(account_key.clone(), true, packet_buffer) {
+                    info!("[{}] Got verification init while staging for account {}", self.log_id(), a_str);
+                    info!("Verification will begin once staging is done.");
+                } 
+                self.verify_reset(&account_key);
+                if self.verify_retry(account_key.clone(), packet_buffer) {
                     info!("[{}] Verification process started for account {}", self.log_id(), a_str);
                 } else {
                     warn!("[{}] Verification process failed to start.", self.log_id());
@@ -687,7 +689,7 @@ impl Peer {
                     payload = VerifyOverall::StatusTransfering(stats);
                     // Send verify requests to peers.  New verification status info will be
                     // available next StatusRequest from CLI.
-                    self.verify_init(account_key.clone(), false, packet_buffer);
+                    self.verify_retry(account_key.clone(), packet_buffer);
                 } else {
                     payload = VerifyOverall::StatusNotStarted(account_key.clone());
                 }
@@ -739,12 +741,20 @@ impl Peer {
         }
     }
 
-    /// Begin shard verification process
+    /// Reset verification to initial state
+    ///
+    /// Means all previous verification status is removed
+    fn verify_reset(&mut self, account_key: &String){
+        self.accounts.verify_reset(account_key);
+    }
+
+    /// Begin/retry shard verification process
     ///
     /// Send verification requests to all peers of this account.
     /// Returns true if verification has started.
-    fn verify_init(&mut self, account_key: String, reset: bool, packet_buffer: &mut [u8]) -> bool {
-        let (head_hash, peers_to_verify) = self.accounts.verify_init(&account_key, self.peer_num.clone(), reset);
+    /// All previous verification status is not removed.
+    fn verify_retry(&mut self, account_key: String, packet_buffer: &mut [u8]) -> bool {
+        let (head_hash, peers_to_verify) = self.accounts.verify_retry(&account_key, self.peer_num.clone());
         if head_hash == String::new() {
             warn!("[{}] Failed to start verification.", self.log_id());
             warn!("Account: {}", account_key);
@@ -840,7 +850,8 @@ impl Peer {
             self.send(payload, addr, packet_buffer);
         }
         info!("[{}] Staging finished.  Notification sent to peers.", self.log_id());
-        self.verify_init(account_id, true, packet_buffer);
+        self.verify_reset(&account_id);
+        self.verify_retry(account_id, packet_buffer);
         true
     }
 

@@ -4,11 +4,12 @@ use crate::payloads::{AccountUpdate, Download, Head, RequestChunk, Signed, Verif
 use crate::tune::NUM_SHARDS;
 use crate::util::{string_to_vec_bool, vec_bool_or, AccountKey, PeerKey, ShardHash};
 use log::{error, info, warn};
-use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use crate::shard_verifier::Verification;
+use crate::account_config::{AccountConfig, PeerShardAssignment};
 
 pub struct Accounts {
     pub accounts: HashMap<AccountKey, Account>,
@@ -21,83 +22,11 @@ pub struct Account {
     /// Private key of owner of account.  Used for signing and encrypt/decrypting.
     master_key: Option<Arc<Crypto>>,
     account_path: PathBuf,
-    /// PeerKey, (i64,i64):  Which percent each peer has verified (verified, total)
-    /// ShardHash:           Head hash
-    verification: (HashMap<PeerKey, (i64, i64)>, ShardHash),
+    verification: Verification,
     my_shards_cache: Vec<bool>,        // Cached because expensive to compute
     congested_shards_cache: Vec<bool>, // Cached because expensive to compute
 }
 
-struct Verification {
-    pub head: ShardHash,
-    pub frac: HashMap<PeerKey, (i64, i64)>,
-}
-
-impl Verification {
-    pub fn new() -> Verification {
-        Verification {
-            head: String::new(),
-            frac: HashMap::new(),
-        }
-    }
-
-    pub fn head(&self) -> ShardHash {
-        self.head.clone()
-    }
-
-    pub fn set_verified_peer(&mut self, peer_num: PeerKey, verified: (i64, i64)) {
-        self.frac.insert(peer_num, verified);
-    }
-
-    /// Have all peers verified that they store all required shards of this account?
-    ///
-    /// Returns a fraction of verified chunks to all chunks.
-    /// Returns -1 for all chunks if currently unknown how many chunks there are.
-    pub fn verified_percent(&self) -> (i64, i64) {
-        let mut total_verified_chunks = 0_i64;
-        let mut total_chunks = 0_i64;
-        let mut unknown_total = false;
-        for (v, t) in self.frac.values() {
-            if *t < 0 {
-                unknown_total = true;
-            }
-            total_verified_chunks += *v;
-            total_chunks += *t;
-        }
-        if unknown_total {
-            total_chunks = -1;
-        }
-        (total_verified_chunks, total_chunks)
-    }
-
-    pub fn reset(&mut self, account_config: &AccountConfig) {
-        *self = Verification::new();
-        let peers_to_verify: Vec<PeerKey> = account_config
-            .storage
-            .iter()
-            .map(|val| val.peer_num.clone())
-            .collect();
-        for peer in peers_to_verify {
-            self.set_verified_peer(peer, (0, -1));
-        }
-    }
-}
-
-#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
-pub struct AccountConfig {
-    pub storage: Vec<PeerShardAssignment>,
-    /// Public key of owner of account stored as hex
-    public_key: PeerKey,
-    /// Nonce for all account actions to prevent replay attacks
-    nonce: u64,
-}
-
-/// Which peer shall store which shards
-#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
-pub struct PeerShardAssignment {
-    pub peer_num: PeerKey,
-    pub shards: Vec<bool>,
-}
 
 impl Accounts {
     pub fn new_default_test(sync_path: &Path, num_peers: u8) -> Accounts {
@@ -449,11 +378,17 @@ impl Accounts {
     ///
     /// Get head hash, and list of peers to send verification requests to.
     /// Returns empty hash on fail.
-    pub fn verify_init(&mut self, account_key: &str, peer_num: PeerKey, reset: bool) -> (ShardHash, Vec<PeerKey>) {
+    pub fn verify_retry(&mut self, account_key: &str, peer_num: PeerKey) -> (ShardHash, Vec<PeerKey>) {
         if let Some(account) = &mut self.accounts.get_mut(account_key) {
-            return account.verify_init(peer_num, reset);
+            return account.verify_retry(peer_num);
         }
         (String::new(), Vec::new())
+    }
+
+    pub fn verify_reset(&mut self, account_key: &str) {
+        if let Some(account) = &mut self.accounts.get_mut(account_key) {
+            account.verify_reset();
+        }
     }
 
     pub fn verified_percent(&self, account_key: &str) -> (i64, i64) {
@@ -487,7 +422,7 @@ impl Account {
             local_fs: LocalFS::new(account_path),
             master_key: None,
             account_path: PathBuf::from(account_path),
-            verification: Account::empty_verification(),
+            verification: Verification::new(),
             my_shards_cache: Vec::new(),
             congested_shards_cache: Vec::new(),
         }
@@ -561,25 +496,11 @@ impl Account {
     }
 
     pub fn set_verified_peer(&mut self, peer_num: PeerKey, verified: (i64, i64)) {
-        let (verified_peers, _hash) = &mut self.verification;
-        verified_peers.insert(peer_num, verified);
+        self.verification.set_verified_peer(peer_num, verified);
     }
 
-    fn empty_verification() -> (HashMap<PeerKey, (i64, i64)>, ShardHash) {
-        (HashMap::new(), String::new())
-    }
-
-    fn verify_reset(&mut self) {
-        self.verification = Account::empty_verification();
-        let peers_to_verify: Vec<PeerKey> = self
-            .config
-            .storage
-            .iter()
-            .map(|val| val.peer_num.clone())
-            .collect();
-        for peer in peers_to_verify {
-            self.set_verified_peer(peer, (0, -1));
-        }
+    pub fn verify_reset(&mut self){
+        self.verification.reset(&self.config);
     }
 
     /// Get head hash and all peers to verify
@@ -588,10 +509,7 @@ impl Account {
     /// reset: If we should reset last peer verification statuses.
     /// Good to reset if we have a new head, but not if we are doing
     /// retires of the same head.
-    pub fn verify_init(&mut self, peer_num: PeerKey, reset: bool) -> (ShardHash, Vec<PeerKey>) {
-        if reset {
-            self.verification = Account::empty_verification();
-        }
+    pub fn verify_retry(&mut self, peer_num: PeerKey) -> (ShardHash, Vec<PeerKey>) {
         let head_hash = match self.current_file_tree_hash() {
             Some(x) => x,
             None => {
@@ -601,24 +519,13 @@ impl Account {
             }
         };
 
-        let peers_to_verify: Vec<PeerKey> = self
-            .config
-            .storage
-            .iter()
-            .filter(|val| val.peer_num != peer_num)
-            .map(|val| val.peer_num.clone())
-            .collect();
+        let mut peers_to_verify = self.config.peers();
+        peers_to_verify.retain(|p| *p != peer_num);
         let my_shards = self.get_shards(&peer_num);
         // Verify shards
         let self_verified = self.local_fs.verify_percent(head_hash.clone(), &my_shards);
-        self.set_verified_peer(peer_num, self_verified);
-        if reset {
-            for peer in peers_to_verify.clone() {
-                self.set_verified_peer(peer, (0, -1));
-            }
-        }
-        let (_, hash) = &mut self.verification;
-        *hash = head_hash.clone();
+        self.verification.set_verified_peer(peer_num, self_verified);
+        self.verification.set_head(head_hash.clone());
         (head_hash, peers_to_verify)
     }
 
@@ -630,8 +537,7 @@ impl Account {
             return true;
         }
         if let Some(local_head) = self.current_file_tree_hash() {
-            let (_verified_peers, hash) = &self.verification;
-            if *hash != local_head {
+            if self.verification.head() != local_head {
                 return false; // Verification doesn't match current head, or was never started
             }
             return true;
@@ -640,7 +546,6 @@ impl Account {
     }
 
     pub fn verify_stats(&self) -> VerifyOverallStatusTransfering {
-        use std::convert::TryFrom;
         let account = self.config.public_key.clone();
         let local_head = match self.current_file_tree_hash() {
             Some(x) => x,
@@ -648,72 +553,11 @@ impl Account {
                 return VerifyOverallStatusTransfering::insufficient_data(account);
             }
         };
-        let (verified_peers, hash) = &self.verification;
-        if *hash != local_head {
+        if self.verification.head() != local_head {
             // Verification doesn't match current head, or was never started
             return VerifyOverallStatusTransfering::insufficient_data(account);
         }
-
-        let (verified_chunks, total_chunks) = {
-            let mut verified_chunks = 0_i64;
-            let mut total_chunks = 0_i64;
-            let mut unknown_total = false;
-            for (v, t) in verified_peers.values() {
-                if *t < 0 {
-                    unknown_total = true;
-                }
-                verified_chunks += *v;
-                total_chunks += *t;
-            }
-            if unknown_total {
-                total_chunks = -1;
-            }
-            (verified_chunks, total_chunks)
-        };
-        let peer_stats: HashMap<PeerKey, i16> = {
-            let mut peer_stats = HashMap::new();
-            for (peer_key, (ver, tot)) in verified_peers.iter() {
-                if *tot <= 0 {
-                    peer_stats.insert(peer_key.clone(), -1);
-                    continue;
-                }
-                if let Ok(per) = i16::try_from(10_000 * ver / tot) {
-                    peer_stats.insert(peer_key.clone(), per);
-                } else {
-                    peer_stats.insert(peer_key.clone(), -1);
-                }
-            }
-            peer_stats
-        };
-        let shard_stats: Vec<i16> = {
-            let num_shards = self.config.storage[0].shards.len();
-            let mut shard_stats: Vec<i16> = vec![-1; num_shards];
-            for peer_shard_assignment in self.config.storage.iter() {
-                let peer_key = peer_shard_assignment.peer_num.clone();
-                let perc = match peer_stats.get(&peer_key) {
-                    Some(p) => p,
-                    None => continue,
-                };
-                for (idx, shall_store) in peer_shard_assignment.shards.iter().enumerate() {
-                    if !*shall_store {
-                        continue;
-                    }
-                    if shard_stats[idx] < *perc {
-                        shard_stats[idx] = *perc;
-                    }
-                }
-            }
-            shard_stats
-        };
-
-        let stats = VerifyOverallStatusTransfering {
-            account,
-            verified_chunks,
-            total_chunks,
-            peer_stats,
-            shard_stats,
-        };
-        return stats;
+        return self.verification.stats(account, &self.config);
     }
 
     /// Have all peers verified that they store all required shards of this account?
@@ -725,24 +569,10 @@ impl Account {
             Some(x) => x,
             _ => return (0, -1),
         };
-        let (verified_peers, hash) = &self.verification;
-        if *hash != local_head {
+        if self.verification.head() != local_head {
             return (0, -1); // Verification doesn't match current head, or was never started
         }
-        let mut total_verified_chunks = 0_i64;
-        let mut total_chunks = 0_i64;
-        let mut unknown_total = false;
-        for (v, t) in verified_peers.values() {
-            if *t < 0 {
-                unknown_total = true;
-            }
-            total_verified_chunks += *v;
-            total_chunks += *t;
-        }
-        if unknown_total {
-            total_chunks = -1;
-        }
-        (total_verified_chunks, total_chunks)
+        self.verification.verified_percent()
     }
 
     /// Get file tree hash pointed to by current head
@@ -845,36 +675,6 @@ impl Account {
     }
 }
 
-impl AccountConfig {
-    pub fn new() -> AccountConfig {
-        AccountConfig {
-            storage: Vec::new(),
-            public_key: String::new(),
-            nonce: 0,
-        }
-    }
-
-    pub fn save(&self, account_path: &Path) {
-        let config_path = Path::new(account_path).join("config.json");
-        let _ = crate::util::write_to_json(&self, &config_path);
-    }
-
-    /// Creates emtpy config if config files doesn't exist
-    pub fn load(account_path: &Path) -> AccountConfig {
-        let path = Path::new(account_path).join("config.json");
-        if !path.exists() {
-            info!("Couldn't find account config, using default");
-            return AccountConfig::new();
-        }
-        match crate::util::read_from_json(&path) {
-            Ok(c) => c,
-            Err(e) => {
-                error!("Couldn't load account config, using default\nError: {:?}", e);
-                AccountConfig::new()
-            }
-        }
-    }
-}
 
 #[cfg(test)]
 mod test {
