@@ -232,7 +232,7 @@ impl Peer {
                 Some(a) => a,
                 None => {
                     error!("[{}] Staging notification failed.", self.log_id());
-                    error!("Could not find addr.");
+                    error!("Could not find peer addr.");
                     continue;
                 }
             };

@@ -23,7 +23,9 @@ pub struct Account {
     master_key: Option<Arc<Crypto>>,
     account_path: PathBuf,
     verification: Verification,
+    /// Shards of the account that the local peer should store
     my_shards_cache: Vec<bool>,        // Cached because expensive to compute
+    /// Shards that can't transfer right now because of congestion
     congested_shards_cache: Vec<bool>, // Cached because expensive to compute
 }
 
@@ -398,6 +400,9 @@ impl Accounts {
         (-1, -1)
     }
 
+    /// Save shard index info in a cache
+    ///
+    /// Expensive to calculate
     pub fn update_shard_caches(&mut self, peer_num: &PeerKey, congested_peers: &HashSet<PeerKey>) {
         for (_account_id, account) in self.accounts.iter_mut() {
             account.update_shard_caches(peer_num, congested_peers);
@@ -537,11 +542,6 @@ impl Account {
 
     /// Has verification process been started
     pub fn verification_started(&self) -> bool {
-        if self.local_fs.is_staging() {
-            // Verification hasn't actually started because staging is not finished.
-            // When staging is finished the verification process will start automatically.
-            return true;
-        }
         if let Some(local_head) = self.current_file_tree_hash() {
             if self.verification.head() != local_head {
                 return false; // Verification doesn't match current head, or was never started
