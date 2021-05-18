@@ -1,6 +1,6 @@
 use crate::crypto::Crypto;
 use crate::local_fs::{LocalFS, RequestBy};
-use crate::payloads::{AccountUpdate, Download, Head, RequestChunk, Signed, VerifyOverallStatusTransfering};
+use crate::payloads::{SaveChunk, AccountUpdate, Download, Head, RequestChunk, Signed, VerifyOverallStatusTransfering};
 use crate::tune::NUM_SHARDS;
 use crate::util::{string_to_vec_bool, vec_bool_or, AccountKey, PeerKey, ShardHash};
 use log::{error, info, warn};
@@ -412,6 +412,12 @@ impl Accounts {
             }
         }
         false
+    }
+
+    pub fn save_chunk(&mut self, chunk: SaveChunk) {
+        if let Some(account) = &mut self.accounts.get_mut(&chunk.account) {
+            account.local_fs.save_chunk(chunk);
+        }
     }
 }
 

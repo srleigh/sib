@@ -146,6 +146,108 @@ impl Peer {
         }
     }
 
+    /// Run main event loop with Mio polling
+    ///
+    /// Much more responsive than without Mio because it will cycle any
+    /// time sockets have new events.
+    pub fn loop_mio_poll(&mut self) {
+        info!("[{}] Beginning main loop", self.log_id());
+        let mut poll = Poll::new().unwrap();
+        let mut events = Events::with_capacity(4);
+        self.net.register_events(&mut poll);
+        // This is a funny buffer.  It is oddly shared in various places.
+        // Main reason is because network interfaces read data into a buffer and
+        // Rust wont allow using an uninitilized buffer.  This means actually a lot
+        // of time can be spent initializing a buffer over and over again
+        // (seen in profiling).  This shared buffer is only initilized once to avoid that.
+        let mut packet_buffer = vec![0_u8; CHUNK_SIZE * 2];
+
+        loop {
+            // cycle again in 5ms even with no events
+            poll.poll(&mut events, Some(Duration::from_millis(5))).unwrap();
+            if self.cycle(packet_buffer.as_mut_slice()) == CycleEvent::Exit {
+                return;
+            }
+        }
+    }
+
+    /// Returns any actions that took place
+    ///
+    /// None if no actions took place and thread should probably sleep
+    // TODO return list of events since multiple can occur at once?
+    pub fn cycle(&mut self, packet_buffer: &mut [u8]) -> CycleEvent {
+        let mut cycle_event = CycleEvent::None;
+        trace!("[XXXX] tick {}", self.ticks); // log_id too slow to call in hot loop
+        self.ticks += 1;
+        let now = Instant::now(); // expensive call, so do once and share result throughout this cycle
+
+        if self.cycle_staging_finished(packet_buffer) {
+            cycle_event = CycleEvent::StagingFinished;
+        }
+        if self.net.cycle(&self.sync_path, &now, packet_buffer) {
+            // True when got new peer connection.  Send out new connection info to all peers.
+            self.next_forward_connection_time = now.clone();
+        }
+        self.cycle_process_payloads_in(packet_buffer, &now);
+        self.cycle_request_chunks(packet_buffer);
+        self.cycle_congestion(&now);
+        self.cycle_forward_connections(&now, packet_buffer);
+        self.cycle_reconnect(&now);
+        self.cycle_discovery(&now, packet_buffer);
+        self.cycle_dht(&now, packet_buffer);
+        self.cycle_keep_alive(&now, packet_buffer);
+        self.cycle_uptime_measure(&now, packet_buffer);
+        self.cycle_status(&now);
+        if self.accounts.cycle(&now) {
+            cycle_event = CycleEvent::DownloadFinished;
+        }
+        if self.term.cycle(&now) {
+            info!("[{}] Got user quit command from terminal.  Exiting.", self.log_id());
+            self.next_exit_time = Instant::now() + Duration::new(1, 0); // give 1 sec to shutdown
+        }
+        // Highest prio cycle event is exit, so keep last
+        if self.cycle_exit(&now) {
+            cycle_event = CycleEvent::Exit;
+        }
+        cycle_event
+    }
+
+    /// Poll localFs to see if staging has finished
+    ///
+    /// True when staging just finished.  Sends out verification
+    /// to all peers.
+    fn cycle_staging_finished(&mut self, packet_buffer: &mut [u8]) -> bool {
+        let peers_to_notify = match self.accounts.recv_staging_finished_head() {
+            Some(p) => p,
+            None => {
+                return false;
+            }
+        };
+        let (head, account_id, account_update, peers) = peers_to_notify;
+        for p in peers {
+            if p == self.peer_num {
+                continue; // don't notify self
+            }
+            let addr = match self.peer_ids.get_address(&p) {
+                Some(a) => a,
+                None => {
+                    error!("[{}] Staging notification failed.", self.log_id());
+                    error!("[{}] Could not find addr.");
+                    continue;
+                }
+            };
+            let payload = Payload::AccountUpdate(account_update.clone());
+            self.send(payload, addr, packet_buffer);
+            trace!("[{}] Sending new head to {}", self.log_id(), p[0..4].to_string());
+            let payload = Payload::Head(head.clone());
+            self.send(payload, addr, packet_buffer);
+        }
+        info!("[{}] Staging finished.  Notification sent to peers.", self.log_id());
+        self.verify_reset(&account_id);
+        self.verify_retry(account_id, packet_buffer);
+        true
+    }
+
     /// Forwards connections from this peer to all other connected peers
     ///
     /// This information is used for relaying.
@@ -241,72 +343,6 @@ impl Peer {
         }
     }
 
-    /// Run main event loop with Mio polling
-    ///
-    /// Much more responsive than without Mio because it will cycle any
-    /// time sockets have new events.
-    pub fn loop_mio_poll(&mut self) {
-        info!("[{}] Beginning main loop", self.log_id());
-        let mut poll = Poll::new().unwrap();
-        let mut events = Events::with_capacity(4);
-        self.net.register_events(&mut poll);
-        // This is a funny buffer.  It is oddly shared in various places.
-        // Main reason is because network interfaces read data into a buffer and
-        // Rust wont allow using an uninitilized buffer.  This means actually a lot
-        // of time can be spent initializing a buffer over and over again
-        // (seen in profiling).  This shared buffer is only initilized once to avoid that.
-        let mut packet_buffer = vec![0_u8; CHUNK_SIZE * 2];
-
-        loop {
-            // cycle again in 5ms even with no events
-            poll.poll(&mut events, Some(Duration::from_millis(5))).unwrap();
-            if self.cycle(packet_buffer.as_mut_slice()) == CycleEvent::Exit {
-                return;
-            }
-        }
-    }
-
-    /// Returns any actions that took place
-    ///
-    /// None if no actions took place and thread should probably sleep
-    // TODO return list of events since multiple can occur at once?
-    pub fn cycle(&mut self, packet_buffer: &mut [u8]) -> CycleEvent {
-        let mut cycle_event = CycleEvent::None;
-        trace!("[XXXX] tick {}", self.ticks); // log_id too slow to call in hot loop
-        self.ticks += 1;
-        let now = Instant::now(); // expensive call, so do once and share result throughout this cycle
-
-        if self.cycle_staging_finished(packet_buffer) {
-            cycle_event = CycleEvent::StagingFinished;
-        }
-        if self.net.cycle(&self.sync_path, &now, packet_buffer) {
-            // True when got new peer connection.  Send out new connection info to all peers.
-            self.next_forward_connection_time = now.clone();
-        }
-        self.cycle_process_payloads_in(packet_buffer, &now);
-        self.cycle_request_chunks(packet_buffer);
-        self.cycle_congestion(&now);
-        self.cycle_forward_connections(&now, packet_buffer);
-        self.cycle_reconnect(&now);
-        self.cycle_discovery(&now, packet_buffer);
-        self.cycle_dht(&now, packet_buffer);
-        self.cycle_keep_alive(&now, packet_buffer);
-        self.cycle_uptime_measure(&now, packet_buffer);
-        self.cycle_status(&now);
-        if self.accounts.cycle(&now) {
-            cycle_event = CycleEvent::DownloadFinished;
-        }
-        if self.term.cycle(&now) {
-            info!("[{}] Got user quit command from terminal.  Exiting.", self.log_id());
-            self.next_exit_time = Instant::now() + Duration::new(1, 0); // give 1 sec to shutdown
-        }
-        // Highest prio cycle event is exit, so keep last
-        if self.cycle_exit(&now) {
-            cycle_event = CycleEvent::Exit;
-        }
-        cycle_event
-    }
-
     /// Slowly reduce in flight packet counts periodically in case of lost packets
     ///
     /// Otherwise if too many packets get lots then we stop making requests
@@ -347,17 +383,6 @@ impl Peer {
             self.net.close_all();
         }
         false
-    }
-
-    /// Get list of peers with more than NUM_REQUESTS_CONGESTED outstanding chunk requests
-    fn get_congested_peers(&self) -> HashSet<PeerKey> {
-        let mut congested_peers = HashSet::new();
-        for (peer, num_requests) in self.in_flight_chunk_requests.iter() {
-            if *num_requests > crate::tune::NUM_REQUESTS_CONGESTED {
-                congested_peers.insert(peer.clone());
-            }
-        }
-        congested_peers
     }
 
     /// Request chunks for any shards we need
@@ -590,12 +615,7 @@ impl Peer {
             .entry(chunk.sender_peer_num.clone())
             .or_insert(1);
         *entry = entry.saturating_sub(1);
-        self.accounts
-            .accounts
-            .get_mut(&chunk.account)
-            .unwrap()
-            .local_fs
-            .save_chunk(chunk);
+        self.accounts.save_chunk(chunk);
     }
 
     /// Try to forward packet to next peer
@@ -606,10 +626,8 @@ impl Peer {
                 trace!("Payload type: {}", payload_to_str(&payload));
                 self.send(payload, addr, packet_buffer);
             } else {
-                error!(
-                    "[{}] Tried to relay packet, but could not find peer addr.  Ignoring packet.",
-                    self.log_id()
-                );
+                error!("[{}] Relaying packet failed.", self.log_id());
+                error!("Could not find peer addr.  Ignoring packet.");
             }
         } else {
             error!("[{}] Relay packet decoding error.  Ignoring packet.", self.log_id());
@@ -653,11 +671,8 @@ impl Peer {
         if let Some(peer_num) = maybe_peer_num {
             self.peer_connections.insert(peer_num, (10, connections.peer_nums));
         } else {
-            warn!(
-                "[{}] Tried to add relay connection but could not find relay peer by address {:?}",
-                self.log_id(),
-                addr
-            );
+            warn!("[{}] Adding relay connection failed.", self.log_id());
+            warn!("Could not find relay peer by address {:?}", addr);
         }
     }
 
@@ -711,10 +726,8 @@ impl Peer {
                 if let Some(addr) = self.peer_ids.get_address(&requester_peer_num) {
                     self.send(Payload::VerifyPeer(verify_response), addr, packet_buffer);
                 } else {
-                    error!(
-                        "[{}] Tried to send verification request, but could not find peer addr.  Ignoring packet.",
-                        self.log_id()
-                    );
+                    error!("[{}] Send verification request failed. Could not find peer addr", self.log_id());
+                    error!("Ignoring packet.");
                 }
             }
             VerifyPeer::Status(sender_peer_num, account_key, success) => {
@@ -817,43 +830,17 @@ impl Peer {
         }
     }
 
-    /// Poll localFs to see if staging has finished
-    ///
-    /// True when staging just finished.  Sends out verification
-    /// to all peers.
-    fn cycle_staging_finished(&mut self, packet_buffer: &mut [u8]) -> bool {
-        let peers_to_notify = match self.accounts.recv_staging_finished_head() {
-            Some(p) => p,
-            None => {
-                return false;
+    /// Get list of peers with more than NUM_REQUESTS_CONGESTED outstanding chunk requests
+    fn get_congested_peers(&self) -> HashSet<PeerKey> {
+        let mut congested_peers = HashSet::new();
+        for (peer, num_requests) in self.in_flight_chunk_requests.iter() {
+            if *num_requests > crate::tune::NUM_REQUESTS_CONGESTED {
+                congested_peers.insert(peer.clone());
             }
-        };
-        let (head, account_id, account_update, peers) = peers_to_notify;
-        for p in peers {
-            if p == self.peer_num {
-                continue; // don't notify self
-            }
-            let addr = match self.peer_ids.get_address(&p) {
-                Some(a) => a,
-                None => {
-                    error!(
-                        "[{}] Tried to send notification to peer but could not find addr.",
-                        self.log_id()
-                    );
-                    continue;
-                }
-            };
-            let payload = Payload::AccountUpdate(account_update.clone());
-            self.send(payload, addr, packet_buffer);
-            trace!("[{}] Sending new head to {}", self.log_id(), p[0..4].to_string());
-            let payload = Payload::Head(head.clone());
-            self.send(payload, addr, packet_buffer);
         }
-        info!("[{}] Staging finished.  Notification sent to peers.", self.log_id());
-        self.verify_reset(&account_id);
-        self.verify_retry(account_id, packet_buffer);
-        true
+        congested_peers
     }
+
 
     /// Begins the upload process
     ///

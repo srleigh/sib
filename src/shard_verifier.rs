@@ -57,24 +57,12 @@ impl Verification {
         (total_verified_chunks, total_chunks)
     }
 
+    /// Overall verificaiton stats for all chunks, peers, shards
     pub fn stats(&self, account: AccountKey, account_config: &AccountConfig) -> VerifyOverallStatusTransfering {
         use std::convert::TryFrom;
-        let (verified_chunks, total_chunks) = {
-            let mut verified_chunks = 0_i64;
-            let mut total_chunks = 0_i64;
-            let mut unknown_total = false;
-            for (v, t) in self.frac.values() {
-                if *t < 0 {
-                    unknown_total = true;
-                }
-                verified_chunks += *v;
-                total_chunks += *t;
-            }
-            if unknown_total {
-                total_chunks = -1;
-            }
-            (verified_chunks, total_chunks)
-        };
+        let (verified_chunks, total_chunks) = self.verified_percent();
+
+        // What percent has each peer verified
         let peer_stats: HashMap<PeerKey, i16> = {
             let mut peer_stats = HashMap::new();
             for (peer_key, (ver, tot)) in self.frac.iter() {
@@ -90,6 +78,8 @@ impl Verification {
             }
             peer_stats
         };
+
+        // What percent has each shard idx been verified
         let shard_stats: Vec<i16> = {
             let num_shards = account_config.storage[0].shards.len();
             let mut shard_stats: Vec<i16> = vec![-1; num_shards];
