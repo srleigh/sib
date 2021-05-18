@@ -214,8 +214,8 @@ impl Peer {
 
     /// Poll localFs to see if staging has finished
     ///
-    /// True when staging just finished.  Sends out verification
-    /// to all peers.
+    /// True when staging just finished.
+    /// Sends out verification to all peers.
     fn cycle_staging_finished(&mut self, packet_buffer: &mut [u8]) -> bool {
         let peers_to_notify = match self.accounts.recv_staging_finished_head() {
             Some(p) => p,
@@ -232,7 +232,7 @@ impl Peer {
                 Some(a) => a,
                 None => {
                     error!("[{}] Staging notification failed.", self.log_id());
-                    error!("[{}] Could not find addr.");
+                    error!("Could not find addr.");
                     continue;
                 }
             };
