@@ -28,6 +28,61 @@ pub struct Account {
     congested_shards_cache: Vec<bool>, // Cached because expensive to compute
 }
 
+struct Verification {
+    pub head: ShardHash,
+    pub frac: HashMap<PeerKey, (i64, i64)>,
+}
+
+impl Verification {
+    pub fn new() -> Verification {
+        Verification {
+            head: String::new(),
+            frac: HashMap::new(),
+        }
+    }
+
+    pub fn head(&self) -> ShardHash {
+        self.head.clone()
+    }
+
+    pub fn set_verified_peer(&mut self, peer_num: PeerKey, verified: (i64, i64)) {
+        self.frac.insert(peer_num, verified);
+    }
+
+    /// Have all peers verified that they store all required shards of this account?
+    ///
+    /// Returns a fraction of verified chunks to all chunks.
+    /// Returns -1 for all chunks if currently unknown how many chunks there are.
+    pub fn verified_percent(&self) -> (i64, i64) {
+        let mut total_verified_chunks = 0_i64;
+        let mut total_chunks = 0_i64;
+        let mut unknown_total = false;
+        for (v, t) in self.frac.values() {
+            if *t < 0 {
+                unknown_total = true;
+            }
+            total_verified_chunks += *v;
+            total_chunks += *t;
+        }
+        if unknown_total {
+            total_chunks = -1;
+        }
+        (total_verified_chunks, total_chunks)
+    }
+
+    pub fn reset(&mut self, account_config: &AccountConfig) {
+        *self = Verification::new();
+        let peers_to_verify: Vec<PeerKey> = account_config
+            .storage
+            .iter()
+            .map(|val| val.peer_num.clone())
+            .collect();
+        for peer in peers_to_verify {
+            self.set_verified_peer(peer, (0, -1));
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct AccountConfig {
     pub storage: Vec<PeerShardAssignment>,
@@ -512,6 +567,19 @@ impl Account {
 
     fn empty_verification() -> (HashMap<PeerKey, (i64, i64)>, ShardHash) {
         (HashMap::new(), String::new())
+    }
+
+    fn verify_reset(&mut self) {
+        self.verification = Account::empty_verification();
+        let peers_to_verify: Vec<PeerKey> = self
+            .config
+            .storage
+            .iter()
+            .map(|val| val.peer_num.clone())
+            .collect();
+        for peer in peers_to_verify {
+            self.set_verified_peer(peer, (0, -1));
+        }
     }
 
     /// Get head hash and all peers to verify

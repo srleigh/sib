@@ -756,10 +756,8 @@ impl Peer {
                 let request = VerifyPeer::Request(self.peer_num.clone(), account_key.clone(), head_hash.clone());
                 self.send(Payload::VerifyPeer(request), addr, packet_buffer);
             } else {
-                error!(
-                    "[{}] Tried to send verification init, but could not find peer addr.  Skipping packet.",
-                    self.log_id()
-                );
+                error!("[{}] Failed to send verification init", self.log_id());
+                error!("Could not find peer addr.  Skipping packet.");
                 success = false;
             }
         }
