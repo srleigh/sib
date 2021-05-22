@@ -7,6 +7,8 @@ pub struct Verification {
     head: ShardHash,
     /// PeerKey, (i64,i64):  Which percent each peer has verified (verified, total)
     frac: HashMap<PeerKey, (i64, i64)>,
+    staged_blobs: i64,
+    total_blobs: i64,
 }
 
 impl Verification {
@@ -14,14 +16,18 @@ impl Verification {
         Verification {
             head: String::new(),
             frac: HashMap::new(),
+            staged_blobs: -1,
+            total_blobs: -1,
         }
     }
 
-    pub fn reset(&mut self, account_config: &AccountConfig) {
+    pub fn reset(&mut self, account_config: &AccountConfig, staged_blobs: i64, total_blobs: i64) {
         *self = Verification::new();
         for peer in account_config.peers() {
             self.set_verified_peer(peer, (0, -1));
         }
+        self.staged_blobs = staged_blobs;
+        self.total_blobs = total_blobs;
     }
 
     pub fn head(&self) -> ShardHash {

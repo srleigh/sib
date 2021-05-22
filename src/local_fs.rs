@@ -11,6 +11,7 @@ use std::fs::read_dir;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
+use std::io::{Error, ErrorKind};
 
 /// Manage the local files for one account
 pub struct LocalFS {
@@ -18,7 +19,8 @@ pub struct LocalFS {
     download_state: DownloadState,
     pub account_path: PathBuf,
     // Receives notification from a possible staging thread if staging has finished
-    staging_receiver: Option<Receiver<Head>>,
+    // (i64, i64): (staged blobs, total_blobs)
+    staging_receiver: Option<Receiver<(Head, i64, i64)>>,
     // Returns true when finished checkout
     checkout_receiver: Option<Receiver<Head>>,
     // Cache Head so we don't have to parse json every time we need it
@@ -122,22 +124,25 @@ impl LocalFS {
     /// Get head if staging has finished
     ///
     /// Will only return head one time per staging
-    pub fn recv_staging_finished_head(&mut self) -> Option<Head> {
+    pub fn get_next_staging_head(&mut self) -> Option<(Head, i64, i64)> {
         let r = match &self.staging_receiver {
             Some(r) => r,
             None => {
                 return None;
             }
         };
-        let head = match r.try_recv() {
+        let (head, staged_blobs, total_blobs) = match r.try_recv() {
             Ok(h) => h,
             _ => {
                 return None;
             }
         };
-        self.staging_receiver = None;
+        if staged_blobs == total_blobs {
+            // all blobs done staging
+            self.staging_receiver = None;
+        }
         self.save_head(head.clone());
-        return Some(head);
+        return Some((head, staged_blobs, total_blobs));
     }
 
     /// Monitors download progress and does checkout when ready
@@ -601,10 +606,12 @@ impl LocalFS {
     pub fn load_head(&self) -> std::io::Result<Head> {
         if let Some(ref head) = self.head_cache {
             return Ok(head.clone());
-        } else {
-            let head: Head = crate::util::read_from_json(&self.head_path())?;
-            return Ok(head);
         }
+        if !self.head_path().exists(){
+            return Err(Error::new(ErrorKind::NotFound, "no head"));
+        }
+        let head: Head = crate::util::read_from_json(&self.head_path())?;
+        return Ok(head);
     }
 
     /// Returns the hash of file tree pointed to by current head
@@ -748,7 +755,7 @@ mod test {
         use std::{thread, time};
         local_fs.begin_staging(peer_num, key, 0_u64);
         loop {
-            if let Some(head) = local_fs.recv_staging_finished_head() {
+            if let Some((head, _, _)) = local_fs.get_next_staging_head() {
                 local_fs.save_head(head.clone());
                 return head;
             }

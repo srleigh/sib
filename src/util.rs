@@ -42,10 +42,7 @@ pub fn write_to_json<Obj: Serialize>(obj: &Obj, path: &Path) -> std::io::Result<
     let json_str = match serde_json::to_string_pretty(obj) {
         Ok(s) => s,
         Err(e) => {
-            let msg = format!(
-                "Could not encode object to json format.\nPath: {:?}.\nError: {:?}",
-                path, e
-            );
+            let msg = format!("Could not encode to json.\nPath: {:?}.\nError: {:?}", path, e);
             error!("{}", msg);
             return Err(Error::new(ErrorKind::InvalidInput, msg));
         }

@@ -217,7 +217,10 @@ impl Peer {
     /// True when staging just finished.
     /// Sends out verification to all peers.
     fn cycle_staging_finished(&mut self, packet_buffer: &mut [u8]) -> bool {
-        let peers_to_notify = match self.accounts.recv_staging_finished_head() {
+        if self.accounts.any_accounts_verifying() {
+            return false;
+        }
+        let peers_to_notify = match self.accounts.get_next_staging_head() {
             Some(p) => p,
             None => {
                 return false;
@@ -756,7 +759,7 @@ impl Peer {
 
     /// Reset verification to initial state
     ///
-    /// Means all previous verification status is removed
+    /// All previous verification status is removed
     fn verify_reset(&mut self, account_key: &String){
         self.accounts.verify_reset(account_key);
     }
@@ -787,7 +790,7 @@ impl Peer {
         success
     }
 
-    /// Have all peers returned successfull verification
+    /// Have all peers returned successful verification
     pub fn all_verified(&self, account_key: &str) -> bool {
         let stats = self.accounts.verify_stats(account_key);
         let ver = stats.verified_chunks;

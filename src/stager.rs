@@ -16,7 +16,7 @@ pub struct Stager {
     key: Arc<Crypto>,
     nonce: u64,
     last_file_tree: Option<FileTree>,
-    sender: SyncSender<Head>,
+    sender: SyncSender<(Head, i64, i64)>,
 }
 
 /// Collect data in independent staging packages so they can be staged in parallel
@@ -34,7 +34,7 @@ impl Stager {
         key: Arc<Crypto>,
         nonce: u64,
         last_file_tree: Option<FileTree>,
-        sender: SyncSender<Head>,
+        sender: SyncSender<(Head, i64, i64)>,
     ) -> Stager {
         Stager {
             shards,
@@ -85,7 +85,7 @@ impl Stager {
             nonce: self.nonce + 1,
         };
         self.shards.write_all(file_tree_hash, &file_tree_json.into(), 0);
-        self.sender.send(head).unwrap(); // TODO send head for incrementally updated file tree
+        self.sender.send((head, 1, 1)).unwrap(); // TODO send head for incrementally updated file tree
     }
 
     /// Remove paths that we don't need to stage because they were already staged in last version

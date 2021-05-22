@@ -233,9 +233,9 @@ impl Accounts {
     }
 
     /// If staging has just finished return the signed head, account and peers to notify
-    pub fn recv_staging_finished_head(&mut self) -> Option<(Head, AccountKey, AccountUpdate, Vec<PeerKey>)> {
+    pub fn get_next_staging_head(&mut self) -> Option<(Head, AccountKey, AccountUpdate, Vec<PeerKey>)> {
         for (account_id, account) in self.accounts.iter_mut() {
-            let mut head = match account.local_fs.recv_staging_finished_head() {
+            let (mut head, staged_blobs, total_blobs) = match account.local_fs.get_next_staging_head() {
                 Some(h) => h,
                 None => continue,
             };
@@ -255,6 +255,7 @@ impl Accounts {
                 let peer = shard_assignments.peer_num.clone();
                 peers.push(peer);
             }
+            account.set_verification_blobs(staged_blobs, total_blobs);
             return Some((head, account_id.clone(), account_update, peers));
         }
         None
@@ -360,6 +361,26 @@ impl Accounts {
         info!("[{}] Beginning staging", p_log);
         account.local_fs.begin_staging(peer_num, key, account.config.nonce);
         account.config.nonce += 2;
+        self.verify_reset(account_id);
+    }
+
+    /// Are any accounts currently in verification process?
+    pub fn any_accounts_verifying(&self) -> bool {
+        for (_account_id, account) in self.accounts.iter() {
+            let (ver, tot) = account.verified_percent();
+            if tot > 0 && ver == tot {
+                // Already fully verified
+                continue;
+            }
+            if tot > 0 && ver != tot {
+                // Only partially verified
+                return true;
+            }
+            if account.verification_started() {
+                return true;
+            }
+        }
+        false
     }
 
     pub fn verification_started(&self, account_key: &str) -> bool {
@@ -387,9 +408,9 @@ impl Accounts {
         (String::new(), Vec::new())
     }
 
-    pub fn verify_reset(&mut self, account_key: &str) {
+    pub fn verify_reset(&mut self, account_key: &str, staged_blobs: i64, total_blobs: i64) {
         if let Some(account) = &mut self.accounts.get_mut(account_key) {
-            account.verify_reset();
+            account.verify_reset(staged_blobs, total_blobs);
         }
     }
 
@@ -510,8 +531,8 @@ impl Account {
         self.verification.set_verified_peer(peer_num, verified);
     }
 
-    pub fn verify_reset(&mut self){
-        self.verification.reset(&self.config);
+    pub fn verify_reset(&mut self, staged_blobs: i64, total_blobs: i64){
+        self.verification.reset(&self.config, staged_blobs, total_blobs);
     }
 
     /// Get head hash and all peers to verify
