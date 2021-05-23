@@ -257,7 +257,10 @@ pub struct Head {
     pub account: String,
     pub file_tree_hash: ShardHash,
     pub file_tree_size: u64,
+    // Which peer uploaded this head initially
     pub uploading_peer: String,
+    // What percent 0f a full upload is this. Full upload is value 10000.
+    pub partial_centi_percent: u16,
     pub signature: Vec<u8>,
     pub nonce: u64,
 }
@@ -431,6 +434,7 @@ mod test {
         let file_tree_hash = String::from("456");
         let file_tree_size = 1;
         let uploading_peer = String::from("1");
+        let partial_centi_percent = 10_000;
         let signature = [1, 2, 3].to_vec();
         let nonce = 5_u64;
         let mut head = Head {
@@ -438,6 +442,7 @@ mod test {
             file_tree_hash,
             file_tree_size,
             uploading_peer,
+            partial_centi_percent,
             signature,
             nonce,
         };

@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use crate::shard_verifier::Verification;
+use crate::verification::Verification;
 use crate::account_config::{AccountConfig, PeerShardAssignment};
 
 pub struct Accounts {
@@ -235,7 +235,7 @@ impl Accounts {
     /// If staging has just finished return the signed head, account and peers to notify
     pub fn get_next_staging_head(&mut self) -> Option<(Head, AccountKey, AccountUpdate, Vec<PeerKey>)> {
         for (account_id, account) in self.accounts.iter_mut() {
-            let (mut head, staged_blobs, total_blobs) = match account.local_fs.get_next_staging_head() {
+            let mut head = match account.local_fs.get_next_staging_head() {
                 Some(h) => h,
                 None => continue,
             };
@@ -255,7 +255,6 @@ impl Accounts {
                 let peer = shard_assignments.peer_num.clone();
                 peers.push(peer);
             }
-            account.set_verification_blobs(staged_blobs, total_blobs);
             return Some((head, account_id.clone(), account_update, peers));
         }
         None
@@ -408,17 +407,10 @@ impl Accounts {
         (String::new(), Vec::new())
     }
 
-    pub fn verify_reset(&mut self, account_key: &str, staged_blobs: i64, total_blobs: i64) {
+    pub fn verify_reset(&mut self, account_key: &str) {
         if let Some(account) = &mut self.accounts.get_mut(account_key) {
-            account.verify_reset(staged_blobs, total_blobs);
+            account.verify_reset();
         }
-    }
-
-    pub fn verified_percent(&self, account_key: &str) -> (i64, i64) {
-        if let Some(account) = &self.accounts.get(account_key) {
-            return account.verified_percent();
-        }
-        (-1, -1)
     }
 
     /// Save shard index info in a cache
@@ -531,20 +523,19 @@ impl Account {
         self.verification.set_verified_peer(peer_num, verified);
     }
 
-    pub fn verify_reset(&mut self, staged_blobs: i64, total_blobs: i64){
-        self.verification.reset(&self.config, staged_blobs, total_blobs);
+    /// Reset last peer verification statuses
+    pub fn verify_reset(&mut self){
+        self.verification.reset(&self.config);
     }
 
     /// Get head hash and all peers to verify
     ///
     /// Also verifies local shards.
-    /// reset: If we should reset last peer verification statuses.
-    /// Good to reset if we have a new head, but not if we are doing
-    /// retires of the same head.
+    /// Starts from verification status from last attempt, unless verify_reset was called.
     pub fn verify_retry(&mut self, peer_num: PeerKey) -> (ShardHash, Vec<PeerKey>) {
-        let head_hash = match self.current_file_tree_hash() {
-            Some(x) => x,
-            None => {
+        let head = match self.local_fs.load_head() {
+            Ok(x) => x,
+            Err(_) => {
                 let p = peer_num[0..4].to_string();
                 warn!("[{}] Tried to send verification, but head file was not found", p);
                 return (String::new(), Vec::new());
@@ -555,16 +546,16 @@ impl Account {
         peers_to_verify.retain(|p| *p != peer_num);
         let my_shards = self.get_shards(&peer_num);
         // Verify shards
-        let self_verified = self.local_fs.verify_percent(head_hash.clone(), &my_shards);
+        let self_verified = self.local_fs.verify_percent(head.file_tree_hash.clone(), &my_shards);
         self.verification.set_verified_peer(peer_num, self_verified);
-        self.verification.set_head(head_hash.clone());
-        (head_hash, peers_to_verify)
+        self.verification.set_head(head.clone());
+        (head.file_tree_hash, peers_to_verify)
     }
 
     /// Has verification process been started
     pub fn verification_started(&self) -> bool {
-        if let Some(local_head) = self.current_file_tree_hash() {
-            if self.verification.head() != local_head {
+        if let Some(ft_hash) = self.current_file_tree_hash() {
+            if self.verification.file_tree_hash() != ft_hash {
                 return false; // Verification doesn't match current head, or was never started
             }
             return true;
@@ -574,13 +565,13 @@ impl Account {
 
     pub fn verify_stats(&self) -> VerifyOverallStatusTransfering {
         let account = self.config.public_key.clone();
-        let local_head = match self.current_file_tree_hash() {
+        let ft_hash = match self.current_file_tree_hash() {
             Some(x) => x,
             _ => {
                 return VerifyOverallStatusTransfering::insufficient_data(account);
             }
         };
-        if self.verification.head() != local_head {
+        if self.verification.file_tree_hash() != ft_hash {
             // Verification doesn't match current head, or was never started
             return VerifyOverallStatusTransfering::insufficient_data(account);
         }
@@ -592,11 +583,11 @@ impl Account {
     /// Returns a fraction of verified chunks to all chunks.
     /// Returns -1 for all chunks if currently unknown how many chunks there are.
     pub fn verified_percent(&self) -> (i64, i64) {
-        let local_head = match self.current_file_tree_hash() {
+        let ft_hash = match self.current_file_tree_hash() {
             Some(x) => x,
             _ => return (0, -1),
         };
-        if self.verification.head() != local_head {
+        if self.verification.file_tree_hash() != ft_hash {
             return (0, -1); // Verification doesn't match current head, or was never started
         }
         self.verification.verified_percent()

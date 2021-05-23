@@ -16,7 +16,7 @@ pub struct Stager {
     key: Arc<Crypto>,
     nonce: u64,
     last_file_tree: Option<FileTree>,
-    sender: SyncSender<(Head, i64, i64)>,
+    sender: SyncSender<Head>,
 }
 
 /// Collect data in independent staging packages so they can be staged in parallel
@@ -34,7 +34,7 @@ impl Stager {
         key: Arc<Crypto>,
         nonce: u64,
         last_file_tree: Option<FileTree>,
-        sender: SyncSender<(Head, i64, i64)>,
+        sender: SyncSender<Head>,
     ) -> Stager {
         Stager {
             shards,
@@ -68,24 +68,37 @@ impl Stager {
         let mut reused_blobs = self.remove_unchanged(&mut file_hashes, &mut sub_nonce);
         file_tree.blobs.append(&mut reused_blobs);
         let stage_packages = self.build_stage_packages(file_hashes, &mut sub_nonce);
-        let mut new_blobs = Stager::stage_packages(stage_packages, &self.shards, &self.key);
-        file_tree.blobs.append(&mut new_blobs);
+        let total_blobs = stage_packages.len() + file_tree.blobs.len();
+        if file_tree.blobs.len() != 0 {
+            self.send_update(&file_tree, total_blobs);
+        }
 
-        debug!("\nStaged file tree: \n{}", file_tree.encode());
-
+        for stage_package in stage_packages {
+            let stage_package: Vec<StagePackage> = vec![stage_package];
+            let mut new_blobs = Stager::stage_packages(stage_package, &self.shards, &self.key);
+            file_tree.blobs.append(&mut new_blobs);
+            self.send_update(&file_tree, total_blobs);
+        }
+    }
+    
+    /// Write intermediate file tree, make head and forward for sending to peers
+    fn send_update(&mut self, file_tree: &FileTree, total_blobs: usize) {
         // Write file tree to own shard
         let file_tree_json = file_tree.encode();
+        debug!("\nStaged file tree: \n{}", file_tree_json);
         let file_tree_hash = crate::util::hash_slice(&file_tree_json.as_bytes());
+        let partial_centi_percent = (10_000 * file_tree.blobs.len() / total_blobs) as u16;
         let head = Head {
             account: self.account(),
             file_tree_hash: file_tree_hash.clone(),
             file_tree_size: file_tree_json.len() as u64,
             uploading_peer: self.peer_num.clone(),
+            partial_centi_percent,
             signature: Vec::new(),
             nonce: self.nonce + 1,
         };
         self.shards.write_all(file_tree_hash, &file_tree_json.into(), 0);
-        self.sender.send((head, 1, 1)).unwrap(); // TODO send head for incrementally updated file tree
+        self.sender.send(head).unwrap();  // SyncSender waits here until receiver empties buffer
     }
 
     /// Remove paths that we don't need to stage because they were already staged in last version

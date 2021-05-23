@@ -1,41 +1,38 @@
-use crate::payloads::VerifyOverallStatusTransfering;
+use crate::payloads::{Head, VerifyOverallStatusTransfering};
 use crate::util::{AccountKey, PeerKey, ShardHash};
 use std::collections::HashMap;
 use crate::account_config::AccountConfig;
 
 pub struct Verification {
-    head: ShardHash,
+    head: Option<Head>,
     /// PeerKey, (i64,i64):  Which percent each peer has verified (verified, total)
     frac: HashMap<PeerKey, (i64, i64)>,
-    staged_blobs: i64,
-    total_blobs: i64,
 }
 
 impl Verification {
     pub fn new() -> Verification {
         Verification {
-            head: String::new(),
+            head: None,
             frac: HashMap::new(),
-            staged_blobs: -1,
-            total_blobs: -1,
         }
     }
 
-    pub fn reset(&mut self, account_config: &AccountConfig, staged_blobs: i64, total_blobs: i64) {
+    pub fn reset(&mut self, account_config: &AccountConfig) {
         *self = Verification::new();
         for peer in account_config.peers() {
             self.set_verified_peer(peer, (0, -1));
         }
-        self.staged_blobs = staged_blobs;
-        self.total_blobs = total_blobs;
     }
 
-    pub fn head(&self) -> ShardHash {
-        self.head.clone()
+    pub fn file_tree_hash(&self) -> ShardHash {
+        if let Some(ref h) = self.head {
+            return h.file_tree_hash.clone();
+        }
+        String::new()
     }
 
-    pub fn set_head(&mut self, head: ShardHash) {
-        self.head = head;
+    pub fn set_head(&mut self, head: Head) {
+        self.head = Some(head);
     }
 
     pub fn set_verified_peer(&mut self, peer_num: PeerKey, verified: (i64, i64)) {
@@ -65,8 +62,23 @@ impl Verification {
 
     /// Overall verificaiton stats for all chunks, peers, shards
     pub fn stats(&self, account: AccountKey, account_config: &AccountConfig) -> VerifyOverallStatusTransfering {
+        // TODO only total_chunks is scaled for a partial head.
+        // Should all other stats be scaled too?
         use std::convert::TryFrom;
-        let (verified_chunks, total_chunks) = self.verified_percent();
+        let (verified_chunks, mut total_chunks) = self.verified_percent();
+        let head_percent: i64;
+        if let Some(ref h) = self.head {
+            head_percent = h.partial_centi_percent as i64;
+        }
+        else {
+            head_percent = 10_000;
+        }
+        if head_percent == 0 {
+            total_chunks = 0;
+        }
+        else{
+            total_chunks = total_chunks * 10_000 / head_percent;
+        }
 
         // What percent has each peer verified
         let peer_stats: HashMap<PeerKey, i16> = {
