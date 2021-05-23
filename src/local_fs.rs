@@ -676,10 +676,21 @@ impl LocalFS {
         }
     }
 
+    /// Remove selected shards from given file tree
+    pub fn clean_one_file_tree(&mut self, file_tree_hash: &ShardHash, shards: &Vec<bool>) {
+        let tree_iter = self.make_file_tree_iter(&file_tree_hash);
+        for (shard_idx, shard_hash) in tree_iter {
+            if !shards[shard_idx as usize] {
+                self.shards.delete(&shard_hash);
+            }
+        }
+        self.shards.flush_all();
+    }
+
     /// Remove all shards not referenced by current file tree
     ///
     /// Also keep FileTree of current checkout
-    pub fn clean(&mut self, shards: &Vec<bool>) {
+    pub fn clean_all(&mut self, shards: &Vec<bool>) {
         let mut retain: HashSet<ShardHash> = HashSet::new();
 
         {

@@ -239,7 +239,7 @@ impl Peer {
         if self.accounts.any_accounts_verifying().is_some() {
             return false;
         }
-        let peers_to_notify = match self.accounts.get_next_staging_head() {
+        let peers_to_notify = match self.accounts.get_next_staging_head(&self.peer_num) {
             Some(p) => p,
             None => {
                 return false;

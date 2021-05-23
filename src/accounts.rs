@@ -233,8 +233,9 @@ impl Accounts {
     }
 
     /// If staging has just finished return the signed head, account and peers to notify
-    pub fn get_next_staging_head(&mut self) -> Option<(Head, AccountKey, AccountUpdate, Vec<PeerKey>)> {
+    pub fn get_next_staging_head(&mut self, peer_num: &str) -> Option<(Head, AccountKey, AccountUpdate, Vec<PeerKey>)> {
         for (account_id, account) in self.accounts.iter_mut() {
+            let last_file_tree = account.local_fs.current_file_tree_hash();
             let mut head = match account.local_fs.get_next_staging_head() {
                 Some(h) => h,
                 None => continue,
@@ -248,6 +249,10 @@ impl Accounts {
                     return None;
                 }
             };
+            if let Ok(last_file_tree) = last_file_tree {
+                let my_shards = account.get_shards(peer_num);
+                account.local_fs.clean_one_file_tree(&last_file_tree, &my_shards);
+            }
             account_update.sign(master_key);
             head.sign(master_key);
             let mut peers: Vec<PeerKey> = Vec::new();
@@ -314,7 +319,7 @@ impl Accounts {
     
     fn clean_shards(&mut self, account_id: &str, shard_ids: &Vec<bool>) {
         if let Some(ref mut account) = self.accounts.get_mut(account_id) {
-            account.local_fs.clean(shard_ids);
+            account.local_fs.clean_all(shard_ids);
         } else {
             // TODO this error is hit a lot, but is not really harmful
             warn!("Cleaning shards failed");
