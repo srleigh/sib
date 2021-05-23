@@ -356,6 +356,9 @@ impl LocalFS {
             if my_shards[shard_idx] && !peer_num.is_some() {
                 continue;
             }
+            if self.shards.all_chunks_received(&shard_hash) {
+                continue;
+            }
             let request_chunk = RequestChunk::new(String::from(account), String::from("-1"), shard_hash, 0);
             let request_by = match peer_num {
                 Some(p) => RequestBy::Peer(p.clone()),
@@ -680,7 +683,7 @@ impl LocalFS {
     pub fn clean_one_file_tree(&mut self, file_tree_hash: &ShardHash, shards: &Vec<bool>) {
         let tree_iter = self.make_file_tree_iter(&file_tree_hash);
         for (shard_idx, shard_hash) in tree_iter {
-            if !shards[shard_idx as usize] {
+            if shards[shard_idx as usize] {
                 self.shards.delete(&shard_hash);
             }
         }

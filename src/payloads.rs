@@ -324,8 +324,9 @@ pub enum VerifyPeer {
     /// Respond to a request whether local shards have been verified or not
     /// PeerKey:     Sender peer_num
     /// AccountKey:  Account to verify
+    /// ShardHash:   Head hash that was verified
     /// (i64, i64):  (Number of chunks verified, Total number of chunks)
-    Status(PeerKey, AccountKey, (i64, i64)),
+    Status(PeerKey, AccountKey, ShardHash, (i64, i64)),
 }
 
 /// Overall verification for all peers in an account

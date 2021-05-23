@@ -233,9 +233,8 @@ impl Accounts {
     }
 
     /// If staging has just finished return the signed head, account and peers to notify
-    pub fn get_next_staging_head(&mut self, peer_num: &str) -> Option<(Head, AccountKey, AccountUpdate, Vec<PeerKey>)> {
+    pub fn get_next_staging_head(&mut self) -> Option<(Head, AccountKey, AccountUpdate, Vec<PeerKey>)> {
         for (account_id, account) in self.accounts.iter_mut() {
-            let last_file_tree = account.local_fs.current_file_tree_hash();
             let mut head = match account.local_fs.get_next_staging_head() {
                 Some(h) => h,
                 None => continue,
@@ -249,10 +248,6 @@ impl Accounts {
                     return None;
                 }
             };
-            if let Ok(last_file_tree) = last_file_tree {
-                let my_shards = account.get_shards(peer_num);
-                account.local_fs.clean_one_file_tree(&last_file_tree, &my_shards);
-            }
             account_update.sign(master_key);
             head.sign(master_key);
             let mut peers: Vec<PeerKey> = Vec::new();
@@ -534,8 +529,16 @@ impl Account {
         )
     }
 
-    pub fn set_verified_peer(&mut self, peer_num: PeerKey, verified: (i64, i64)) {
-        self.verification.set_verified_peer(peer_num, verified);
+    /// Save the verification status of this peer
+    ///
+    /// If peer is fully verified then delete any local shards that peer already has.
+    pub fn peer_verification(&mut self, peer_num: PeerKey, file_tree_hash: &ShardHash, verified: (i64, i64)) {
+        let (ver, tot) = verified;
+        if tot > 0 && ver == tot {
+            let verified_shards = self.get_shards(&peer_num);
+            self.local_fs.clean_one_file_tree(file_tree_hash, &verified_shards);
+        }
+        self.verification.peer_verification(peer_num, verified);
     }
 
     /// Reset last peer verification statuses
@@ -562,7 +565,7 @@ impl Account {
         let my_shards = self.get_shards(&peer_num);
         // Verify shards
         let self_verified = self.local_fs.verify_percent(head.file_tree_hash.clone(), &my_shards);
-        self.verification.set_verified_peer(peer_num, self_verified);
+        self.verification.peer_verification(peer_num, self_verified);
         self.verification.set_head(head.clone());
         (head.file_tree_hash, peers_to_verify)
     }

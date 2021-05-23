@@ -20,7 +20,7 @@ impl Verification {
     pub fn reset(&mut self, account_config: &AccountConfig) {
         *self = Verification::new();
         for peer in account_config.peers() {
-            self.set_verified_peer(peer, (0, -1));
+            self.peer_verification(peer, (0, -1));
         }
     }
 
@@ -35,7 +35,7 @@ impl Verification {
         self.head = Some(head);
     }
 
-    pub fn set_verified_peer(&mut self, peer_num: PeerKey, verified: (i64, i64)) {
+    pub fn peer_verification(&mut self, peer_num: PeerKey, verified: (i64, i64)) {
         self.frac.insert(peer_num, verified);
     }
 

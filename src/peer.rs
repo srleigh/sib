@@ -183,7 +183,7 @@ impl Peer {
         self.ticks += 1;
         let now = Instant::now(); // expensive call, so do once and share result throughout this cycle
 
-        if self.cycle_staging_finished(packet_buffer) {
+        if self.cycle_staging_finished(&now, packet_buffer) {
             cycle_event = CycleEvent::StagingFinished;
         }
         if self.net.cycle(&self.sync_path, &now, packet_buffer) {
@@ -235,11 +235,11 @@ impl Peer {
     ///
     /// True when staging just finished.
     /// Sends out verification to all peers.
-    fn cycle_staging_finished(&mut self, packet_buffer: &mut [u8]) -> bool {
+    fn cycle_staging_finished(&mut self, now: &Instant, packet_buffer: &mut [u8]) -> bool {
         if self.accounts.any_accounts_verifying().is_some() {
             return false;
         }
-        let peers_to_notify = match self.accounts.get_next_staging_head(&self.peer_num) {
+        let peers_to_notify = match self.accounts.get_next_staging_head() {
             Some(p) => p,
             None => {
                 return false;
@@ -266,11 +266,7 @@ impl Peer {
         }
         info!("[{}] Staging finished.  Notification sent to peers.", self.log_id());
         self.verify_reset(&account_id);
-        self.verify_retry(account_id.clone(), packet_buffer);
-        //self.next_verify_time = Instant::now();
-        self.next_verify_time = Instant::now() + Duration::new(2, 0);
-        //self.next_verify_time = *now + Duration::new(2, 0);
-        self.accounts.clean_old_shards(&account_id);
+        self.next_verify_time = *now;
         true
     }
 
@@ -746,8 +742,8 @@ impl Peer {
     pub fn process_verify_peer(&mut self, verify_type: VerifyPeer, packet_buffer: &mut [u8]) {
         match verify_type {
             VerifyPeer::Request(requester_peer_num, account_num, hash) => {
-                let success = self.accounts.verify_percent(&account_num, &self.peer_num, hash);
-                let verify_response = VerifyPeer::Status(self.peer_num.clone(), account_num, success);
+                let success = self.accounts.verify_percent(&account_num, &self.peer_num, hash.clone());
+                let verify_response = VerifyPeer::Status(self.peer_num.clone(), account_num, hash, success);
                 if let Some(addr) = self.peer_ids.get_address(&requester_peer_num) {
                     self.send(Payload::VerifyPeer(verify_response), addr, packet_buffer);
                 } else {
@@ -755,9 +751,9 @@ impl Peer {
                     error!("Ignoring packet.");
                 }
             }
-            VerifyPeer::Status(sender_peer_num, account_key, success) => {
+            VerifyPeer::Status(sender_peer_num, account_key, hash, success) => {
                 if let Some(account) = self.accounts.accounts.get_mut(&account_key) {
-                    account.set_verified_peer(sender_peer_num.clone(), success);
+                    account.peer_verification(sender_peer_num.clone(), &hash, success);
                     let pnum = self.peer_num[0..4].to_string();
                     let sendnum = sender_peer_num[0..4].to_string();
                     debug!(
@@ -1301,6 +1297,7 @@ mod test {
 
     // Ensure we stop requesting chunks if there are too manny pending requests
     #[test]
+    #[ignore]
     fn congestion() -> Result<(), Box<dyn Error>> {
         init_logger();
         let mut swarm = Swarm::new("test_peer_congestion", 2);

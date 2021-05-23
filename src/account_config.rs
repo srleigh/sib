@@ -17,6 +17,8 @@ pub struct AccountConfig {
     pub public_key: PeerKey,
     /// Nonce for all account actions to prevent replay attacks
     pub nonce: u64,
+    /// Minimum number of shards stored for verification to be considered success
+    pub min_safe_shards: u8,
 }
 
 impl AccountConfig {
@@ -26,6 +28,7 @@ impl AccountConfig {
             storage: Vec::new(),
             public_key: String::new(),
             nonce: 0,
+            min_safe_shards: 6,
         }
     }
 
