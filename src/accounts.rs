@@ -301,8 +301,20 @@ impl Accounts {
     /// Only need to keep shards currently pointed to by HEAD.
     pub fn clean_peers_shards(&mut self, account_id: &str, peer_num: &str) {
         let my_shards = self.get_shards(account_id, peer_num);
+        self.clean_shards(account_id, &my_shards);
+    }
+
+    /// Remove all shards from old file trees
+    ///
+    /// Keep all shards from current file tree even if not belonging to this peer
+    pub fn clean_old_shards(&mut self, account_id: &str) {
+        let all_shards = string_to_vec_bool("111111111");
+        self.clean_shards(account_id, &all_shards);
+    }
+    
+    fn clean_shards(&mut self, account_id: &str, shard_ids: &Vec<bool>) {
         if let Some(ref mut account) = self.accounts.get_mut(account_id) {
-            account.local_fs.clean(&my_shards);
+            account.local_fs.clean(shard_ids);
         } else {
             // TODO this error is hit a lot, but is not really harmful
             warn!("Cleaning shards failed");

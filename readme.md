@@ -1,15 +1,12 @@
 ## Scratch
-How to minimize HD space usage during upload?  Currently peer must first shard all files which can be 2x current size of sync folder.
-1. Shard one file, then upload small FileTree, repeat for each file.  Finally upload one final FileTree and clean?
-1. ???
 
 ## Basic User Startup Guide
 #### First Setup Config
 1. Add bkt exe to path (not necessary, but convenient)
 1. Make new folder to use as sync folder
 1. Add new account `$ bkt --account --pwd {yourAccountPassword}`
-1. Start sib server: `$ bkt --server -n {yourPeerPassword}`
-1. Close sib server to save default config: `$ bkt --exit` 
+1. Start server: `$ bkt --server -n {yourPeerPassword}`
+1. Close server to save default config: `$ bkt --exit` 
 1. To accept new account add the corresponding empty fold in .sib folder
 1. To add new peers to existing account add them to .sib/${accountKey}/config.json
 1. After config modifications are complete start bkt server again
@@ -93,9 +90,6 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 
 ## Todo
 #### A
-- [ ] staging should not use more than 1GB if no shards are saved on local peer.
-      [x] Save info in head if only partial update
-      [ ] when/how to incrementally clean?
 - [ ] staging progress bar
 - [ ] setup real relay peer on holtzner vps? 
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
@@ -151,6 +145,9 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] staging should not use more than 1GB if no shards are saved on local peer.
+      [x] Save info in head if only partial update
+      [x] when/how to incrementally clean?
 #### v0.1.5
 - [x] move head file to account folder
 - [x] on clean don't delete fileTree/blobs related to current checkout
