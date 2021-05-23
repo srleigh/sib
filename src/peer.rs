@@ -684,17 +684,16 @@ impl Peer {
     pub fn process_verify_overall(&mut self, verify_type: VerifyOverall, addr: SocketAddr, packet_buffer: &mut [u8]) {
         match verify_type {
             VerifyOverall::Init(account_key) => {
+                self.verify_reset(&account_key);
                 let a_str = account_key[0..4].to_string();
                 if self.accounts.is_staging(&account_key) {
                     info!("[{}] Got verification init while staging for account {}", self.log_id(), a_str);
                     info!("Verification will begin once staging is done.");
+                    return;
                 } 
-                self.verify_reset(&account_key);
                 if self.verify_retry(account_key.clone(), packet_buffer) {
                     info!("[{}] Verification process started for account {}", self.log_id(), a_str);
                 } else {
-                    warn!("[{}] Verification process failed to start.", self.log_id());
-                    warn!("Account {}", a_str);
                     let status = VerifyOverall::StatusFailed(account_key.clone());
                     self.send(Payload::VerifyOverall(status), addr, packet_buffer);
                 }
