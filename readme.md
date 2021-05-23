@@ -90,6 +90,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 
 ## Todo
 #### A
+- [ ] if partial head is 70% verified then send the next head
 - [ ] staging progress bar
 - [ ] setup real relay peer on holtzner vps? 
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)

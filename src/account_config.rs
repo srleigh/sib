@@ -1,15 +1,10 @@
 use crate::util::PeerKey;
-use log::{error, info};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-/// Which peer shall store which shards
-#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
-pub struct PeerShardAssignment {
-    pub peer_num: PeerKey,
-    pub shards: Vec<bool>,
-}
-
+/// Configuration information for one account
+///
+/// Information will be shared will all peers who store shards for this account.
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct AccountConfig {
     pub storage: Vec<PeerShardAssignment>,
@@ -17,8 +12,15 @@ pub struct AccountConfig {
     pub public_key: PeerKey,
     /// Nonce for all account actions to prevent replay attacks
     pub nonce: u64,
-    /// Minimum number of shards stored for verification to be considered success
-    pub min_safe_shards: u8,
+}
+
+/// Which peer shall store which shards
+///
+/// Several peers may store the same shards
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub struct PeerShardAssignment {
+    pub peer_num: PeerKey,
+    pub shards: Vec<bool>,
 }
 
 impl AccountConfig {
@@ -28,7 +30,6 @@ impl AccountConfig {
             storage: Vec::new(),
             public_key: String::new(),
             nonce: 0,
-            min_safe_shards: 6,
         }
     }
 
@@ -40,6 +41,7 @@ impl AccountConfig {
 
     /// Creates emtpy config if config files doesn't exist
     pub fn load(account_path: &Path) -> AccountConfig {
+        use log::{error, info};
         let path = Path::new(account_path).join("config.json");
         if !path.exists() {
             info!("Couldn't find account config, using default");
