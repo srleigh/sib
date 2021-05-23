@@ -259,7 +259,7 @@ impl TestBase {
         let p = Path::new(&self.test_path).join(&fname);
         write_random_file(p, 10.0);
         self.cli_helper.upload(self.port, "hunter2").unwrap();
-        self.cli_helper.verify(self.port, "hunter2", 20).unwrap();
+        self.cli_helper.verify(self.port, "hunter2", 30).unwrap();
         let download_success = self.cli_helper.download(self.port + 1, "hunter2", 10).unwrap();
         assert!(download_success, "up_down download not success");
         let p1 = Path::new(&self.test_path).join("sync0");

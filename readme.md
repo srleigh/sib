@@ -93,7 +93,9 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 
 ## Todo
 #### A
-- [ ] staging should not use more than 1GB if no shards are saved on local peer.  Save info in head if only partial update
+- [ ] staging should not use more than 1GB if no shards are saved on local peer.
+      [x] Save info in head if only partial update
+      [ ] when/how to incrementally clean?
 - [ ] staging progress bar
 - [ ] setup real relay peer on holtzner vps? 
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)

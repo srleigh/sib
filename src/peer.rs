@@ -248,7 +248,6 @@ impl Peer {
         info!("[{}] Staging finished.  Notification sent to peers.", self.log_id());
         self.verify_reset(&account_id);
         self.verify_retry(account_id.clone(), packet_buffer);
-        self.clean_all(account_id, packet_buffer);
         true
     }
 

@@ -305,10 +305,8 @@ impl Accounts {
             account.local_fs.clean(&my_shards);
         } else {
             // TODO this error is hit a lot, but is not really harmful
-            warn!(
-                "Tried to clean shards but could not find account.\n Account: {}",
-                account_id
-            );
+            warn!("Cleaning shards failed");
+            warn!("Could not find account.\n Account: {}", account_id);
         }
     }
 
