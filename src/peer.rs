@@ -266,7 +266,8 @@ impl Peer {
         }
         info!("[{}] Staging finished.  Notification sent to peers.", self.log_id());
         self.verify_reset(&account_id);
-        self.next_verify_time = *now;
+        self.verify_retry(account_id, packet_buffer);
+        self.next_verify_time = *now + Duration::new(2, 0);
         true
     }
 
@@ -537,6 +538,7 @@ impl Peer {
                 }
                 Payload::Head(head) => {
                     info!("[{}] New head received.  Downloading new shards.", self.log_id());
+                    info!("[{}] Head: {}", self.log_id(), head.file_tree_hash[0..8].to_string());
                     self.accounts.new_head(head);
                 }
                 Payload::Upload(upload) => {
