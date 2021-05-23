@@ -43,6 +43,7 @@ pub struct Peer {
     next_exit_time: Instant,               // Next time to stop cycling and exit
     next_congestion_time: Instant,         // Next time to reduce congestion packet counts
     next_dht_update_time: Instant,         // Next time to update DHT
+    next_verify_time: Instant,             // Next time to request verification while uploading
     // All peers and all of their active connections (to other peers).  Used for relaying.
     // Key:           Peer we can contact
     // i32:           Timeout.  When reaches 0 we should consider data to be expired.
@@ -79,6 +80,7 @@ impl Peer {
             next_exit_time: Instant::now() + Duration::new(60 * 60 * 24 * 365 * 100, 0), // exit in 100 years
             next_congestion_time: Instant::now() + Duration::new(6, 0),
             next_dht_update_time: Instant::now() + Duration::new(3, 0),
+            next_verify_time: Instant::now() + Duration::new(60 * 60 * 24 * 365 * 100, 0),
             peer_connections: HashMap::new(),
             in_flight_chunk_requests: HashMap::new(),
             term: NonBlockingTerm::new(),
@@ -189,6 +191,7 @@ impl Peer {
             self.next_forward_connection_time = now.clone();
         }
         self.cycle_process_payloads_in(packet_buffer, &now);
+        self.cycle_upload_verify(&now, packet_buffer);
         self.cycle_request_chunks(packet_buffer);
         self.cycle_congestion(&now);
         self.cycle_forward_connections(&now, packet_buffer);
@@ -212,12 +215,28 @@ impl Peer {
         cycle_event
     }
 
+    fn cycle_upload_verify(&mut self, now: &Instant, packet_buffer: &mut [u8]) {
+        if self.next_verify_time > *now {
+            return;
+        }
+        debug!("[{}] Cycle upload verify", self.log_id());
+        self.next_verify_time = *now + Duration::new(2, 0);
+        let account_id = match self.accounts.any_accounts_verifying() {
+            Some(a) => a,
+            None => {
+                self.next_verify_time = Instant::now() + Duration::new(60 * 60 * 24 * 365 * 100, 0);  // 100 years
+                return ;
+            }
+        };
+        self.verify_retry(account_id, packet_buffer);
+    }
+
     /// Poll localFs to see if staging has finished
     ///
     /// True when staging just finished.
     /// Sends out verification to all peers.
     fn cycle_staging_finished(&mut self, packet_buffer: &mut [u8]) -> bool {
-        if self.accounts.any_accounts_verifying() {
+        if self.accounts.any_accounts_verifying().is_some() {
             return false;
         }
         let peers_to_notify = match self.accounts.get_next_staging_head() {
@@ -248,6 +267,9 @@ impl Peer {
         info!("[{}] Staging finished.  Notification sent to peers.", self.log_id());
         self.verify_reset(&account_id);
         self.verify_retry(account_id.clone(), packet_buffer);
+        //self.next_verify_time = Instant::now();
+        self.next_verify_time = Instant::now() + Duration::new(2, 0);
+        //self.next_verify_time = *now + Duration::new(2, 0);
         self.accounts.clean_old_shards(&account_id);
         true
     }
