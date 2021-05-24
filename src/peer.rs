@@ -727,16 +727,6 @@ impl Peer {
                     // If we are staging then verification retries will be done automatically.
                     self.verify_retry(account_key, packet_buffer);
                 }
-                //    payload = VerifyOverall::StatusStaging(account_key.clone());
-                //} else if self.accounts.verification_started(&account_key) {
-                //    let stats = self.accounts.verify_stats(&account_key);
-                //    payload = VerifyOverall::StatusTransfering(stats);
-                //    // Send verify requests to peers.  New verification status info will be
-                //    // available next StatusRequest from CLI.
-                //    self.verify_retry(account_key.clone(), packet_buffer);
-                //} else {
-                //    payload = VerifyOverall::StatusNotStarted(account_key.clone());
-                //}
                 // TODO never send fail?
             }
             _ => {

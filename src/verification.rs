@@ -87,7 +87,7 @@ impl Verification {
     /// All status are scaled by head.partial_centi_percent.
     pub fn stats(&self, account: AccountKey, account_config: &AccountConfig) -> VerifyOverallStatusTransfering {
         use std::convert::TryFrom;
-        let (verified_chunks, mut total_chunks) = self.verified_percent();
+        let (mut verified_chunks, mut total_chunks) = self.verified_percent();
         let head_percent: i64;
         if let Some(ref h) = self.head {
             head_percent = h.partial_centi_percent as i64;
@@ -105,7 +105,11 @@ impl Verification {
             };
             return stats;
         }
-        total_chunks = total_chunks * (10_000 / head_percent);
+        total_chunks = total_chunks * 10_000 / head_percent;
+        if verified_chunks == total_chunks && head_percent != 10_000 && verified_chunks > 0{
+            // Make sure rounding/precision issues never cause false 100% complete status
+            verified_chunks -= 1;
+        }
 
         // What percent has each peer verified
         let peer_stats: HashMap<PeerKey, i16> = {
