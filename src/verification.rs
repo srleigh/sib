@@ -83,7 +83,7 @@ impl Verification {
             };
             return stats;
         }
-        total_chunks = total_chunks * 10_000 / head_percent;
+        total_chunks = total_chunks * (10_000 / head_percent);
 
         // What percent has each peer verified
         let peer_stats: HashMap<PeerKey, i16> = {
@@ -93,7 +93,7 @@ impl Verification {
                     peer_stats.insert(peer_key.clone(), -1);
                     continue;
                 }
-                if let Ok(per) = i16::try_from(10_000 * 10_000 / head_percent * ver / tot) {
+                if let Ok(per) = i16::try_from(10_000 * (ver / tot) * (head_percent / 10_000)) {
                     peer_stats.insert(peer_key.clone(), per);
                 } else {
                     peer_stats.insert(peer_key.clone(), -1);
