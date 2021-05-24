@@ -91,6 +91,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 ## Todo
 #### A
 - [ ] staging progress bar
+      [ ] When verifier gets new head from same account it should update all peer verification
 - [ ] setup real relay peer on holtzner vps? 
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
 

@@ -3,7 +3,6 @@ use crate::util::{AccountKey, PeerKey, ShardHash};
 use std::collections::HashMap;
 use crate::account_config::AccountConfig;
 
-#[derive(Debug)]
 pub struct Verification {
     head: Option<Head>,
     /// PeerKey, (i64,i64):  Which percent each peer has verified (verified, total)
@@ -32,7 +31,20 @@ impl Verification {
         String::new()
     }
 
-    pub fn set_head(&mut self, head: Head) {
+    fn scale_verification(&mut self, old_percent: u16, new_percent: u16) {
+        if old_percent == 0 || new_percent == 0 {
+            return;
+        }
+        for (_, (_, ref mut tot)) in self.frac.iter_mut() {
+            *tot = *tot * new_percent as i64 / old_percent as i64;
+        }
+    }
+
+    pub fn new_head(&mut self, head: Head) {
+        if let Some(ref old_head) = self.head {
+            let old_partial: u16 = old_head.partial_centi_percent;
+            self.scale_verification(old_partial, head.partial_centi_percent);
+        }
         self.head = Some(head);
     }
 
@@ -179,7 +191,7 @@ mod test {
         assert_eq!((ver, tot),(0, -1));
 
         head.partial_centi_percent = 10_000;
-        v.set_head(head.clone());
+        v.new_head(head.clone());
         v.peer_verification(p0.clone(), (0,100));
         v.peer_verification(p1.clone(), (0,100));
         let (ver, tot) = v.verified_percent();
@@ -191,7 +203,7 @@ mod test {
         assert_eq!((ver, tot),(100, 200));
 
         head.partial_centi_percent = 5_000;
-        v.set_head(head.clone());
+        v.new_head(head.clone());
         v.peer_verification(p0.clone(), (50,100));
         v.peer_verification(p1.clone(), (50,100));
         let (ver, tot) = v.verified_percent();
@@ -215,7 +227,7 @@ mod test {
         assert_eq!((ver, tot),(0, -1));
 
         head.partial_centi_percent = 10_000;
-        v.set_head(head.clone());
+        v.new_head(head.clone());
         v.peer_verification(p0.clone(), (50,100));
         v.peer_verification(p1.clone(), (50,100));
         let stats = v.stats(String::new(), &config);
@@ -224,7 +236,7 @@ mod test {
         assert_eq!(*stats.peer_stats.get(&p0).unwrap(), 5_000);
 
         head.partial_centi_percent = 5_000; // 50%
-        v.set_head(head.clone());
+        v.new_head(head.clone());
         v.peer_verification(p0.clone(), (50,100));
         v.peer_verification(p1.clone(), (50,100));
         let stats = v.stats(String::new(), &config);
@@ -233,7 +245,7 @@ mod test {
         assert_eq!(*stats.peer_stats.get(&p0).unwrap(), 2_500);
 
         head.partial_centi_percent = 5_000;
-        v.set_head(head.clone());
+        v.new_head(head.clone());
 
         Ok(())
     }

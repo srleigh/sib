@@ -539,7 +539,7 @@ impl Account {
         // Verify shards
         let self_verified = self.local_fs.verify_percent(head.file_tree_hash.clone(), &my_shards);
         self.verification.peer_verification(peer_num, self_verified);
-        self.verification.set_head(head.clone());
+        self.verification.new_head(head.clone());
         (head.file_tree_hash, peers_to_verify)
     }
 
