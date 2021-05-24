@@ -90,12 +90,11 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 
 ## Todo
 #### A
-- [ ] staging progress bar
-      [ ] When verifier gets new head from same account it should update all peer verification
 - [ ] setup real relay peer on holtzner vps? 
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
 
 #### B
+- [ ] When uploading a peer may report a verification of (?, -1) because it doesn't know how many total chunks because it recently got a new partial head.  That makes overall calculation show as ???.  Can it be better?
 - [ ] stage in parallel (always num-cpu-threads StagePackages at once?, or maybe always 500MB)
 - [ ] if partial head is 60% verified then send the next head
 - [ ] Fix test peer::test::congestion.  It is sporadically hanging
@@ -149,6 +148,8 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] staging progress bar
+      [x] When verifier gets new head from same account it should update all peer verification
 - [x] staging should not use more than 1GB if no shards are saved on local peer.
       [x] Save info in head if only partial update
       [x] when/how to incrementally clean?

@@ -16,6 +16,12 @@ pub const NUM_REQUESTS_CONGESTED: u32 = 500;
 
 pub const MAX_UDP_QUEUE_LENGTH: usize = 32;
 
+/// Mimimum amount of new data we should use for a partial head
+/// Used while staging.  Smaller value can reduce then extra HD space
+/// needed for an upload.  Larger value means fewer partial heads
+/// need to be transfered to reduce latency issues.
+pub const MIN_PARTIAL_HEAD_SIZE: u64 = 1024 * 1024 * 128;
+
 /// --- Encoding ---
 
 /// Number of data shards for RS Encoding

@@ -67,15 +67,31 @@ impl Stager {
         let mut file_hashes = hash_size_all_files(&sync_path);
         let mut reused_blobs = self.remove_unchanged(&mut file_hashes, &mut sub_nonce);
         file_tree.blobs.append(&mut reused_blobs);
-        let stage_packages = self.build_stage_packages(file_hashes, &mut sub_nonce);
+        let mut stage_packages = self.build_stage_packages(file_hashes, &mut sub_nonce);
         let total_blobs = stage_packages.len() + file_tree.blobs.len();
         if file_tree.blobs.len() != 0 {
             self.send_update(&file_tree, total_blobs);
         }
 
-        for stage_package in stage_packages {
-            let stage_package: Vec<StagePackage> = vec![stage_package];
-            let mut new_blobs = Stager::stage_packages(stage_package, &self.shards, &self.key);
+        while stage_packages.len() != 0 {
+            let mut stage_package_set: Vec<StagePackage> = Vec::new();
+            let mut stage_set_size = 0;
+            loop {
+                if let Some(sp) = stage_packages.pop(){
+                    for file_size_paths in sp.size_paths.iter() {
+                        stage_set_size += file_size_paths.size;
+                    }
+                    stage_package_set.push(sp);
+                }
+                else {
+                    break;
+                }
+                if stage_set_size > crate::tune::MIN_PARTIAL_HEAD_SIZE{
+                    break;
+                }
+            }
+
+            let mut new_blobs = Stager::stage_packages(stage_package_set, &self.shards, &self.key);
             file_tree.blobs.append(&mut new_blobs);
             self.send_update(&file_tree, total_blobs);
         }
