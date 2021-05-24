@@ -61,9 +61,9 @@ impl Verification {
     }
 
     /// Overall verificaiton stats for all chunks, peers, shards
+    ///
+    /// All status are scaled by head.partial_centi_percent.
     pub fn stats(&self, account: AccountKey, account_config: &AccountConfig) -> VerifyOverallStatusTransfering {
-        // TODO only total_chunks is scaled for a partial head.
-        // Should all other stats be scaled too?
         use std::convert::TryFrom;
         let (verified_chunks, mut total_chunks) = self.verified_percent();
         let head_percent: i64;
@@ -74,11 +74,16 @@ impl Verification {
             head_percent = 10_000;
         }
         if head_percent == 0 {
-            total_chunks = 0;
+            let stats = VerifyOverallStatusTransfering {
+                account,
+                verified_chunks,
+                total_chunks: -1,
+                peer_stats: HashMap::new(),
+                shard_stats: Vec::new(),
+            };
+            return stats;
         }
-        else{
-            total_chunks = total_chunks * 10_000 / head_percent;
-        }
+        total_chunks = total_chunks * 10_000 / head_percent;
 
         // What percent has each peer verified
         let peer_stats: HashMap<PeerKey, i16> = {
@@ -88,7 +93,7 @@ impl Verification {
                     peer_stats.insert(peer_key.clone(), -1);
                     continue;
                 }
-                if let Ok(per) = i16::try_from(10_000 * ver / tot) {
+                if let Ok(per) = i16::try_from(10_000 / head_percent * ver / tot) {
                     peer_stats.insert(peer_key.clone(), per);
                 } else {
                     peer_stats.insert(peer_key.clone(), -1);

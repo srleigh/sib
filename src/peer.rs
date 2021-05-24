@@ -265,7 +265,7 @@ impl Peer {
             self.send(payload, addr, packet_buffer);
         }
         info!("[{}] Staging finished.  Notification sent to peers.", self.log_id());
-        self.verify_reset(&account_id);
+        //self.verify_reset(&account_id);
         self.verify_retry(account_id, packet_buffer);
         self.next_verify_time = *now + Duration::new(2, 0);
         true
@@ -877,6 +877,7 @@ impl Peer {
         }
         info!("[{}] Got upload command.  Beginning staging.", self.log_id());
         self.accounts.begin_staging(&upload.account, self.peer_num.clone());
+        self.verify_reset(&upload.account);
     }
 
     pub fn process_download(&mut self, download: Download, addr: SocketAddr, packet_buffer: &mut [u8]) {

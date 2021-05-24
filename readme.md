@@ -90,12 +90,13 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 
 ## Todo
 #### A
-- [ ] if partial head is 70% verified then send the next head
 - [ ] staging progress bar
 - [ ] setup real relay peer on holtzner vps? 
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
 
 #### B
+- [ ] stage in parallel (always num-cpu-threads StagePackages at once?, or maybe always 500MB)
+- [ ] if partial head is 60% verified then send the next head
 - [ ] Fix test peer::test::congestion.  It is sporadically hanging
 - [ ] Fix benchmarks, they are going way to fast now, something must be caching
 - [ ] Can stage/checkout multiple accounts at once.  This is not right
@@ -114,6 +115,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
       - [ ] auto-switch peers if low uptime
 
 #### C
+- [ ] split large files into small blobs
 - [ ] cli searches for local peers if no ip/port provided
       - [ ] save found peers somewhere so next time is fast
 - [ ] make threaded socket class.  That will be about 45% speedup for transfers based on profiling
