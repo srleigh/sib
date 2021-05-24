@@ -3,6 +3,7 @@ use crate::util::{AccountKey, PeerKey, ShardHash};
 use std::collections::HashMap;
 use crate::account_config::AccountConfig;
 
+#[derive(Debug)]
 pub struct Verification {
     head: Option<Head>,
     /// PeerKey, (i64,i64):  Which percent each peer has verified (verified, total)
@@ -93,7 +94,7 @@ impl Verification {
                     peer_stats.insert(peer_key.clone(), -1);
                     continue;
                 }
-                if let Ok(per) = i16::try_from(10_000 * (ver / tot) * (head_percent / 10_000)) {
+                if let Ok(per) = i16::try_from(10_000 * ver / tot * head_percent / 10_000) {
                     peer_stats.insert(peer_key.clone(), per);
                 } else {
                     peer_stats.insert(peer_key.clone(), -1);
@@ -132,6 +133,109 @@ impl Verification {
             shard_stats,
         };
         return stats;
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::util::*;
+    use std::error::Error;
+    use std::result::Result;
+    use crate::crypto::*;
+    use crate::payloads::*;
+
+    fn empty_head() -> Head {
+        let account = String::new();
+        let file_tree_hash = String::new();
+        let file_tree_size = 0;
+        let uploading_peer = String::new();
+        let partial_centi_percent = 0;
+        let signature = [1, 2, 3].to_vec();
+        let nonce = 0_u64;
+        Head {
+            account,
+            file_tree_hash,
+            file_tree_size,
+            uploading_peer,
+            partial_centi_percent,
+            signature,
+            nonce,
+        }
+    }
+    
+    #[test]
+    fn verification_percent() -> Result<(), Box<dyn Error>> {
+        init_logger();
+
+        let mut head = empty_head();
+        let p0 = Crypto::new("0").pub_hex();
+        let p1 = Crypto::new("1").pub_hex();
+        let config = AccountConfig::test_config(2);
+        let mut v = Verification::new();
+
+        v.reset(&config);
+        let (ver, tot) = v.verified_percent();
+        assert_eq!((ver, tot),(0, -1));
+
+        head.partial_centi_percent = 10_000;
+        v.set_head(head.clone());
+        v.peer_verification(p0.clone(), (0,100));
+        v.peer_verification(p1.clone(), (0,100));
+        let (ver, tot) = v.verified_percent();
+        assert_eq!((ver, tot),(0, 200));
+
+        v.peer_verification(p0.clone(), (50,100));
+        v.peer_verification(p1.clone(), (50,100));
+        let (ver, tot) = v.verified_percent();
+        assert_eq!((ver, tot),(100, 200));
+
+        head.partial_centi_percent = 5_000;
+        v.set_head(head.clone());
+        v.peer_verification(p0.clone(), (50,100));
+        v.peer_verification(p1.clone(), (50,100));
+        let (ver, tot) = v.verified_percent();
+        assert_eq!((ver, tot),(100, 200));  // not dependent on head
+
+        Ok(())
+    }
+
+    #[test]
+    fn verification_stats() -> Result<(), Box<dyn Error>> {
+        init_logger();
+
+        let mut head = empty_head();
+        let p0 = Crypto::new("0").pub_hex();
+        let p1 = Crypto::new("1").pub_hex();
+        let config = AccountConfig::test_config(2);
+        let mut v = Verification::new();
+
+        v.reset(&config);
+        let (ver, tot) = v.verified_percent();
+        assert_eq!((ver, tot),(0, -1));
+
+        head.partial_centi_percent = 10_000;
+        v.set_head(head.clone());
+        v.peer_verification(p0.clone(), (50,100));
+        v.peer_verification(p1.clone(), (50,100));
+        let stats = v.stats(String::new(), &config);
+        assert_eq!(stats.verified_chunks, 100);
+        assert_eq!(stats.total_chunks, 200);
+        assert_eq!(*stats.peer_stats.get(&p0).unwrap(), 5_000);
+
+        head.partial_centi_percent = 5_000; // 50%
+        v.set_head(head.clone());
+        v.peer_verification(p0.clone(), (50,100));
+        v.peer_verification(p1.clone(), (50,100));
+        let stats = v.stats(String::new(), &config);
+        assert_eq!(stats.verified_chunks, 100);
+        assert_eq!(stats.total_chunks, 400);
+        assert_eq!(*stats.peer_stats.get(&p0).unwrap(), 2_500);
+
+        head.partial_centi_percent = 5_000;
+        v.set_head(head.clone());
+
+        Ok(())
     }
 }
 

@@ -258,15 +258,6 @@ impl Cli {
         };
     }
 
-    fn is_staging_payload(p: &Payload) -> bool {
-//        if let Payload::VerifyOverall(p) = p {
-//            if let VerifyOverall::StatusStaging(_) = p {
-//                return true;
-//            }
-//        }
-        false
-    }
-
     /// Ok on success, Err if failed or timed out
     pub fn verify(&mut self, timeout_sec: u32, detail: VerifyInfo) -> Result<(), Box<dyn Error>> {
         let start_time = Instant::now();
@@ -274,12 +265,10 @@ impl Cli {
         self.send(Payload::VerifyOverall(VerifyOverall::Init(key.clone())))?;
         info!("Sent verify command");
         let mut last_report_secs = 0; // last time message was printed
-        let mut last_payload = Payload::None; // last payload received
         loop {
             debug!("Sending request for verification status");
             self.send(Payload::VerifyOverall(VerifyOverall::StatusRequest(key.clone())))?;
             let payload = self.wait_for_payload("verify")?;
-            let is_new_info = payload != last_payload;
 
             if let Payload::VerifyOverall(verify) = payload.clone() {
                 match verify {
@@ -290,21 +279,11 @@ impl Cli {
                             info!("Verification success.  Total time: {:?}s", total_time.as_secs());
                             return Ok(());
                         }
-                        if Cli::is_staging_payload(&last_payload) {
-                            let staging_time = Instant::now() - start_time;
-                            info!("Staging finished in {:?}s", staging_time.as_secs());
-                        }
-                        if last_report_secs > 5 || Cli::is_staging_payload(&last_payload) {
+                        if last_report_secs > 5 {
                             Cli::print_stats(&detail, &stat);
                             last_report_secs = 0;
                         }
                     }
-                    //VerifyOverall::StatusStaging(_) => {
-                    //    if is_new_info || last_report_secs > 5 {
-                    //        info!("Staging...");
-                    //        last_report_secs = 0;
-                    //    }
-                    //}
                     VerifyOverall::StatusNotStarted(_) => {
                         error!("Not Started");
                         Err("Not Started")?
@@ -321,7 +300,6 @@ impl Cli {
                 warn!("Unexpected payload: {:?}", payload);
             }
             last_report_secs += 1;
-            last_payload = payload;
             thread::sleep(Duration::from_secs(1));
             if Instant::now() > (start_time + Duration::from_secs(timeout_sec as u64)) {
                 warn!("Verification timeout");

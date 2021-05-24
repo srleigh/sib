@@ -1,6 +1,8 @@
 use crate::util::PeerKey;
+use crate::crypto::Crypto;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
+use crate::util::string_to_vec_bool;
 
 /// Configuration information for one account
 ///
@@ -31,6 +33,42 @@ impl AccountConfig {
             public_key: String::new(),
             nonce: 0,
         }
+    }
+
+    /// Generate a test config with given number of peers
+    pub fn test_config(num_peers: u8) -> AccountConfig {
+        let mut config = AccountConfig::new();
+        let mut p_adder = |peer_num: &str, shards: &str| {
+            let peer_num = Crypto::new(peer_num).pub_hex();
+            let ps = PeerShardAssignment {
+                peer_num,
+                shards: string_to_vec_bool(shards),
+            };
+            config.storage.push(ps);
+        };
+
+        if num_peers == 1 {
+            p_adder("0", "11111111");
+        } else if num_peers == 2 {
+            p_adder("0", "00001111");
+            p_adder("1", "11110000");
+        } else if num_peers == 3 {
+            p_adder("0", "11000000");
+            p_adder("1", "00110000");
+            p_adder("2", "00001111");
+        } else if num_peers == 8 {
+            p_adder("0", "10000000");
+            p_adder("1", "01000000");
+            p_adder("2", "00100000");
+            p_adder("3", "00010000");
+            p_adder("4", "00001000");
+            p_adder("5", "00000100");
+            p_adder("6", "00000110");
+            p_adder("7", "00000011");
+        } else {
+            panic!("Unknown number of default peers");
+        }
+        config
     }
 
     /// Save to json

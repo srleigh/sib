@@ -36,37 +36,10 @@ impl Accounts {
         let master_key = Crypto::new(&String::from("hunter2"));
         let account_num = master_key.pub_hex();
         let account_path = Path::new(sync_path).join(".sib").join(account_num.clone());
-        let _ = std::fs::create_dir_all(&account_path);
-        let mut p_adder = |peer_num: &str, shards: &str| {
-            let p_id = Crypto::new(peer_num).pub_hex();
-            accounts.add_peer(&account_path, account_num.clone(), p_id, shards);
-        };
-        if num_peers == 1 {
-            p_adder("0", "11111111");
-        } else if num_peers == 2 {
-            p_adder("0", "00001111");
-            p_adder("1", "11110000");
-        } else if num_peers == 3 {
-            p_adder("0", "11000000");
-            p_adder("1", "00110000");
-            p_adder("2", "00001111");
-        } else if num_peers == 8 {
-            p_adder("0", "10000000");
-            p_adder("1", "01000000");
-            p_adder("2", "00100000");
-            p_adder("3", "00010000");
-            p_adder("4", "00001000");
-            p_adder("5", "00000100");
-            p_adder("6", "00000110");
-            p_adder("7", "00000011");
-        } else {
-            panic!("Unknown number of default peers");
-        }
-        accounts
-            .accounts
-            .get_mut(&account_num)
-            .unwrap()
-            .set_master_key("hunter2");
+        accounts.add_account(&account_path);
+        let ref mut account = accounts.accounts.get_mut(&account_num).unwrap();
+        account.set_config(AccountConfig::test_config(num_peers));
+        account.set_master_key("hunter2");
         accounts
     }
 
