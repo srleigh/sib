@@ -265,7 +265,6 @@ impl Peer {
             self.send(payload, addr, packet_buffer);
         }
         info!("[{}] Staging finished.  Notification sent to peers.", self.log_id());
-        //self.verify_reset(&account_id);
         self.verify_retry(account_id, packet_buffer);
         self.next_verify_time = *now + Duration::new(2, 0);
         true
@@ -719,8 +718,15 @@ impl Peer {
                 }
             }
             VerifyOverall::StatusRequest(account_key) => {
-                let payload;
-                //if self.accounts.is_staging(&account_key) {
+                let stats = self.accounts.verify_stats(&account_key);
+                let payload = VerifyOverall::StatusTransfering(stats);
+                self.send(Payload::VerifyOverall(payload), addr, packet_buffer);
+                if !self.accounts.is_staging(&account_key) {
+                    // Send verify requests to peers.  New verification status info will be
+                    // available next StatusRequest from CLI.
+                    // If we are staging then verification retries will be done automatically.
+                    self.verify_retry(account_key, packet_buffer);
+                }
                 //    payload = VerifyOverall::StatusStaging(account_key.clone());
                 //} else if self.accounts.verification_started(&account_key) {
                 //    let stats = self.accounts.verify_stats(&account_key);
@@ -732,12 +738,6 @@ impl Peer {
                 //    payload = VerifyOverall::StatusNotStarted(account_key.clone());
                 //}
                 // TODO never send fail?
-                let stats = self.accounts.verify_stats(&account_key);
-                payload = VerifyOverall::StatusTransfering(stats);
-                // Send verify requests to peers.  New verification status info will be
-                // available next StatusRequest from CLI.
-                self.verify_retry(account_key, packet_buffer);
-                self.send(Payload::VerifyOverall(payload), addr, packet_buffer);
             }
             _ => {
                 warn!("[{}] Got Verify payload that a peer can't handle.", self.log_id());

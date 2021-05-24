@@ -511,7 +511,7 @@ impl Account {
             let verified_shards = self.get_shards(&peer_num);
             self.local_fs.clean_one_file_tree(file_tree_hash, &verified_shards);
         }
-        self.verification.peer_verification(peer_num, verified);
+        self.verification.peer_verification(file_tree_hash, peer_num, verified);
     }
 
     /// Reset last peer verification statuses
@@ -533,13 +533,13 @@ impl Account {
             }
         };
 
+        self.verification.new_head(head.clone());
+        // Verify shards
+        let my_shards = self.get_shards(&peer_num);
+        let self_verified = self.local_fs.verify_percent(head.file_tree_hash.clone(), &my_shards);
+        self.verification.peer_verification(&head.file_tree_hash, peer_num.clone(), self_verified);
         let mut peers_to_verify = self.config.peers();
         peers_to_verify.retain(|p| *p != peer_num);
-        let my_shards = self.get_shards(&peer_num);
-        // Verify shards
-        let self_verified = self.local_fs.verify_percent(head.file_tree_hash.clone(), &my_shards);
-        self.verification.peer_verification(peer_num, self_verified);
-        self.verification.new_head(head.clone());
         (head.file_tree_hash, peers_to_verify)
     }
 

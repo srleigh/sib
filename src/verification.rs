@@ -20,7 +20,7 @@ impl Verification {
     pub fn reset(&mut self, account_config: &AccountConfig) {
         *self = Verification::new();
         for peer in account_config.peers() {
-            self.peer_verification(peer, (0, -1));
+            self.frac.insert(peer, (0,-1));
         }
     }
 
@@ -48,7 +48,16 @@ impl Verification {
         self.head = Some(head);
     }
 
-    pub fn peer_verification(&mut self, peer_num: PeerKey, verified: (i64, i64)) {
+    /// Only accept new verification info if hash matches current head
+    pub fn peer_verification(&mut self, file_tree_hash: &ShardHash, peer_num: PeerKey, verified: (i64, i64)) {
+        if let Some(ref head) = self.head {
+            if head.file_tree_hash != *file_tree_hash {
+                return;
+            }
+        }
+        else {
+            return;
+        }
         self.frac.insert(peer_num, verified);
     }
 
@@ -159,7 +168,7 @@ mod test {
 
     fn empty_head() -> Head {
         let account = String::new();
-        let file_tree_hash = String::new();
+        let file_tree_hash = String::from("ft_hash");
         let file_tree_size = 0;
         let uploading_peer = String::new();
         let partial_centi_percent = 0;
@@ -192,20 +201,20 @@ mod test {
 
         head.partial_centi_percent = 10_000;
         v.new_head(head.clone());
-        v.peer_verification(p0.clone(), (0,100));
-        v.peer_verification(p1.clone(), (0,100));
+        v.peer_verification(&String::from("ft_hash"), p0.clone(), (0,100));
+        v.peer_verification(&String::from("ft_hash"), p1.clone(), (0,100));
         let (ver, tot) = v.verified_percent();
         assert_eq!((ver, tot),(0, 200));
 
-        v.peer_verification(p0.clone(), (50,100));
-        v.peer_verification(p1.clone(), (50,100));
+        v.peer_verification(&String::from("ft_hash"), p0.clone(), (50,100));
+        v.peer_verification(&String::from("ft_hash"), p1.clone(), (50,100));
         let (ver, tot) = v.verified_percent();
         assert_eq!((ver, tot),(100, 200));
 
         head.partial_centi_percent = 5_000;
         v.new_head(head.clone());
-        v.peer_verification(p0.clone(), (50,100));
-        v.peer_verification(p1.clone(), (50,100));
+        v.peer_verification(&String::from("ft_hash"), p0.clone(), (50,100));
+        v.peer_verification(&String::from("ft_hash"), p1.clone(), (50,100));
         let (ver, tot) = v.verified_percent();
         assert_eq!((ver, tot),(100, 200));  // not dependent on head
 
@@ -213,7 +222,7 @@ mod test {
     }
 
     #[test]
-    fn verification_stats() -> Result<(), Box<dyn Error>> {
+    fn verification_stats_scaled_by_partial_head() -> Result<(), Box<dyn Error>> {
         init_logger();
 
         let mut head = empty_head();
@@ -226,19 +235,21 @@ mod test {
         let (ver, tot) = v.verified_percent();
         assert_eq!((ver, tot),(0, -1));
 
+        // Head is 100%, so stats are not scaled
         head.partial_centi_percent = 10_000;
         v.new_head(head.clone());
-        v.peer_verification(p0.clone(), (50,100));
-        v.peer_verification(p1.clone(), (50,100));
+        v.peer_verification(&String::from("ft_hash"), p0.clone(), (50,100));
+        v.peer_verification(&String::from("ft_hash"), p1.clone(), (50,100));
         let stats = v.stats(String::new(), &config);
         assert_eq!(stats.verified_chunks, 100);
         assert_eq!(stats.total_chunks, 200);
         assert_eq!(*stats.peer_stats.get(&p0).unwrap(), 5_000);
 
-        head.partial_centi_percent = 5_000; // 50%
+        // Head is 50% so stats are half
+        head.partial_centi_percent = 5_000;
         v.new_head(head.clone());
-        v.peer_verification(p0.clone(), (50,100));
-        v.peer_verification(p1.clone(), (50,100));
+        v.peer_verification(&String::from("ft_hash"), p0.clone(), (50,100));
+        v.peer_verification(&String::from("ft_hash"), p1.clone(), (50,100));
         let stats = v.stats(String::new(), &config);
         assert_eq!(stats.verified_chunks, 100);
         assert_eq!(stats.total_chunks, 400);
