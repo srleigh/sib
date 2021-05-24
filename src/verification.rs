@@ -93,7 +93,7 @@ impl Verification {
                     peer_stats.insert(peer_key.clone(), -1);
                     continue;
                 }
-                if let Ok(per) = i16::try_from(10_000 / head_percent * ver / tot) {
+                if let Ok(per) = i16::try_from(10_000 * 10_000 / head_percent * ver / tot) {
                     peer_stats.insert(peer_key.clone(), per);
                 } else {
                     peer_stats.insert(peer_key.clone(), -1);
