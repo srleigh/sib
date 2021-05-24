@@ -259,11 +259,11 @@ impl Cli {
     }
 
     fn is_staging_payload(p: &Payload) -> bool {
-        if let Payload::VerifyOverall(p) = p {
-            if let VerifyOverall::StatusStaging(_) = p {
-                return true;
-            }
-        }
+//        if let Payload::VerifyOverall(p) = p {
+//            if let VerifyOverall::StatusStaging(_) = p {
+//                return true;
+//            }
+//        }
         false
     }
 
@@ -299,12 +299,12 @@ impl Cli {
                             last_report_secs = 0;
                         }
                     }
-                    VerifyOverall::StatusStaging(_) => {
-                        if is_new_info || last_report_secs > 5 {
-                            info!("Staging...");
-                            last_report_secs = 0;
-                        }
-                    }
+                    //VerifyOverall::StatusStaging(_) => {
+                    //    if is_new_info || last_report_secs > 5 {
+                    //        info!("Staging...");
+                    //        last_report_secs = 0;
+                    //    }
+                    //}
                     VerifyOverall::StatusNotStarted(_) => {
                         error!("Not Started");
                         Err("Not Started")?

@@ -340,7 +340,6 @@ pub enum VerifyOverall {
     /// Sent back to CLI if verification is still in progress
     /// (i64, i64):  (Number of chunks verified, Total number of chunks)
     StatusTransfering(VerifyOverallStatusTransfering),
-    StatusStaging(AccountKey),
     StatusFailed(AccountKey),
     StatusNotStarted(AccountKey),
 }
