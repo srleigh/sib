@@ -94,13 +94,18 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
 
 #### B
+- [ ] Fix nonces, they broken
+- [ ] Download is not efficient
+      [ ] Downloads all shards, even though only half are needed (even if self already has half!)
+      [ ] Does not reuse shards that may be stored from last download
+      [ ] Somehow checkout is slow with lot of files even through everything is downloaded and sync folder is almost up to date already.  Eg. Just run download twice in a row.  It still takes long time for second attempt.
 - [ ] When uploading a peer may report a verification of (?, -1) because it doesn't know how many total chunks because it recently got a new partial head.  That makes overall calculation show as ???.  Can it be better?
 - [ ] stage in parallel (always num-cpu-threads StagePackages at once?, or maybe always 500MB)
 - [ ] if partial head is 60% verified then send the next head
 - [ ] Fix test peer::test::congestion.  It is sporadically hanging
 - [ ] Fix benchmarks, they are going way to fast now, something must be caching
 - [ ] Can stage/checkout multiple accounts at once.  This is not right
-- [ ] release as source available
+- [ ] release as source available (Business Source License or same as SQLite?)
 - [ ] verify outputs redundancy calculation to cli
       - [ ] give user estimation on likelihood of total file loss
 - [ ] robustness tests.  Upload/download/clean/verify/exit/restart/latency many many times.  Also lot of files.
@@ -115,6 +120,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
       - [ ] auto-switch peers if low uptime
 
 #### C
+- [ ] Handle "out of disk space" errors, instead of panicing.  Currently workaround is to free up space and restart server.  Corrupt shards will be detected and removed.
 - [ ] split large files into small blobs
 - [ ] cli searches for local peers if no ip/port provided
       - [ ] save found peers somewhere so next time is fast
@@ -124,21 +130,20 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] can select how many parity/data shards for each account
 - [ ] broadcast channel safer
 - [ ] Quic protocol encryption
-- [ ] Checkout should only remove files that file tree says to remove instead of all files
 - [ ] automatic download
 - [ ] gui
 - [ ] update program automatically
 - [ ] write log to circular file
 - [ ] ipv6
 - [ ] test on mac/pi?
-- [ ] Create documentation in HTML with diagrams (in Mermaid?)
+- [ ] Create documentation in HTML with diagrams (in Mermaid, or Draw.io?)
 - [ ] Partial folder sync
 - [ ] configurable upload/download bandwidth limits
 - [ ] Handle multiple uploads and downloads (non-concurrent)
 - [ ] Handle two peers both uploading changes
 - [ ] Add chaos monkey for testing
 - [ ] Over 128 peers (>8 bit RS codes)
-- [ ] Watch for file changes
+- [ ] Watch for file changes (eg. inotify)
 - [ ] Version control.  Each file tree points to the previous
 - [ ] Diff file changes to save space
 - [ ] Code coverage
@@ -148,6 +153,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] Checkout should only remove files that file tree says to remove instead of all files
 - [x] staging progress bar
       [x] When verifier gets new head from same account it should update all peer verification
 - [x] staging should not use more than 1GB if no shards are saved on local peer.
