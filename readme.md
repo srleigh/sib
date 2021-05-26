@@ -96,7 +96,6 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 #### B
 - [ ] Fix nonces, they broken
 - [ ] Download is not efficient
-      [ ] Downloads all shards, even though only half are needed (even if self already has half!)
       [ ] Does not reuse shards that may be stored from last download
       [ ] Somehow checkout is slow with lot of files even through everything is downloaded and sync folder is almost up to date already.  Eg. Just run download twice in a row.  It still takes long time for second attempt.
 - [ ] Fix test peer::test::congestion.  It is sporadically hanging
@@ -151,6 +150,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] Downloads all shards, even though only half are needed (even if self already has half!)
 - [x] stage in parallel (always num-cpu-threads StagePackages at once?, or maybe always 500MB)
 - [x] if partial head is 60% verified then send the next head
 - [x] Checkout should only remove files that file tree says to remove instead of all files

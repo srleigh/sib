@@ -168,6 +168,9 @@ impl LocalFS {
             return false;
         }
         info!("Download finished");
+        if let DownloadState::ShardsChunksAll((ref chunk_iters, _)) = self.download_state {
+            self.download_state = DownloadState::Checkout(chunk_iters[0].shard_iter.clone());
+        }
         self.begin_checkout(key);
         false
     }
@@ -409,15 +412,8 @@ impl LocalFS {
                     chunk_iter.next_shard();
                     continue;
                 }
-                // TODO is this check needed?  Can't I just check if I have this chunk?
                 if !my_shards[shard_idx] && peer_num.is_some() {
                     // We are uploading and I don't need to save this shard, so don't request it
-                    chunk_iter.next_shard();
-                    continue;
-                }
-                // TODO is this check needed?  Can't I just check if I have this chunk?
-                if my_shards[shard_idx] && !peer_num.is_some() {
-                    // We are downloading and I should already have this shard, so don't request it
                     chunk_iter.next_shard();
                     continue;
                 }
