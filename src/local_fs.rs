@@ -19,7 +19,6 @@ pub struct LocalFS {
     download_state: DownloadState,
     pub account_path: PathBuf,
     // Receives notification from a possible staging thread if staging has finished
-    // (i64, i64): (staged blobs, total_blobs)
     staging_receiver: Option<Receiver<Head>>,
     // Returns true when finished checkout
     checkout_receiver: Option<Receiver<Head>>,
@@ -39,7 +38,6 @@ enum DownloadState {
     ShardsChunk0((FileTreeShardIter, Option<PeerKey>)),
     // Hash of file tree, possible peer_num to download from, current chunk num to get
     ShardsChunksAll((Vec<FileTreeChunkIter>, Option<PeerKey>)), // TODO make array instead of vec?
-    Checkout(FileTreeShardIter),
     Done,
 }
 
@@ -155,7 +153,6 @@ impl LocalFS {
         }
 
         let _try_checkout = match self.download_state {
-            DownloadState::Checkout(_) => true,
             DownloadState::ShardsChunksAll(_) => true,
             _ => return false,
         };
@@ -168,9 +165,6 @@ impl LocalFS {
             return false;
         }
         info!("Download finished");
-        if let DownloadState::ShardsChunksAll((ref chunk_iters, _)) = self.download_state {
-            self.download_state = DownloadState::Checkout(chunk_iters[0].shard_iter.clone());
-        }
         self.begin_checkout(key);
         false
     }
@@ -454,8 +448,7 @@ impl LocalFS {
             self.download_state = DownloadState::Done;
         } else {
             // We are downloading files because of a download request.  All shards recieved,
-            // not we need to checkout.
-            self.download_state = DownloadState::Checkout(chunk_iters[0].shard_iter.clone());
+            // now we wait for checkout.
         }
         None
     }
@@ -533,7 +526,6 @@ impl LocalFS {
     /// If a shard has all chunks but final hash does not match then delete whole shard
     pub fn reset_shards_failing_verification(&mut self) {
         let file_tree = match self.download_state {
-            DownloadState::Checkout(ref ft) => &ft.file_tree,
             DownloadState::ShardsChunksAll((ref chunk_iters, _)) => &chunk_iters[0].shard_iter.file_tree,
             _ => {
                 return;
@@ -561,7 +553,6 @@ impl LocalFS {
     /// See if we have enough shards of every blob to do a checkout
     pub fn enough_shards_for_checkout(&mut self) -> bool {
         let file_tree = match self.download_state {
-            DownloadState::Checkout(ref ft) => &ft.file_tree,
             DownloadState::ShardsChunksAll((ref chunk_iters, _)) => &chunk_iters[0].shard_iter.file_tree,
             _ => return false,
         };
