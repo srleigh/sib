@@ -211,6 +211,7 @@ pub struct Relay {
     pub payload: ArrayVec<[u8; PACKET_BUFFER_LEN]>,
 }
 
+/// Command to remove all shards of an account not belonging to head
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct Clean {
     pub init: bool,
@@ -338,7 +339,6 @@ pub enum VerifyOverall {
     /// Request overall verification status
     StatusRequest(AccountKey),
     /// Sent back to CLI if verification is still in progress
-    /// (i64, i64):  (Number of chunks verified, Total number of chunks)
     StatusTransfering(VerifyOverallStatusTransfering),
     StatusFailed(AccountKey),
     StatusNotStarted(AccountKey),

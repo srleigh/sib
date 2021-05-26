@@ -277,7 +277,7 @@ impl Peer {
     /// Forwards connections from this peer to all other connected peers
     ///
     /// This information is used for relaying.
-    /// Also ticks connection timeouts incase relay information gets too old.
+    /// Also ticks connection timeouts in case relay information gets too old.
     fn cycle_forward_connections(&mut self, now: &Instant, packet_buffer: &mut [u8]) {
         if self.next_forward_connection_time > *now {
             return;
@@ -332,6 +332,7 @@ impl Peer {
         }
     }
 
+    /// Peridically ping all peers to gather uptime stats
     fn cycle_uptime_measure(&mut self, now: &Instant, packet_buffer: &mut [u8]) {
         if self.next_uptime_measure_time > *now {
             return;
@@ -352,21 +353,18 @@ impl Peer {
 
     /// Periodically log status info to terminal
     fn cycle_status(&mut self, now: &Instant) {
-        if self.next_status_time < *now {
-            self.next_status_time = *now + Duration::new(10, 0);
-            info!("[{}] Tick: {:10}", self.log_id(), self.ticks);
-            info!("[{}] {}", self.log_id(), &self.net.status());
-            for (_k, account) in self.accounts.accounts.iter() {
-                info!("[{}] {}", self.log_id(), account.local_fs.status());
-            }
-            {
-                let mut request_string = String::from("");
-                for (peer_num, requests) in self.in_flight_chunk_requests.iter() {
-                    request_string += &format!("[{}]: {:6}\n", peer_num[0..4].to_string(), requests);
-                }
-                debug!("[{}] In-flight chunk requests:\n{}", self.log_id(), request_string);
-            }
+        if self.next_status_time > *now {
+            return;
         }
+        self.next_status_time = *now + Duration::new(10, 0);
+        info!("[{}] Tick: {:10}", self.log_id(), self.ticks);
+        info!("[{}] {}", self.log_id(), &self.net.status());
+        self.accounts.log_status(&self.log_id());
+        let mut request_string = String::from("");
+        for (peer_num, requests) in self.in_flight_chunk_requests.iter() {
+            request_string += &format!("[{}]: {:6}\n", peer_num[0..4].to_string(), requests);
+        }
+        debug!("[{}] In-flight chunk requests:\n{}", self.log_id(), request_string);
     }
 
     /// Slowly reduce in flight packet counts periodically in case of lost packets
@@ -753,24 +751,19 @@ impl Peer {
                 }
             }
             VerifyPeer::Status(sender_peer_num, account_key, hash, success) => {
-                if let Some(account) = self.accounts.accounts.get_mut(&account_key) {
-                    account.peer_verification(sender_peer_num.clone(), &hash, success);
-                    let pnum = self.peer_num[0..4].to_string();
-                    let sendnum = sender_peer_num[0..4].to_string();
-                    debug!(
-                        "[{}] Verification from peer {}: {}/{}",
-                        pnum, sendnum, success.0, success.1
-                    );
-                    let stats = account.verify_stats();
-                    let ver = stats.verified_chunks;
-                    let tot = stats.total_chunks;
-                    if ver > 0 && ver == tot {
-                        let act = account_key[0..4].to_string();
-                        info!("[{}] All peers verified for account {}", self.log_id(), act);
-                    }
-                } else {
-                    warn!("[{}] Got verification for non-existent account", self.log_id());
-                    warn!("Account: {}", account_key);
+                self.accounts.peer_verification(&account_key, sender_peer_num.clone(), &hash, success);
+                let pnum = self.peer_num[0..4].to_string();
+                let sendnum = sender_peer_num[0..4].to_string();
+                debug!(
+                    "[{}] Verification from peer {}: {}/{}",
+                    pnum, sendnum, success.0, success.1
+                );
+                let stats = self.accounts.verify_stats(&account_key);
+                let ver = stats.verified_chunks;
+                let tot = stats.total_chunks;
+                if ver > 0 && ver == tot {
+                    let act = account_key[0..4].to_string();
+                    info!("[{}] All peers verified for account {}", self.log_id(), act);
                 }
             }
         }
@@ -1299,7 +1292,7 @@ mod test {
 
     // Ensure we stop requesting chunks if there are too manny pending requests
     #[test]
-    #[ignore]
+    #[ignore]  // sporadically failing
     fn congestion() -> Result<(), Box<dyn Error>> {
         init_logger();
         let mut swarm = Swarm::new("test_peer_congestion", 2);

@@ -11,10 +11,12 @@ use std::time::{Duration, Instant};
 use crate::verification::Verification;
 use crate::account_config::{AccountConfig, PeerShardAssignment};
 
+/// Holds all accounts of a peer
 pub struct Accounts {
-    pub accounts: HashMap<AccountKey, Account>,
+    accounts: HashMap<AccountKey, Account>,
     next_cycle_time: Instant, // Next time to cycle
 }
+
 
 pub struct Account {
     config: AccountConfig,
@@ -47,6 +49,12 @@ impl Accounts {
         Accounts {
             accounts: HashMap::new(),
             next_cycle_time: Instant::now(),
+        }
+    }
+
+    pub fn log_status(&self, peer_id: &str) {
+        for (_k, account) in self.accounts.iter() {
+            info!("[{}] {}", peer_id, account.local_fs.status());
         }
     }
 
@@ -364,6 +372,16 @@ impl Accounts {
             }
         }
         None
+    }
+
+    pub fn peer_verification(&mut self, account_key: &str, peer_num: PeerKey, file_tree_hash: &ShardHash, verified: (i64, i64)) {
+        if let Some(account) = self.accounts.get_mut(account_key) {
+            account.peer_verification(peer_num, file_tree_hash, verified);
+        }
+        else {
+            warn!("Got verification for non-existent account");
+            warn!("Account: {}", account_key);
+        }
     }
 
     pub fn verification_started(&self, account_key: &str) -> bool {

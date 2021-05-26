@@ -100,7 +100,6 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
       [ ] Somehow checkout is slow with lot of files even through everything is downloaded and sync folder is almost up to date already.  Eg. Just run download twice in a row.  It still takes long time for second attempt.
 - [ ] Fix test peer::test::congestion.  It is sporadically hanging
 - [ ] Fix benchmarks, they are going way to fast now, something must be caching
-- [ ] Can stage/checkout multiple accounts at once.  This is not right
 - [ ] release as source available (Business Source License or same as SQLite?)
 - [ ] verify outputs redundancy calculation to cli
       - [ ] give user estimation on likelihood of total file loss
@@ -116,6 +115,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
       - [ ] auto-switch peers if low uptime
 
 #### C
+- [ ] Can stage/checkout multiple accounts at once.  This is not right
 - [ ] When uploading a peer may report a verification of (?, -1) because it doesn't know how many total chunks because it recently got a new partial head.  That makes overall calculation show as ???.  Can it be better?
 - [ ] Handle "out of disk space" errors, instead of panicing.  Currently workaround is to free up space and restart server.  Corrupt shards will be detected and removed.
 - [ ] split large files into small blobs
