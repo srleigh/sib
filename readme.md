@@ -99,9 +99,6 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
       [ ] Downloads all shards, even though only half are needed (even if self already has half!)
       [ ] Does not reuse shards that may be stored from last download
       [ ] Somehow checkout is slow with lot of files even through everything is downloaded and sync folder is almost up to date already.  Eg. Just run download twice in a row.  It still takes long time for second attempt.
-- [ ] When uploading a peer may report a verification of (?, -1) because it doesn't know how many total chunks because it recently got a new partial head.  That makes overall calculation show as ???.  Can it be better?
-- [ ] stage in parallel (always num-cpu-threads StagePackages at once?, or maybe always 500MB)
-- [ ] if partial head is 60% verified then send the next head
 - [ ] Fix test peer::test::congestion.  It is sporadically hanging
 - [ ] Fix benchmarks, they are going way to fast now, something must be caching
 - [ ] Can stage/checkout multiple accounts at once.  This is not right
@@ -120,6 +117,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
       - [ ] auto-switch peers if low uptime
 
 #### C
+- [ ] When uploading a peer may report a verification of (?, -1) because it doesn't know how many total chunks because it recently got a new partial head.  That makes overall calculation show as ???.  Can it be better?
 - [ ] Handle "out of disk space" errors, instead of panicing.  Currently workaround is to free up space and restart server.  Corrupt shards will be detected and removed.
 - [ ] split large files into small blobs
 - [ ] cli searches for local peers if no ip/port provided
@@ -153,6 +151,8 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] stage in parallel (always num-cpu-threads StagePackages at once?, or maybe always 500MB)
+- [x] if partial head is 60% verified then send the next head
 - [x] Checkout should only remove files that file tree says to remove instead of all files
 - [x] staging progress bar
       [x] When verifier gets new head from same account it should update all peer verification

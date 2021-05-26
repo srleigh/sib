@@ -183,7 +183,7 @@ impl Peer {
         self.ticks += 1;
         let now = Instant::now(); // expensive call, so do once and share result throughout this cycle
 
-        if self.cycle_staging_finished(&now, packet_buffer) {
+        if self.cycle_staging(&now, packet_buffer) {
             cycle_event = CycleEvent::StagingFinished;
         }
         if self.net.cycle(&self.sync_path, &now, packet_buffer) {
@@ -215,13 +215,14 @@ impl Peer {
         cycle_event
     }
 
+    /// Request verifications periodically while uploading
     fn cycle_upload_verify(&mut self, now: &Instant, packet_buffer: &mut [u8]) {
         if self.next_verify_time > *now {
             return;
         }
         debug!("[{}] Cycle upload verify", self.log_id());
         self.next_verify_time = *now + Duration::new(2, 0);
-        let account_id = match self.accounts.any_accounts_verifying() {
+        let (account_id, _perc) = match self.accounts.any_accounts_verifying() {
             Some(a) => a,
             None => {
                 self.next_verify_time = Instant::now() + Duration::new(60 * 60 * 24 * 365 * 100, 0);  // 100 years
@@ -235,9 +236,12 @@ impl Peer {
     ///
     /// True when staging just finished.
     /// Sends out verification to all peers.
-    fn cycle_staging_finished(&mut self, now: &Instant, packet_buffer: &mut [u8]) -> bool {
-        if self.accounts.any_accounts_verifying().is_some() {
-            return false;
+    fn cycle_staging(&mut self, now: &Instant, packet_buffer: &mut [u8]) -> bool {
+        if let Some((_account_id, perc)) = self.accounts.any_accounts_verifying() {
+            if perc <= 0.6 {
+                // We can send the next partial head once the account is over 60% verified.
+                return false;
+            }
         }
         let peers_to_notify = match self.accounts.get_next_staging_head() {
             Some(p) => p,

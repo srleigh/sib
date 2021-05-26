@@ -347,7 +347,7 @@ impl Accounts {
     }
 
     /// Are any accounts currently in verification process?
-    pub fn any_accounts_verifying(&self) -> Option<AccountKey> {
+    pub fn any_accounts_verifying(&self) -> Option<(AccountKey, f32)> {
         for (account_id, account) in self.accounts.iter() {
             let (ver, tot) = account.verified_percent();
             if tot > 0 && ver == tot {
@@ -356,10 +356,11 @@ impl Accounts {
             }
             if tot > 0 && ver != tot {
                 // Only partially verified
-                return Some(account_id.clone());
+                let perc: f32 = ver as f32 / tot as f32;
+                return Some((account_id.clone(), perc));
             }
             if account.verification_started() {
-                return Some(account_id.clone());
+                return Some((account_id.clone(), 0.0));
             }
         }
         None
