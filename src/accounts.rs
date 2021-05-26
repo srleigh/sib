@@ -98,9 +98,9 @@ impl Accounts {
     }
 
     pub fn remove_account(&mut self, account: String) {
-        let account_path = self.accounts.get(&account).unwrap().local_fs.account_path.clone();
-        let _ = self.accounts.remove(&account);
-        let _ = std::fs::remove_dir_all(account_path);
+        if let Some(account) = self.accounts.remove(&account) {
+            account.remove();
+        }
     }
 
     pub fn verify_percent(&mut self, account_num: &str, peer_num: &str, hash: ShardHash) -> (i64, i64) {
@@ -434,6 +434,13 @@ impl Account {
             my_shards_cache: Vec::new(),
             congested_shards_cache: Vec::new(),
         }
+    }
+
+    /// Remove account from memory and delete all related local files
+    pub fn remove(self) {
+        let account_path = self.account_path.clone();
+        drop(self);
+        let _ = std::fs::remove_dir_all(account_path);
     }
 
     /// Create an AccountUpdate payload from current state

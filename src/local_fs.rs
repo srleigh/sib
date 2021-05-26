@@ -17,7 +17,7 @@ use std::io::{Error, ErrorKind};
 pub struct LocalFS {
     shards: Shards,
     download_state: DownloadState,
-    pub account_path: PathBuf,
+    account_path: PathBuf,
     // Receives notification from a possible staging thread if staging has finished
     staging_receiver: Option<Receiver<Head>>,
     // Returns true when finished checkout
