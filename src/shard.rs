@@ -523,6 +523,7 @@ impl Shards {
                         error!("Error renaming conflicting checkout file {:?}", out_path_absolute);
                         error!("Error: {:?}", e);
                     }
+                    break;
                 }
             }
             if idx == out_paths_len - 1 {

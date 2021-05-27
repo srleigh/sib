@@ -90,13 +90,13 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 
 ## Todo
 #### A
-- [ ] Bug: download once, change one file, download again, error
 - [ ] setup real relay peer on holtzner vps? 
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
 - [ ] download status sucks.  Show MB downloaded of total.  Show # of files checked out of total.
 - [ ] Fix nonces, they broken
 
 #### B
+- [ ] Decoding robustness: Find median shard length and discard shards not matching.
 - [ ] Fix test peer::test::congestion.  It is sporadically hanging
 - [ ] Fix benchmarks, they are going way to fast now, something must be caching
 - [ ] release as source available (Business Source License or same as SQLite?)
@@ -149,6 +149,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] Bug: download once, change one file, download again, error
 - [x] Download is not efficient
       [x] Does not reuse shards that may be stored from last download
       [x] Somehow checkout is slow with lot of files even through everything is downloaded and sync folder is almost up to date already.  Eg. Just run download twice in a row.  It still takes long time for second attempt.

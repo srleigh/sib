@@ -117,54 +117,56 @@ impl Cli {
         loop {
             debug!("Sending request for download status");
             self.send(Payload::Download(payload.clone()))?;
-            let payload = self.wait_for_payload("download")?;
-            if let Payload::Download(download) = payload.clone() {
-                match download {
-                    Download::StatusDone() => {
-                        let total_time = Instant::now() - start_time;
-                        info!("Download finished.  Total time: {:?}s", total_time.as_secs());
-                        return Ok(true);
-                    }
-                    Download::StatusPending(ver, tot) => {
-                        let transfer_complete = ver > 0 && ver == tot;
-                        if transfer_complete && !doing_checkout {
-                            let trasfer_time = Instant::now() - start_time;
-                            info!(
-                                "Data transfer finished in {:?}s.  Doing checkout...",
-                                trasfer_time.as_secs()
-                            );
-                            doing_checkout = true;
-                        }
-                        if last_report_secs > 5 {
-                            if doing_checkout {
-                                info!("Doing checkout...");
-                            } else {
-                                info!(" {}", Cli::format_chunks(ver, tot));
-                            }
-                            last_report_secs = 0;
-                        }
-                    }
-                    Download::StatusNotStarted() => {
-                        if last_report_secs > 5 {
-                            info!("Download not started");
-                            last_report_secs = 0;
-                        }
-                    }
-                    Download::StatusFailed() => {
-                        error!("Download failed");
-                        return Ok(false);
-                    }
-                    _ => {
-                        error!("Unexpected payload: {:?}", payload);
-                        Err("")?
-                    }
-                }
-            }
             last_report_secs += 1;
             thread::sleep(time::Duration::from_secs(1));
             if Instant::now() > (start_time + Duration::from_secs(timeout_sec as u64)) {
                 warn!("Download timeout");
                 Err("Download timeout")?
+            }
+            let payload = self.wait_for_payload("download")?;
+            let download = match payload.clone() {
+                Payload::Download(d) => d,
+                _ => continue
+            };
+            match download {
+                Download::StatusDone() => {
+                    let total_time = Instant::now() - start_time;
+                    info!("Download finished.  Total time: {:?}s", total_time.as_secs());
+                    return Ok(true);
+                }
+                Download::StatusPending(ver, tot) => {
+                    let transfer_complete = ver > 0 && ver == tot;
+                    if transfer_complete && !doing_checkout {
+                        let trasfer_time = Instant::now() - start_time;
+                        info!(
+                            "Data transfer finished in {:?}s.  Doing checkout...",
+                            trasfer_time.as_secs()
+                        );
+                        doing_checkout = true;
+                    }
+                    if last_report_secs > 5 {
+                        if doing_checkout {
+                            info!("Doing checkout...");
+                        } else {
+                            info!(" {}", Cli::format_chunks(ver, tot));
+                        }
+                        last_report_secs = 0;
+                    }
+                }
+                Download::StatusNotStarted() => {
+                    if last_report_secs > 5 {
+                        info!("Download not started");
+                        last_report_secs = 0;
+                    }
+                }
+                Download::StatusFailed() => {
+                    error!("Download failed");
+                    return Ok(false);
+                }
+                _ => {
+                    error!("Unexpected payload: {:?}", payload);
+                    Err("")?
+                }
             }
         }
     }
