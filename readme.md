@@ -90,14 +90,13 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 
 ## Todo
 #### A
+- [ ] Bug: download once, change one file, download again, error
 - [ ] setup real relay peer on holtzner vps? 
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
+- [ ] download status sucks.  Show MB downloaded of total.  Show # of files checked out of total.
+- [ ] Fix nonces, they broken
 
 #### B
-- [ ] Fix nonces, they broken
-- [ ] Download is not efficient
-      [ ] Does not reuse shards that may be stored from last download
-      [ ] Somehow checkout is slow with lot of files even through everything is downloaded and sync folder is almost up to date already.  Eg. Just run download twice in a row.  It still takes long time for second attempt.
 - [ ] Fix test peer::test::congestion.  It is sporadically hanging
 - [ ] Fix benchmarks, they are going way to fast now, something must be caching
 - [ ] release as source available (Business Source License or same as SQLite?)
@@ -118,7 +117,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] Can stage/checkout multiple accounts at once.  This is not right
 - [ ] When uploading a peer may report a verification of (?, -1) because it doesn't know how many total chunks because it recently got a new partial head.  That makes overall calculation show as ???.  Can it be better?
 - [ ] Handle "out of disk space" errors, instead of panicing.  Currently workaround is to free up space and restart server.  Corrupt shards will be detected and removed.
-- [ ] split large files into small blobs
+- [ ] split large files into smaller blobs
 - [ ] cli searches for local peers if no ip/port provided
       - [ ] save found peers somewhere so next time is fast
 - [ ] make threaded socket class.  That will be about 45% speedup for transfers based on profiling
@@ -150,7 +149,10 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
-- [x] Downloads all shards, even though only half are needed (even if self already has half!)
+- [x] Download is not efficient
+      [x] Does not reuse shards that may be stored from last download
+      [x] Somehow checkout is slow with lot of files even through everything is downloaded and sync folder is almost up to date already.  Eg. Just run download twice in a row.  It still takes long time for second attempt.
+      [x] Downloads all shards, even though only half are needed (even if self already has half!)
 - [x] stage in parallel (always num-cpu-threads StagePackages at once?, or maybe always 500MB)
 - [x] if partial head is 60% verified then send the next head
 - [x] Checkout should only remove files that file tree says to remove instead of all files

@@ -363,6 +363,7 @@ impl Shards {
     /// Checkout a single "blob"
     ///
     /// Decode shards, decrypt, decompress, and copy output to sync folder.
+    // TODO this function leaks temp files?
     pub fn checkout(
         &mut self,
         shard_hashes: Vec<String>,
@@ -379,7 +380,13 @@ impl Shards {
         let (_, mut file_temp) = Shards::temp_io_file(&self.account_path, &(random_string.clone() + "_temp"));
         let (_, mut file_decoded) = Shards::temp_io_file(&self.account_path, &(random_string.clone() + "_decoded"));
 
-        self.checkout_decode(&shard_hashes, total_size, &mut file_decoded);
+        if let Err(e) = self.checkout_decode(&shard_hashes, total_size, &mut file_decoded) {
+            error!("Critical error decoding a blob!");
+            error!("Error: {:?}", e);
+            error!("shard_hashes: {:?}", shard_hashes);
+            error!("Failed to decode these paths: {:?}", size_paths);
+            return;
+        }
         let mut offset_from_start = 0;
         for sp in size_paths.drain(..) {
             if let Some((_, mut old_paths)) = file_hashes.remove(&sp.hash) {
@@ -438,7 +445,7 @@ impl Shards {
     }
 
     /// Checkout RS decoding step
-    fn checkout_decode(&mut self, shard_hashes: &Vec<String>, total_size: u64, file_out: &mut File) {
+    fn checkout_decode(&mut self, shard_hashes: &Vec<String>, total_size: u64, file_out: &mut File) -> std::io::Result<()>{
         let rs_encoder = crate::reed_solomon::RSEnoder::new();
         let mut shard_files: Vec<Option<File>> = Vec::new();
         for shard_hash in shard_hashes {
@@ -455,11 +462,18 @@ impl Shards {
                 continue;
             }
             let shard_path = Path::new(&self.account_path).join(String::from("store/") + &shard_hash);
-            shard_files.push(Some(File::open(shard_path).unwrap()));
+            if let Ok(f) = File::open(shard_path) {
+                shard_files.push(Some(f));
+            }
+            else {
+                warn!("Could not open shard path for checkout.\nShard: {}", shard_hash);
+                shard_files.push(None);
+            }
         }
-        rs_encoder.decode_file(&mut shard_files, file_out);
-        file_out.set_len(total_size).unwrap();
-        file_out.seek(SeekFrom::Start(0)).expect("Seek error");
+        rs_encoder.decode_file(&mut shard_files, file_out)?;
+        file_out.set_len(total_size)?;
+        file_out.seek(SeekFrom::Start(0))?;
+        Ok(())
     }
 
     /// Checkout decryption step

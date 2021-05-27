@@ -1,7 +1,8 @@
 use crate::tune::{DATA_SHARDS, MAX_ENCODING_SECTION_SIZE, MAX_ENCODING_SHARD_SIZE, PARITY_SHARDS};
 use reed_solomon_erasure::galois_8::ReedSolomon;
 use std::fs::File;
-use std::io::{BufReader, Read, Seek, SeekFrom, Write};
+use std::io::{Error, ErrorKind, BufReader, Read, Seek, SeekFrom, Write};
+use log::error;
 
 pub struct RSEnoder {
     encoder: ReedSolomon,
@@ -48,26 +49,26 @@ impl RSEnoder {
         }
     }
 
-    pub fn decode(&self, shards_in: &Vec<Option<Vec<u8>>>) -> Vec<u8> {
+    fn decode(&self, shards_in: &Vec<Option<Vec<u8>>>) -> Result<Vec<u8>, reed_solomon_erasure::Error> {
         let mut shards = shards_in.clone();
         let missing_shards = shards.iter().filter(|x| !x.is_some()).count();
         if missing_shards > PARITY_SHARDS {
-            panic!(
-                "Missing too many shards to reconstruct.  Parity shards: {}, missing shards: {}",
-                PARITY_SHARDS, missing_shards
-            );
+            error!("Critical ReedSolomon decoding failure.");
+            error!("Too few shards to reconstruct.");
+            error!("Parity shards: {}, missing shards: {}", PARITY_SHARDS, missing_shards);
+            return Err(reed_solomon_erasure::Error::TooFewShards);
         }
-        self.encoder.reconstruct(&mut shards).unwrap();
+        self.encoder.reconstruct(&mut shards)?;
         let result: Vec<_> = shards.into_iter().filter_map(|x| x).collect();
         let out: Vec<u8> = result[0..DATA_SHARDS].iter().flatten().map(|x| *x).collect();
-        out
+        Ok(out)
     }
 
     /// Decode a set of shard files into one output file
     ///
     /// Breaks the decoding into sections.  Should only need
     /// about max 2*MAX_ENCODING_SECTION_SIZE bytes of RAM.
-    pub fn decode_file(&self, shard_files: &mut Vec<Option<File>>, f_out: &mut File) {
+    pub fn decode_file(&self, shard_files: &mut Vec<Option<File>>, f_out: &mut File) -> std::io::Result<()>{
         let shard_size = {
             let mut len = 0_usize;
             for maybe_f in shard_files.iter_mut() {
@@ -78,7 +79,9 @@ impl RSEnoder {
                 }
             }
             if len == 0 {
-                panic!("Tried decoding but no shards to decode");
+                let err_msg = "Tried decoding but no data to decode";
+                error!("{}", err_msg);
+                return Err(Error::new(ErrorKind::InvalidData, err_msg));
             }
             len
         };
@@ -93,21 +96,30 @@ impl RSEnoder {
 
         let sections = (shard_size + MAX_ENCODING_SHARD_SIZE - 1) / MAX_ENCODING_SHARD_SIZE;
         let mut temp_shard_sections: Vec<Option<Vec<u8>>> = vec![None; DATA_SHARDS + PARITY_SHARDS];
+        let mut buf = [0_u8; MAX_ENCODING_SHARD_SIZE];
         for _section in 0..sections {
-            let mut buf = [0_u8; MAX_ENCODING_SHARD_SIZE];
             for (idx, maybe_shard_reader) in shard_readers.iter_mut().enumerate() {
-                if let Some(shard_reader) = maybe_shard_reader {
-                    let bytes_read = shard_reader.read(&mut buf).unwrap();
+                let shard_reader = match maybe_shard_reader {
+                    Some(s) => s,
+                    None => continue,
+                };
+                let bytes_read = match shard_reader.read(&mut buf) {
+                    Ok(b) => b,
+                    Err(e) => { error!("Error reading shard: {:?}.  Skipping.", e); continue;},
+                };
+                if bytes_read > 0 {
                     let mut temp_vec = buf.to_vec();
                     temp_vec.resize(bytes_read, 0);
                     temp_shard_sections[idx] = Some(temp_vec);
-                } else {
-                    temp_shard_sections[idx] = None;
                 }
             }
-            let decoded_section = self.decode(&temp_shard_sections);
-            f_out.write(&decoded_section).unwrap();
+            let decoded_section = match self.decode(&temp_shard_sections) {
+                Ok(d) => d,
+                Err(e) => {return Err(Error::new(ErrorKind::InvalidData, format!("{:?}", e)));},
+            };
+            f_out.write(&decoded_section)?;
         }
+        Ok(())
     }
 }
 
@@ -122,7 +134,7 @@ mod test {
         let test_vec = vec![0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7];
         let shards_encoded = _encoder.encode(&test_vec);
         let shards: Vec<_> = shards_encoded.iter().cloned().map(Some).collect();
-        let out_vec = _encoder.decode(&shards);
+        let out_vec = _encoder.decode(&shards).unwrap();
         assert_eq!(test_vec, out_vec);
     }
 
