@@ -390,8 +390,7 @@ impl Shards {
         let mut offset_from_start = 0;
         for sp in size_paths.drain(..) {
             if let Some((_, mut old_paths)) = file_hashes.remove(&sp.hash) {
-                // File with given hash already exists in sync folder so no need to decrypt,
-                // decompress.
+                // File with given hash already exists in sync folder so no need to decrypt, decompress.
                 // TODO always makes one copy, even if not needed, which is probably true a lot
                 let temp_path = Path::new(&self.account_path)
                     .join("temp")

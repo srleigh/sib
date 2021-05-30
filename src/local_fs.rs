@@ -258,6 +258,7 @@ impl LocalFS {
         let status = self.checkout_status.clone();
         let sync_path = self.sync_path();
         let mut shards = self.shards.clone();
+        *self.checkout_status .lock().unwrap() = Some((self.load_head().unwrap(), 0, 1));
 
         info!("Doing checkout of file tree\n{}", current_head.file_tree_hash);
         std::thread::spawn(move || {
@@ -269,8 +270,6 @@ impl LocalFS {
             }
             *status.lock().unwrap() = Some((current_head, 1, 1));
         });
-
-        *self.checkout_status .lock().unwrap() = Some((self.load_head().unwrap(), 0, 0));
         true
     }
 
