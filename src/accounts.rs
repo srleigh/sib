@@ -124,22 +124,11 @@ impl Accounts {
 
     pub fn download_status(&mut self, account_num: &str) -> Download {
         if let Some(account) = self.accounts.get_mut(account_num) {
-            if account.local_fs.is_done() {
-                return Download::StatusDone();
-            } else if account.local_fs.is_not_started() {
-                return Download::StatusNotStarted();
-            }
-
-            let all_shards = vec![true; NUM_SHARDS];
-            if let Some(file_tree_hash) = account.current_file_tree_hash() {
-                let (ver, tot) = account.local_fs.verify_percent(file_tree_hash, &all_shards);
-                return Download::StatusPending(ver, tot);
-            }
-            return Download::StatusPending(0, -1);
+            return account.local_fs.download_status();
         }
         error!("Tried to get download status, but could not find account.");
         error!("Account: {}", account_num);
-        Download::StatusFailed() // TODO find better way to detect failure
+        Download::StatusFailed // TODO find better way to detect failure
     }
 
     pub fn begin_download(&mut self, account_num: &str) {

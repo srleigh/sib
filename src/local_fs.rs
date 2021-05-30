@@ -1,6 +1,6 @@
 use crate::crypto::Crypto;
 use crate::file_tree::{FileTree, FileTreeChunkIter, FileTreeShardIter};
-use crate::payloads::{Head, RequestChunk, SaveChunk};
+use crate::payloads::{Download, Head, RequestChunk, SaveChunk};
 use crate::shard::Shards;
 use crate::stager::Stager;
 use crate::tune::NUM_SHARDS;
@@ -36,7 +36,7 @@ enum DownloadState {
     FileTree(FileTreeRequestState),
     // File tree shard iterator, possible peer_num to download from
     ShardsChunk0((FileTreeShardIter, Option<PeerKey>)),
-    // Hash of file tree, possible peer_num to download from, current chunk num to get
+    // Vec of chunk iters for each shard, possible peer to download from
     ShardsChunksAll((Vec<FileTreeChunkIter>, Option<PeerKey>)), // TODO make array instead of vec?
     Done,
 }
@@ -214,6 +214,21 @@ impl LocalFS {
             DownloadState::None => true,
             _ => false,
         }
+    }
+
+    pub fn download_status(&mut self) -> Download {
+        if self.is_done() {
+            return Download::StatusDone;
+        } else if self.is_not_started() {
+            return Download::StatusNotStarted;
+        }
+
+        if let Ok(file_tree_hash) = self.current_file_tree_hash() {
+            let all_shards = vec![true; NUM_SHARDS];
+            let (ver, tot) = self.verify_percent(file_tree_hash, &all_shards);
+            return Download::StatusDownloading(ver, tot);
+        }
+        return Download::StatusDownloading(0, -1);
     }
 
     fn sync_path(&self) -> PathBuf {

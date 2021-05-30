@@ -24,6 +24,11 @@ pub static TEST_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU1
 // Integration tests are run in separate process, so need separate port counter
 pub static TEST_PORT_INTEGRATION: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(40000);
 
+pub struct Fraction<T> {
+    pub num: T,
+    pub den: T,
+}
+
 pub fn none_addr() -> SocketAddr {
     SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 0)
 }

@@ -307,11 +307,13 @@ pub enum Download {
     /// Start downloading this account
     RequestStatus(AccountKey),
     /// CLI requests status of download
-    StatusNotStarted(),
-    /// (i64, i64):  (Number of chunks verified, Total number of chunks)
-    StatusPending(i64, i64),
-    StatusDone(),
-    StatusFailed(),
+    StatusNotStarted,
+    /// (chunks verified, total chunks)
+    StatusDownloading(i64, i64),
+    /// (bytes checked out, total bytes)
+    StatusCheckout(i64, i64),
+    StatusDone,
+    StatusFailed,
 }
 
 /// Verify shards for one peer

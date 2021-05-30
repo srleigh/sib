@@ -129,12 +129,12 @@ impl Cli {
                 _ => continue
             };
             match download {
-                Download::StatusDone() => {
+                Download::StatusDone => {
                     let total_time = Instant::now() - start_time;
                     info!("Download finished.  Total time: {:?}s", total_time.as_secs());
                     return Ok(true);
                 }
-                Download::StatusPending(ver, tot) => {
+                Download::StatusDownloading(ver, tot) => {
                     let transfer_complete = ver > 0 && ver == tot;
                     if transfer_complete && !doing_checkout {
                         let trasfer_time = Instant::now() - start_time;
@@ -153,13 +153,13 @@ impl Cli {
                         last_report_secs = 0;
                     }
                 }
-                Download::StatusNotStarted() => {
+                Download::StatusNotStarted => {
                     if last_report_secs > 5 {
                         info!("Download not started");
                         last_report_secs = 0;
                     }
                 }
-                Download::StatusFailed() => {
+                Download::StatusFailed => {
                     error!("Download failed");
                     return Ok(false);
                 }
