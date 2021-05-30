@@ -90,6 +90,9 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 
 ## Todo
 #### A
+- [ ] staging seems to be not incremental.  Add big videos to sync folder and upload.  Only single head is sent and local peers shows 100% verification right away
+- [ ] still getting some temp files persisting
+- [ ] permission errors downloading my dropbox folder
 - [ ] setup real relay peer on holtzner vps? 
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
 - [ ] Fix nonces, they broken
