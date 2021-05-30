@@ -1,7 +1,7 @@
+use crate::account_config::AccountConfig;
 use crate::payloads::{Head, VerifyOverallStatusTransfering};
 use crate::util::{AccountKey, PeerKey, ShardHash};
 use std::collections::HashMap;
-use crate::account_config::AccountConfig;
 
 pub struct Verification {
     head: Option<Head>,
@@ -20,7 +20,7 @@ impl Verification {
     pub fn reset(&mut self, account_config: &AccountConfig) {
         *self = Verification::new();
         for peer in account_config.peers() {
-            self.frac.insert(peer, (0,-1));
+            self.frac.insert(peer, (0, -1));
         }
     }
 
@@ -54,8 +54,7 @@ impl Verification {
             if head.file_tree_hash != *file_tree_hash {
                 return;
             }
-        }
-        else {
+        } else {
             return;
         }
         self.frac.insert(peer_num, verified);
@@ -91,8 +90,7 @@ impl Verification {
         let head_percent: i64;
         if let Some(ref h) = self.head {
             head_percent = h.partial_centi_percent as i64;
-        }
-        else {
+        } else {
             head_percent = 10_000;
         }
         if head_percent == 0 {
@@ -106,7 +104,7 @@ impl Verification {
             return stats;
         }
         total_chunks = total_chunks * 10_000 / head_percent;
-        if verified_chunks == total_chunks && head_percent != 10_000 && verified_chunks > 0{
+        if verified_chunks == total_chunks && head_percent != 10_000 && verified_chunks > 0 {
             // Make sure rounding/precision issues never cause false 100% complete status
             verified_chunks -= 1;
         }
@@ -164,11 +162,11 @@ impl Verification {
 #[cfg(test)]
 mod test {
     use super::*;
+    use crate::crypto::*;
+    use crate::payloads::*;
     use crate::util::*;
     use std::error::Error;
     use std::result::Result;
-    use crate::crypto::*;
-    use crate::payloads::*;
 
     fn empty_head() -> Head {
         let account = String::new();
@@ -188,7 +186,7 @@ mod test {
             nonce,
         }
     }
-    
+
     #[test]
     fn verification_percent() -> Result<(), Box<dyn Error>> {
         init_logger();
@@ -201,26 +199,26 @@ mod test {
 
         v.reset(&config);
         let (ver, tot) = v.verified_percent();
-        assert_eq!((ver, tot),(0, -1));
+        assert_eq!((ver, tot), (0, -1));
 
         head.partial_centi_percent = 10_000;
         v.new_head(head.clone());
-        v.peer_verification(&String::from("ft_hash"), p0.clone(), (0,100));
-        v.peer_verification(&String::from("ft_hash"), p1.clone(), (0,100));
+        v.peer_verification(&String::from("ft_hash"), p0.clone(), (0, 100));
+        v.peer_verification(&String::from("ft_hash"), p1.clone(), (0, 100));
         let (ver, tot) = v.verified_percent();
-        assert_eq!((ver, tot),(0, 200));
+        assert_eq!((ver, tot), (0, 200));
 
-        v.peer_verification(&String::from("ft_hash"), p0.clone(), (50,100));
-        v.peer_verification(&String::from("ft_hash"), p1.clone(), (50,100));
+        v.peer_verification(&String::from("ft_hash"), p0.clone(), (50, 100));
+        v.peer_verification(&String::from("ft_hash"), p1.clone(), (50, 100));
         let (ver, tot) = v.verified_percent();
-        assert_eq!((ver, tot),(100, 200));
+        assert_eq!((ver, tot), (100, 200));
 
         head.partial_centi_percent = 5_000;
         v.new_head(head.clone());
-        v.peer_verification(&String::from("ft_hash"), p0.clone(), (50,100));
-        v.peer_verification(&String::from("ft_hash"), p1.clone(), (50,100));
+        v.peer_verification(&String::from("ft_hash"), p0.clone(), (50, 100));
+        v.peer_verification(&String::from("ft_hash"), p1.clone(), (50, 100));
         let (ver, tot) = v.verified_percent();
-        assert_eq!((ver, tot),(100, 200));  // not dependent on head
+        assert_eq!((ver, tot), (100, 200)); // not dependent on head
 
         Ok(())
     }
@@ -237,13 +235,13 @@ mod test {
 
         v.reset(&config);
         let (ver, tot) = v.verified_percent();
-        assert_eq!((ver, tot),(0, -1));
+        assert_eq!((ver, tot), (0, -1));
 
         // Head is 100%, so stats are not scaled
         head.partial_centi_percent = 10_000;
         v.new_head(head.clone());
-        v.peer_verification(&String::from("ft_hash"), p0.clone(), (50,100));
-        v.peer_verification(&String::from("ft_hash"), p1.clone(), (50,100));
+        v.peer_verification(&String::from("ft_hash"), p0.clone(), (50, 100));
+        v.peer_verification(&String::from("ft_hash"), p1.clone(), (50, 100));
         let stats = v.stats(String::new(), &config);
         assert_eq!(stats.verified_chunks, 100);
         assert_eq!(stats.total_chunks, 200);
@@ -252,8 +250,8 @@ mod test {
         // Head is 50% so stats are half
         head.partial_centi_percent = 5_000;
         v.new_head(head.clone());
-        v.peer_verification(&String::from("ft_hash"), p0.clone(), (50,100));
-        v.peer_verification(&String::from("ft_hash"), p1.clone(), (50,100));
+        v.peer_verification(&String::from("ft_hash"), p0.clone(), (50, 100));
+        v.peer_verification(&String::from("ft_hash"), p1.clone(), (50, 100));
         let stats = v.stats(String::new(), &config);
         assert_eq!(stats.verified_chunks, 100);
         assert_eq!(stats.total_chunks, 400);
@@ -265,4 +263,3 @@ mod test {
         Ok(())
     }
 }
-

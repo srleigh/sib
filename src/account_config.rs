@@ -1,8 +1,8 @@
-use crate::util::PeerKey;
 use crate::crypto::Crypto;
+use crate::util::string_to_vec_bool;
+use crate::util::PeerKey;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
-use crate::util::string_to_vec_bool;
 
 /// Configuration information for one account
 ///
@@ -96,9 +96,6 @@ impl AccountConfig {
 
     /// Get all peers in this config
     pub fn peers(&self) -> Vec<PeerKey> {
-        self.storage
-            .iter()
-            .map(|val| val.peer_num.clone())
-            .collect()
+        self.storage.iter().map(|val| val.peer_num.clone()).collect()
     }
 }

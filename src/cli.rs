@@ -126,7 +126,7 @@ impl Cli {
             let payload = self.wait_for_payload("download")?;
             let download = match payload.clone() {
                 Payload::Download(d) => d,
-                _ => continue
+                _ => continue,
             };
             match download {
                 Download::StatusDone => {
@@ -152,7 +152,6 @@ impl Cli {
                         info!(" {}", Cli::format_fraction(bytes_done, bytes_tot, 1));
                         last_report_secs = 0;
                     }
-
                 }
                 Download::StatusNotStarted => {
                     if last_report_secs > 5 {

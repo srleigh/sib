@@ -1,8 +1,8 @@
 use crate::tune::{DATA_SHARDS, MAX_ENCODING_SECTION_SIZE, MAX_ENCODING_SHARD_SIZE, PARITY_SHARDS};
+use log::error;
 use reed_solomon_erasure::galois_8::ReedSolomon;
 use std::fs::File;
-use std::io::{Error, ErrorKind, BufReader, Read, Seek, SeekFrom, Write};
-use log::error;
+use std::io::{BufReader, Error, ErrorKind, Read, Seek, SeekFrom, Write};
 
 pub struct RSEnoder {
     encoder: ReedSolomon,
@@ -68,7 +68,7 @@ impl RSEnoder {
     ///
     /// Breaks the decoding into sections.  Should only need
     /// about max 2*MAX_ENCODING_SECTION_SIZE bytes of RAM.
-    pub fn decode_file(&self, shard_files: &mut Vec<Option<File>>, f_out: &mut File) -> std::io::Result<()>{
+    pub fn decode_file(&self, shard_files: &mut Vec<Option<File>>, f_out: &mut File) -> std::io::Result<()> {
         let shard_size = {
             let mut len = 0_usize;
             for maybe_f in shard_files.iter_mut() {
@@ -105,7 +105,10 @@ impl RSEnoder {
                 };
                 let bytes_read = match shard_reader.read(&mut buf) {
                     Ok(b) => b,
-                    Err(e) => { error!("Error reading shard: {:?}.  Skipping.", e); continue;},
+                    Err(e) => {
+                        error!("Error reading shard: {:?}.  Skipping.", e);
+                        continue;
+                    }
                 };
                 if bytes_read > 0 {
                     let mut temp_vec = buf.to_vec();
@@ -115,7 +118,9 @@ impl RSEnoder {
             }
             let decoded_section = match self.decode(&temp_shard_sections) {
                 Ok(d) => d,
-                Err(e) => {return Err(Error::new(ErrorKind::InvalidData, format!("{:?}", e)));},
+                Err(e) => {
+                    return Err(Error::new(ErrorKind::InvalidData, format!("{:?}", e)));
+                }
             };
             f_out.write(&decoded_section)?;
         }

@@ -77,16 +77,15 @@ impl Stager {
             let mut stage_package_set: Vec<StagePackage> = Vec::new();
             let mut stage_set_size = 0;
             loop {
-                if let Some(sp) = stage_packages.pop(){
+                if let Some(sp) = stage_packages.pop() {
                     for file_size_paths in sp.size_paths.iter() {
                         stage_set_size += file_size_paths.size;
                     }
                     stage_package_set.push(sp);
-                }
-                else {
+                } else {
                     break;
                 }
-                if stage_set_size > crate::tune::MIN_PARTIAL_HEAD_SIZE{
+                if stage_set_size > crate::tune::MIN_PARTIAL_HEAD_SIZE {
                     break;
                 }
             }
@@ -96,7 +95,7 @@ impl Stager {
             self.send_update(&file_tree, total_blobs);
         }
     }
-    
+
     /// Write intermediate file tree, make head and forward for sending to peers
     fn send_update(&mut self, file_tree: &FileTree, total_blobs: usize) {
         // Write file tree to own shard
@@ -114,7 +113,7 @@ impl Stager {
             nonce: self.nonce + 1,
         };
         self.shards.write_all(file_tree_hash, &file_tree_json.into(), 0);
-        self.sender.send(head).unwrap();  // SyncSender waits here until receiver empties buffer
+        self.sender.send(head).unwrap(); // SyncSender waits here until receiver empties buffer
     }
 
     /// Remove paths that we don't need to stage because they were already staged in last version

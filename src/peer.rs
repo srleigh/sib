@@ -225,8 +225,8 @@ impl Peer {
         let (account_id, _perc) = match self.accounts.any_accounts_verifying() {
             Some(a) => a,
             None => {
-                self.next_verify_time = Instant::now() + Duration::new(60 * 60 * 24 * 365 * 100, 0);  // 100 years
-                return ;
+                self.next_verify_time = Instant::now() + Duration::new(60 * 60 * 24 * 365 * 100, 0); // 100 years
+                return;
             }
         };
         self.verify_retry(account_id, packet_buffer);
@@ -708,10 +708,14 @@ impl Peer {
                 self.verify_reset(&account_key);
                 let a_str = account_key[0..4].to_string();
                 if self.accounts.is_staging(&account_key) {
-                    info!("[{}] Got verification init while staging for account {}", self.log_id(), a_str);
+                    info!(
+                        "[{}] Got verification init while staging for account {}",
+                        self.log_id(),
+                        a_str
+                    );
                     info!("Verification will begin once staging is done.");
                     return;
-                } 
+                }
                 if self.verify_retry(account_key.clone(), packet_buffer) {
                     info!("[{}] Verification process started for account {}", self.log_id(), a_str);
                 } else {
@@ -746,12 +750,16 @@ impl Peer {
                 if let Some(addr) = self.peer_ids.get_address(&requester_peer_num) {
                     self.send(Payload::VerifyPeer(verify_response), addr, packet_buffer);
                 } else {
-                    error!("[{}] Send verification request failed. Could not find peer addr", self.log_id());
+                    error!(
+                        "[{}] Send verification request failed. Could not find peer addr",
+                        self.log_id()
+                    );
                     error!("Ignoring packet.");
                 }
             }
             VerifyPeer::Status(sender_peer_num, account_key, hash, success) => {
-                self.accounts.peer_verification(&account_key, sender_peer_num.clone(), &hash, success);
+                self.accounts
+                    .peer_verification(&account_key, sender_peer_num.clone(), &hash, success);
                 let pnum = self.peer_num[0..4].to_string();
                 let sendnum = sender_peer_num[0..4].to_string();
                 debug!(
@@ -772,7 +780,7 @@ impl Peer {
     /// Reset verification to initial state
     ///
     /// All previous verification status is removed
-    fn verify_reset(&mut self, account_key: &String){
+    fn verify_reset(&mut self, account_key: &String) {
         self.accounts.verify_reset(account_key);
     }
 
@@ -855,7 +863,6 @@ impl Peer {
         }
         congested_peers
     }
-
 
     /// Begins the upload process
     ///
@@ -1292,7 +1299,7 @@ mod test {
 
     // Ensure we stop requesting chunks if there are too manny pending requests
     #[test]
-    #[ignore]  // sporadically failing
+    #[ignore] // sporadically failing
     fn congestion() -> Result<(), Box<dyn Error>> {
         init_logger();
         let mut swarm = Swarm::new("test_peer_congestion", 2);

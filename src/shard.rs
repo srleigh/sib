@@ -444,7 +444,12 @@ impl Shards {
     }
 
     /// Checkout RS decoding step
-    fn checkout_decode(&mut self, shard_hashes: &Vec<String>, total_size: u64, file_out: &mut File) -> std::io::Result<()>{
+    fn checkout_decode(
+        &mut self,
+        shard_hashes: &Vec<String>,
+        total_size: u64,
+        file_out: &mut File,
+    ) -> std::io::Result<()> {
         let rs_encoder = crate::reed_solomon::RSEnoder::new();
         let mut shard_files: Vec<Option<File>> = Vec::new();
         for shard_hash in shard_hashes {
@@ -463,8 +468,7 @@ impl Shards {
             let shard_path = Path::new(&self.account_path).join(String::from("store/") + &shard_hash);
             if let Ok(f) = File::open(shard_path) {
                 shard_files.push(Some(f));
-            }
-            else {
+            } else {
                 warn!("Could not open shard path for checkout.\nShard: {}", shard_hash);
                 shard_files.push(None);
             }

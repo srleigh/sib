@@ -8,10 +8,10 @@ use crate::util::{hash_size_all_files, Hash, MapHashPaths, PeerKey, ShardHash};
 use log::{debug, error, info, warn};
 use std::collections::{HashMap, HashSet};
 use std::fs::read_dir;
+use std::io::{Error, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
-use std::io::{Error, ErrorKind};
 
 /// Manage the local files for one account
 pub struct LocalFS {
@@ -189,12 +189,14 @@ impl LocalFS {
             Some(ref x) => {
                 let bytes_done = x.1;
                 let bytes_tot = x.2;
-                if bytes_tot <=0 || bytes_done != bytes_tot {
+                if bytes_tot <= 0 || bytes_done != bytes_tot {
                     return None;
                 }
                 x.0.clone()
             }
-            None => { return None;}
+            None => {
+                return None;
+            }
         };
         *self.checkout_status.lock().unwrap() = None;
         self.save_checkout_head(&checkout_head);
@@ -207,7 +209,7 @@ impl LocalFS {
 
     pub fn download_status(&mut self) -> Download {
         match self.download_state {
-            DownloadState::Done => { 
+            DownloadState::Done => {
                 return Download::StatusDone;
             }
             DownloadState::None => {
@@ -258,7 +260,7 @@ impl LocalFS {
         let status = self.checkout_status.clone();
         let sync_path = self.sync_path();
         let mut shards = self.shards.clone();
-        *self.checkout_status .lock().unwrap() = Some((self.load_head().unwrap(), 0, 1));
+        *self.checkout_status.lock().unwrap() = Some((self.load_head().unwrap(), 0, 1));
 
         info!("Doing checkout of file tree\n{}", current_head.file_tree_hash);
         std::thread::spawn(move || {
@@ -277,7 +279,13 @@ impl LocalFS {
     ///
     /// All remaining files are renamed to *_old#.* if there is a conflict.
     /// Return list of files in current sync folder that are not part of latest checkout.
-    fn checkout(shards: &mut Shards, sync_path: &Path, head: &Head, key: &Crypto, status: &Mutex<Option<(Head, i64, i64)>>) -> MapHashPaths {
+    fn checkout(
+        shards: &mut Shards,
+        sync_path: &Path,
+        head: &Head,
+        key: &Crypto,
+        status: &Mutex<Option<(Head, i64, i64)>>,
+    ) -> MapHashPaths {
         let mut unused_files = hash_size_all_files(&sync_path);
         let file_tree_string = shards.read_to_string(&head.file_tree_hash);
         let mut file_tree = FileTree::decode(&file_tree_string);
@@ -611,7 +619,7 @@ impl LocalFS {
         if let Some(ref head) = self.head_cache {
             return Ok(head.clone());
         }
-        if !self.head_path().exists(){
+        if !self.head_path().exists() {
             return Err(Error::new(ErrorKind::NotFound, "no head"));
         }
         let head: Head = crate::util::read_from_json(&self.head_path())?;

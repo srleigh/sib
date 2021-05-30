@@ -79,9 +79,9 @@ impl FileTree {
     pub fn total_size(&self, key: &Crypto) -> u64 {
         let mut total_size = 0;
         for b in self.blobs.iter() {
-           for decrypted in b.size_paths.decrypt(key) {
-               total_size += decrypted.size * decrypted.paths.len() as u64;
-           }
+            for decrypted in b.size_paths.decrypt(key) {
+                total_size += decrypted.size * decrypted.paths.len() as u64;
+            }
         }
         total_size
     }

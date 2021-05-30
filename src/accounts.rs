@@ -1,22 +1,21 @@
+use crate::account_config::{AccountConfig, PeerShardAssignment};
 use crate::crypto::Crypto;
 use crate::local_fs::{LocalFS, RequestBy};
-use crate::payloads::{SaveChunk, AccountUpdate, Download, Head, RequestChunk, Signed, VerifyOverallStatusTransfering};
+use crate::payloads::{AccountUpdate, Download, Head, RequestChunk, SaveChunk, Signed, VerifyOverallStatusTransfering};
 use crate::tune::NUM_SHARDS;
 use crate::util::{string_to_vec_bool, vec_bool_or, AccountKey, PeerKey, ShardHash};
+use crate::verification::Verification;
 use log::{error, info, warn};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use crate::verification::Verification;
-use crate::account_config::{AccountConfig, PeerShardAssignment};
 
 /// Holds all accounts of a peer
 pub struct Accounts {
     accounts: HashMap<AccountKey, Account>,
     next_cycle_time: Instant, // Next time to cycle
 }
-
 
 /// State of a single account
 struct Account {
@@ -27,11 +26,10 @@ struct Account {
     pub account_path: PathBuf,
     pub verification: Verification,
     /// Shards of the account that the local peer should store
-    pub my_shards_cache: Vec<bool>,        // Cached because expensive to compute
+    pub my_shards_cache: Vec<bool>, // Cached because expensive to compute
     /// Shards that can't transfer right now because of congestion
     pub congested_shards_cache: Vec<bool>, // Cached because expensive to compute
 }
-
 
 impl Accounts {
     pub fn new_default_test(sync_path: &Path, num_peers: u8) -> Accounts {
@@ -282,7 +280,7 @@ impl Accounts {
         let all_shards = string_to_vec_bool("111111111");
         self.clean_shards(account_id, &all_shards);
     }
-    
+
     fn clean_shards(&mut self, account_id: &str, shard_ids: &Vec<bool>) {
         if let Some(ref mut account) = self.accounts.get_mut(account_id) {
             account.local_fs.clean_all(shard_ids);
@@ -376,11 +374,16 @@ impl Accounts {
         None
     }
 
-    pub fn peer_verification(&mut self, account_key: &str, peer_num: PeerKey, file_tree_hash: &ShardHash, verified: (i64, i64)) {
+    pub fn peer_verification(
+        &mut self,
+        account_key: &str,
+        peer_num: PeerKey,
+        file_tree_hash: &ShardHash,
+        verified: (i64, i64),
+    ) {
         if let Some(account) = self.accounts.get_mut(account_key) {
             account.peer_verification(peer_num, file_tree_hash, verified);
-        }
-        else {
+        } else {
             warn!("Got verification for non-existent account");
             warn!("Account: {}", account_key);
         }
@@ -470,7 +473,6 @@ impl Account {
         let _ = std::fs::remove_dir_all(account_path);
     }
 
-
     /// Verify payload and update account nonce if successs
     pub fn verify_update_nonce(&mut self, payload: &dyn Signed) -> bool {
         let verified = payload.verify(self.config.nonce);
@@ -522,7 +524,6 @@ impl Account {
         }
     }
 
-
     /// Save the verification status of this peer
     ///
     /// If peer is fully verified then delete any local shards that peer already has.
@@ -536,7 +537,7 @@ impl Account {
     }
 
     /// Reset last peer verification statuses
-    pub fn verify_reset(&mut self){
+    pub fn verify_reset(&mut self) {
         self.verification.reset(&self.config);
     }
 
@@ -558,7 +559,8 @@ impl Account {
         // Verify shards
         let my_shards = self.get_shards(&peer_num);
         let self_verified = self.local_fs.verify_percent(head.file_tree_hash.clone(), &my_shards);
-        self.verification.peer_verification(&head.file_tree_hash, peer_num.clone(), self_verified);
+        self.verification
+            .peer_verification(&head.file_tree_hash, peer_num.clone(), self_verified);
         let mut peers_to_verify = self.config.peers();
         peers_to_verify.retain(|p| *p != peer_num);
         (head.file_tree_hash, peers_to_verify)
@@ -692,7 +694,6 @@ impl Account {
         return nonce > self.config.nonce;
     }
 }
-
 
 #[cfg(test)]
 mod test {
