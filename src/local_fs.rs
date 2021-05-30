@@ -21,7 +21,7 @@ pub struct LocalFS {
     // Receives notification from a possible staging thread if staging has finished
     staging_receiver: Option<Receiver<Head>>,
     // Returns true when finished checkout
-    checkout_receiver: Arc<Mutex<Option<(Head, i64, i64)>>>,
+    checkout_status: Arc<Mutex<Option<(Head, i64, i64)>>>,
     // Cache Head so we don't have to parse json every time we need it
     head_cache: Option<Head>,
     // Cache shard iter so we don't have to parse json every time we need it
@@ -72,7 +72,7 @@ impl LocalFS {
             download_state: DownloadState::None,
             account_path: PathBuf::from(account_path),
             staging_receiver: None,
-            checkout_receiver: Arc::new(Mutex::new(None)),
+            checkout_status: Arc::new(Mutex::new(None)),
             head_cache: None,
             file_tree_shard_iter_cache: None,
         };
@@ -184,8 +184,8 @@ impl LocalFS {
     /// False when checkout just failed.
     /// None when no checkout in progress.
     /// Returns True/False only once per checkout.
-    pub fn checkout_just_succeeded(&mut self) -> Option<bool> {
-        let checkout_head = match *self.checkout_receiver.lock().unwrap() {
+    fn checkout_just_succeeded(&mut self) -> Option<bool> {
+        let checkout_head = match *self.checkout_status.lock().unwrap() {
             Some(ref x) => {
                 let bytes_done = x.1;
                 let bytes_tot = x.2;
@@ -196,13 +196,13 @@ impl LocalFS {
             }
             None => { return None;}
         };
-        *self.checkout_receiver.lock().unwrap() = None;
+        *self.checkout_status.lock().unwrap() = None;
         self.save_checkout_head(&checkout_head);
         return Some(true);
     }
 
     pub fn is_checkout_in_progress(&self) -> bool {
-        return self.checkout_receiver.lock().unwrap().is_some();
+        return self.checkout_status.lock().unwrap().is_some();
     }
 
     pub fn download_status(&mut self) -> Download {
@@ -214,6 +214,11 @@ impl LocalFS {
                 return Download::StatusNotStarted;
             }
             _ => {}
+        }
+        if let Some(ref x) = *self.checkout_status.lock().unwrap() {
+            let bytes_done = x.1;
+            let bytes_tot = x.2;
+            return Download::StatusCheckout(bytes_done, bytes_tot);
         }
 
         if let Ok(file_tree_hash) = self.current_file_tree_hash() {
@@ -230,7 +235,7 @@ impl LocalFS {
 
     /// Does checkout in a parallel thread to not block main thread
     ///
-    /// Returns new checkout head to self.checkout_receiver when finished.
+    /// Returns new checkout head to self.checkout_status when finished.
     /// Returns false directly if checkout did not start.
     pub fn begin_checkout(&mut self, key: Arc<Crypto>) -> bool {
         if self.is_checkout_in_progress() {
@@ -250,36 +255,41 @@ impl LocalFS {
             }
         }
 
-        let checkout_sender_clone = self.checkout_receiver.clone();
+        let status = self.checkout_status.clone();
         let sync_path = self.sync_path();
         let mut shards = self.shards.clone();
 
         info!("Doing checkout of file tree\n{}", current_head.file_tree_hash);
         std::thread::spawn(move || {
-            let unused_files = LocalFS::checkout(&mut shards, &sync_path, &current_head, &key);
+            let unused_files = LocalFS::checkout(&mut shards, &sync_path, &current_head, &key, &status);
             if let Some(checkout_head) = checkout_head {
                 let file_tree_string = shards.read_to_string(&checkout_head.file_tree_hash);
                 let old_file_tree = FileTree::decode(&file_tree_string);
                 LocalFS::checkout_remove_old(&sync_path, old_file_tree, &key, unused_files);
             }
-            *checkout_sender_clone.lock().unwrap() = Some((current_head, 1, 1));
+            *status.lock().unwrap() = Some((current_head, 1, 1));
         });
 
-        *self.checkout_receiver .lock().unwrap() = Some((self.load_head().unwrap(), 0, 0));
+        *self.checkout_status .lock().unwrap() = Some((self.load_head().unwrap(), 0, 0));
         true
     }
 
     /// Checkout given head
     ///
-    /// All remaining files shall be renamed to *_old#.* if there is a conflict.
+    /// All remaining files are renamed to *_old#.* if there is a conflict.
     /// Return list of files in current sync folder that are not part of latest checkout.
-    fn checkout(shards: &mut Shards, sync_path: &Path, head: &Head, key: &Crypto) -> MapHashPaths {
+    fn checkout(shards: &mut Shards, sync_path: &Path, head: &Head, key: &Crypto, status: &Mutex<Option<(Head, i64, i64)>>) -> MapHashPaths {
         let mut unused_files = hash_size_all_files(&sync_path);
         let file_tree_string = shards.read_to_string(&head.file_tree_hash);
+        let mut file_tree = FileTree::decode(&file_tree_string);
+        let total_bytes = file_tree.total_size(key);
+        let mut done_bytes = 0_u64;
         // Could be switched to mulithreaded par_for for big speedup
-        for blob_entry in FileTree::decode(&file_tree_string).blobs.drain(..) {
+        for blob_entry in file_tree.blobs.drain(..) {
             let size_paths = blob_entry.size_paths.decrypt(&key);
+            done_bytes += size_paths.iter().map(|sp| sp.size * sp.paths.len() as u64).sum::<u64>();
             shards.checkout(blob_entry.shards, size_paths, &key, &mut unused_files);
+            *status.lock().unwrap() = Some((head.clone(), done_bytes as i64, total_bytes as i64 + 1));
         }
         unused_files
     }

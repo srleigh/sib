@@ -135,23 +135,24 @@ impl Cli {
                     return Ok(true);
                 }
                 Download::StatusDownloading(ver, tot) => {
-                    let transfer_complete = ver > 0 && ver == tot;
-                    if transfer_complete && !doing_checkout {
-                        let trasfer_time = Instant::now() - start_time;
-                        info!(
-                            "Data transfer finished in {:?}s.  Doing checkout...",
-                            trasfer_time.as_secs()
-                        );
+                    if last_report_secs > 5 {
+                        info!(" {}", Cli::format_fraction(ver, tot, CHUNK_SIZE as i64));
+                        last_report_secs = 0;
+                    }
+                }
+                Download::StatusCheckout(bytes_done, bytes_tot) => {
+                    if !doing_checkout {
+                        let transfer_time = Instant::now() - start_time;
+                        info!("Data transfer finished in {:?}s", transfer_time.as_secs());
+                        info!("Doing checkout...");
+                        info!(" {}", Cli::format_fraction(bytes_done, bytes_tot, 1));
                         doing_checkout = true;
                     }
                     if last_report_secs > 5 {
-                        if doing_checkout {
-                            info!("Doing checkout...");
-                        } else {
-                            info!(" {}", Cli::format_chunks(ver, tot));
-                        }
+                        info!(" {}", Cli::format_fraction(bytes_done, bytes_tot, 1));
                         last_report_secs = 0;
                     }
+
                 }
                 Download::StatusNotStarted => {
                     if last_report_secs > 5 {
@@ -221,7 +222,7 @@ impl Cli {
     fn print_verify_stats_simple(stat: &VerifyOverallStatusTransfering) {
         info!(
             "Overall:{}",
-            Cli::format_chunks(stat.verified_chunks, stat.total_chunks)
+            Cli::format_fraction(stat.verified_chunks, stat.total_chunks, CHUNK_SIZE as i64)
         );
     }
 
@@ -234,14 +235,14 @@ impl Cli {
         }
     }
 
-    fn format_chunks(verified: i64, total: i64) -> String {
-        let verified_mb = verified * CHUNK_SIZE as i64 / 1024 / 1024;
+    fn format_fraction(verified: i64, total: i64, unit_size: i64) -> String {
+        let verified_mb = verified * unit_size / 1024 / 1024;
         let per = 100_f64 * verified as f64 / total as f64;
         if per < 0_f64 || total < 0 {
             return format!("   ??? %  [{:>10} / {:>10} ]MB", verified_mb, "???");
         } else {
             let total_mb = {
-                let real_tot = total * CHUNK_SIZE as i64 / 1024 / 1024;
+                let real_tot = total * unit_size / 1024 / 1024;
                 if per < 99.9999_f64 && real_tot == verified_mb {
                     // Ensure verified is less than total if not 100 complete
                     verified_mb - 1
