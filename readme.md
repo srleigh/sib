@@ -92,8 +92,8 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 #### A
 - [ ] setup real relay peer on holtzner vps? 
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
-- [ ] download status sucks.  Show MB downloaded of total.  Show # of files checked out of total.
 - [ ] Fix nonces, they broken
+- [ ] fix temp file leaks in staging/checkout.  Use RAII
 
 #### B
 - [ ] Decoding robustness: Find median shard length and discard shards not matching.
@@ -150,6 +150,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] download status sucks.  Show MB downloaded of total.  Show # of files checked out of total.
 - [x] Bug: download once, change one file, download again, error
 - [x] Download is not efficient
       [x] Does not reuse shards that may be stored from last download

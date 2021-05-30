@@ -3,7 +3,7 @@ use crate::crypto::Crypto;
 use crate::file_tree::FileSizePaths;
 use crate::payloads::SaveChunk;
 use crate::tune::CHUNK_SIZE;
-use crate::util::{new_io_file, Hash, ShardHash};
+use crate::util::{MapHashPaths, new_io_file, Hash, ShardHash};
 use log::{error, warn};
 use std::collections::{HashMap, HashSet};
 use std::fs::{create_dir_all, remove_file, File};
@@ -369,7 +369,7 @@ impl Shards {
         shard_hashes: Vec<String>,
         mut size_paths: Vec<FileSizePaths>,
         key: &Crypto,
-        file_hashes: &mut HashMap<Hash, (u64, Vec<PathBuf>)>,
+        file_hashes: &mut MapHashPaths,
     ) {
         use crate::util::copy_file_section;
         let sync_path = PathBuf::from(&(self.account_path.parent().unwrap().parent().unwrap()));
