@@ -114,6 +114,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
       - [ ] auto-switch peers if low uptime
 
 #### C
+- [ ] What happens to threads when checkout/staging fails?  Can we cancel/restart them?
 - [ ] Can stage/checkout multiple accounts at once.  This is not right
 - [ ] When uploading a peer may report a verification of (?, -1) because it doesn't know how many total chunks because it recently got a new partial head.  That makes overall calculation show as ???.  Can it be better?
 - [ ] Handle "out of disk space" errors, instead of panicing.  Currently workaround is to free up space and restart server.  Corrupt shards will be detected and removed.

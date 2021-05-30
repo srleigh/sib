@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs::read_dir;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::io::{Error, ErrorKind};
 
 /// Manage the local files for one account
@@ -21,7 +21,7 @@ pub struct LocalFS {
     // Receives notification from a possible staging thread if staging has finished
     staging_receiver: Option<Receiver<Head>>,
     // Returns true when finished checkout
-    checkout_receiver: Option<Receiver<Head>>,
+    checkout_receiver: Arc<Mutex<Option<(Head, i64, i64)>>>,
     // Cache Head so we don't have to parse json every time we need it
     head_cache: Option<Head>,
     // Cache shard iter so we don't have to parse json every time we need it
@@ -72,7 +72,7 @@ impl LocalFS {
             download_state: DownloadState::None,
             account_path: PathBuf::from(account_path),
             staging_receiver: None,
-            checkout_receiver: None,
+            checkout_receiver: Arc::new(Mutex::new(None)),
             head_cache: None,
             file_tree_shard_iter_cache: None,
         };
@@ -185,42 +185,35 @@ impl LocalFS {
     /// None when no checkout in progress.
     /// Returns True/False only once per checkout.
     pub fn checkout_just_succeeded(&mut self) -> Option<bool> {
-        let receiver = match &self.checkout_receiver {
-            Some(r) => r,
-            None => {return None;}
+        let checkout_head = match *self.checkout_receiver.lock().unwrap() {
+            Some(ref x) => {
+                let bytes_done = x.1;
+                let bytes_tot = x.2;
+                if bytes_tot <=0 || bytes_done != bytes_tot {
+                    return None;
+                }
+                x.0.clone()
+            }
+            None => { return None;}
         };
-        let checkout_head = match receiver.try_recv() {
-            Ok(h) => h,
-            _ => {return None;}
-        };
-        self.checkout_receiver = None;
+        *self.checkout_receiver.lock().unwrap() = None;
         self.save_checkout_head(&checkout_head);
         return Some(true);
     }
 
     pub fn is_checkout_in_progress(&self) -> bool {
-        return self.checkout_receiver.is_some();
-    }
-
-    pub fn is_done(&self) -> bool {
-        match self.download_state {
-            DownloadState::Done => true,
-            _ => false,
-        }
-    }
-
-    pub fn is_not_started(&self) -> bool {
-        match self.download_state {
-            DownloadState::None => true,
-            _ => false,
-        }
+        return self.checkout_receiver.lock().unwrap().is_some();
     }
 
     pub fn download_status(&mut self) -> Download {
-        if self.is_done() {
-            return Download::StatusDone;
-        } else if self.is_not_started() {
-            return Download::StatusNotStarted;
+        match self.download_state {
+            DownloadState::Done => { 
+                return Download::StatusDone;
+            }
+            DownloadState::None => {
+                return Download::StatusNotStarted;
+            }
+            _ => {}
         }
 
         if let Ok(file_tree_hash) = self.current_file_tree_hash() {
@@ -240,9 +233,6 @@ impl LocalFS {
     /// Returns new checkout head to self.checkout_receiver when finished.
     /// Returns false directly if checkout did not start.
     pub fn begin_checkout(&mut self, key: Arc<Crypto>) -> bool {
-        use std::sync::mpsc::channel;
-        use std::thread;
-
         if self.is_checkout_in_progress() {
             error!("Tried to chekcout while a checkout was already in progress");
             return false;
@@ -260,22 +250,22 @@ impl LocalFS {
             }
         }
 
-        let (sender, receiver) = channel::<Head>();
+        let checkout_sender_clone = self.checkout_receiver.clone();
         let sync_path = self.sync_path();
         let mut shards = self.shards.clone();
 
         info!("Doing checkout of file tree\n{}", current_head.file_tree_hash);
-        thread::spawn(move || {
+        std::thread::spawn(move || {
             let unused_files = LocalFS::checkout(&mut shards, &sync_path, &current_head, &key);
             if let Some(checkout_head) = checkout_head {
                 let file_tree_string = shards.read_to_string(&checkout_head.file_tree_hash);
                 let old_file_tree = FileTree::decode(&file_tree_string);
                 LocalFS::checkout_remove_old(&sync_path, old_file_tree, &key, unused_files);
             }
-            sender.send(current_head).unwrap();
+            *checkout_sender_clone.lock().unwrap() = Some((current_head, 1, 1));
         });
 
-        self.checkout_receiver = Some(receiver);
+        *self.checkout_receiver .lock().unwrap() = Some((self.load_head().unwrap(), 0, 0));
         true
     }
 
