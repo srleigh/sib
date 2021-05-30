@@ -18,17 +18,18 @@ pub struct Accounts {
 }
 
 
-pub struct Account {
-    config: AccountConfig,
+/// State of a single account
+struct Account {
+    pub config: AccountConfig,
     pub local_fs: LocalFS,
     /// Private key of owner of account.  Used for signing and encrypt/decrypting.
-    master_key: Option<Arc<Crypto>>,
-    account_path: PathBuf,
-    verification: Verification,
+    pub master_key: Option<Arc<Crypto>>,
+    pub account_path: PathBuf,
+    pub verification: Verification,
     /// Shards of the account that the local peer should store
-    my_shards_cache: Vec<bool>,        // Cached because expensive to compute
+    pub my_shards_cache: Vec<bool>,        // Cached because expensive to compute
     /// Shards that can't transfer right now because of congestion
-    congested_shards_cache: Vec<bool>, // Cached because expensive to compute
+    pub congested_shards_cache: Vec<bool>, // Cached because expensive to compute
 }
 
 
@@ -40,7 +41,7 @@ impl Accounts {
         let account_path = Path::new(sync_path).join(".sib").join(account_num.clone());
         accounts.add_account(&account_path);
         let ref mut account = accounts.accounts.get_mut(&account_num).unwrap();
-        account.set_config(AccountConfig::test_config(num_peers));
+        account.config = AccountConfig::test_config(num_peers);
         account.set_master_key("hunter2");
         accounts
     }
@@ -72,7 +73,7 @@ impl Accounts {
             // downloading which is impossible without master key.
             if let Some(ref key) = account.master_key {
                 if account.local_fs.cycle(key.clone()) {
-                    let act_str = account.public_key()[0..4].to_string();
+                    let act_str = account.config.public_key[0..4].to_string();
                     info!("Checkout for account {} finished", act_str);
                     download_finished = true;
                 }
@@ -101,7 +102,7 @@ impl Accounts {
             warn!("Account: {}", update.account);
             return;
         }
-        account.set_config(update.config);
+        account.config = update.config;
         account.config.nonce = update.nonce;
     }
 
@@ -299,9 +300,21 @@ impl Accounts {
         false
     }
 
+    /// Sign a payload with the next nonce
     pub fn sign(&mut self, payload: &mut dyn Signed) {
         if let Some(ref mut account) = self.accounts.get_mut(&payload.account()) {
-            account.sign(payload);
+            payload.set_nonce(account.next_nonce());
+            let master_key = match &(account.master_key) {
+                Some(k) => k,
+                None => {
+                    error!(
+                        "Tried to sign payload, but no master key for account {:?}",
+                        account.config.public_key
+                    );
+                    return;
+                }
+            };
+            payload.sign(master_key);
         }
     }
 
@@ -428,6 +441,13 @@ impl Accounts {
             account.local_fs.save_chunk(chunk);
         }
     }
+
+    pub fn generate_from_pass(&mut self, sync_path: &Path, pwd: &str) -> AccountKey {
+        let account = Account::generate_from_pass(sync_path, pwd);
+        let key = account.config.public_key.clone();
+        self.accounts.insert(key.clone(), account);
+        key
+    }
 }
 
 impl Account {
@@ -450,17 +470,6 @@ impl Account {
         let _ = std::fs::remove_dir_all(account_path);
     }
 
-    /// Create an AccountUpdate payload from current state
-    pub fn create_account_update(&mut self) -> AccountUpdate {
-        let mut config_no_nonce = self.config.clone();
-        config_no_nonce.nonce = 0_64;
-        AccountUpdate {
-            account: self.config.public_key.clone(),
-            config: config_no_nonce,
-            signature: Vec::new(),
-            nonce: self.next_nonce(),
-        }
-    }
 
     /// Verify payload and update account nonce if successs
     pub fn verify_update_nonce(&mut self, payload: &dyn Signed) -> bool {
@@ -469,22 +478,6 @@ impl Account {
             self.config.nonce = payload.nonce();
         }
         verified
-    }
-
-    /// Sign a payload with the next nonce
-    pub fn sign(&mut self, payload: &mut dyn Signed) {
-        payload.set_nonce(self.next_nonce());
-        let master_key = match &(self.master_key) {
-            Some(k) => k,
-            None => {
-                error!(
-                    "Tried to sign payload, but no master key for account {:?}",
-                    self.config.public_key
-                );
-                return;
-            }
-        };
-        payload.sign(master_key);
     }
 
     pub fn might_request_download(&self) -> bool {
@@ -516,6 +509,19 @@ impl Account {
             account,
         )
     }
+
+    /// Create an AccountUpdate payload from current state
+    pub fn create_account_update(&mut self) -> AccountUpdate {
+        let mut config_no_nonce = self.config.clone();
+        config_no_nonce.nonce = 0_64;
+        AccountUpdate {
+            account: self.config.public_key.clone(),
+            config: config_no_nonce,
+            signature: Vec::new(),
+            nonce: self.next_nonce(),
+        }
+    }
+
 
     /// Save the verification status of this peer
     ///
@@ -668,18 +674,6 @@ impl Account {
         }
         account.config = AccountConfig::load(account_path);
         account
-    }
-
-    pub fn public_key(&self) -> String {
-        self.account_path.file_name().unwrap().to_string_lossy().to_string()
-    }
-
-    pub fn set_config(&mut self, config: AccountConfig) {
-        self.config = config;
-    }
-
-    pub fn get_config(&self) -> AccountConfig {
-        self.config.clone()
     }
 
     /// Get next nonce to use

@@ -430,14 +430,13 @@ fn integration_from_scratch() -> Result<(), Box<dyn Error>> {
     let pwd = String::from("aaa");
     {
         let s0path = Path::new(&test_path).join("sync0");
-        let mut account = Account::generate_from_pass(&s0path, &pwd);
-        let account_key = account.public_key();
-        account.add_peer(p0_key.clone(), "00001111");
-        account.add_peer(p1_key.clone(), "11110000");
-        account.set_master_key(&pwd);
-        account.save();
+        let mut accounts = Accounts::new();
+        let key = accounts.generate_from_pass(&s0path, &pwd);
+        accounts.add_peer(&s0path, key.clone(), p0_key.clone(), "00001111");
+        accounts.add_peer(&s0path, key.clone(), p1_key.clone(), "11110000");
+        accounts.save();
         // Create account folder at peer 1 so he will allow storing shards of this account
-        let _ = create_dir_all(&Path::new(&test_path).join("sync1/.sib").join(account_key)).unwrap();
+        let _ = create_dir_all(&Path::new(&test_path).join("sync1/.sib").join(key)).unwrap();
     }
 
     // start peers

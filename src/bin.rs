@@ -1,4 +1,4 @@
-use bkt::accounts::Account;
+use bkt::accounts::Accounts;
 use bkt::cli::{Cli, VerifyInfo};
 use bkt::crypto::Crypto;
 use bkt::dht::Dht;
@@ -118,7 +118,9 @@ fn account(matches: clap::ArgMatches) {
     let pwd: String = matches.value_of_t("pwd").unwrap();
     let cwd = std::env::current_dir().unwrap();
     info!("Creating new account at {:?}", cwd);
-    Account::generate_from_pass(&cwd, &pwd).save();
+    let mut accounts = Accounts::new();
+    accounts.generate_from_pass(&cwd, &pwd);
+    accounts.save();
 }
 
 /// Create basic setup with a given number of peers and one account
