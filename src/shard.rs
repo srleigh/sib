@@ -269,30 +269,30 @@ impl Shards {
         create_dir_all(&Path::new(&self.account_path).join("temp")).unwrap();
         let temp_fname = nonce.to_string();
         let name_compressed = temp_fname.clone() + "_compressed";
-        let (p_compressed, mut f_compressed) = Shards::temp_io_file(&self.account_path, &name_compressed);
+        let mut temp_compressed = Shards::temp_io_file(&self.account_path, &name_compressed);
         let name_encrypted = temp_fname.clone() + "_encrypted";
-        let (p_encrypted, mut f_encrypted) = Shards::temp_io_file(&self.account_path, &name_encrypted);
+        let mut temp_encrypted = Shards::temp_io_file(&self.account_path, &name_encrypted);
 
         let mut sizes: Vec<usize> = Vec::new();
         let mut next_nonce = nonce;
         for in_path in in_paths.iter() {
-            Shards::stage_compress(in_path, &mut f_compressed);
-            let (size, n) = Shards::stage_encrypt(key, &mut f_compressed, &mut f_encrypted, next_nonce);
+            Shards::stage_compress(in_path, &mut temp_compressed.file);
+            let (size, n) = Shards::stage_encrypt(key, &mut temp_compressed.file, &mut temp_encrypted.file, next_nonce);
             next_nonce = n;
             sizes.push(size as usize);
         }
-        let _ = remove_file(p_compressed);
+        drop(temp_compressed);
 
         let mut p_shards: Vec<PathBuf> = Vec::new();
         let mut f_shards: Vec<File> = Vec::new();
         Shards::stage_encode(
             &self.account_path,
-            &mut f_encrypted,
+            &mut temp_encrypted.file,
             &temp_fname,
             &mut p_shards,
             &mut f_shards,
         );
-        let _ = remove_file(p_encrypted);
+        drop(temp_encrypted);
 
         // hash all shards
         let shard_hashes: Vec<ShardHash> = f_shards
@@ -347,12 +347,14 @@ impl Shards {
         shard_paths: &mut Vec<PathBuf>,
         shard_files: &mut Vec<File>,
     ) {
+        //let mut temp_file_refs: Vec<&mut File> = Vec::new();
         from.seek(SeekFrom::Start(0)).unwrap();
         for i in 0..(crate::tune::DATA_SHARDS + crate::tune::PARITY_SHARDS) {
             let temp_shard_f_name = temp_fname.clone() + "_" + &i.to_string();
-            let (temp_shard_path, temp_shard_file) = Shards::temp_io_file(account_path, &temp_shard_f_name);
-            shard_paths.push(temp_shard_path);
-            shard_files.push(temp_shard_file);
+            let temp_path = Path::new(account_path).join("temp").join(temp_shard_f_name);
+            let temp_file = new_io_file(&temp_path).expect(&format!("Failed to create temp file at {:?}", temp_path));
+            shard_paths.push(temp_path);
+            shard_files.push(temp_file);
         }
         let rs_encoder = crate::reed_solomon::RSEnoder::new();
         rs_encoder.encode_file(from, shard_files);
@@ -363,7 +365,6 @@ impl Shards {
     /// Checkout a single "blob"
     ///
     /// Decode shards, decrypt, decompress, and copy output to sync folder.
-    // TODO this function leaks temp files?
     pub fn checkout(
         &mut self,
         shard_hashes: Vec<String>,
@@ -377,10 +378,10 @@ impl Shards {
         let random_string = size_paths[0].hash.clone();
         let temp_folder = Path::new(&self.account_path).join("temp");
         create_dir_all(&temp_folder).unwrap();
-        let (_, mut file_temp) = Shards::temp_io_file(&self.account_path, &(random_string.clone() + "_temp"));
-        let (_, mut file_decoded) = Shards::temp_io_file(&self.account_path, &(random_string.clone() + "_decoded"));
+        let mut temp_file = Shards::temp_io_file(&self.account_path, &(random_string.clone() + "_temp"));
+        let mut temp_decoded = Shards::temp_io_file(&self.account_path, &(random_string.clone() + "_decoded"));
 
-        if let Err(e) = self.checkout_decode(&shard_hashes, total_size, &mut file_decoded) {
+        if let Err(e) = self.checkout_decode(&shard_hashes, total_size, &mut temp_decoded.file) {
             error!("Critical error decoding a blob!");
             error!("Error: {:?}", e);
             error!("shard_hashes: {:?}", shard_hashes);
@@ -418,19 +419,20 @@ impl Shards {
                 offset_from_start += sp.size;
                 continue;
             }
-            let (path_out, mut file_out) = Shards::temp_io_file(&self.account_path, &(random_string.clone() + "_out"));
+            let temp_out_path = Path::new(&self.account_path).join("temp").join(&(random_string.clone() + "_out"));
+            let mut temp_out_file = new_io_file(&temp_out_path).expect(&format!("Failed to create temp file at {:?}", temp_out_path));
             // TODO this section copy is not needed if we decrypt with an offset
-            if let Err(e) = copy_file_section(&mut file_decoded, &mut file_out, offset_from_start, 0, sp.size) {
+            if let Err(e) = copy_file_section(&mut temp_decoded.file, &mut temp_out_file, offset_from_start, 0, sp.size) {
                 error!("Error checking out files.\nError: {:?}", e);
                 error!("Decrypted hash: {:?}\nFiles:\n{:?}", sp.hash, sp.paths);
                 offset_from_start += sp.size;
                 continue;
             }
             offset_from_start += sp.size;
-            Shards::checkout_decrypt(key, &mut file_out, &mut file_temp);
-            Shards::checkout_decompress(&mut file_temp, &mut file_out);
-            let out_hash = crate::util::hash_file(&file_out);
-            drop(file_out);
+            Shards::checkout_decrypt(key, &mut temp_out_file, &mut temp_file.file);
+            Shards::checkout_decompress(&mut temp_file.file, &mut temp_out_file);
+            let out_hash = crate::util::hash_file(&temp_out_file);
+            drop(temp_out_file);
             if sp.hash != out_hash {
                 error!("Checkout failure.  Hash of decrypted file does not match.");
                 error!("Expected:\n{}", sp.hash);
@@ -439,7 +441,7 @@ impl Shards {
                 error!("Above paths will not be checked out");
                 continue;
             }
-            self.checkout_copy_to_outpaths(&path_out, &sp.paths, &out_hash);
+            self.checkout_copy_to_outpaths(&temp_out_path, &sp.paths, &out_hash);
         }
     }
 
@@ -548,10 +550,10 @@ impl Shards {
     /// Helper to create a temporary file
     ///
     /// Caller is responsible to cleanup
-    fn temp_io_file(account_path: &Path, name: &str) -> (PathBuf, File) {
-        let temp_path = Path::new(account_path).join("temp").join(name);
-        let temp_file = new_io_file(&temp_path).expect(&format!("Failed to create temp file at {:?}", temp_path));
-        (PathBuf::from(temp_path), temp_file)
+    fn temp_io_file(account_path: &Path, name: &str) -> TempFile {
+        let path = Path::new(account_path).join("temp").join(name);
+        let file = new_io_file(&path).expect(&format!("Failed to create temp file at {:?}", path));
+        TempFile{file, path}
     }
 
     fn init_shard_if_not_exist(&mut self, shard_size: u64, hash: &ShardHash) {
@@ -734,6 +736,24 @@ impl Shards {
         }
     }
 }
+
+/// Temporary file that closes and deletes itself when going out of scope
+struct TempFile {
+    pub file: File,
+    pub path: PathBuf,
+}
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = self.file.set_len(0);
+        let path = self.path.clone();
+        drop(self);
+        if path.exists() {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
 
 #[cfg(test)]
 mod test {

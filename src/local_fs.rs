@@ -831,9 +831,8 @@ mod test {
     #[test]
     fn reload_shard() -> Result<(), Box<dyn Error>> {
         init_logger();
-        let curr_dir = std::env::current_dir()?;
-        let mut p_sync = PathBuf::from(&curr_dir);
-        p_sync.push("temp_local_fs_reload_shard/sync");
+        let test_dir = TestDir::from_cur_dir("temp_local_fs_reload_shard");
+        let p_sync = PathBuf::from(&(test_dir.path.join("sync")));
         create_dir_all(&p_sync)?;
 
         let p_test_file = Path::new(&p_sync).join("test.txt");
@@ -851,7 +850,6 @@ mod test {
         assert_eq!(head_1.file_tree_hash, head_2.file_tree_hash);
 
         drop(local_fs);
-        remove_dir_all(p_sync.parent().ok_or("")?)?;
         Ok(())
     }
 

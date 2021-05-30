@@ -309,3 +309,33 @@ pub fn init_logger() {
     let _ = async_log::Logger::wrap(logger, || 0) // should capture thread id instead of 0
         .start(log::LevelFilter::Trace);
 }
+
+/// Manages a testing directory that cleans itself up when going out of scope
+pub struct TestDir {
+    pub path: PathBuf,
+}
+
+impl TestDir {
+    pub fn new(path: &Path) -> TestDir {
+        let t = TestDir{path: PathBuf::from(path)};
+        t.reset();
+        t
+    }
+
+    pub fn from_cur_dir(s: &str) -> TestDir {
+        let curr_dir = std::env::current_dir().unwrap();
+        let p = curr_dir.join(s);
+        TestDir::new(&p)
+    }
+
+    pub fn reset(&self) {
+        let _ = std::fs::remove_dir_all(&self.path);
+        create_dir_all(&self.path).unwrap();
+    }
+}
+
+impl Drop for TestDir {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.path).unwrap();
+    }
+}
