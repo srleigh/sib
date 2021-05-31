@@ -398,6 +398,9 @@ impl Shards {
                 let temp_path = Path::new(&self.account_path)
                     .join("temp")
                     .join(random_string.clone() + "_temp_old");
+                if temp_path.exists() {
+                    remove_file(&temp_path).unwrap();
+                }
                 if let Err(e) = std::fs::copy(&old_paths[0], &temp_path) {
                     error!("Error copying old file for temp usage.");
                     error!("From: {:?}", old_paths[0]);
@@ -420,6 +423,9 @@ impl Shards {
                 file_hashes.insert(sp.hash.clone(), (0_u64, not_in_checkout));
                 let out_paths: Vec<PathBuf> = new_paths_map.drain().collect();
                 self.checkout_copy_to_outpaths(&temp_path, &out_paths, &sp.hash);
+                if temp_path.exists() {
+                    remove_file(temp_path).unwrap();
+                }
                 offset_from_start += sp.size;
                 continue;
             }
