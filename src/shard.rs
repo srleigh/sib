@@ -6,7 +6,7 @@ use crate::tune::CHUNK_SIZE;
 use crate::util::{MapHashPaths, new_io_file, Hash, ShardHash};
 use log::{error, warn};
 use std::collections::{HashMap, HashSet};
-use std::fs::{create_dir_all, remove_file, File};
+use std::fs::{create_dir_all, remove_dir_all, remove_file, File};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
@@ -266,7 +266,9 @@ impl Shards {
     /// Return sizes of files before encoding.
     /// This is necessary because file may be padded for encoding.
     pub fn stage(&mut self, in_paths: &Vec<PathBuf>, key: &Crypto, nonce: u128) -> (Vec<usize>, Vec<ShardHash>) {
-        create_dir_all(&Path::new(&self.account_path).join("temp")).unwrap();
+        let temp_path = Path::new(&self.account_path).join("temp");
+        let _ = remove_dir_all(&temp_path);
+        create_dir_all(&temp_path).unwrap();
         let temp_fname = nonce.to_string();
         let name_compressed = temp_fname.clone() + "_compressed";
         let mut temp_compressed = Shards::temp_io_file(&self.account_path, &name_compressed);
@@ -398,6 +400,8 @@ impl Shards {
                     .join(random_string.clone() + "_temp_old");
                 if let Err(e) = std::fs::copy(&old_paths[0], &temp_path) {
                     error!("Error copying old file for temp usage.");
+                    error!("From: {:?}", old_paths[0]);
+                    error!("To: {:?}", temp_path);
                     error!("Error: {:?}\nSkipping output files:\n{:?}", e, sp.paths);
                     offset_from_start += sp.size;
                     continue;
