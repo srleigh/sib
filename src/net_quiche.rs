@@ -450,7 +450,6 @@ impl Net {
     /// until connection is made or congestion is reduced.
     /// If connection does not exist then packet will be lost, but attempt will be made
     /// to establish connection.
-    //pub fn send_quic_packet(&mut self, data: Vec<u8>, addr: SocketAddr) {
     pub fn send_quic_packet(&mut self, data: &[u8], addr: SocketAddr) {
         if let Some(ref mut conn_state) = &mut self.quic_connections.get_mut(&addr) {
             // push data onto double ended queue.  Length of data preceeds data.

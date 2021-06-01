@@ -3,6 +3,12 @@ use crate::payloads::{Head, VerifyOverallStatusTransfering};
 use crate::util::{AccountKey, PeerKey, ShardHash};
 use std::collections::HashMap;
 
+/// Maintains verification status for an account
+///
+/// We can query peers and they respond with how many shards they have
+/// correctly stored.  That info is saved here.  We can then tell if the
+/// overall data is safe, or if we need to keep waiting for and upload to
+/// finish.
 pub struct Verification {
     head: Option<Head>,
     /// PeerKey, (i64,i64):  Which percent each peer has verified (verified, total)
@@ -17,6 +23,7 @@ impl Verification {
         }
     }
 
+    /// Resets all verification data back to 0.
     pub fn reset(&mut self, account_config: &AccountConfig) {
         *self = Verification::new();
         for peer in account_config.peers() {
@@ -31,6 +38,10 @@ impl Verification {
         String::new()
     }
 
+    /// This will scale all current verification percent
+    ///
+    /// Useful if we get new partial head and instead of throwing away
+    /// all old peer verifications we can just scale them.
     fn scale_verification(&mut self, old_percent: u16, new_percent: u16) {
         if old_percent == 0 || new_percent == 0 {
             return;

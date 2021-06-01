@@ -8,20 +8,21 @@ use std::io::{BufReader, Error, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 
-pub type ShardHash = String; // Hash of a shard
+pub type ShardHash = String;  // Hash of a shard
 pub type AccountKey = String; // Public key for an account
-pub type PeerKey = String; // Public key for a peer
-pub type Hash = String; // General hash
+pub type PeerKey = String;    // Public key for a peer
+pub type Hash = String;       // General hash
 
 /// A hashmap where keys: file hash, paths: all files with that hash, u64: file size
 pub type MapHashPaths = HashMap<Hash, (u64, Vec<PathBuf>)>;
 
-// Global mutable ports
-//
-// Ensures ports aren't reused between tests.  Should fetch_add with more than 10 because peer
-// discovery uses current_port+10
+/// Global mutable ports
+///
+/// Ensures ports aren't reused between tests.  Should fetch_add with more than 10 because peer
+/// discovery uses current_port+10
 pub static TEST_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(20000);
-// Integration tests are run in separate process, so need separate port counter
+
+/// Integration tests are run in separate process, so need separate port counter
 pub static TEST_PORT_INTEGRATION: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(40000);
 
 pub struct Fraction<T> {

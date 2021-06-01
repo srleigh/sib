@@ -510,6 +510,9 @@ impl LocalFS {
         self.download_state = DownloadState::ShardsChunk0((tree_iter, None));
     }
 
+    /// Verify how many shards of current head we have stored locally
+    ///
+    /// Returns (0, -1) if we have no file tree and don't know how many shards there are.
     pub fn verify_percent(&mut self, hash: ShardHash, shards: &Vec<bool>) -> (i64, i64) {
         if !self.shards.all_chunks_received(&hash) {
             return (0, -1); // no file tree yet
@@ -522,6 +525,7 @@ impl LocalFS {
         self.verify_tree_percent(tree_iter, shards)
     }
 
+    /// Verify how many shards of given tree we have stored locally
     fn verify_tree_percent(&mut self, tree: FileTreeShardIter, shards: &Vec<bool>) -> (i64, i64) {
         let mut overall_received = 0_i64;
         let mut overall_total = 0_i64;

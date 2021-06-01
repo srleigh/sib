@@ -192,14 +192,20 @@ impl Crypto {
         BASE32_NOPAD.encode(&self.raw_public_key())
     }
 
-    pub fn save(&self, account_path: &Path) {
-        let seed_path = Path::new(account_path).join("seed.json");
+    /// Save seed to seed.json into parent_path
+    /// 
+    /// Only need to save seed, the rest can be derived
+    pub fn save(&self, parent_path: &Path) {
+        let seed_path = Path::new(parent_path).join("seed.json");
         let seed_string = BASE32_NOPAD.encode(&self.seed);
         let _ = crate::util::write_to_json(&seed_string, &seed_path);
     }
 
-    pub fn load(account_path: &Path) -> Crypto {
-        let seed_path = Path::new(account_path).join("seed.json");
+    /// Load seed from seed.json found in parent_path
+    ///
+    /// Keys are derived from seed
+    pub fn load(parent_path: &Path) -> Crypto {
+        let seed_path = Path::new(parent_path).join("seed.json");
         let seed_string: String = crate::util::read_from_json(&seed_path).unwrap();
         let seed_vec: Vec<u8> = BASE32_NOPAD.decode(&seed_string.as_bytes()).unwrap();
         assert!(seed_vec.len() == 32);
