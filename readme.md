@@ -93,11 +93,13 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 
 ## Todo
 #### A
+- [ ] interactive first time setup
 - [ ] discovery not working properly.  Tries to add a relay when a direct connection is fine
 - [ ] setup real relay peer on holtzner vps? 
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
 - [ ] Fix nonces, they broken
 - [ ] Partial checkout.  Can look at curent file tree and pick single folder to download and checkout
+- [ ] Cli should move quic closing to separate thread so user doesn't have to wait
 
 #### B
 - [ ] Decoding robustness: Find median shard length and discard shards not matching.
@@ -118,7 +120,6 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
       - [ ] auto-switch peers if low uptime
 
 #### C
-- [ ] Cli should move quic closing to separate thread so user doesn't have to wait
 - [ ] What happens to threads when checkout/staging fails?  Can we cancel/restart them?
 - [ ] Can stage/checkout multiple accounts at once.  This is not right
 - [ ] When uploading a peer may report a verification of (?, -1) because it doesn't know how many total chunks because it recently got a new partial head.  That makes overall calculation show as ???.  Can it be better?
@@ -155,6 +156,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] Normal output from CLI should not go through logger
 - [x] able to restart server without needing password (store in seed.json file?)
 - [x] staging seems to be not incremental.  Add big videos to sync folder and upload.  Only single head is sent and local peers shows 100% verification right away
 - [x] still getting some temp files persisting

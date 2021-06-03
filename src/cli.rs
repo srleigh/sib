@@ -6,7 +6,7 @@ use crate::payloads::{
 };
 use crate::tune::{CHUNK_SIZE, PACKET_BUFFER_LEN};
 use crate::util::{AccountKey, PeerKey};
-use log::{debug, error, info, warn};
+use log::{debug, error, warn};
 use std::error::Error;
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -64,14 +64,14 @@ impl Cli {
 
     /// Send exit command
     pub fn exit(&mut self) -> Result<(), Box<dyn Error>> {
-        info!("Sending exit command");
+        println!("Sending exit command");
         self.send(Payload::Exit)?;
         Ok(())
     }
 
     /// Send upload command
     pub fn upload(&mut self) -> Result<(), Box<dyn Error>> {
-        info!("Sending upload command");
+        println!("Sending upload command");
         let account = self.master_key.pub_hex();
         let nonce = self.get_next_nonce(account.clone())?;
         let mut upload = Upload {
@@ -86,7 +86,7 @@ impl Cli {
 
     /// Detect if we can connect with peer
     pub fn ping(&mut self) -> Result<(), Box<dyn Error>> {
-        info!("Sending ping command");
+        println!("Sending ping command");
         // First ping is very slow because it includes connection setup time
         self.send(Payload::Ping)?;
         let _ = self.wait_for_payload("ping")?;
@@ -95,7 +95,7 @@ impl Cli {
         let payload = self.wait_for_payload("ping")?;
         match payload {
             Payload::Pong => {
-                info!("Latency {}ms", start.elapsed().as_millis());
+                println!("Latency {}ms", start.elapsed().as_millis());
                 return Ok(());
             }
             _ => {}
@@ -110,7 +110,7 @@ impl Cli {
         let account = self.master_key.pub_hex();
         let payload = Download::Init(account.clone());
         self.send(Payload::Download(payload))?;
-        info!("Sent download command");
+        println!("Sent download command");
         let payload = Download::RequestStatus(account.clone());
         let mut last_report_secs = 6; // last time message was printed
         let mut doing_checkout = false;
@@ -131,31 +131,31 @@ impl Cli {
             match download {
                 Download::StatusDone => {
                     let total_time = Instant::now() - start_time;
-                    info!("Download finished.  Total time: {:?}s", total_time.as_secs());
+                    println!("Download finished.  Total time: {:?}s", total_time.as_secs());
                     return Ok(true);
                 }
                 Download::StatusDownloading(ver, tot) => {
                     if last_report_secs > 5 {
-                        info!(" {}", Cli::format_fraction(ver, tot, CHUNK_SIZE as i64));
+                        println!(" {}", Cli::format_fraction(ver, tot, CHUNK_SIZE as i64));
                         last_report_secs = 0;
                     }
                 }
                 Download::StatusCheckout(bytes_done, bytes_tot) => {
                     if !doing_checkout {
                         let transfer_time = Instant::now() - start_time;
-                        info!("Data transfer finished in {:?}s", transfer_time.as_secs());
-                        info!("Doing checkout...");
-                        info!(" {}", Cli::format_fraction(bytes_done, bytes_tot, 1));
+                        println!("Data transfer finished in {:?}s", transfer_time.as_secs());
+                        println!("Doing checkout...");
+                        println!(" {}", Cli::format_fraction(bytes_done, bytes_tot, 1));
                         doing_checkout = true;
                     }
                     if last_report_secs > 5 {
-                        info!(" {}", Cli::format_fraction(bytes_done, bytes_tot, 1));
+                        println!(" {}", Cli::format_fraction(bytes_done, bytes_tot, 1));
                         last_report_secs = 0;
                     }
                 }
                 Download::StatusNotStarted => {
                     if last_report_secs > 5 {
-                        info!("Download not started");
+                        println!("Download not started");
                         last_report_secs = 0;
                     }
                 }
@@ -188,7 +188,7 @@ impl Cli {
 
     /// Send clean command
     pub fn clean(&mut self) -> Result<(), Box<dyn Error>> {
-        info!("Sending clean command");
+        println!("Sending clean command");
         let key = self.master_key.pub_hex();
         let nonce = self.get_next_nonce(key.clone())?;
         let mut clean = Clean {
@@ -203,23 +203,23 @@ impl Cli {
     }
 
     fn print_verify_stats_detailed(stats: &VerifyOverallStatusTransfering) {
-        info!("");
-        info!(" Shards ");
+        println!("");
+        println!(" Shards ");
         for (idx, percent) in stats.shard_stats.iter().enumerate() {
-            info!("   {:4}:{}", idx, Cli::format_percent(*percent));
+            println!("   {:4}:{}", idx, Cli::format_percent(*percent));
         }
-        info!("  Peers ");
+        println!("  Peers ");
         let mut peer_stats_sorted: Vec<(PeerKey, i16)> =
             stats.peer_stats.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
         peer_stats_sorted.sort_by(|a, b| a.0.cmp(&b.0)); // sort by peer key
         for (peer_key, percent) in peer_stats_sorted.iter() {
-            info!("   {:4}:{}", peer_key[0..4].to_string(), Cli::format_percent(*percent));
+            println!("   {:4}:{}", peer_key[0..4].to_string(), Cli::format_percent(*percent));
         }
         Cli::print_verify_stats_simple(stats);
     }
 
     fn print_verify_stats_simple(stat: &VerifyOverallStatusTransfering) {
-        info!(
+        println!(
             "Overall:{}",
             Cli::format_fraction(stat.verified_chunks, stat.total_chunks, CHUNK_SIZE as i64)
         );
@@ -265,7 +265,7 @@ impl Cli {
         let start_time = Instant::now();
         let key = self.master_key.pub_hex();
         self.send(Payload::VerifyOverall(VerifyOverall::Init(key.clone())))?;
-        info!("Sent verify command");
+        println!("Sent verify command");
         let mut last_report_secs = 0; // last time message was printed
         loop {
             debug!("Sending request for verification status");
@@ -278,7 +278,7 @@ impl Cli {
                         if stat.verified_chunks > 0 && stat.verified_chunks == stat.total_chunks {
                             Cli::print_stats(&detail, &stat);
                             let total_time = Instant::now() - start_time;
-                            info!("Verification success.  Total time: {:?}s", total_time.as_secs());
+                            println!("Verification success.  Total time: {:?}s", total_time.as_secs());
                             return Ok(());
                         }
                         if last_report_secs > 5 {
@@ -340,7 +340,7 @@ impl Cli {
     ///
     /// For more robustness call this before dropping peer because somewhere in here we can panic
     pub fn close_quic(&mut self) -> Result<(), Box<dyn Error>> {
-        info!("Closing connection");
+        println!("Closing connection");
         if self.net.is_closed(self.peer_addr) {
             return Ok(());
         }

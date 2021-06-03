@@ -1,11 +1,10 @@
 use bkt::accounts::Accounts;
 use bkt::cli::{Cli, VerifyInfo};
-use bkt::crypto::Crypto;
 use bkt::dht::Dht;
 use bkt::peer::Peer;
 use bkt::util::{read_from_json, write_random_file};
 use clap::App;
-use log::{info, warn};
+use log::warn;
 use std::net::SocketAddr;
 use std::path::Path;
 
@@ -39,7 +38,7 @@ fn main() {
    See help for more commands
 
 ## Server: Starts a Basketly server
-   Start basic server: $ bkt --server --pwd 0",
+   Start basic server: $ bkt --server",
         )
         .arg("-s, --server 'Start server'")
         .arg("-p, --port=[PORT] 'Peer port'")
@@ -89,13 +88,13 @@ fn main() {
 
 fn server(matches: clap::ArgMatches) {
     let cwd = std::env::current_dir().unwrap();
-    info!("cwd: {}", cwd.to_str().unwrap());
+    println!("cwd: {}", cwd.to_str().unwrap());
     let peer_ids = Path::new(&cwd).join(".sib/peers.json");
     if peer_ids.exists() {
-        info!("Using config found at: {}/.sib/peers.json", cwd.to_str().unwrap());
+        println!("Using config found at: {}/.sib/peers.json", cwd.to_str().unwrap());
     } else {
-        info!("Did not find config at: {}/.sib/peers.json.", cwd.to_str().unwrap());
-        info!("Creating new peer.");
+        println!("Did not find config at: {}/.sib/peers.json.", cwd.to_str().unwrap());
+        println!("Creating new peer.");
         if !matches.is_present("port") {
             warn!("You need to specify a peer port (-p, --port)");
             return;
@@ -126,7 +125,7 @@ fn server(matches: clap::ArgMatches) {
 fn account(matches: clap::ArgMatches) {
     let pwd: String = matches.value_of_t("pwd").unwrap();
     let cwd = std::env::current_dir().unwrap();
-    info!("Creating new account at {:?}", cwd);
+    println!("Creating new account at {:?}", cwd);
     let mut accounts = Accounts::new();
     accounts.generate_from_pass(&cwd, &pwd);
     accounts.save();
@@ -135,15 +134,15 @@ fn account(matches: clap::ArgMatches) {
 /// Create basic setup with a given number of peers and one account
 fn playground(num_peers: u8) {
     let cwd = std::env::current_dir().unwrap();
-    info!("Setting up playground at {:?}", cwd);
-    info!("Account pwd: hunter2");
+    println!("Setting up playground at {:?}", cwd);
+    println!("Account pwd: hunter2");
     let local_ip = get_local_ip();
-    info!("Found local IP: {}", &local_ip);
+    println!("Found local IP: {}", &local_ip);
     for i in 0..num_peers {
         let port: u16 = 18880 + i as u16;
         let folder = Path::new(&cwd).join(String::from("sync") + &i.to_string());
         let pwd = i.to_string();
-        info!(
+        println!(
             "Peer: {}, addr: {}:{}, folder: {}, pwd: {}",
             i,
             &local_ip,
@@ -155,14 +154,14 @@ fn playground(num_peers: u8) {
         let _ = Peer::new_default_test(&cwd, pwd, num_peers as u8, 18880, i as i16, &local_ip);
     }
     let small_file = Path::new(&cwd).join("s.txt");
-    info!("Generating testing files: s.txt: 10KB, m.txt: 10MB, l.txt: 100MB");
+    println!("Generating testing files: s.txt: 10KB, m.txt: 10MB, l.txt: 100MB");
     write_random_file(small_file, 10.0);
     let med_file = Path::new(&cwd).join("m.txt");
     write_random_file(med_file, 10_000.0);
     let large_file = Path::new(&cwd).join("l.txt");
     write_random_file(large_file, 100_000.0);
-    info!("Run server: $ cd sync0 && bkt --server --pwd 0");
-    info!("Run server: $ cd sync1 && bkt --server --pwd 1");
+    println!("Run server: $ cd sync0 && bkt -s");
+    println!("Run server: $ cd sync1 && bkt -s");
 }
 
 /// Determine which peer address to use
@@ -179,7 +178,7 @@ fn get_peer_addr(matches: &clap::ArgMatches) -> String {
     if matches.is_present("port") {
         let port: String = matches.value_of_t("port").unwrap();
         let addr = local_ip.clone() + ":" + &port;
-        info!("No peer addr specified [addr].  Using local ip {}", &addr);
+        println!("No peer addr specified [addr].  Using local ip {}", &addr);
         return addr;
     }
     let cwd = std::env::current_dir().unwrap();
@@ -190,7 +189,7 @@ fn get_peer_addr(matches: &clap::ArgMatches) -> String {
         }
     }
     let addr = local_ip.clone() + ":18880";
-    info!("No peer addr or port specified [addr, port].  Using addr {}", &addr);
+    println!("No peer addr or port specified [addr, port].  Using addr {}", &addr);
     addr.parse().unwrap()
 }
 
@@ -207,7 +206,7 @@ fn command(matches: clap::ArgMatches) {
             let cli_port_offset: u8 = rng.gen();
             let cli_port: u16 = 19999 + cli_port_offset as u16;
             let addr = local_ip + ":" + &cli_port.to_string();
-            info!("No cli addr specified [cli-addr].  Using addr {}", &addr);
+            println!("No cli addr specified [cli-addr].  Using addr {}", &addr);
             addr
         }
     };
@@ -216,7 +215,7 @@ fn command(matches: clap::ArgMatches) {
         if matches.is_present("pwd") {
             matches.value_of_t("pwd").unwrap()
         } else {
-            info!("No pwd specified.  Using default testing pwd: hunter2");
+            println!("No pwd specified.  Using default testing pwd: hunter2");
             String::from("hunter2")
         }
     };
@@ -236,6 +235,9 @@ fn command(matches: clap::ArgMatches) {
     } else if matches.is_present("ping") {
         cli.ping().unwrap();
     }
+    std::thread::spawn(move || {
+        let _ = cli.close_quic();  // close in separate thread because this can be slow
+    });
 }
 
 /// Try to get local IP address, otherwise 127.0.0.1
