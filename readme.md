@@ -93,11 +93,11 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 
 ## Todo
 #### A
-- [ ] able to restart server without needing password (store in seed.json file?)
 - [ ] discovery not working properly.  Tries to add a relay when a direct connection is fine
 - [ ] setup real relay peer on holtzner vps? 
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
 - [ ] Fix nonces, they broken
+- [ ] Partial checkout.  Can look at curent file tree and pick single folder to download and checkout
 
 #### B
 - [ ] Decoding robustness: Find median shard length and discard shards not matching.
@@ -139,7 +139,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] ipv6
 - [ ] test on mac/pi?
 - [ ] Create documentation in HTML with diagrams (in Mermaid, or Draw.io?)
-- [ ] Partial folder sync
+- [ ] Partial upload
 - [ ] configurable upload/download bandwidth limits
 - [ ] Handle multiple uploads and downloads (non-concurrent)
 - [ ] Handle two peers both uploading changes
@@ -155,6 +155,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] able to restart server without needing password (store in seed.json file?)
 - [x] staging seems to be not incremental.  Add big videos to sync folder and upload.  Only single head is sent and local peers shows 100% verification right away
 - [x] still getting some temp files persisting
 - [x] permission errors downloading my dropbox folder

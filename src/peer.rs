@@ -106,7 +106,15 @@ impl Peer {
 
     pub fn new_with_pwd(sync_path: &Path, pwd: String) -> Peer {
         let key = Crypto::new(pwd);
+        let sib_path = Path::new(sync_path).join(".sib");
+        key.save(&sib_path);
+        Peer::new(sync_path)
+    }
+
+    pub fn new(sync_path: &Path) -> Peer {
+        let key = Peer::load_key(&sync_path);
         let peer_num = key.pub_hex();
+        info!("My PeerKey: {}", peer_num);
         let peer_id_path = Path::new(sync_path).join(".sib/peers.json");
         let peer_ids = Dht::load(&peer_id_path);
         let my_addr = peer_ids.get_address(&peer_num).unwrap();
@@ -1015,6 +1023,11 @@ impl Peer {
         }
         Crypto::load(&sib_path)
     }
+    
+    fn save_key(&self) {
+        let sib_path = Path::new(&self.sync_path).join(".sib");
+        self.key.save(&sib_path);
+    }
 }
 
 impl Drop for Peer {
@@ -1023,6 +1036,7 @@ impl Drop for Peer {
         let peer_id_path = Path::new(&self.sync_path).join(".sib/peers.json");
         self.peer_ids.save(&peer_id_path);
         self.stats.save(&self.sync_path);
+        self.save_key();
     }
 }
 

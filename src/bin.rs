@@ -88,12 +88,6 @@ fn main() {
 }
 
 fn server(matches: clap::ArgMatches) {
-    if !matches.is_present("pwd") {
-        warn!("You need to specify a peer pwd (--pwd)");
-        return;
-    }
-    let pwd: String = matches.value_of_t("pwd").unwrap();
-    let peer_key = Crypto::new(pwd.clone()).pub_hex();
     let cwd = std::env::current_dir().unwrap();
     info!("cwd: {}", cwd.to_str().unwrap());
     let peer_ids = Path::new(&cwd).join(".sib/peers.json");
@@ -106,12 +100,27 @@ fn server(matches: clap::ArgMatches) {
             warn!("You need to specify a peer port (-p, --port)");
             return;
         }
+        if !matches.is_present("pwd") {
+            warn!("First time you need to specify a peer pwd (--pwd)");
+            return;
+        }
+        let pwd: String = matches.value_of_t("pwd").unwrap();
         let port: u16 = matches.value_of_t("port").unwrap();
         let pids = Dht::new_single_peer(pwd.clone(), port);
         pids.save(&peer_ids);
     }
-    info!("My PeerKey: {}", peer_key);
-    Peer::new_with_pwd(&cwd, pwd).loop_mio_poll();
+    if matches.is_present("pwd") {
+        let pwd: String = matches.value_of_t("pwd").unwrap();
+        Peer::new_with_pwd(&cwd, pwd).loop_mio_poll();
+    }
+    else {
+        let peer_seed = Path::new(&cwd).join(".sib/seed.json");
+        if !peer_seed.exists(){
+            warn!("First time you need to specify a peer pwd (--pwd)");
+            return;
+        }
+        Peer::new(&cwd).loop_mio_poll();
+    }
 }
 
 fn account(matches: clap::ArgMatches) {
