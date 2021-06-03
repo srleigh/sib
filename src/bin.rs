@@ -236,7 +236,7 @@ fn command(matches: clap::ArgMatches) {
         cli.ping().unwrap();
     }
     std::thread::spawn(move || {
-        let _ = cli.close_quic();  // close in separate thread because this can be slow
+        let _ = cli.close_quic();  // close in separate thread because this can be slow down cli
     });
 }
 
