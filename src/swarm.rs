@@ -1,4 +1,3 @@
-use crate::crypto::*;
 use crate::payloads::*;
 use crate::peer::*;
 use crate::tune::*;
@@ -20,10 +19,9 @@ impl Swarm {
         let _ = remove_dir_all(&test_path);
         let mut peers: Vec<Peer> = vec![];
         for pnum in 0..num_peers {
-            let peer_string = Crypto::new(pnum.to_string()).pub_hex();
             peers.push(Peer::new_default_test(
                 &test_path,
-                peer_string,
+                pnum.to_string(),
                 num_peers,
                 port_offset,
                 pnum as i16,

@@ -107,11 +107,11 @@ fn server(matches: clap::ArgMatches) {
             return;
         }
         let port: u16 = matches.value_of_t("port").unwrap();
-        let pids = Dht::new_single_peer(pwd, port);
+        let pids = Dht::new_single_peer(pwd.clone(), port);
         pids.save(&peer_ids);
     }
     info!("My PeerKey: {}", peer_key);
-    Peer::new(&cwd, peer_key).loop_mio_poll();
+    Peer::new(&cwd, pwd).loop_mio_poll();
 }
 
 fn account(matches: clap::ArgMatches) {
@@ -143,8 +143,7 @@ fn playground(num_peers: u8) {
             pwd
         );
         let _ = std::fs::remove_dir_all(folder);
-        let peer_key = Crypto::new(pwd).pub_hex();
-        let _ = Peer::new_default_test(&cwd, peer_key, num_peers as u8, 18880, i as i16, &local_ip);
+        let _ = Peer::new_default_test(&cwd, pwd, num_peers as u8, 18880, i as i16, &local_ip);
     }
     let small_file = Path::new(&cwd).join("s.txt");
     info!("Generating testing files: s.txt: 10KB, m.txt: 10MB, l.txt: 100MB");

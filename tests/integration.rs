@@ -183,9 +183,9 @@ impl TestBase {
             let tx = mpsc::Sender::clone(&self.tx);
             let num_peers = self.num_peers;
             let port = self.port;
-            let peer_key = Crypto::new(i.to_string()).pub_hex();
+            let pwd = i.to_string();
             let p_thread = thread::spawn(move || {
-                let mut peer = Peer::new_default_test(&test_path_p, peer_key, num_peers, port, i as i16, "127.0.0.1");
+                let mut peer = Peer::new_default_test(&test_path_p, pwd, num_peers, port, i as i16, "127.0.0.1");
                 if let Err(e) = tx.send(true) {
                     error!("tx error: {:?}", e);
                 }
@@ -206,10 +206,9 @@ impl TestBase {
     /// Start one peer with default config
     pub fn start_one_peer_default(&mut self, peer_num: i32) {
         let tx = mpsc::Sender::clone(&self.tx);
-        let peer_key = Crypto::new(peer_num.to_string()).pub_hex();
         let mut peer = Peer::new_default_test(
             &self.test_path,
-            peer_key,
+            peer_num.to_string(),
             self.num_peers,
             self.port,
             peer_num as i16,
@@ -230,9 +229,9 @@ impl TestBase {
         for i in 0..self.num_peers {
             let sync_path = Path::new(&self.test_path).join(String::from("sync") + &i.to_string());
             let tx = mpsc::Sender::clone(&self.tx);
-            let peer_key = Crypto::new(i.to_string()).pub_hex();
+            let peer_num = i.to_string();
             let p_thread = thread::spawn(move || {
-                let mut peer = Peer::new(&sync_path, peer_key);
+                let mut peer = Peer::new(&sync_path, peer_num);
                 if let Err(e) = tx.send(true) {
                     error!("tx error: {:?}", e);
                 }
@@ -414,12 +413,14 @@ fn integration_from_scratch() -> Result<(), Box<dyn Error>> {
     create_dir_all(&test_path).unwrap();
 
     // create peer config with both peers
-    let p0_key = Crypto::new("000").pub_hex();
+    let p0_pwd = String::from("000");
+    let p0_key = Crypto::new(&p0_pwd).pub_hex();
     let mut pids = Dht::new(p0_key.clone());
     let p0_port = TEST_PORT_INTEGRATION.fetch_add(11, std::sync::atomic::Ordering::SeqCst);
     let p0_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), p0_port);
     pids.add(p0_key.clone(), p0_addr);
-    let p1_key = Crypto::new("111").pub_hex();
+    let p1_pwd = String::from("111");
+    let p1_key = Crypto::new(&p1_pwd).pub_hex();
     let p1_port = TEST_PORT_INTEGRATION.fetch_add(11, std::sync::atomic::Ordering::SeqCst);
     let p1_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), p1_port);
     pids.add(p1_key.clone(), p1_addr);
@@ -440,11 +441,11 @@ fn integration_from_scratch() -> Result<(), Box<dyn Error>> {
     }
 
     // start peers
-    let mut p0 = Peer::new(&Path::new(&test_path).join("sync0"), p0_key);
+    let mut p0 = Peer::new(&Path::new(&test_path).join("sync0"), p0_pwd);
     let p0_thread = thread::spawn(move || {
         p0.loop_mio_poll();
     });
-    let mut p1 = Peer::new(&Path::new(&test_path).join("sync1"), p1_key);
+    let mut p1 = Peer::new(&Path::new(&test_path).join("sync1"), p1_pwd);
     let p1_thread = thread::spawn(move || {
         p1.loop_mio_poll();
     });

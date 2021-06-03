@@ -1,4 +1,7 @@
 ## Scratch
+Need better naming organization for keys, ids.
+- All public keys are called "id"
+- All private keys are called "key"
 
 ## Basic User Startup Guide
 #### First Setup Config
@@ -90,6 +93,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 
 ## Todo
 #### A
+- [ ] able to restart server without needing password (store in seed.json file?)
 - [ ] discovery not working properly.  Tries to add a relay when a direct connection is fine
 - [ ] setup real relay peer on holtzner vps? 
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
@@ -122,7 +126,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] split large files into smaller blobs
 - [ ] cli searches for local peers if no ip/port provided
       - [ ] save found peers somewhere so next time is fast
-- [ ] make threaded socket class.  That will be about 45% speedup for transfers based on profiling
+- [ ] make threaded socket class.  That will be about 45% speedup for cpu bound transfers based on profiling
 - [ ] Auto restart server on crash which I'm sure will never happen
 - [ ] fix 80 million todos I left behind
 - [ ] can select how many parity/data shards for each account
