@@ -231,7 +231,7 @@ impl TestBase {
             let tx = mpsc::Sender::clone(&self.tx);
             let peer_num = i.to_string();
             let p_thread = thread::spawn(move || {
-                let mut peer = Peer::new(&sync_path, peer_num);
+                let mut peer = Peer::new_with_pwd(&sync_path, peer_num);
                 if let Err(e) = tx.send(true) {
                     error!("tx error: {:?}", e);
                 }
@@ -441,11 +441,11 @@ fn integration_from_scratch() -> Result<(), Box<dyn Error>> {
     }
 
     // start peers
-    let mut p0 = Peer::new(&Path::new(&test_path).join("sync0"), p0_pwd);
+    let mut p0 = Peer::new_with_pwd(&Path::new(&test_path).join("sync0"), p0_pwd);
     let p0_thread = thread::spawn(move || {
         p0.loop_mio_poll();
     });
-    let mut p1 = Peer::new(&Path::new(&test_path).join("sync1"), p1_pwd);
+    let mut p1 = Peer::new_with_pwd(&Path::new(&test_path).join("sync1"), p1_pwd);
     let p1_thread = thread::spawn(move || {
         p1.loop_mio_poll();
     });

@@ -111,7 +111,7 @@ fn server(matches: clap::ArgMatches) {
         pids.save(&peer_ids);
     }
     info!("My PeerKey: {}", peer_key);
-    Peer::new(&cwd, pwd).loop_mio_poll();
+    Peer::new_with_pwd(&cwd, pwd).loop_mio_poll();
 }
 
 fn account(matches: clap::ArgMatches) {

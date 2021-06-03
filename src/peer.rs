@@ -104,7 +104,7 @@ impl Peer {
         Peer::new_base(&sync_path, &my_addr, peer_ids, key, accounts)
     }
 
-    pub fn new(sync_path: &Path, pwd: String) -> Peer {
+    pub fn new_with_pwd(sync_path: &Path, pwd: String) -> Peer {
         let key = Crypto::new(pwd);
         let peer_num = key.pub_hex();
         let peer_id_path = Path::new(sync_path).join(".sib/peers.json");
@@ -1005,6 +1005,15 @@ impl Peer {
             info!("[{}] AccountKey: {}", self.log_id(), account_key);
             self.accounts.load(&account_path);
         }
+    }
+
+    fn load_key(sync_path: &Path) -> Crypto {
+        let sib_path = Path::new(&sync_path).join(".sib");
+        let seed_path = Path::new(&sib_path).join("seed.json");
+        if !seed_path.exists() {
+            panic!("Trying to load peer key, but can't find ./sib/seed.json");
+        }
+        Crypto::load(&sib_path)
     }
 }
 
