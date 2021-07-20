@@ -5,7 +5,7 @@ use crate::payloads::{
     VerifyOverallStatusTransfering,
 };
 use crate::tune::{CHUNK_SIZE, PACKET_BUFFER_LEN};
-use crate::util::{AccountKey, PeerKey};
+use crate::util::{AccountId, PeerKey};
 use log::{debug, error, warn};
 use std::error::Error;
 use std::net::SocketAddr;
@@ -172,9 +172,9 @@ impl Cli {
     }
 
     /// Get latest account nonce so we can send authenticated commands
-    fn get_next_nonce(&mut self, account: AccountKey) -> Result<u64, Box<dyn Error>> {
-        debug!("Requesting nonce for account:\n{:?}", account);
-        let request = RequestAccountUpdate { account };
+    fn get_next_nonce(&mut self, account_id: AccountId) -> Result<u64, Box<dyn Error>> {
+        debug!("Requesting nonce for account:\n{:?}", account_id);
+        let request = RequestAccountUpdate { account: account_id };
         self.send(Payload::RequestAccountUpdate(request))?;
         let payload = self.wait_for_payload("account_update")?;
         match payload {

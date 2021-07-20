@@ -3,7 +3,7 @@ use crate::crypto::Crypto;
 use crate::local_fs::{LocalFS, RequestBy};
 use crate::payloads::{AccountUpdate, Download, Head, RequestChunk, SaveChunk, Signed, VerifyOverallStatusTransfering};
 use crate::tune::NUM_SHARDS;
-use crate::util::{string_to_vec_bool, vec_bool_or, AccountKey, PeerKey, ShardHash};
+use crate::util::{string_to_vec_bool, vec_bool_or, AccountId, PeerKey, ShardHash};
 use crate::verification::Verification;
 use log::{error, info, warn};
 use std::collections::{HashMap, HashSet};
@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 /// Holds all accounts of a peer
 pub struct Accounts {
-    accounts: HashMap<AccountKey, Account>,
+    accounts: HashMap<AccountId, Account>,
     next_cycle_time: Instant, // Next time to cycle
 }
 
@@ -149,7 +149,7 @@ impl Accounts {
     pub fn get_next_download(
         &mut self,
         congested_peers: &HashSet<PeerKey>,
-    ) -> Option<(RequestChunk, RequestBy, AccountKey)> {
+    ) -> Option<(RequestChunk, RequestBy, AccountId)> {
         for (account_id, account) in self.accounts.iter_mut() {
             let next_download = account.get_next_download(congested_peers, &account_id);
             if let Some((chunk, request_by)) = next_download {
@@ -202,7 +202,7 @@ impl Accounts {
     }
 
     /// If staging has just finished return the signed head, account and peers to notify
-    pub fn get_next_staging_head(&mut self) -> Option<(Head, AccountKey, AccountUpdate, Vec<PeerKey>)> {
+    pub fn get_next_staging_head(&mut self) -> Option<(Head, AccountId, AccountUpdate, Vec<PeerKey>)> {
         for (account_id, account) in self.accounts.iter_mut() {
             let mut head = match account.local_fs.get_next_staging_head() {
                 Some(h) => h,
@@ -229,7 +229,7 @@ impl Accounts {
         None
     }
 
-    pub fn create_account_update(&mut self, account_id: &AccountKey) -> Option<AccountUpdate> {
+    pub fn create_account_update(&mut self, account_id: &AccountId) -> Option<AccountUpdate> {
         if let Some(ref mut account) = self.accounts.get_mut(account_id) {
             return Some(account.create_account_update());
         }
@@ -355,7 +355,7 @@ impl Accounts {
     }
 
     /// Are any accounts currently in verification process?
-    pub fn any_accounts_verifying(&self) -> Option<(AccountKey, f32)> {
+    pub fn any_accounts_verifying(&self) -> Option<(AccountId, f32)> {
         for (account_id, account) in self.accounts.iter() {
             let (ver, tot) = account.verified_percent();
             if tot > 0 && ver == tot {
@@ -445,11 +445,11 @@ impl Accounts {
         }
     }
 
-    pub fn generate_from_pass(&mut self, sync_path: &Path, pwd: &str) -> AccountKey {
+    pub fn generate_from_pass(&mut self, sync_path: &Path, pwd: &str) -> AccountId {
         let account = Account::generate_from_pass(sync_path, pwd);
-        let key = account.config.public_key.clone();
-        self.accounts.insert(key.clone(), account);
-        key
+        let id = account.config.public_key.clone();
+        self.accounts.insert(id.clone(), account);
+        id
     }
 }
 

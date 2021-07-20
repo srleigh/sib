@@ -9,7 +9,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 
 pub type ShardHash = String;  // Hash of a shard
-pub type AccountKey = String; // Public key for an account
+pub type AccountId = String; // Public key for an account
 pub type PeerKey = String;    // Public key for a peer
 pub type Hash = String;       // General hash
 

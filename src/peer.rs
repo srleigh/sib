@@ -1010,7 +1010,7 @@ impl Peer {
         info!("[{}] Found {} accounts:", self.log_id(), account_dirs.len());
         for account_path in account_dirs {
             let account_key = account_path.file_name().unwrap().to_string_lossy();
-            info!("[{}] AccountKey: {}", self.log_id(), account_key);
+            info!("[{}] AccountId: {}", self.log_id(), account_key);
             self.accounts.load(&account_path);
         }
     }
@@ -1056,7 +1056,7 @@ mod test {
         Crypto::new(&pwd).pub_hex()
     }
 
-    fn upload_helper(peer: &mut Peer, account: &AccountKey) {
+    fn upload_helper(peer: &mut Peer, account: &AccountId) {
         peer.accounts.begin_staging(&account, peer.peer_id());
     }
 

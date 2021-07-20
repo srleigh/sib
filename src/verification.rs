@@ -1,6 +1,6 @@
 use crate::account_config::AccountConfig;
 use crate::payloads::{Head, VerifyOverallStatusTransfering};
-use crate::util::{AccountKey, PeerKey, ShardHash};
+use crate::util::{AccountId, PeerKey, ShardHash};
 use std::collections::HashMap;
 
 /// Maintains verification status for an account
@@ -94,8 +94,8 @@ impl Verification {
 
     /// Overall verificaiton stats for all chunks, peers, shards
     ///
-    /// All status are scaled by head.partial_centi_percent.
-    pub fn stats(&self, account: AccountKey, account_config: &AccountConfig) -> VerifyOverallStatusTransfering {
+    /// All status are scaled by head.partial_centi_percent
+    pub fn stats(&self, account: AccountId, account_config: &AccountConfig) -> VerifyOverallStatusTransfering {
         use std::convert::TryFrom;
         let (mut verified_chunks, mut total_chunks) = self.verified_percent();
         let head_percent: i64;
