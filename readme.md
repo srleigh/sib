@@ -1,7 +1,4 @@
 ## Scratch
-Need better naming organization for keys, ids.
-- All public keys are called "id"
-- All private keys are called "key"
 
 ## Basic User Startup Guide
 #### First Setup Config
@@ -156,6 +153,9 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] Better naming for keys and ids:
+      - All public keys are called "id"
+      - All private keys are called "key"
 - [x] Cli should move quic closing to separate thread so user doesn't have to wait
 - [x] Normal output from CLI should not go through logger
 - [x] able to restart server without needing password (store in seed.json file?)

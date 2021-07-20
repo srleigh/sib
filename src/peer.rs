@@ -756,9 +756,9 @@ impl Peer {
     /// Verify each peer has all the shards it should
     pub fn process_verify_peer(&mut self, verify_type: VerifyPeer, packet_buffer: &mut [u8]) {
         match verify_type {
-            VerifyPeer::Request(requester_peer_id, account_num, hash) => {
-                let success = self.accounts.verify_percent(&account_num, &self.peer_id(), hash.clone());
-                let verify_response = VerifyPeer::Status(self.peer_id(), account_num, hash, success);
+            VerifyPeer::Request(requester_peer_id, account_id, hash) => {
+                let success = self.accounts.verify_percent(&account_id, &self.peer_id(), hash.clone());
+                let verify_response = VerifyPeer::Status(self.peer_id(), account_id, hash, success);
                 if let Some(addr) = self.peer_ids.get_address(&requester_peer_id) {
                     self.send(Payload::VerifyPeer(verify_response), addr, packet_buffer);
                 } else {

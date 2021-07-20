@@ -35,10 +35,10 @@ impl Accounts {
     pub fn new_default_test(sync_path: &Path, num_peers: u8) -> Accounts {
         let mut accounts = Accounts::new();
         let master_key = Crypto::new(&String::from("hunter2"));
-        let account_num = master_key.pub_hex();
-        let account_path = Path::new(sync_path).join(".sib").join(account_num.clone());
+        let account_id = master_key.pub_hex();
+        let account_path = Path::new(sync_path).join(".sib").join(account_id.clone());
         accounts.add_account(&account_path);
-        let ref mut account = accounts.accounts.get_mut(&account_num).unwrap();
+        let ref mut account = accounts.accounts.get_mut(&account_id).unwrap();
         account.config = AccountConfig::test_config(num_peers);
         account.set_master_key("hunter2");
         accounts
@@ -82,8 +82,8 @@ impl Accounts {
 
     pub fn add_account(&mut self, account_path: &Path) {
         let _ = std::fs::create_dir_all(&account_path);
-        let account_num: String = account_path.file_name().unwrap().to_str().unwrap().parse().unwrap();
-        self.accounts.insert(account_num.clone(), Account::new(account_path));
+        let account_id: AccountId = account_path.file_name().unwrap().to_str().unwrap().parse().unwrap();
+        self.accounts.insert(account_id.clone(), Account::new(account_path));
     }
 
     pub fn update_config(&mut self, update: AccountUpdate) {
@@ -104,45 +104,45 @@ impl Accounts {
         account.config.nonce = update.nonce;
     }
 
-    pub fn remove_account(&mut self, account: String) {
-        if let Some(account) = self.accounts.remove(&account) {
+    pub fn remove_account(&mut self, account_id: AccountId) {
+        if let Some(account) = self.accounts.remove(&account_id) {
             account.remove();
         }
     }
 
-    pub fn verify_percent(&mut self, account_num: &str, peer_id: &str, hash: ShardHash) -> (i64, i64) {
-        let my_shards = self.get_shards(account_num, peer_id);
-        if let Some(account) = self.accounts.get_mut(account_num) {
+    pub fn verify_percent(&mut self, account_id: &str, peer_id: &str, hash: ShardHash) -> (i64, i64) {
+        let my_shards = self.get_shards(account_id, peer_id);
+        if let Some(account) = self.accounts.get_mut(account_id) {
             return account.local_fs.verify_percent(hash, &my_shards);
         } else {
             warn!("Tried to verify non-existent account.");
-            warn!("Account: {:?}\nHash: {:?}", account_num, hash);
+            warn!("Account: {:?}\nHash: {:?}", account_id, hash);
             return (0, -1);
         }
     }
 
-    pub fn download_status(&mut self, account_num: &str) -> Download {
-        if let Some(account) = self.accounts.get_mut(account_num) {
+    pub fn download_status(&mut self, account_id: &str) -> Download {
+        if let Some(account) = self.accounts.get_mut(account_id) {
             return account.local_fs.download_status();
         }
         error!("Tried to get download status, but could not find account.");
-        error!("Account: {}", account_num);
+        error!("Account: {}", account_id);
         Download::StatusFailed // TODO find better way to detect failure
     }
 
-    pub fn begin_download(&mut self, account_num: &str) {
-        if let Some(account) = self.accounts.get_mut(account_num) {
+    pub fn begin_download(&mut self, account_id: &str) {
+        if let Some(account) = self.accounts.get_mut(account_id) {
             return account.local_fs.begin_download();
         }
         error!("Tried to begin download, but could not find account");
     }
 
-    pub fn get_chunk(&mut self, account_num: &str, hash: &ShardHash, chunk_idx: u64, buf: &mut [u8]) -> (u64, u64) {
-        if let Some(account) = self.accounts.get_mut(account_num) {
+    pub fn get_chunk(&mut self, account_id: &str, hash: &ShardHash, chunk_idx: u64, buf: &mut [u8]) -> (u64, u64) {
+        if let Some(account) = self.accounts.get_mut(account_id) {
             return account.local_fs.get_chunk(hash, chunk_idx, buf);
         }
         error!("Tried to get chunk, but could not find account.");
-        error!("Account: {}", account_num);
+        error!("Account: {}", account_id);
         (0, 0)
     }
 
@@ -159,18 +159,18 @@ impl Accounts {
         None
     }
 
-    pub fn get_shards(&self, account_num: &str, peer_id: &str) -> Vec<bool> {
-        if let Some(account) = self.accounts.get(account_num) {
+    pub fn get_shards(&self, account_id: &str, peer_id: &str) -> Vec<bool> {
+        if let Some(account) = self.accounts.get(account_id) {
             return account.get_shards(peer_id);
         }
         error!("Tried to get shards, but account doesn't exist.");
-        error!("Account: {}\npeer_id: {}", account_num, peer_id);
+        error!("Account: {}\npeer_id: {}", account_id, peer_id);
         string_to_vec_bool("00000000")
     }
 
     /// Get the peer that stores a given shard
-    pub fn get_peer_id(&self, account_num: &str, shard_idx: usize) -> PeerId {
-        if let Some(account) = self.accounts.get(account_num) {
+    pub fn get_peer_id(&self, account_id: &str, shard_idx: usize) -> PeerId {
+        if let Some(account) = self.accounts.get(account_id) {
             for entry in &account.config.storage {
                 if entry.shards[shard_idx] {
                     return entry.peer_id.clone();
@@ -180,9 +180,9 @@ impl Accounts {
         panic!("Failed to find peer num by shard idx");
     }
 
-    pub fn add_peer(&mut self, account_path: &Path, account_num: String, peer_id: PeerId, shards: &str) {
+    pub fn add_peer(&mut self, account_path: &Path, account_id: AccountId, peer_id: PeerId, shards: &str) {
         self.accounts
-            .entry(account_num)
+            .entry(account_id)
             .or_insert(Account::new(account_path))
             .add_peer(peer_id, shards);
     }
@@ -190,8 +190,8 @@ impl Accounts {
     /// Load account info from json files
     pub fn load(&mut self, path: &Path) {
         let account = Account::load(path);
-        let account_num: String = path.file_name().unwrap().to_str().unwrap().parse().unwrap();
-        self.accounts.insert(account_num, account);
+        let account_id: AccountId = path.file_name().unwrap().to_str().unwrap().parse().unwrap();
+        self.accounts.insert(account_id, account);
     }
 
     /// Save account info to json files
@@ -638,8 +638,8 @@ impl Account {
 
     pub fn generate_from_pass(sync_path: &Path, pwd: &str) -> Account {
         let master_key = Crypto::new(pwd);
-        let account_num = master_key.pub_hex();
-        let account_path = Path::new(sync_path).join(".sib").join(account_num.clone());
+        let account_id = master_key.pub_hex();
+        let account_path = Path::new(sync_path).join(".sib").join(account_id.clone());
         let _ = std::fs::create_dir_all(&account_path);
         let mut account = Account::new(&account_path);
         account.set_master_key(pwd);
@@ -708,8 +708,8 @@ mod test {
         init_logger();
         let mut test_path = std::env::current_dir()?;
         test_path.push("test_accounts_save_load");
-        let account_num = Crypto::new("hunter2").pub_hex();
-        let account_path = Path::new(&test_path).join(".sib").join(account_num.clone());
+        let account_id = Crypto::new("hunter2").pub_hex();
+        let account_path = Path::new(&test_path).join(".sib").join(account_id.clone());
         let _ = create_dir_all(&test_path);
 
         let accounts_before = Accounts::new_default_test(&test_path, 2);
@@ -718,8 +718,8 @@ mod test {
         let mut accounts_after = Accounts::new_default_test(&test_path, 3);
         accounts_after.load(&account_path);
 
-        let config_before = accounts_before.accounts.get(&account_num).unwrap().config.clone();
-        let config_after = accounts_after.accounts.get(&account_num).unwrap().config.clone();
+        let config_before = accounts_before.accounts.get(&account_id).unwrap().config.clone();
+        let config_after = accounts_after.accounts.get(&account_id).unwrap().config.clone();
         assert_eq!(config_before, config_after);
         let _ = remove_dir_all(&test_path);
         Ok(())
