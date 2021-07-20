@@ -1,6 +1,6 @@
 use crate::crypto::Crypto;
-use crate::payloads::PeerId;
-use crate::util::PeerKey;
+use crate::payloads::PeerAddr;
+use crate::util::PeerId;
 use data_encoding::BASE32_NOPAD;
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -8,7 +8,7 @@ use std::path::Path;
 use std::time::SystemTime;
 
 /// Xor distance between two keys
-fn dist_xor(key1: &PeerKey, key2: &PeerKey) -> u32 {
+fn dist_xor(key1: &PeerId, key2: &PeerId) -> u32 {
     let b1 = BASE32_NOPAD.decode(&key1.as_bytes()).unwrap();
     let b2 = BASE32_NOPAD.decode(&key2.as_bytes()).unwrap();
     if b1.len() != b2.len() {
@@ -26,7 +26,7 @@ fn dist_xor(key1: &PeerKey, key2: &PeerKey) -> u32 {
     xor
 }
 
-fn flip_random_bit(key: &mut PeerKey) {
+fn flip_random_bit(key: &mut PeerId) {
     use rand::Rng;
     let mut rng = rand::thread_rng();
     let mut k = BASE32_NOPAD.decode(&key.as_bytes()).unwrap();
@@ -67,14 +67,14 @@ impl DhtVal {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct Dht {
-    key: PeerKey,
-    neighbours: Vec<(PeerKey, DhtVal)>,
+    key: PeerId,
+    neighbours: Vec<(PeerId, DhtVal)>,
     query_flips: u32,
     iter_idx: usize,
 }
 
 impl Dht {
-    pub fn new(key: PeerKey) -> Dht {
+    pub fn new(key: PeerId) -> Dht {
         Dht {
             key,
             neighbours: Vec::new(),
@@ -134,7 +134,7 @@ impl Dht {
     /// Does random walks from self.key for varying distances
     /// up to MAX_QUERY_FLIPS (in xor distance).
     /// Return (query key, Peer to send query to)
-    pub fn next_query(&mut self) -> (PeerKey, PeerId) {
+    pub fn next_query(&mut self) -> (PeerId, PeerAddr) {
         loop {
             let mut k = self.key.clone();
             for _ in 0..self.query_flips {
@@ -145,7 +145,7 @@ impl Dht {
                 self.query_flips = 1;
             }
             let closest = self.get_n_closest(1, &k);
-            if closest[0].peer_num != self.key {
+            if closest[0].peer_id != self.key {
                 // don't query ourselves
                 return (k, closest[0].clone());
             }
@@ -156,25 +156,25 @@ impl Dht {
     ///
     /// May return less than N peers if fewer then that are known.
     /// Does not return self key.
-    pub fn get_n_closest(&mut self, n: usize, key: &PeerKey) -> Vec<PeerId> {
+    pub fn get_n_closest(&mut self, n: usize, key: &PeerId) -> Vec<PeerAddr> {
         self.sort(key);
-        let mut closest: Vec<PeerId> = Vec::new();
+        let mut closest: Vec<PeerAddr> = Vec::new();
         for i in 0..n {
             if self.neighbours.len() > i {
-                let peer_id = PeerId {
-                    peer_num: self.neighbours[i].0.clone(),
+                let peer_addr = PeerAddr {
+                    peer_id: self.neighbours[i].0.clone(),
                     addr: self.neighbours[i].1.addr.clone(),
                 };
-                closest.push(peer_id);
+                closest.push(peer_addr);
             }
         }
         closest
     }
 
     /// Sort all neighbours based on distance to given key
-    fn sort(&mut self, key: &PeerKey) {
+    fn sort(&mut self, key: &PeerId) {
         use std::cmp::Ordering;
-        let sorter = |a: &PeerKey, b: &PeerKey| -> Ordering {
+        let sorter = |a: &PeerId, b: &PeerId| -> Ordering {
             let dist_a = dist_xor(a, key);
             let dist_b = dist_xor(b, key);
             dist_a.cmp(&dist_b)
@@ -182,35 +182,35 @@ impl Dht {
         self.neighbours.sort_unstable_by(|a, b| sorter(&a.0, &b.0));
     }
 
-    pub fn insert(&mut self, key: PeerKey) {
+    pub fn insert(&mut self, key: PeerId) {
         self.insert_val(key, DhtVal::new());
     }
 
-    pub fn insert_val(&mut self, key: PeerKey, val: DhtVal) {
+    pub fn insert_val(&mut self, key: PeerId, val: DhtVal) {
         self.remove(&key);
         self.neighbours.push((key, val));
         self.prune();
     }
 
-    fn remove(&mut self, key: &PeerKey) {
+    fn remove(&mut self, key: &PeerId) {
         if let Some(idx) = self.find(key) {
             self.neighbours.remove(idx);
         }
     }
 
-    fn find(&self, key: &PeerKey) -> Option<usize> {
+    fn find(&self, peer_id: &PeerId) -> Option<usize> {
         for i in 0..self.neighbours.len() {
-            if self.neighbours[i].0 == *key {
+            if self.neighbours[i].0 == *peer_id {
                 return Some(i);
             }
         }
         None
     }
 
-    pub fn add(&mut self, key: PeerKey, addr: SocketAddr) {
+    pub fn add(&mut self, peer_id: PeerId, addr: SocketAddr) {
         let mut val = DhtVal::new();
         val.addr = addr;
-        self.insert_val(key, val);
+        self.insert_val(peer_id, val);
     }
 
     pub fn new_single_peer(pwd: String, port: u16) -> Dht {
@@ -223,24 +223,24 @@ impl Dht {
         dht
     }
 
-    pub fn set(&mut self, peer_id: PeerId) {
+    pub fn set(&mut self, peer_addr: PeerAddr) {
         let mut val = DhtVal::new();
-        val.addr = peer_id.addr;
-        self.insert_val(peer_id.peer_num, val);
+        val.addr = peer_addr.addr;
+        self.insert_val(peer_addr.peer_id, val);
     }
 
-    pub fn get_address(&self, key: &PeerKey) -> Option<SocketAddr> {
+    pub fn get_address(&self, key: &PeerId) -> Option<SocketAddr> {
         if let Some(i) = self.find(key) {
             return Some(self.neighbours[i].1.addr.clone());
         }
         None
     }
 
-    pub fn get_peer_id(&self, key: &PeerKey) -> Option<PeerId> {
-        if let Some(i) = self.find(key) {
+    pub fn get_peer_id(&self, peer_id: &PeerId) -> Option<PeerAddr> {
+        if let Some(i) = self.find(peer_id) {
             let addr = self.neighbours[i].1.addr.clone();
-            let pid = PeerId {
-                peer_num: key.clone(),
+            let pid = PeerAddr {
+                peer_id: peer_id.clone(),
                 addr,
             };
             return Some(pid);
@@ -248,7 +248,7 @@ impl Dht {
         None
     }
 
-    pub fn get_peer_num_by_addr(&self, addr: &SocketAddr) -> Option<String> {
+    pub fn get_peer_id_by_addr(&self, addr: &SocketAddr) -> Option<String> {
         for i in 0..self.neighbours.len() {
             if self.neighbours[i].1.addr == *addr {
                 return Some(self.neighbours[i].0.clone());
@@ -257,7 +257,7 @@ impl Dht {
         None
     }
 
-    pub fn iter(&self) -> ::std::slice::Iter<'_, (PeerKey, DhtVal)> {
+    pub fn iter(&self) -> ::std::slice::Iter<'_, (PeerId, DhtVal)> {
         self.neighbours.iter()
     }
 }

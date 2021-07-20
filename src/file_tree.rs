@@ -1,5 +1,5 @@
 use crate::crypto::Crypto;
-use crate::util::{Hash, PeerKey, ShardHash};
+use crate::util::{Hash, PeerId, ShardHash};
 use log::trace;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -9,7 +9,7 @@ use std::path::PathBuf;
 /// If all blobs are available this can be used to reconstruct a sync folder.
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct FileTree {
-    pub peer_num: PeerKey, // peer that uploaded this fileTree
+    pub peer_num: PeerId, // peer that uploaded this fileTree
     pub blobs: Vec<BlobEntry>,
 }
 

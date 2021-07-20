@@ -5,7 +5,7 @@ use crate::payloads::{
     VerifyOverallStatusTransfering,
 };
 use crate::tune::{CHUNK_SIZE, PACKET_BUFFER_LEN};
-use crate::util::{AccountId, PeerKey};
+use crate::util::{AccountId, PeerId};
 use log::{debug, error, warn};
 use std::error::Error;
 use std::net::SocketAddr;
@@ -209,11 +209,11 @@ impl Cli {
             println!("   {:4}:{}", idx, Cli::format_percent(*percent));
         }
         println!("  Peers ");
-        let mut peer_stats_sorted: Vec<(PeerKey, i16)> =
+        let mut peer_stats_sorted: Vec<(PeerId, i16)> =
             stats.peer_stats.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
         peer_stats_sorted.sort_by(|a, b| a.0.cmp(&b.0)); // sort by peer key
-        for (peer_key, percent) in peer_stats_sorted.iter() {
-            println!("   {:4}:{}", peer_key[0..4].to_string(), Cli::format_percent(*percent));
+        for (peer_id, percent) in peer_stats_sorted.iter() {
+            println!("   {:4}:{}", peer_id[0..4].to_string(), Cli::format_percent(*percent));
         }
         Cli::print_verify_stats_simple(stats);
     }

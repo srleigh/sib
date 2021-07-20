@@ -1,7 +1,7 @@
 use crate::account_config::AccountConfig;
 use crate::crypto::Crypto;
 use crate::tune::{CHUNK_SIZE, PACKET_BUFFER_LEN};
-use crate::util::{AccountId, PeerKey, ShardHash};
+use crate::util::{AccountId, PeerId, ShardHash};
 use arrayvec::ArrayVec;
 use log::warn;
 use serde::{Deserialize, Serialize};
@@ -75,7 +75,7 @@ pub enum Payload {
     VerifyPeer(VerifyPeer),       // Should be signed?
     VerifyOverall(VerifyOverall), // Should be signed
     Clean(Clean),                 // Signed
-    PeerId(PeerId),
+    PeerAddr(PeerAddr),
     SaveChunk(SaveChunk),
     RequestChunk(RequestChunk),
     Head(Head), // Signed
@@ -97,7 +97,7 @@ pub fn payload_to_str(payload: &Payload) -> String {
         Payload::VerifyPeer(_) => String::from("VerifyPeer"),
         Payload::VerifyOverall(_) => String::from("VerifyOverall"),
         Payload::Clean(_) => String::from("Clean"),
-        Payload::PeerId(_) => String::from("PeerId"),
+        Payload::PeerAddr(_) => String::from("PeerAddr"),
         Payload::SaveChunk(_) => String::from("SaveChunk"),
         Payload::RequestChunk(_) => String::from("RequestChunk"),
         Payload::Head(_) => String::from("Head"),
@@ -149,9 +149,9 @@ impl Signed for Upload {
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum DhtUpdate {
     /// Ask for nearest keys
-    Query(PeerKey),
-    /// List of PeerIds nearest to given one
-    Response(Vec<PeerId>),
+    Query(PeerId),
+    /// List of PeerAddrs nearest to given one
+    Response(Vec<PeerAddr>),
 }
 
 /// Request account configuration
@@ -207,7 +207,7 @@ pub struct Connections {
 /// Relay message to another peer
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct Relay {
-    pub peer_num: String,
+    pub peer_id: PeerId,
     pub payload: ArrayVec<[u8; PACKET_BUFFER_LEN]>,
 }
 
@@ -296,8 +296,8 @@ impl Signed for Head {
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
-pub struct PeerId {
-    pub peer_num: PeerKey,
+pub struct PeerAddr {
+    pub peer_id: PeerId,
     pub addr: SocketAddr,
 }
 
@@ -320,16 +320,16 @@ pub enum Download {
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum VerifyPeer {
     /// Request a peer to verify local shards
-    /// PeerKey:     Requester peer_num
+    /// PeerId:     Requester peer_id
     /// AccountId:  Account to verify
     /// ShardHash:   Head hash to verify
-    Request(PeerKey, AccountId, ShardHash),
+    Request(PeerId, AccountId, ShardHash),
     /// Respond to a request whether local shards have been verified or not
-    /// PeerKey:     Sender peer_num
+    /// PeerId:     Sender peer_id
     /// AccountId:  Account to verify
     /// ShardHash:   Head hash that was verified
     /// (i64, i64):  (Number of chunks verified, Total number of chunks)
-    Status(PeerKey, AccountId, ShardHash, (i64, i64)),
+    Status(PeerId, AccountId, ShardHash, (i64, i64)),
 }
 
 /// Overall verification for all peers in an account
@@ -351,7 +351,7 @@ pub struct VerifyOverallStatusTransfering {
     pub account: AccountId,
     pub verified_chunks: i64,
     pub total_chunks: i64,
-    pub peer_stats: HashMap<PeerKey, i16>, // Percentage stored for each peer
+    pub peer_stats: HashMap<PeerId, i16>, // Percentage stored for each peer
     // Percentage of each shard stored (highest percentage if multiple peers store it)
     pub shard_stats: Vec<i16>,
 }
@@ -371,7 +371,7 @@ impl VerifyOverallStatusTransfering {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct SaveChunk {
-    pub sender_peer_num: PeerKey, // used for congestion control
+    pub sender_peer_id: PeerId, // used for congestion control
     pub account: String,
     pub hash: ShardHash,
     pub shard_size: u64,
@@ -383,16 +383,16 @@ pub struct SaveChunk {
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct RequestChunk {
     pub account: String,
-    pub requester_peer_num: String,
+    pub requester_peer_id: PeerId,
     pub hash: ShardHash,
     pub chunk_idx: u64,
 }
 
 impl RequestChunk {
-    pub fn new(account: String, requester_peer_num: String, hash: ShardHash, chunk_idx: u64) -> RequestChunk {
+    pub fn new(account: String, requester_peer_id: PeerId, hash: ShardHash, chunk_idx: u64) -> RequestChunk {
         RequestChunk {
             account,
-            requester_peer_num,
+            requester_peer_id,
             hash,
             chunk_idx,
         }

@@ -1,4 +1,4 @@
-use crate::util::PeerKey;
+use crate::util::PeerId;
 use log::{debug, error};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -14,7 +14,7 @@ pub enum UpTimeRequestState {
 /// Keep track of the uptime of each peer
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub struct PeerStats {
-    stats: HashMap<PeerKey, (UpTimeRequestState, Uptimes)>,
+    stats: HashMap<PeerId, (UpTimeRequestState, Uptimes)>,
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
@@ -30,7 +30,7 @@ impl PeerStats {
     }
 
     /// A ping was sent to this peer
-    pub fn set_requested(&mut self, peer: &PeerKey) {
+    pub fn set_requested(&mut self, peer: &PeerId) {
         let entry = self
             .stats
             .entry(peer.to_string())
@@ -40,7 +40,7 @@ impl PeerStats {
     }
 
     /// A pong was received from peer in sufficient time
-    pub fn set_acknowledged(&mut self, peer: &PeerKey) {
+    pub fn set_acknowledged(&mut self, peer: &PeerId) {
         let entry = self
             .stats
             .entry(peer.to_string())
@@ -68,7 +68,7 @@ impl PeerStats {
     }
 
     /// Get uptime of this peer
-    pub fn uptime(&self, peer: &PeerKey) -> f32 {
+    pub fn uptime(&self, peer: &PeerId) -> f32 {
         if let Some((_, uptimes)) = self.stats.get(peer) {
             uptimes.uptime()
         } else {

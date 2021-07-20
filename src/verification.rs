@@ -1,6 +1,6 @@
 use crate::account_config::AccountConfig;
 use crate::payloads::{Head, VerifyOverallStatusTransfering};
-use crate::util::{AccountId, PeerKey, ShardHash};
+use crate::util::{AccountId, PeerId, ShardHash};
 use std::collections::HashMap;
 
 /// Maintains verification status for an account
@@ -11,8 +11,8 @@ use std::collections::HashMap;
 /// finish.
 pub struct Verification {
     head: Option<Head>,
-    /// PeerKey, (i64,i64):  Which percent each peer has verified (verified, total)
-    frac: HashMap<PeerKey, (i64, i64)>,
+    /// PeerId, (i64,i64):  Which percent each peer has verified (verified, total)
+    frac: HashMap<PeerId, (i64, i64)>,
 }
 
 impl Verification {
@@ -60,7 +60,7 @@ impl Verification {
     }
 
     /// Only accept new verification info if hash matches current head
-    pub fn peer_verification(&mut self, file_tree_hash: &ShardHash, peer_num: PeerKey, verified: (i64, i64)) {
+    pub fn peer_verification(&mut self, file_tree_hash: &ShardHash, peer_id: PeerId, verified: (i64, i64)) {
         if let Some(ref head) = self.head {
             if head.file_tree_hash != *file_tree_hash {
                 return;
@@ -68,7 +68,7 @@ impl Verification {
         } else {
             return;
         }
-        self.frac.insert(peer_num, verified);
+        self.frac.insert(peer_id, verified);
     }
 
     /// Have all peers verified that they store all required shards of this account?
@@ -121,17 +121,17 @@ impl Verification {
         }
 
         // What percent has each peer verified
-        let peer_stats: HashMap<PeerKey, i16> = {
+        let peer_stats: HashMap<PeerId, i16> = {
             let mut peer_stats = HashMap::new();
-            for (peer_key, (ver, tot)) in self.frac.iter() {
+            for (peer_id, (ver, tot)) in self.frac.iter() {
                 if *tot <= 0 {
-                    peer_stats.insert(peer_key.clone(), -1);
+                    peer_stats.insert(peer_id.clone(), -1);
                     continue;
                 }
                 if let Ok(per) = i16::try_from(10_000 * ver / tot * head_percent / 10_000) {
-                    peer_stats.insert(peer_key.clone(), per);
+                    peer_stats.insert(peer_id.clone(), per);
                 } else {
-                    peer_stats.insert(peer_key.clone(), -1);
+                    peer_stats.insert(peer_id.clone(), -1);
                 }
             }
             peer_stats
@@ -142,8 +142,8 @@ impl Verification {
             let num_shards = account_config.storage[0].shards.len();
             let mut shard_stats: Vec<i16> = vec![-1; num_shards];
             for peer_shard_assignment in account_config.storage.iter() {
-                let peer_key = peer_shard_assignment.peer_num.clone();
-                let perc = match peer_stats.get(&peer_key) {
+                let peer_id = peer_shard_assignment.peer_id.clone();
+                let perc = match peer_stats.get(&peer_id) {
                     Some(p) => p,
                     None => continue,
                 };

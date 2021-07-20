@@ -3,7 +3,7 @@ use crate::crypto::Crypto;
 use crate::local_fs::{LocalFS, RequestBy};
 use crate::payloads::{AccountUpdate, Download, Head, RequestChunk, SaveChunk, Signed, VerifyOverallStatusTransfering};
 use crate::tune::NUM_SHARDS;
-use crate::util::{string_to_vec_bool, vec_bool_or, AccountId, PeerKey, ShardHash};
+use crate::util::{string_to_vec_bool, vec_bool_or, AccountId, PeerId, ShardHash};
 use crate::verification::Verification;
 use log::{error, info, warn};
 use std::collections::{HashMap, HashSet};
@@ -110,8 +110,8 @@ impl Accounts {
         }
     }
 
-    pub fn verify_percent(&mut self, account_num: &str, peer_num: &str, hash: ShardHash) -> (i64, i64) {
-        let my_shards = self.get_shards(account_num, peer_num);
+    pub fn verify_percent(&mut self, account_num: &str, peer_id: &str, hash: ShardHash) -> (i64, i64) {
+        let my_shards = self.get_shards(account_num, peer_id);
         if let Some(account) = self.accounts.get_mut(account_num) {
             return account.local_fs.verify_percent(hash, &my_shards);
         } else {
@@ -148,7 +148,7 @@ impl Accounts {
 
     pub fn get_next_download(
         &mut self,
-        congested_peers: &HashSet<PeerKey>,
+        congested_peers: &HashSet<PeerId>,
     ) -> Option<(RequestChunk, RequestBy, AccountId)> {
         for (account_id, account) in self.accounts.iter_mut() {
             let next_download = account.get_next_download(congested_peers, &account_id);
@@ -159,32 +159,32 @@ impl Accounts {
         None
     }
 
-    pub fn get_shards(&self, account_num: &str, peer_num: &str) -> Vec<bool> {
+    pub fn get_shards(&self, account_num: &str, peer_id: &str) -> Vec<bool> {
         if let Some(account) = self.accounts.get(account_num) {
-            return account.get_shards(peer_num);
+            return account.get_shards(peer_id);
         }
         error!("Tried to get shards, but account doesn't exist.");
-        error!("Account: {}\npeer_num: {}", account_num, peer_num);
+        error!("Account: {}\npeer_id: {}", account_num, peer_id);
         string_to_vec_bool("00000000")
     }
 
     /// Get the peer that stores a given shard
-    pub fn get_peer_num(&self, account_num: &str, shard_idx: usize) -> String {
+    pub fn get_peer_id(&self, account_num: &str, shard_idx: usize) -> PeerId {
         if let Some(account) = self.accounts.get(account_num) {
             for entry in &account.config.storage {
                 if entry.shards[shard_idx] {
-                    return entry.peer_num.clone();
+                    return entry.peer_id.clone();
                 }
             }
         }
         panic!("Failed to find peer num by shard idx");
     }
 
-    pub fn add_peer(&mut self, account_path: &Path, account_num: String, peer_num: String, shards: &str) {
+    pub fn add_peer(&mut self, account_path: &Path, account_num: String, peer_id: PeerId, shards: &str) {
         self.accounts
             .entry(account_num)
             .or_insert(Account::new(account_path))
-            .add_peer(peer_num, shards);
+            .add_peer(peer_id, shards);
     }
 
     /// Load account info from json files
@@ -202,7 +202,7 @@ impl Accounts {
     }
 
     /// If staging has just finished return the signed head, account and peers to notify
-    pub fn get_next_staging_head(&mut self) -> Option<(Head, AccountId, AccountUpdate, Vec<PeerKey>)> {
+    pub fn get_next_staging_head(&mut self) -> Option<(Head, AccountId, AccountUpdate, Vec<PeerId>)> {
         for (account_id, account) in self.accounts.iter_mut() {
             let mut head = match account.local_fs.get_next_staging_head() {
                 Some(h) => h,
@@ -219,9 +219,9 @@ impl Accounts {
             };
             account_update.sign(master_key);
             head.sign(master_key);
-            let mut peers: Vec<PeerKey> = Vec::new();
+            let mut peers: Vec<PeerId> = Vec::new();
             for shard_assignments in account.config.storage.iter() {
-                let peer = shard_assignments.peer_num.clone();
+                let peer = shard_assignments.peer_id.clone();
                 peers.push(peer);
             }
             return Some((head, account_id.clone(), account_update, peers));
@@ -268,8 +268,8 @@ impl Accounts {
     /// Remove any shards for this peer of this account if not needed
     ///
     /// Only need to keep shards currently pointed to by HEAD.
-    pub fn clean_peers_shards(&mut self, account_id: &str, peer_num: &str) {
-        let my_shards = self.get_shards(account_id, peer_num);
+    pub fn clean_peers_shards(&mut self, account_id: &str, peer_id: &str) {
+        let my_shards = self.get_shards(account_id, peer_id);
         self.clean_shards(account_id, &my_shards);
     }
 
@@ -326,8 +326,8 @@ impl Accounts {
     /// Try to begin staging
     ///
     /// Issues log error/warning on failure
-    pub fn begin_staging(&mut self, account_id: &str, peer_num: String) {
-        let p_log = peer_num[0..4].to_string();
+    pub fn begin_staging(&mut self, account_id: &str, peer_id: PeerId) {
+        let p_log = peer_id[0..4].to_string();
         let ref mut account = match self.accounts.get_mut(account_id) {
             Some(a) => a,
             None => {
@@ -337,7 +337,7 @@ impl Accounts {
             }
         };
         if account.local_fs.is_staging() {
-            warn!("[{}] Already staging.  Ignoring new staging request", peer_num);
+            warn!("[{}] Already staging.  Ignoring new staging request", peer_id);
             return;
         }
         let key = match account.master_key.clone() {
@@ -349,7 +349,7 @@ impl Accounts {
             }
         };
         info!("[{}] Beginning staging", p_log);
-        account.local_fs.begin_staging(peer_num, key, account.config.nonce);
+        account.local_fs.begin_staging(peer_id, key, account.config.nonce);
         account.config.nonce += 2;
         self.verify_reset(account_id);
     }
@@ -377,12 +377,12 @@ impl Accounts {
     pub fn peer_verification(
         &mut self,
         account_key: &str,
-        peer_num: PeerKey,
+        peer_id: PeerId,
         file_tree_hash: &ShardHash,
         verified: (i64, i64),
     ) {
         if let Some(account) = self.accounts.get_mut(account_key) {
-            account.peer_verification(peer_num, file_tree_hash, verified);
+            account.peer_verification(peer_id, file_tree_hash, verified);
         } else {
             warn!("Got verification for non-existent account");
             warn!("Account: {}", account_key);
@@ -407,9 +407,9 @@ impl Accounts {
     ///
     /// Get head hash, and list of peers to send verification requests to.
     /// Returns empty hash on fail.
-    pub fn verify_retry(&mut self, account_key: &str, peer_num: PeerKey) -> (ShardHash, Vec<PeerKey>) {
+    pub fn verify_retry(&mut self, account_key: &str, peer_id: PeerId) -> (ShardHash, Vec<PeerId>) {
         if let Some(account) = &mut self.accounts.get_mut(account_key) {
-            return account.verify_retry(peer_num);
+            return account.verify_retry(peer_id);
         }
         (String::new(), Vec::new())
     }
@@ -423,9 +423,9 @@ impl Accounts {
     /// Save shard index info in a cache
     ///
     /// Expensive to calculate
-    pub fn update_shard_caches(&mut self, peer_num: &PeerKey, congested_peers: &HashSet<PeerKey>) {
+    pub fn update_shard_caches(&mut self, peer_id: &PeerId, congested_peers: &HashSet<PeerId>) {
         for (_account_id, account) in self.accounts.iter_mut() {
-            account.update_shard_caches(peer_num, congested_peers);
+            account.update_shard_caches(peer_id, congested_peers);
         }
     }
 
@@ -486,14 +486,14 @@ impl Account {
         self.local_fs.might_request_download()
     }
 
-    pub fn update_shard_caches(&mut self, peer_num: &PeerKey, congested_peers: &HashSet<PeerKey>) {
-        self.my_shards_cache = self.get_shards(peer_num);
+    pub fn update_shard_caches(&mut self, peer_id: &PeerId, congested_peers: &HashSet<PeerId>) {
+        self.my_shards_cache = self.get_shards(peer_id);
         self.congested_shards_cache = self.get_shard_union(congested_peers);
     }
 
-    pub fn add_peer(&mut self, peer_num: String, shards: &str) {
+    pub fn add_peer(&mut self, peer_id: PeerId, shards: &str) {
         let ps = PeerShardAssignment {
-            peer_num,
+            peer_id,
             shards: string_to_vec_bool(shards),
         };
         self.config.storage.push(ps);
@@ -501,7 +501,7 @@ impl Account {
 
     pub fn get_next_download(
         &mut self,
-        congested_peers: &HashSet<PeerKey>,
+        congested_peers: &HashSet<PeerId>,
         account: &str,
     ) -> Option<(RequestChunk, RequestBy)> {
         self.local_fs.get_next_download(
@@ -527,13 +527,13 @@ impl Account {
     /// Save the verification status of this peer
     ///
     /// If peer is fully verified then delete any local shards that peer already has.
-    pub fn peer_verification(&mut self, peer_num: PeerKey, file_tree_hash: &ShardHash, verified: (i64, i64)) {
+    pub fn peer_verification(&mut self, peer_id: PeerId, file_tree_hash: &ShardHash, verified: (i64, i64)) {
         let (ver, tot) = verified;
         if tot > 0 && ver == tot {
-            let verified_shards = self.get_shards(&peer_num);
+            let verified_shards = self.get_shards(&peer_id);
             self.local_fs.clean_one_file_tree(file_tree_hash, &verified_shards);
         }
-        self.verification.peer_verification(file_tree_hash, peer_num, verified);
+        self.verification.peer_verification(file_tree_hash, peer_id, verified);
     }
 
     /// Reset last peer verification statuses
@@ -545,11 +545,11 @@ impl Account {
     ///
     /// Also verifies local shards.
     /// Starts from verification status from last attempt, unless verify_reset was called.
-    pub fn verify_retry(&mut self, peer_num: PeerKey) -> (ShardHash, Vec<PeerKey>) {
+    pub fn verify_retry(&mut self, peer_id: PeerId) -> (ShardHash, Vec<PeerId>) {
         let head = match self.local_fs.load_head() {
             Ok(x) => x,
             Err(_) => {
-                let p = peer_num[0..4].to_string();
+                let p = peer_id[0..4].to_string();
                 warn!("[{}] Tried to send verification, but head file was not found", p);
                 return (String::new(), Vec::new());
             }
@@ -557,12 +557,12 @@ impl Account {
 
         self.verification.new_head(head.clone());
         // Verify shards
-        let my_shards = self.get_shards(&peer_num);
+        let my_shards = self.get_shards(&peer_id);
         let self_verified = self.local_fs.verify_percent(head.file_tree_hash.clone(), &my_shards);
         self.verification
-            .peer_verification(&head.file_tree_hash, peer_num.clone(), self_verified);
+            .peer_verification(&head.file_tree_hash, peer_id.clone(), self_verified);
         let mut peers_to_verify = self.config.peers();
-        peers_to_verify.retain(|p| *p != peer_num);
+        peers_to_verify.retain(|p| *p != peer_id);
         (head.file_tree_hash, peers_to_verify)
     }
 
@@ -617,19 +617,19 @@ impl Account {
         None
     }
 
-    pub fn get_shard_union(&self, peers: &HashSet<PeerKey>) -> Vec<bool> {
+    pub fn get_shard_union(&self, peers: &HashSet<PeerId>) -> Vec<bool> {
         let mut shard_union = vec![false; NUM_SHARDS];
         for entry in &self.config.storage {
-            if peers.contains(&entry.peer_num) {
+            if peers.contains(&entry.peer_id) {
                 vec_bool_or(&mut shard_union, &entry.shards);
             }
         }
         shard_union
     }
 
-    pub fn get_shards(&self, peer_num: &str) -> Vec<bool> {
+    pub fn get_shards(&self, peer_id: &str) -> Vec<bool> {
         for entry in &self.config.storage {
-            if entry.peer_num == peer_num {
+            if entry.peer_id == peer_id {
                 return entry.shards.clone();
             }
         }

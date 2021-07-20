@@ -4,7 +4,7 @@ use crate::payloads::{Download, Head, RequestChunk, SaveChunk};
 use crate::shard::Shards;
 use crate::stager::Stager;
 use crate::tune::NUM_SHARDS;
-use crate::util::{hash_size_all_files, Hash, MapHashPaths, PeerKey, ShardHash};
+use crate::util::{hash_size_all_files, Hash, MapHashPaths, PeerId, ShardHash};
 use log::{debug, error, info, warn};
 use std::collections::{HashMap, HashSet};
 use std::fs::read_dir;
@@ -35,9 +35,9 @@ enum DownloadState {
     None,
     FileTree(FileTreeRequestState),
     // File tree shard iterator, possible peer_num to download from
-    ShardsChunk0((FileTreeShardIter, Option<PeerKey>)),
+    ShardsChunk0((FileTreeShardIter, Option<PeerId>)),
     // Vec of chunk iters for each shard, possible peer to download from
-    ShardsChunksAll((Vec<FileTreeChunkIter>, Option<PeerKey>)), // TODO make array instead of vec?
+    ShardsChunksAll((Vec<FileTreeChunkIter>, Option<PeerId>)), // TODO make array instead of vec?
     Done,
 }
 
@@ -400,7 +400,7 @@ impl LocalFS {
         &mut self,
         account: &str,
         my_shards: &Vec<bool>,
-        congested_peers: &HashSet<PeerKey>,
+        congested_peers: &HashSet<PeerId>,
         congested_shards: &Vec<bool>,
     ) -> Option<(RequestChunk, RequestBy)> {
         let (chunk_iters, peer_num) = match &mut self.download_state {
@@ -482,7 +482,7 @@ impl LocalFS {
     pub fn get_next_download(
         &mut self,
         my_shards: &Vec<bool>,
-        congested_peers: &HashSet<PeerKey>,
+        congested_peers: &HashSet<PeerId>,
         congested_shards: &Vec<bool>,
         account: &str,
     ) -> Option<(RequestChunk, RequestBy)> {

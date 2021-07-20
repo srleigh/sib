@@ -1,6 +1,6 @@
 use crate::crypto::Crypto;
 use crate::util::string_to_vec_bool;
-use crate::util::PeerKey;
+use crate::util::PeerId;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -11,7 +11,7 @@ use std::path::Path;
 pub struct AccountConfig {
     pub storage: Vec<PeerShardAssignment>,
     /// Public key of owner of account stored as hex
-    pub public_key: PeerKey,
+    pub public_key: PeerId,
     /// Nonce for all account actions to prevent replay attacks
     pub nonce: u64,
 }
@@ -21,7 +21,7 @@ pub struct AccountConfig {
 /// Several peers may store the same shards
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct PeerShardAssignment {
-    pub peer_num: PeerKey,
+    pub peer_id: PeerId,
     pub shards: Vec<bool>,
 }
 
@@ -38,10 +38,10 @@ impl AccountConfig {
     /// Generate a test config with given number of peers
     pub fn test_config(num_peers: u8) -> AccountConfig {
         let mut config = AccountConfig::new();
-        let mut p_adder = |peer_num: &str, shards: &str| {
-            let peer_num = Crypto::new(peer_num).pub_hex();
+        let mut p_adder = |peer_id: &str, shards: &str| {
+            let peer_id = Crypto::new(peer_id).pub_hex();
             let ps = PeerShardAssignment {
-                peer_num,
+                peer_id,
                 shards: string_to_vec_bool(shards),
             };
             config.storage.push(ps);
@@ -95,7 +95,7 @@ impl AccountConfig {
     }
 
     /// Get all peers in this config
-    pub fn peers(&self) -> Vec<PeerKey> {
-        self.storage.iter().map(|val| val.peer_num.clone()).collect()
+    pub fn peers(&self) -> Vec<PeerId> {
+        self.storage.iter().map(|val| val.peer_id.clone()).collect()
     }
 }
