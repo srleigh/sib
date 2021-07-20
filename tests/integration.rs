@@ -520,8 +520,8 @@ fn integration_relay() -> Result<(), Box<dyn Error>> {
         let pid_path = Path::new(&base.test_path).join("sync0/.sib/peers.json");
         let mut pids = Dht::load(&pid_path);
         let useless_port = TEST_PORT_INTEGRATION.fetch_add(11, std::sync::atomic::Ordering::SeqCst);
-        let pid = PeerId {
-            peer_num: Crypto::new("1").pub_hex(),
+        let pid = PeerAddr {
+            peer_id: Crypto::new("1").pub_hex(),
             addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), useless_port),
         };
         pids.set(pid);
@@ -532,11 +532,11 @@ fn integration_relay() -> Result<(), Box<dyn Error>> {
         let pid_path = Path::new(&base.test_path).join("sync1/.sib/peers.json");
         let mut pids = Dht::load(&pid_path);
         let useless_port = TEST_PORT_INTEGRATION.fetch_add(11, std::sync::atomic::Ordering::SeqCst);
-        let pid = PeerId {
-            peer_num: Crypto::new("0").pub_hex(),
+        let paddr = PeerAddr {
+            peer_id: Crypto::new("0").pub_hex(),
             addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), useless_port),
         };
-        pids.set(pid);
+        pids.set(paddr);
         pids.save(&pid_path);
     }
 
