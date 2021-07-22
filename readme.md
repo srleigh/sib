@@ -91,12 +91,21 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 
 ## Todo
 #### A
+- [ ] setup home backup
+      2 machines
+        - gigabyte box (Ubuntu)
+        - 13" laptop (Windows)
+      2 4TB external drives ($80 each)
+      1TB external = $45
+      2TB external = $57
+      4TB external = $80
 - [ ] add cli flag to enable starting server on OS startup (eg. on linux add as service)
 - [ ] discovery not working properly.  Tries to add a relay when a direct connection is fine
 - [ ] setup real relay peer on holtzner vps? 
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
 - [ ] Fix nonces, they broken
 - [ ] Partial checkout.  Can look at curent file tree and pick single folder to download and checkout
+- [ ] Fix broken benchmark bench_download_two_peers_many_files
 
 #### B
 - [ ] interactive first time setup

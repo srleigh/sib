@@ -162,7 +162,6 @@ fn transfer_parameterized(
     group.sample_size(10);
     let account = default_account();
     let key = default_crypto();
-
     let mut swarm = Swarm::new(&(String::from("bench_") + &name), num_peers);
     for i in 0..num_files {
         write_random_file(
