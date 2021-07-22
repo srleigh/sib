@@ -1,4 +1,5 @@
 ## Scratch
+How to do partial checkout?
 
 ## Basic User Startup Guide
 #### First Setup Config

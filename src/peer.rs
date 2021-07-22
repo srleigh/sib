@@ -6,8 +6,9 @@ use crate::non_block_term::NonBlockingTerm;
 use crate::payloads::*;
 use crate::stats::PeerStats;
 use crate::util::PeerId;
+use crate::congestion::Congestion;
 use log::{debug, error, info, trace, warn};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -22,6 +23,7 @@ pub enum CycleEvent {
 }
 
 pub struct Peer {
+    congestion: Congestion,
     stats: PeerStats,
     net: Net,
     peer_ids: Dht,
@@ -37,7 +39,7 @@ pub struct Peer {
     next_forward_connection_time: Instant, // Next time to send connection info to other peers
     next_reconnect_time: Instant,          // Next time to try reconnecting to unconnected peers
     next_exit_time: Instant,               // Next time to stop cycling and exit
-    next_congestion_time: Instant,         // Next time to reduce congestion packet counts
+    //next_congestion_time: Instant,         // Next time to reduce congestion packet counts
     next_dht_update_time: Instant,         // Next time to update DHT
     next_verify_time: Instant,             // Next time to request verification while uploading
     // All peers and all of their active connections (to other peers).  Used for relaying.
@@ -45,11 +47,6 @@ pub struct Peer {
     // i32:           Timeout.  When reaches 0 we should consider data to be expired.
     // Vec<PeerId>:  Peers the other peer can contact.
     peer_connections: HashMap<PeerId, (i32, Vec<PeerId>)>,
-    // Keep track of chunk requests sent to each peer.
-    // We don't want too many requests out at once clogging buffers.
-    // Not really important which chunks were requested,
-    // only approx number of inflight requests.
-    in_flight_chunk_requests: HashMap<PeerId, u32>,
     term: NonBlockingTerm,
 }
 
@@ -59,6 +56,7 @@ impl Peer {
         info!("[{}] Initializing peer", peer_id[0..4].to_string());
         let stats = PeerStats::load(sync_path);
         let mut p = Peer {
+            congestion: Congestion::new(),
             stats,
             net: Net::new(my_addr.clone()),
             peer_ids,
@@ -74,11 +72,10 @@ impl Peer {
             next_forward_connection_time: Instant::now() + Duration::new(4, 0),
             next_reconnect_time: Instant::now() + Duration::new(5, 0),
             next_exit_time: Instant::now() + Duration::new(60 * 60 * 24 * 365 * 100, 0), // exit in 100 years
-            next_congestion_time: Instant::now() + Duration::new(6, 0),
+            //next_congestion_time: Instant::now() + Duration::new(6, 0),
             next_dht_update_time: Instant::now() + Duration::new(3, 0),
             next_verify_time: Instant::now() + Duration::new(60 * 60 * 24 * 365 * 100, 0),
             peer_connections: HashMap::new(),
-            in_flight_chunk_requests: HashMap::new(),
             term: NonBlockingTerm::new(),
         };
         p.quic_connect(false);
@@ -205,7 +202,7 @@ impl Peer {
         self.cycle_process_payloads_in(packet_buffer, &now);
         self.cycle_upload_verify(&now, packet_buffer);
         self.cycle_request_chunks(packet_buffer);
-        self.cycle_congestion(&now);
+        self.congestion.cycle(&now);
         self.cycle_forward_connections(&now, packet_buffer);
         self.cycle_reconnect(&now);
         self.cycle_discovery(&now, packet_buffer);
@@ -372,27 +369,7 @@ impl Peer {
         info!("[{}] Tick: {:10}", self.log_id(), self.ticks);
         info!("[{}] {}", self.log_id(), &self.net.status());
         self.accounts.log_status(&self.log_id());
-        let mut request_string = String::from("");
-        for (peer_id, requests) in self.in_flight_chunk_requests.iter() {
-            request_string += &format!("[{}]: {:6}\n", peer_id[0..4].to_string(), requests);
-        }
-        debug!("[{}] In-flight chunk requests:\n{}", self.log_id(), request_string);
-    }
-
-    /// Slowly reduce in flight packet counts periodically in case of lost packets
-    ///
-    /// Otherwise if too many packets get lots then we stop making requests
-    /// all together.
-    fn cycle_congestion(&mut self, now: &Instant) {
-        if self.next_congestion_time > *now {
-            return;
-        }
-        self.next_congestion_time = *now + Duration::new(1, 0);
-        for (_peer, num_requests) in self.in_flight_chunk_requests.iter_mut() {
-            if *num_requests > 10 {
-                *num_requests -= 10;
-            }
-        }
+        self.congestion.log_status(&self.log_id());
     }
 
     /// Periodically try to connect to any disconnected peers
@@ -430,7 +407,7 @@ impl Peer {
             return;
         }
         for i in 0..500 {
-            let congested_peers = self.get_congested_peers();
+            let congested_peers = self.congestion.get_congested_peers();
             if i % 50 == 0 {
                 self.accounts.update_shard_caches(&self.peer_id(), &congested_peers);
             }
@@ -443,14 +420,12 @@ impl Peer {
             };
             let addr = match request_by {
                 RequestBy::Peer(p) => {
-                    let entry = self.in_flight_chunk_requests.entry(p.clone()).or_insert(0);
-                    *entry += 1;
+                    self.congestion.increment(p.clone());
                     self.peer_ids.get_address(&p)
                 }
                 RequestBy::ShardIdx(shard_idx) => {
                     let peer_id = self.accounts.get_peer_id(&account, shard_idx);
-                    let entry = self.in_flight_chunk_requests.entry(peer_id.clone()).or_insert(0);
-                    *entry += 1;
+                    self.congestion.increment(peer_id.clone());
                     self.peer_ids.get_address(&peer_id)
                 }
             };
@@ -647,11 +622,7 @@ impl Peer {
     }
 
     fn process_save_chunk(&mut self, chunk: SaveChunk) {
-        let entry = self
-            .in_flight_chunk_requests
-            .entry(chunk.sender_peer_id.clone())
-            .or_insert(1);
-        *entry = entry.saturating_sub(1);
+        self.congestion.decrement(chunk.sender_peer_id.clone());
         self.accounts.save_chunk(chunk);
     }
 
@@ -862,17 +833,6 @@ impl Peer {
             warn!("[{}] Got request for chunk I don't have.", self.log_id());
             warn!("Request: {:?}\nFrom: {:?}", request, addr);
         }
-    }
-
-    /// Get list of peers with more than NUM_REQUESTS_CONGESTED outstanding chunk requests
-    fn get_congested_peers(&self) -> HashSet<PeerId> {
-        let mut congested_peers = HashSet::new();
-        for (peer, num_requests) in self.in_flight_chunk_requests.iter() {
-            if *num_requests > crate::tune::NUM_REQUESTS_CONGESTED {
-                congested_peers.insert(peer.clone());
-            }
-        }
-        congested_peers
     }
 
     /// Begins the upload process
@@ -1325,7 +1285,7 @@ mod test {
 
     // Ensure we stop requesting chunks if there are too manny pending requests
     #[test]
-    #[ignore] // sporadically failing
+    //#[ignore] // sporadically failing
     fn congestion() -> Result<(), Box<dyn Error>> {
         init_logger();
         let mut swarm = Swarm::new("test_peer_congestion", 2);
@@ -1340,11 +1300,11 @@ mod test {
             swarm.peers[1].cycle(&mut packet_buffer);
         }
         let first_in_flight_packets = {
-            let (_, val) = swarm.peers[1].in_flight_chunk_requests.iter().next().unwrap();
+            let (_, val) = swarm.peers[1].congestion.in_flight_chunk_requests.iter().next().unwrap();
             *val
         };
         swarm.peers[1].cycle(&mut packet_buffer);
-        let (_, second_in_flight_packets) = swarm.peers[1].in_flight_chunk_requests.iter().next().unwrap();
+        let (_, second_in_flight_packets) = swarm.peers[1].congestion.in_flight_chunk_requests.iter().next().unwrap();
         assert!(*second_in_flight_packets > 10);
         assert!(*second_in_flight_packets == first_in_flight_packets);
         swarm.cycle_until_download();
