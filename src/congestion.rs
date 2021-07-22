@@ -64,3 +64,40 @@ impl Congestion {
         debug!("[{}] In-flight chunk requests:\n{}", peer_id, request_string);
     }
 }
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use std::error::Error;
+
+    #[test]
+    fn test() -> Result<(), Box<dyn Error>> {
+        let mut c = Congestion::new();
+        let p1 = String::from("p1");
+        assert!(c.get_congested_peers().len() == 0);
+
+        // make peer congested
+        for _i in 0..crate::tune::NUM_REQUESTS_CONGESTED + 1 {
+            c.increment(p1.clone());
+        }
+        assert!(c.get_congested_peers().len() == 1);
+        assert!(*(c.get_congested_peers().iter().next().unwrap()) == p1);
+
+        // make peer decongested
+        c.decrement(p1.clone());
+        c.decrement(p1.clone());
+        assert!(c.get_congested_peers().len() == 0);
+
+        // make peer congested again
+        c.increment(p1.clone());
+        c.increment(p1.clone());
+        assert!(c.get_congested_peers().len() == 1);
+
+        // wait some time and peer becomes decongested
+        let now = Instant::now() + Duration::new(10,0);
+        c.cycle(&now);
+        assert!(c.get_congested_peers().len() == 0);
+
+        Ok(())
+    }
+}

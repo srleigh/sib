@@ -1285,7 +1285,6 @@ mod test {
 
     // Ensure we stop requesting chunks if there are too manny pending requests
     #[test]
-    //#[ignore] // sporadically failing
     fn congestion() -> Result<(), Box<dyn Error>> {
         init_logger();
         let mut swarm = Swarm::new("test_peer_congestion", 2);
@@ -1294,7 +1293,7 @@ mod test {
         upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
         swarm.peers[1].accounts.begin_download(&accnt("hunter2"));
-        swarm.cycle(10); // let first chunk of all shards transfer
+        swarm.cycle(5); // let first chunk of all shards transfer
         let mut packet_buffer = [0_u8; PACKET_BUFFER_LEN];
         for _ in 0..50 {
             swarm.peers[1].cycle(&mut packet_buffer);

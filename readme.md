@@ -101,7 +101,6 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 #### B
 - [ ] interactive first time setup
 - [ ] Decoding robustness: Find median shard length and discard shards not matching.
-- [ ] Fix test peer::test::congestion.  It is sporadically hanging
 - [ ] Fix benchmarks, they are going way to fast now, something must be caching
 - [ ] release as source available (Business Source License or same as SQLite?)
 - [ ] verify outputs redundancy calculation to cli
@@ -154,6 +153,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] Fix test peer::test::congestion.  It is sporadically hanging
 - [x] Better naming for keys and ids:
       - All public keys are called "id"
       - All private keys are called "key"
