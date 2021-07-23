@@ -9,8 +9,9 @@ use std::path::PathBuf;
 /// If all blobs are available this can be used to reconstruct a sync folder.
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct FileTree {
-    pub peer_num: PeerId, // peer that uploaded this fileTree
+    pub peer_num: PeerId,        // peer that uploaded this fileTree
     pub blobs: Vec<BlobEntry>,
+    pub partial_folder: String,  // If this FileTree is only partial checkout/stage.  This is folder root of partial, otherwise empty.
 }
 
 /// One BlobEntry can reproduce one or more files
@@ -73,7 +74,15 @@ impl FileTree {
         FileTree {
             peer_num: String::from("-1"),
             blobs: Vec::new(),
+            partial_folder: String::new(),
         }
+    }
+
+    /// Remove any folders from file tree that are not inside partial_folder
+    ///
+    /// If partial_folder is empty this does nothing.
+    pub fn filter_partial(&mut self, partial_folder: &str) {
+        // TODO implement
     }
 
     pub fn total_size(&self, key: &Crypto) -> u64 {

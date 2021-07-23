@@ -303,10 +303,11 @@ pub struct PeerAddr {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum Download {
-    Init(AccountId),
-    /// Start downloading this account
-    RequestStatus(AccountId),
+    /// Start downloading this account.
+    /// String is folder for partial checkout, or empty for full checkout.
+    Init(AccountId, String),
     /// CLI requests status of download
+    RequestStatus(AccountId),
     StatusNotStarted,
     /// (chunks verified, total chunks)
     StatusDownloading(i64, i64),

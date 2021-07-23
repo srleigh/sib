@@ -108,7 +108,8 @@ impl Cli {
     pub fn download(&mut self, timeout_sec: u32) -> Result<bool, Box<dyn Error>> {
         let start_time = Instant::now();
         let account = self.master_key.pub_hex();
-        let payload = Download::Init(account.clone());
+        let partial_folder = String::new();
+        let payload = Download::Init(account.clone(), partial_folder);
         self.send(Payload::Download(payload))?;
         println!("Sent download command");
         let payload = Download::RequestStatus(account.clone());

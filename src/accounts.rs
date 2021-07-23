@@ -130,9 +130,9 @@ impl Accounts {
         Download::StatusFailed // TODO find better way to detect failure
     }
 
-    pub fn begin_download(&mut self, account_id: &str) {
+    pub fn begin_download(&mut self, account_id: &str, partial_folder: &str) {
         if let Some(account) = self.accounts.get_mut(account_id) {
-            return account.local_fs.begin_download();
+            return account.local_fs.begin_download(partial_folder);
         }
         error!("Tried to begin download, but could not find account");
     }

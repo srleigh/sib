@@ -14,6 +14,8 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 
 /// Manage the local files for one account
+///
+/// Handles shards and downloading
 pub struct LocalFS {
     shards: Shards,
     download_state: DownloadState,
@@ -25,6 +27,8 @@ pub struct LocalFS {
     // Cache Head so we don't have to parse json every time we need it
     head_cache: Option<Head>,
     // Cache shard iter so we don't have to parse json every time we need it
+    // ShardHash:          Hash of the file tree
+    // FileTreeShardIter:  Actual file tree shard iterator that is expensive to build
     file_tree_shard_iter_cache: Option<(ShardHash, FileTreeShardIter)>,
 }
 
@@ -505,8 +509,8 @@ impl LocalFS {
         }
     }
 
-    pub fn begin_download(&mut self) {
-        let tree_iter = self.make_file_tree_iter(&self.current_file_tree_hash().unwrap());
+    pub fn begin_download(&mut self, partial_folder: &str) {
+        let tree_iter = self.make_file_tree_iter(&self.current_file_tree_hash().unwrap(), partial_folder);
         self.download_state = DownloadState::ShardsChunk0((tree_iter, None));
     }
 
@@ -521,7 +525,8 @@ impl LocalFS {
             warn!("File tree hash verification failed. \nFiletree hash {}", &hash);
             return (-1, -1);
         }
-        let tree_iter = self.make_file_tree_iter(&hash);
+        let partial_folder = "";
+        let tree_iter = self.make_file_tree_iter(&hash, &partial_folder);
         self.verify_tree_percent(tree_iter, shards)
     }
 
@@ -658,14 +663,15 @@ impl LocalFS {
     }
 
     /// Caches result so subsequent calls are fast
-    fn make_file_tree_iter(&mut self, file_tree_hash: &ShardHash) -> FileTreeShardIter {
+    fn make_file_tree_iter(&mut self, file_tree_hash: &ShardHash, partial_folder: &str) -> FileTreeShardIter {
         if let Some((ref hash, ref ft)) = self.file_tree_shard_iter_cache {
-            if hash == file_tree_hash {
+            if (hash == file_tree_hash) && (partial_folder == ft.file_tree.partial_folder) {
                 return ft.clone();
             }
         }
         let file_tree_str = self.shards.read_to_string(file_tree_hash);
-        let file_tree = FileTree::decode(&file_tree_str);
+        let mut file_tree = FileTree::decode(&file_tree_str);
+        file_tree.filter_partial(partial_folder);
         let ft_iter = FileTreeShardIter::new(file_tree);
         self.file_tree_shard_iter_cache = Some((file_tree_hash.clone(), ft_iter.clone()));
         ft_iter
@@ -694,7 +700,8 @@ impl LocalFS {
 
     /// Remove selected shards from given file tree
     pub fn clean_one_file_tree(&mut self, file_tree_hash: &ShardHash, shards: &Vec<bool>) {
-        let tree_iter = self.make_file_tree_iter(&file_tree_hash);
+        let partial_folder = "";
+        let tree_iter = self.make_file_tree_iter(&file_tree_hash, &partial_folder);
         for (shard_idx, shard_hash) in tree_iter {
             if shards[shard_idx as usize] {
                 self.shards.delete(&shard_hash);
@@ -711,7 +718,8 @@ impl LocalFS {
 
         {
             let file_tree_hash = self.current_file_tree_hash().unwrap();
-            let tree_iter = self.make_file_tree_iter(&file_tree_hash);
+            let partial_folder = "";
+            let tree_iter = self.make_file_tree_iter(&file_tree_hash, partial_folder);
             retain.extend(
                 tree_iter
                     .filter(|(shard_idx, _)| shards[*shard_idx as usize])
