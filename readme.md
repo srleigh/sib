@@ -105,7 +105,6 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
 - [ ] Fix nonces, they broken
 - [ ] Partial checkout.  Can look at curent file tree and pick single folder to download and checkout
-- [ ] Fix broken benchmark bench_download_two_peers_many_files
 
 #### B
 - [ ] interactive first time setup
@@ -124,6 +123,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
       - [ ] codable local peer discovery to test DHT
       - [ ] integration tests peer discovery
       - [ ] auto-switch peers if low uptime
+- [ ] Clean out temp folder once file gets older than 1 day
 
 #### C
 - [ ] What happens to threads when checkout/staging fails?  Can we cancel/restart them?
@@ -162,6 +162,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] Fix broken benchmark bench_download_two_peers_many_files
 - [x] Fix test peer::test::congestion.  It is sporadically hanging
 - [x] Better naming for keys and ids:
       - All public keys are called "id"

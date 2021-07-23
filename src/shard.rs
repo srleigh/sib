@@ -6,7 +6,7 @@ use crate::tune::CHUNK_SIZE;
 use crate::util::{MapHashPaths, new_io_file, Hash, ShardHash};
 use log::{error, warn};
 use std::collections::{HashMap, HashSet};
-use std::fs::{create_dir_all, remove_dir_all, remove_file, File};
+use std::fs::{create_dir_all, remove_file, File};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
@@ -267,7 +267,6 @@ impl Shards {
     /// This is necessary because file may be padded for encoding.
     pub fn stage(&mut self, in_paths: &Vec<PathBuf>, key: &Crypto, nonce: u128) -> (Vec<usize>, Vec<ShardHash>) {
         let temp_path = Path::new(&self.account_path).join("temp");
-        let _ = remove_dir_all(&temp_path);
         create_dir_all(&temp_path).unwrap();
         let temp_fname = nonce.to_string();
         let name_compressed = temp_fname.clone() + "_compressed";
@@ -349,7 +348,6 @@ impl Shards {
         shard_paths: &mut Vec<PathBuf>,
         shard_files: &mut Vec<File>,
     ) {
-        //let mut temp_file_refs: Vec<&mut File> = Vec::new();
         from.seek(SeekFrom::Start(0)).unwrap();
         for i in 0..(crate::tune::DATA_SHARDS + crate::tune::PARITY_SHARDS) {
             let temp_shard_f_name = temp_fname.clone() + "_" + &i.to_string();
