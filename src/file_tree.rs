@@ -46,6 +46,14 @@ impl FileSizePaths {
             paths: Vec::new(),
         }
     }
+
+    pub fn filter_partial(&mut self, partial_folder: &str) {
+        if partial_folder == "" {
+            return;
+        }
+        let mut new_paths: Vec<PathBuf> = Vec::new();
+        self.paths.retain(|x| {true});  // TODO only retain matching paths
+    }
 }
 
 impl FileSizePathsEncrypted {
@@ -67,6 +75,15 @@ impl FileSizePathsEncrypted {
         let size_paths: Vec<FileSizePaths> = bincode::deserialize(data).unwrap();
         size_paths
     }
+
+    pub fn filter_partial(&mut self, key: &Crypto, partial_folder: &str) {
+        let mut file_size_paths = self.decrypt(key);
+        //file_size_paths.filter_partial(partial_folder);
+        
+
+
+
+    }
 }
 
 impl FileTree {
@@ -82,7 +99,9 @@ impl FileTree {
     ///
     /// If partial_folder is empty this does nothing.
     pub fn filter_partial(&mut self, partial_folder: &str) {
+        self.blobs.retain(|x| {true});
         // TODO implement
+        self.partial_folder = partial_folder.to_string();
     }
 
     pub fn total_size(&self, key: &Crypto) -> u64 {
