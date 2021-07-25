@@ -47,12 +47,14 @@ impl FileSizePaths {
         }
     }
 
+    /// Remove all paths that don't start with partial_folder
+    ///
+    /// If partial_folder is empty then no change.
     pub fn filter_partial(&mut self, partial_folder: &str) {
         if partial_folder == "" {
             return;
         }
-        let mut new_paths: Vec<PathBuf> = Vec::new();
-        self.paths.retain(|x| {true});  // TODO only retain matching paths
+        self.paths.retain(|p| {p.starts_with(partial_folder)});
     }
 }
 
@@ -76,13 +78,17 @@ impl FileSizePathsEncrypted {
         size_paths
     }
 
-    pub fn filter_partial(&mut self, key: &Crypto, partial_folder: &str) {
+    pub fn filter_partial(&mut self, key: &Crypto, partial_folder: &str) -> bool{
         let mut file_size_paths = self.decrypt(key);
-        //file_size_paths.filter_partial(partial_folder);
-        
-
-
-
+        let mut is_at_least_one_path_remaining = false;
+        for fsp in file_size_paths.iter_mut() {
+            fsp.filter_partial(partial_folder);
+            if fsp.paths.len() > 0 {
+                is_at_least_one_path_remaining = true;
+            }
+        }
+        *self = FileSizePathsEncrypted::encrypt(key, file_size_paths, 1);  // TODO nonce fail
+        return is_at_least_one_path_remaining;
     }
 }
 
@@ -98,9 +104,18 @@ impl FileTree {
     /// Remove any folders from file tree that are not inside partial_folder
     ///
     /// If partial_folder is empty this does nothing.
-    pub fn filter_partial(&mut self, partial_folder: &str) {
-        self.blobs.retain(|x| {true});
-        // TODO implement
+    pub fn filter_partial(&mut self, key: &Crypto, partial_folder: &str) {
+        if partial_folder == "" {
+            return;
+        }
+        let mut blobs = self.blobs.clone();
+        self.blobs.clear();
+        for mut b in blobs.drain(..) {
+            let keep = b.size_paths.filter_partial(key, partial_folder);
+            if keep {
+                self.blobs.push(b);
+            }
+        }
         self.partial_folder = partial_folder.to_string();
     }
 

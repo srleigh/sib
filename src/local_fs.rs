@@ -671,7 +671,7 @@ impl LocalFS {
         }
         let file_tree_str = self.shards.read_to_string(file_tree_hash);
         let mut file_tree = FileTree::decode(&file_tree_str);
-        file_tree.filter_partial(partial_folder);
+        //file_tree.filter_partial(partial_folder);  // TODO enable
         let ft_iter = FileTreeShardIter::new(file_tree);
         self.file_tree_shard_iter_cache = Some((file_tree_hash.clone(), ft_iter.clone()));
         ft_iter

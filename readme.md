@@ -103,7 +103,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] discovery not working properly.  Tries to add a relay when a direct connection is fine
 - [ ] setup real relay peer on holtzner vps? 
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
-- [ ] Fix nonces, they broken
+- [ ] Fix nonces, they broken.  Perhaps just use randome nonces for now
 - [ ] Partial checkout.  Can look at curent file tree and pick single folder to download and checkout
 
 #### B
