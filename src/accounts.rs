@@ -32,6 +32,10 @@ struct Account {
 }
 
 impl Accounts {
+    /// New accounts for testing purposes
+    ///
+    /// Creates only one account shared among peers.
+    /// password: hunter2
     pub fn new_default_test(sync_path: &Path, num_peers: u8) -> Accounts {
         let mut accounts = Accounts::new();
         let master_key = Crypto::new(&String::from("hunter2"));
@@ -83,7 +87,7 @@ impl Accounts {
     pub fn add_account(&mut self, account_path: &Path) {
         let _ = std::fs::create_dir_all(&account_path);
         let account_id: AccountId = account_path.file_name().unwrap().to_str().unwrap().parse().unwrap();
-        self.accounts.insert(account_id.clone(), Account::new(account_path));
+        self.accounts.insert(account_id, Account::new(account_path));
     }
 
     pub fn update_config(&mut self, update: AccountUpdate) {
@@ -649,7 +653,9 @@ impl Account {
     pub fn set_master_key(&mut self, password: &str) {
         let master_key = Crypto::new(password);
         self.config.public_key = master_key.pub_hex();
-        self.master_key = Some(Arc::new(master_key));
+        let arc_master_key = Arc::new(master_key);
+        self.master_key = Some(arc_master_key.clone());
+        self.local_fs.set_master_key(arc_master_key);
     }
 
     pub fn verify(&self, message: &[u8], sig: &[u8]) -> bool {
@@ -672,7 +678,9 @@ impl Account {
         let mut account = Account::new(account_path);
         let seed_path = Path::new(account_path).join("seed.json");
         if seed_path.exists() {
-            account.master_key = Some(Arc::new(Crypto::load(account_path)));
+            let arc_master_key = Arc::new(Crypto::load(account_path));
+            account.master_key = Some(arc_master_key.clone());
+            account.local_fs.set_master_key(arc_master_key);
         }
         account.config = AccountConfig::load(account_path);
         account

@@ -107,6 +107,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] Partial checkout.  Can look at curent file tree and pick single folder to download and checkout
 
 #### B
+- [ ] increase data and parity shard counts to 8 and 8
 - [ ] interactive first time setup
 - [ ] Decoding robustness: Find median shard length and discard shards not matching.
 - [ ] Fix benchmarks, they are going way to fast now, something must be caching

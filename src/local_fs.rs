@@ -30,6 +30,7 @@ pub struct LocalFS {
     // ShardHash:          Hash of the file tree
     // FileTreeShardIter:  Actual file tree shard iterator that is expensive to build
     file_tree_shard_iter_cache: Option<(ShardHash, FileTreeShardIter)>,
+    master_key: Option<Arc<Crypto>>,  // TODO: code smell that master key is stored here as well as account
 }
 
 /// Iterates though all pieces of data needed to checkout a specific hash
@@ -79,9 +80,14 @@ impl LocalFS {
             checkout_status: Arc::new(Mutex::new(None)),
             head_cache: None,
             file_tree_shard_iter_cache: None,
+            master_key: None,
         };
         lfs.try_cache_head();
         return lfs;
+    }
+
+    pub fn set_master_key(&mut self, key: Arc<Crypto>) {
+        self.master_key = Some(key);
     }
 
     /// Beging staging in parallel thread
@@ -662,7 +668,7 @@ impl LocalFS {
         None
     }
 
-    /// Caches result so subsequent calls are fast
+    /// Caches result so subsequent calls for same hash are fast
     fn make_file_tree_iter(&mut self, file_tree_hash: &ShardHash, partial_folder: &str) -> FileTreeShardIter {
         if let Some((ref hash, ref ft)) = self.file_tree_shard_iter_cache {
             if (hash == file_tree_hash) && (partial_folder == ft.file_tree.partial_folder) {
@@ -671,12 +677,20 @@ impl LocalFS {
         }
         let file_tree_str = self.shards.read_to_string(file_tree_hash);
         let mut file_tree = FileTree::decode(&file_tree_str);
-        //file_tree.filter_partial(partial_folder);  // TODO enable
+        if let Some(ref key) = self.master_key {
+            file_tree.filter_partial(key, partial_folder);  // TODO enable
+        }
+        else if partial_folder != "" {
+            error!("Tried to create partial FileTree but do not nave master key");
+        }
         let ft_iter = FileTreeShardIter::new(file_tree);
         self.file_tree_shard_iter_cache = Some((file_tree_hash.clone(), ft_iter.clone()));
         ft_iter
     }
 
+    /// Update current head
+    ///
+    /// This will start a new download process to download all shards this peer should store
     pub fn new_head(&mut self, head: Head) {
         let file_tree_state = FileTreeRequestState::new(head.file_tree_hash.clone(), head.uploading_peer.clone(), 0);
         self.download_state = DownloadState::FileTree(file_tree_state);
