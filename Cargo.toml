@@ -18,8 +18,11 @@ opt-level = 3
 debug = false
 
 [profile.bench]
-debug = true
-#lto = true
+debug = false
+lto = true
+# Enable below for much faster debugging of any broken bench tests
+#debug = true
+#lto = false
 
 [profile.dev]
 debug = true
@@ -38,10 +41,6 @@ flate2 = {version = "1.0.19", features = ["zlib-ng-compat"], default-features = 
 log = "0.4.11"
 mio = { version = "0.7.7", features = ["os-poll", "net"]}
 quiche = "0.7.0"
-# Would like to use Quinn but documentation for core lib is null
-#quinn = "0.6.1"
-#quinn = { git = "https://github.com/quinn-rs/quinn", branch = "main"}
-#rustls = { version = "*", features = ["dangerous_configuration", "quic"] }
 rayon = "1.5.0"
 rand = "0.8.0"
 rcgen = "0.8.9"
@@ -50,6 +49,11 @@ ring = "0.16.19"
 serde = { version = "1.0.118", features = ["derive"] }
 serde_json = "1.0.60"
 walkdir = "2.3.1"
+
+# Would like to use Quinn but documentation for core lib is null
+#quinn = "0.6.1"
+#quinn = { git = "https://github.com/quinn-rs/quinn", branch = "main"}
+#rustls = { version = "*", features = ["dangerous_configuration", "quic"] }
 
 [dev-dependencies]
 criterion = "0.3"

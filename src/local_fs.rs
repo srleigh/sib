@@ -678,10 +678,11 @@ impl LocalFS {
         let file_tree_str = self.shards.read_to_string(file_tree_hash);
         let mut file_tree = FileTree::decode(&file_tree_str);
         if let Some(ref key) = self.master_key {
-            file_tree.filter_partial(key, partial_folder);  // TODO enable
+            file_tree.filter_partial(key, partial_folder);
         }
         else if partial_folder != "" {
-            error!("Tried to create partial FileTree but do not nave master key");
+            error!("Tried to create partial FileTree but do not have master key");
+            error!("Using full FileTree");
         }
         let ft_iter = FileTreeShardIter::new(file_tree);
         self.file_tree_shard_iter_cache = Some((file_tree_hash.clone(), ft_iter.clone()));

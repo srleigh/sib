@@ -51,6 +51,7 @@ fn main() {
         .arg("--verify 'Verify command'")
         .arg("--clean 'Clean command'")
         .arg("--ping 'Ping command'")
+        .arg("--partial_folder 'Specific path to download'")
         .arg("--account 'Create new account at current directory.  Must also supply password.'")
         .arg("--playground[NUM_PEERS] 'Setup peers with one account at current folder.  Used for testing.'")
         .arg("-l, --log[LOG_LEVEL] 'Set log level [error, warn, info, debug, trace].  Default: info'");

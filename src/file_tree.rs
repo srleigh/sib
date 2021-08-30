@@ -78,6 +78,9 @@ impl FileSizePathsEncrypted {
         size_paths
     }
 
+    /// Filter FileTree for any matching folders
+    ///
+    /// Returns true if resulting FileTree is non-empty
     pub fn filter_partial(&mut self, key: &Crypto, partial_folder: &str) -> bool{
         let mut file_size_paths = self.decrypt(key);
         let mut is_at_least_one_path_remaining = false;
