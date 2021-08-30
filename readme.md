@@ -84,7 +84,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 ## FAQ
 #### Checkout
 **How are checkout conflicts handled?**
-> If paths conflict then old files are renamed to filename_old.  If the last checkout was from another account the checkout will not start unless the sync folder is empty.
+> If paths conflict then old files are renamed to filename\_old.  If the last checkout was from another account the checkout will not start unless the sync folder is empty.
 #### Uploads
 **Are uploads incremental?**
 > All files/blobs are reused.  Currently all file names and paths are copied every upload
@@ -103,7 +103,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] discovery not working properly.  Tries to add a relay when a direct connection is fine
 - [ ] setup real relay peer on holtzner vps? 
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
-- [ ] Fix nonces, they broken.  Perhaps just use randome nonces for now
+- [ ] Fix nonces, they broken.  Perhaps just use random nonces for now
 - [ ] Partial checkout.  Can look at curent file tree and pick single folder to download and checkout
 
 #### B
@@ -127,6 +127,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] Clean out temp folder once file gets older than 1 day
 
 #### C
+- [ ] Create separate web server that communicates with bkt server and can download files (for easy sharing)
 - [ ] What happens to threads when checkout/staging fails?  Can we cancel/restart them?
 - [ ] Can stage/checkout multiple accounts at once.  This is not right
 - [ ] When uploading a peer may report a verification of (?, -1) because it doesn't know how many total chunks because it recently got a new partial head.  That makes overall calculation show as ???.  Can it be better?
@@ -163,7 +164,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
-- [x] Fix broken benchmark bench_download_two_peers_many_files
+- [x] Fix broken benchmark bench\_download\_two\_peers\_many\_files
 - [x] Fix test peer::test::congestion.  It is sporadically hanging
 - [x] Better naming for keys and ids:
       - All public keys are called "id"
@@ -244,7 +245,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
     This normally takes 2 seconds without latency.
 - [x] when we process a new packet and have something to send then we should cycle again right away
 - [x] CPU at 100% just idling on shitty laptop
-- [x] fix bug in cycle_quic_recv
+- [x] fix bug in cycle\_quic\_recv
 - [x] user interface too awkward always specifying full addresses
 - [x] clean didn't work
 - [x] fix windows integration test
