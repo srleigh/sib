@@ -59,7 +59,8 @@ impl CliHelper {
 
     pub fn download(&mut self, peer_port: u16, pwd: &str, timeout: u32) -> Result<bool, Box<dyn Error>> {
         let mut cli = CliHelper::get_cli(peer_port, pwd)?;
-        let success = cli.download(timeout)?;
+        let partial_folder = String::new();
+        let success = cli.download(timeout, partial_folder)?;
         self.garbage(cli);
         Ok(success)
     }

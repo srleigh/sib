@@ -51,7 +51,7 @@ fn main() {
         .arg("--verify 'Verify command'")
         .arg("--clean 'Clean command'")
         .arg("--ping 'Ping command'")
-        .arg("--partial_folder 'Specific path to download'")
+        .arg("--folder 'Specific only one folder to download'")
         .arg("--account 'Create new account at current directory.  Must also supply password.'")
         .arg("--playground[NUM_PEERS] 'Setup peers with one account at current folder.  Used for testing.'")
         .arg("-l, --log[LOG_LEVEL] 'Set log level [error, warn, info, debug, trace].  Default: info'");
@@ -229,7 +229,14 @@ fn command(matches: clap::ArgMatches) {
     } else if matches.is_present("clean") {
         cli.clean().unwrap();
     } else if matches.is_present("download") {
-        cli.download(60 * 60).unwrap(); // 1hr
+        let partial_folder;
+        if matches.is_present("folder") {
+            partial_folder = matches.value_of_t("folder").unwrap();
+        }
+        else {
+            partial_folder = String::new();
+        }
+        cli.download(60 * 60, partial_folder).unwrap(); // 1hr
     } else if matches.is_present("upload") {
         cli.upload().unwrap();
         cli.verify(60 * 60, VerifyInfo::Detailed).unwrap(); // 1hr timeout, just let user terminate command

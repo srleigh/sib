@@ -105,10 +105,9 @@ impl Cli {
     }
 
     /// Send download command, and wait until finished
-    pub fn download(&mut self, timeout_sec: u32) -> Result<bool, Box<dyn Error>> {
+    pub fn download(&mut self, timeout_sec: u32, partial_folder: String) -> Result<bool, Box<dyn Error>> {
         let start_time = Instant::now();
         let account = self.master_key.pub_hex();
-        let partial_folder = String::new();
         let payload = Download::Init(account.clone(), partial_folder);
         self.send(Payload::Download(payload))?;
         println!("Sent download command");

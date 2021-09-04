@@ -1,5 +1,5 @@
 ## Scratch
-How to do partial checkout?
+How to do partial upload?
 
 ## Basic User Startup Guide
 #### First Setup Config
@@ -20,27 +20,31 @@ How to do partial checkout?
 ## Folder Structure
 ```
 - sync
-  |- .sib                  // Hidden folder with where all Baskelty info is kept
-  |  |- peers.json         // IP address and public keys of each known peer
-  |  |- checkoutHead.json  // Current checked out head
-  |  |- stats.json         // Peer statistics, like uptime
-  |  |- addr.json          // Local IP/port of server so client can quickly connect if .sib folder is known
-  |  |- account1           // All info for this account.  Named by public account hash.
-  |  |  |- head.json       // Latest head of this account.  Points to latest FileTree.
-  |  |  |- seed.json       // Optional.  Stores private keys to control account
-  |  |  |- config.json     // Which shards should which peer store
+  |- .sib                          // Hidden folder with where all Baskelty info is kept
+  |  |- peers.json                 // IP address and public keys of each known peer
+  |  |- checkoutHead.json          // Current checked out head
+  |  |- partialFolder.json         // Contains partial folder being downloaded and checked out
+  |  |- stats.json                 // Peer statistics, like uptime
+  |  |- addr.json                  // Local IP/port of server so client can quickly connect if .sib folder is known
+  |  |- account1                   // All info for this account.  Named by public account hash.
+  |  |  |- head.json               // Latest head of this account.  Points to latest FileTree.
+  |  |  |- seed.json               // Optional.  Stores private keys to control account
+  |  |  |- config.json             // Which shards should which peer store
   |  |  |- store
-  |  |     |- shard1       // Actual shard of data
-  |  |     |- shard1_c     // Array of bools indicating which shard chunks have been downloaded already
+  |  |     |- shard1               // Actual shard of data
+  |  |     |- shard1_c             // Array of bools indicating which shard chunks have been downloaded already
   |  |     |- ...
   |  |     |- shardN
   |  |     |- shardN_c
   |  |- ...
-  |  |- accountN           // Can store info for many accounts
-  |- synced_files          // User puts all files here they want to backup
+  |  |- accountN                   // Can store info for many accounts
+  |- synced_files                  // User puts all files here they want to backup
      |- FluffyTheCat.jpg
      |- Diary.txt
 ```
+
+## Partial Folders
+It is possible to download/checkout only part of then whole sync folder to save space/time.  This is done using the `--partial_folder` option when initiating a new download.
 
 ## Accounts
 - Each account has private key to sign commands to peers
@@ -95,7 +99,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
       2 machines
         - gigabyte box (Ubuntu)
         - 13" laptop (Windows)
-      2 4TB external drives ($80 each)
+      2 or 3 4TB external drives ($80 each)
       1TB external = $45
       2TB external = $57
       4TB external = $80
@@ -104,9 +108,10 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] setup real relay peer on holtzner vps? 
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
 - [ ] Fix nonces, they broken.  Perhaps just use random nonces for now
-- [ ] Partial checkout.  Can look at curent file tree and pick single folder to download and checkout
+- [ ] partial folder upload.  Currently after a partial checkout a new upload will remove all non-checked out files.
 
 #### B
+- [ ] put chunk file as beginning of shard file to save space
 - [ ] increase data and parity shard counts to 8 and 8
 - [ ] interactive first time setup
 - [ ] Decoding robustness: Find median shard length and discard shards not matching.
@@ -164,6 +169,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] Partial checkout.  Can look at curent file tree and pick single folder to download and checkout
 - [x] Fix broken benchmark bench\_download\_two\_peers\_many\_files
 - [x] Fix test peer::test::congestion.  It is sporadically hanging
 - [x] Better naming for keys and ids:

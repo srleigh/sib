@@ -260,7 +260,7 @@ pub struct Head {
     pub file_tree_size: u64,
     // Which peer uploaded this head initially
     pub uploading_peer: String,
-    // What percent 0f a full upload is this. Full upload is value 10000.
+    // What percent of a full upload is this. Full upload is value 10000.
     pub partial_centi_percent: u16,
     pub signature: Vec<u8>,
     pub nonce: u64,

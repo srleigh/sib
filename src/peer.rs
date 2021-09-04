@@ -1320,4 +1320,24 @@ mod test {
         tree_compare("./test_peer_congestion/sync0", "./test_peer_congestion/sync1");
         Ok(())
     }
+
+    #[test]
+    fn download_partial() -> Result<(), Box<dyn Error>> {
+        init_logger();
+        let mut swarm = Swarm::new("test_peer_download_partial", 2);
+        let file0 = Path::new("./test_peer_download_partial/sync0/folder0/test0.txt");
+        let file1 = Path::new("./test_peer_download_partial/sync0/folder1/test1.txt");
+        write_random_file(file0, 10.0);
+        write_random_file(file1, 10.0);
+        upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
+        swarm.cycle_until_verify(accnt("hunter2"));
+        let partial_folder = String::from("folder0");
+        swarm.peers[1].accounts.begin_download(&accnt("hunter2"), &partial_folder);
+        swarm.cycle_until_download();
+        let download_path0 = PathBuf::from("./test_peer_download_partial/sync1/folder0/test0.txt");
+        let download_path1 = PathBuf::from("./test_peer_download_partial/sync1/folder1/test1.txt");
+        assert!(download_path0.exists());
+        assert!(!download_path1.exists());
+        Ok(())
+    }
 }

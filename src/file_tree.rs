@@ -51,10 +51,13 @@ impl FileSizePaths {
     ///
     /// If partial_folder is empty then no change.
     pub fn filter_partial(&mut self, partial_folder: &str) {
+        //log::error!("partial_folder: {:?}", partial_folder); //DBG
+        //log::error!("paths before:\n{:?}", self.paths); //DBG
         if partial_folder == "" {
             return;
         }
         self.paths.retain(|p| {p.starts_with(partial_folder)});
+        //log::error!("paths after:\n{:?}", self.paths); // DBG
     }
 }
 
@@ -148,7 +151,7 @@ impl FileTree {
 }
 
 /// Iterate all shards of a FileTree
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct FileTreeShardIter {
     pub file_tree: FileTree,
     blob_idx: usize,
@@ -305,6 +308,20 @@ mod test {
         println!("{}", json_str);
         let ft_out = FileTree::decode(&json_str);
         assert_eq!(ft_in, ft_out);
+        Ok(())
+    }
+
+    #[test]
+    fn filter_partial_file_size_paths() -> Result<(), Box<dyn Error>> {
+        let mut file_size_paths = FileSizePaths::empty();
+        file_size_paths.paths.push(PathBuf::from("abc"));
+        file_size_paths.paths.push(PathBuf::from("def"));
+        file_size_paths.paths.push(PathBuf::from("abc/lmnop"));
+        assert_eq!(file_size_paths.paths.len(), 3);
+        file_size_paths.filter_partial("abc");
+        assert_eq!(file_size_paths.paths.len(), 2);
+        file_size_paths.filter_partial("def");
+        assert_eq!(file_size_paths.paths.len(), 0);
         Ok(())
     }
 }

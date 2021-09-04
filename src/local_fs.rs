@@ -4,6 +4,7 @@ use crate::payloads::{Download, Head, RequestChunk, SaveChunk};
 use crate::shard::Shards;
 use crate::stager::Stager;
 use crate::tune::NUM_SHARDS;
+use crate::partial_folder::PartialFolder;
 use crate::util::{hash_size_all_files, Hash, MapHashPaths, PeerId, ShardHash};
 use log::{debug, error, info, warn};
 use std::collections::{HashMap, HashSet};
@@ -271,15 +272,24 @@ impl LocalFS {
         let sync_path = self.sync_path();
         let mut shards = self.shards.clone();
         *self.checkout_status.lock().unwrap() = Some((self.load_head().unwrap(), 0, 1));
+        let partial_folder_path = self.partial_folder_path();
+        let partial_folders = PartialFolder::load(&partial_folder_path);
 
         info!("Doing checkout of file tree\n{}", current_head.file_tree_hash);
+        info!("Partial folder: {}", partial_folders.download);
         std::thread::spawn(move || {
-            let unused_files = LocalFS::checkout(&mut shards, &sync_path, &current_head, &key, &status);
+            let unused_files = LocalFS::checkout(&mut shards, &sync_path, &current_head, &key, &status, &partial_folders.download);
             if let Some(checkout_head) = checkout_head {
                 let file_tree_string = shards.read_to_string(&checkout_head.file_tree_hash);
-                let old_file_tree = FileTree::decode(&file_tree_string);
+                let mut old_file_tree = FileTree::decode(&file_tree_string);
+                old_file_tree.filter_partial(&key, &partial_folders.checkout);
                 LocalFS::checkout_remove_old(&sync_path, old_file_tree, &key, unused_files);
             }
+
+            let mut partial_folder_new = PartialFolder::load(&partial_folder_path);
+            partial_folder_new.checkout = partial_folders.download;
+            partial_folder_new.save(&partial_folder_path);
+
             *status.lock().unwrap() = Some((current_head, 1, 1));
         });
         true
@@ -295,10 +305,12 @@ impl LocalFS {
         head: &Head,
         key: &Crypto,
         status: &Mutex<Option<(Head, i64, i64)>>,
+        partial_folder: &str,
     ) -> MapHashPaths {
         let mut unused_files = hash_size_all_files(&sync_path);
         let file_tree_string = shards.read_to_string(&head.file_tree_hash);
         let mut file_tree = FileTree::decode(&file_tree_string);
+        file_tree.filter_partial(key, partial_folder);
         let total_bytes = file_tree.total_size(key);
         let mut done_bytes = 0_u64;
         // Could be switched to mulithreaded par_for for big speedup
@@ -516,7 +528,11 @@ impl LocalFS {
     }
 
     pub fn begin_download(&mut self, partial_folder: &str) {
+        let mut partial_folder_file = PartialFolder::load(&self.partial_folder_path());
+        partial_folder_file.download = String::from(partial_folder);
+        partial_folder_file.save(&self.partial_folder_path());
         let tree_iter = self.make_file_tree_iter(&self.current_file_tree_hash().unwrap(), partial_folder);
+        //error!("tree_iter: {:?}", tree_iter);  // TODO debug
         self.download_state = DownloadState::ShardsChunk0((tree_iter, None));
     }
 
@@ -650,6 +666,11 @@ impl LocalFS {
     /// Path to head file for checkout
     fn checkout_head_path(&self) -> PathBuf {
         Path::new(self.account_path.parent().unwrap()).join("checkoutHead.json")
+    }
+
+    /// Path to partialFolder info
+    fn partial_folder_path(&self) -> PathBuf {
+        Path::new(self.account_path.parent().unwrap()).join("partialFolder.json")
     }
 
     /// Save the head used for last checkout
