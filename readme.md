@@ -1,5 +1,8 @@
 ## Scratch
 How to do partial upload?
+1. PartialFolder.json checkout is non-empty we need to do a partial upload
+1. Do compression/encryption/encoding as usual and build FileTree
+1. Take last FileTree and apply the partial\_folder filter, then merge all remaining info into current FileTree
 
 ## Basic User Startup Guide
 #### First Setup Config
@@ -44,7 +47,7 @@ How to do partial upload?
 ```
 
 ## Partial Folders
-It is possible to download/checkout only part of then whole sync folder to save space/time.  This is done using the `--partial_folder` option when initiating a new download.
+It is possible to download/checkout only part of the whole sync folder to save space/time.  This is done using the `--partial_folder` option when initiating a new download.  The argument should be the folder you want to checkout.  Only the files needed will be downloaded and checked out.
 
 ## Accounts
 - Each account has private key to sign commands to peers
@@ -96,10 +99,11 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 ## Todo
 #### A
 - [ ] setup home backup
-      2 machines
+      3 machines
         - gigabyte box (Ubuntu)
         - 13" laptop (Windows)
-      2 or 3 4TB external drives ($80 each)
+        - desktop (Windows)
+      3 4TB external drives ($80 each)
       1TB external = $45
       2TB external = $57
       4TB external = $80
@@ -109,6 +113,8 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
 - [ ] Fix nonces, they broken.  Perhaps just use random nonces for now
 - [ ] partial folder upload.  Currently after a partial checkout a new upload will remove all non-checked out files.
+- [ ] release
+- [ ] add option to donate name coffee
 
 #### B
 - [ ] put chunk file as beginning of shard file to save space
