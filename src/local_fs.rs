@@ -285,7 +285,6 @@ impl LocalFS {
                 old_file_tree.filter_partial(&key, &partial_folders.checkout);
                 LocalFS::checkout_remove_old(&sync_path, old_file_tree, &key, unused_files);
             }
-
             let mut partial_folder_new = PartialFolder::load(&partial_folder_path);
             partial_folder_new.checkout = partial_folders.download;
             partial_folder_new.save(&partial_folder_path);

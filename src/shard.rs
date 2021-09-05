@@ -389,6 +389,7 @@ impl Shards {
             return;
         }
         let mut offset_from_start = 0;
+        let mut sp_idx = 0;
         for sp in size_paths.drain(..) {
             if let Some((_, mut old_paths)) = file_hashes.remove(&sp.hash) {
                 // File with given hash already exists in sync folder so no need to decrypt, decompress.
@@ -427,7 +428,8 @@ impl Shards {
                 offset_from_start += sp.size;
                 continue;
             }
-            let temp_out_path = Path::new(&self.account_path).join("temp").join(&(random_string.clone() + "_out"));
+            let temp_out_filename = String::from(random_string.clone() + "_" + &sp_idx.to_string() + "_out");
+            let temp_out_path = Path::new(&self.account_path).join("temp").join(temp_out_filename);
             let mut temp_out_file = new_io_file(&temp_out_path).expect(&format!("Failed to create temp file at {:?}", temp_out_path));
             // TODO this section copy is not needed if we decrypt with an offset
             if let Err(e) = copy_file_section(&mut temp_decoded.file, &mut temp_out_file, offset_from_start, 0, sp.size) {
@@ -450,6 +452,7 @@ impl Shards {
                 continue;
             }
             self.checkout_copy_to_outpaths(&temp_out_path, &sp.paths, &out_hash);
+            sp_idx+=1;
         }
     }
 
