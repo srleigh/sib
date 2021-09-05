@@ -132,6 +132,9 @@ impl Stager {
         let mut reused_blobs: Vec<BlobEntry> = Vec::new();
         for blob_entry in last_file_tree.blobs {
             let size_paths = blob_entry.size_paths.decrypt(&self.key);
+            // Check that all hashes in size_paths exist in file_hashes.
+            // If any are missing that means a file with that hash no longer exists and we need to
+            // redo that whole blob.
             let mut is_match = true;
             for sp in size_paths.iter() {
                 if !file_hashes.contains_key(&sp.hash) {
