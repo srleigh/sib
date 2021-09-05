@@ -114,9 +114,11 @@ impl LocalFS {
                 file_tree = Some(FileTree::decode(&file_tree_str));
             }
         }
+        let partial_folder_path = self.partial_folder_path();
+        let partial_folder = PartialFolder::load(&partial_folder_path).checkout;
 
         thread::spawn(move || {
-            let mut stager = Stager::new(shards, account_path, peer_num, key, nonce, file_tree, sender);
+            let mut stager = Stager::new(shards, account_path, peer_num, key, nonce, file_tree, sender, partial_folder);
             stager.stage();
         });
 

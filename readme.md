@@ -4,6 +4,18 @@ How to do partial upload?
 1. Do compression/encryption/encoding as usual and build FileTree
 1. Take last FileTree and apply the partial\_folder filter, then merge all remaining info into current FileTree
 
+Keep:
+- all blobs from last FileTree that have any path outside partial\_folder
+  - will have to update paths of blob that are inside partial\_folder
+- any blob with no paths outside partial\_folder, but all paths are in file\_hashes
+
+In function remove\_unchanged():
+- iterate all blobs from last FileTree
+  - remove all paths inside partial\_folder
+  - add back any matching from file\_hashes and remove those from file\_hashes
+  - if there are no paths in blob then discard it (all paths were from inside partial\_folder and none were reused)
+
+
 ## Basic User Startup Guide
 #### First Setup Config
 1. Add bkt exe to path (not necessary, but convenient)

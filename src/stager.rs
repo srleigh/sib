@@ -17,6 +17,7 @@ pub struct Stager {
     nonce: u64,
     last_file_tree: Option<FileTree>,
     sender: SyncSender<Head>,
+    partial_folder: String,
 }
 
 /// Collect data in independent staging packages so they can be staged in parallel
@@ -35,6 +36,7 @@ impl Stager {
         nonce: u64,
         last_file_tree: Option<FileTree>,
         sender: SyncSender<Head>,
+        partial_folder: String,
     ) -> Stager {
         Stager {
             shards,
@@ -44,6 +46,7 @@ impl Stager {
             nonce,
             last_file_tree,
             sender,
+            partial_folder,
         }
     }
 
@@ -121,6 +124,14 @@ impl Stager {
     /// Return blobs we can reuse.
     /// Any paths with reused shards will be removed from file_hashes.
     fn remove_unchanged(&mut self, file_hashes: &mut MapHashPaths, nonce: &mut u128) -> Vec<BlobEntry> {
+        // TODO: implement this here with partial_folder:
+        //
+        // In function remove\_unchanged():
+        // - iterate all blobs from last FileTree
+        //   - remove all paths inside partial\_folder
+        //   - add back any matching from file\_hashes and remove those from file\_hashes
+        //   - if there are no paths in blob then discard it (all paths were from inside partial\_folder and none were reused)
+
         let last_file_tree = match self.last_file_tree.take() {
             Some(ft) => ft,
             None => {

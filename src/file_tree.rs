@@ -47,16 +47,14 @@ impl FileSizePaths {
         }
     }
 
-    /// Filter all paths that start with partial_folder
+    /// Keep all paths that start with partial_folder
     ///
-    /// If retain is true then we keep matching paths, otherwise we remove matching paths.
-    pub fn filter_partial(&mut self, partial_folder: &str, retain: bool) {
-        if retain {
-            if partial_folder == "" {
-                return;
-            }
-            self.paths.retain(|p| {p.starts_with(partial_folder)});
+    /// If partial_folder == "" then keep all paths
+    pub fn filter_partial(&mut self, partial_folder: &str) {
+        if partial_folder == "" {
+            return;
         }
+        self.paths.retain(|p| {p.starts_with(partial_folder)});
     }
 }
 
@@ -87,8 +85,7 @@ impl FileSizePathsEncrypted {
         let mut file_size_paths = self.decrypt(key);
         let mut is_at_least_one_path_remaining = false;
         for fsp in file_size_paths.iter_mut() {
-            let retain: bool =  true;
-            fsp.filter_partial(partial_folder, retain);
+            fsp.filter_partial(partial_folder);
             if fsp.paths.len() > 0 {
                 is_at_least_one_path_remaining = true;
             }
@@ -317,11 +314,10 @@ mod test {
         file_size_paths.paths.push(PathBuf::from("abc"));
         file_size_paths.paths.push(PathBuf::from("def"));
         file_size_paths.paths.push(PathBuf::from("abc/lmnop"));
-        let retain: bool = true;
         assert_eq!(file_size_paths.paths.len(), 3);
-        file_size_paths.filter_partial("abc", retain);
+        file_size_paths.filter_partial("abc");
         assert_eq!(file_size_paths.paths.len(), 2);
-        file_size_paths.filter_partial("def", retain);
+        file_size_paths.filter_partial("def");
         assert_eq!(file_size_paths.paths.len(), 0);
         Ok(())
     }
