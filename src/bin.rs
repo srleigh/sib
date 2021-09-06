@@ -10,7 +10,7 @@ use std::path::Path;
 
 fn main() {
     let mut app = App::new("Basketly")
-        .version("0.1.5")
+        .version("0.1.6")
         .author("author: Steven Leigh")
         .about(
             "\nBasketly CLI has two main modes: Command, Server
