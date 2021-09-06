@@ -1,20 +1,4 @@
 ## Scratch
-How to do partial upload?
-1. PartialFolder.json checkout is non-empty we need to do a partial upload
-1. Do compression/encryption/encoding as usual and build FileTree
-1. Take last FileTree and apply the partial\_folder filter, then merge all remaining info into current FileTree
-
-Keep:
-- all blobs from last FileTree that have any path outside partial\_folder
-  - will have to update paths of blob that are inside partial\_folder
-- any blob with no paths outside partial\_folder, but all paths are in file\_hashes
-
-In function remove\_unchanged():
-- iterate all blobs from last FileTree
-  - remove all paths inside partial\_folder
-  - add back any matching from file\_hashes and remove those from file\_hashes
-  - if there are no paths in blob then discard it (all paths were from inside partial\_folder and none were reused)
-
 
 ## Basic User Startup Guide
 #### First Setup Config
@@ -59,7 +43,7 @@ In function remove\_unchanged():
 ```
 
 ## Partial Folders
-It is possible to download/checkout only part of the whole sync folder to save space/time.  This is done using the `--partial_folder` option when initiating a new download.  The argument should be the folder you want to checkout.  Only the files needed will be downloaded and checked out.
+It is possible to download/checkout/upload only part of the whole sync folder to save space/time.  This is done using the `--partial_folder` option when initiating a new download.  The argument should be the folder you want to checkout.  Only the files needed will be downloaded and checked out.  A subsequent upload will only update files in the partial\_folder.
 
 ## Accounts
 - Each account has private key to sign commands to peers
@@ -124,7 +108,6 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] setup real relay peer on holtzner vps? 
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
 - [ ] Fix nonces, they broken.  Perhaps just use random nonces for now
-- [ ] partial folder upload.  Currently after a partial checkout a new upload will remove all non-checked out files.
 - [ ] release
 - [ ] add option to donate name coffee
 
@@ -187,6 +170,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] partial folder upload.  Currently after a partial checkout a new upload will remove all non-checked out files.
 - [x] Partial checkout.  Can look at curent file tree and pick single folder to download and checkout
 - [x] Fix broken benchmark bench\_download\_two\_peers\_many\_files
 - [x] Fix test peer::test::congestion.  It is sporadically hanging

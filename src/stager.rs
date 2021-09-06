@@ -121,17 +121,10 @@ impl Stager {
 
     /// Remove paths that we don't need to stage because they were already staged in last version
     ///
-    /// Return blobs we can reuse.
+    /// Return blobs we can or must reuse.
+    /// We must reuse blobs with paths outside of partial_folder.
     /// Any paths with reused shards will be removed from file_hashes.
     fn remove_unchanged(&mut self, file_hashes: &mut MapHashPaths, nonce: &mut u128) -> Vec<BlobEntry> {
-        // TODO: implement this here with partial_folder:
-        //
-        // In function remove\_unchanged():
-        // - iterate all blobs from last FileTree
-        //   - remove all paths inside partial\_folder
-        //   - add back any matching from file\_hashes and remove those from file\_hashes
-        //   - if there are no paths in blob then discard it (all paths were from inside partial\_folder and none were reused)
-
         let last_file_tree = match self.last_file_tree.take() {
             Some(ft) => ft,
             None => {
@@ -144,55 +137,41 @@ impl Stager {
         let mut reused_blobs: Vec<BlobEntry> = Vec::new();
         for blob_entry in last_file_tree.blobs{
             let mut size_paths = blob_entry.size_paths.decrypt(&self.key);
-
             // Keep only paths from old file tree that are outside of partial_folder
-            //size_paths.iter_mut().map(|sp|{sp.filter_partial(&self.partial_folder, retain)});
-            //let mut size_paths_new: Vec<FileSizePaths> = Vec::new();
-            let mut has_at_least_one_path = false;
+            let retain = false;
             for sp in size_paths.iter_mut() {
-                let retain = false;
                 sp.filter_partial(&self.partial_folder, retain);
+            }
+
+            // For blobs with no paths outside of partial_folder we want to throw away the whole
+            // blob if any parts are not useful.  For blobs with a path outside of partial folder
+            // we need to keep the whole thing because we can't put it in a different blob because
+            // we can't rehash the contents because we don't have the contents.
+            let total_paths: usize = size_paths.iter().map(|sp|{sp.paths.len()}).sum();
+            if total_paths == 0 {
+                let mut is_match = true;
+                for sp in size_paths.iter() {
+                    if !file_hashes.contains_key(&sp.hash) {
+                        is_match = false;
+                        break;
+                    }
+                }
+                if !is_match {
+                    // A hash is missing and no paths outside of partial_folder so discard whole blob
+                    continue; 
+                }
+            }
+
+            for sp in size_paths.iter_mut() {
                 if let Some((_size, paths)) = file_hashes.remove(&sp.hash) {
                     sp.paths.append(&mut relative_paths(&paths, sync_path));
                 } 
-                if sp.paths.len() > 0 {
-                    has_at_least_one_path = true;
-                }
             }
-            if !has_at_least_one_path {
+            let total_paths: usize = size_paths.iter().map(|sp|{sp.paths.len()}).sum();
+            if total_paths == 0{
+                // Blob has no paths (even outside of partial_folder) so don't keep it
                 continue;
             }
-
-
-
-            //// Check that all hashes in size_paths exist in file_hashes.
-            //// If any are missing that means a file with that hash no longer exists and we need to
-            //// redo that whole blob.
-            //let mut is_match = true;
-            //for sp in size_paths.iter() {
-            //    if !file_hashes.contains_key(&sp.hash) {
-            //        is_match = false;
-            //        break;
-            //    }
-            //}
-            //if !is_match {
-            //    continue; // a hash is missing
-            //}
-
-
-            //let mut size_paths_new: Vec<FileSizePaths> = Vec::new();
-            //for sp in size_paths {
-            //    if let Some((_size, paths)) = file_hashes.remove(&sp.hash) {
-            //        size_paths_new.push(FileSizePaths {
-            //            size: sp.size,
-            //            hash: sp.hash,
-            //            paths: relative_paths(&paths, sync_path),
-            //        });
-            //    } else {
-            //        panic!("Staging logical error during staging.  Could not find hash");
-            //    }
-            //}
-            //let encrypted_size_paths = FileSizePathsEncrypted::encrypt(&self.key, size_paths_new, *nonce);
 
             let encrypted_size_paths = FileSizePathsEncrypted::encrypt(&self.key, size_paths, *nonce);
             *nonce += 1;

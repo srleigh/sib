@@ -1321,7 +1321,6 @@ mod test {
         Ok(())
     }
 
-    //TODO ammend this test
     // 1. two folders exist
     // 1. partial_folder only selects one
     //    - ensure we only checkout one file
@@ -1332,12 +1331,14 @@ mod test {
     fn partial_folder() -> Result<(), Box<dyn Error>> {
         init_logger();
         let mut swarm = Swarm::new("test_peer_download_partial", 2);
-        let file0 = Path::new("./test_peer_download_partial/sync0/folder0/test0.txt");
-        let file1 = Path::new("./test_peer_download_partial/sync0/folder1/test1.txt");
-        write_random_file(file0, 10.0);
-        write_random_file(file1, 10.0);
+        let path0 = Path::new("./test_peer_download_partial/sync0/folder0/test0.txt");
+        let path1 = Path::new("./test_peer_download_partial/sync0/folder1/test1.txt");
+        write_random_file(path0, 10.0);
+        write_random_file(path1, 10.0);
         upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
+
+        // partial download of folder0
         let partial_folder = String::from("folder0");
         swarm.peers[1].accounts.begin_download(&accnt("hunter2"), &partial_folder);
         swarm.cycle_until_download();
@@ -1345,6 +1346,20 @@ mod test {
         let download_path1 = PathBuf::from("./test_peer_download_partial/sync1/folder1/test1.txt");
         assert!(download_path0.exists());
         assert!(!download_path1.exists());
+
+        // partial upload of folder0
+        write_random_file(download_path0, 10.0);
+        upload_helper(&mut swarm.peers[1], &accnt("hunter2"));
+        swarm.cycle_until_verify(accnt("hunter2"));
+
+        // full download
+        remove_file(path0).unwrap();
+        remove_file(path1).unwrap();
+        let partial_folder = String::from("");
+        swarm.peers[0].accounts.begin_download(&accnt("hunter2"), &partial_folder);
+        swarm.cycle_until_download();
+        assert!(path0.exists());
+        assert!(path1.exists());  // make sure this file still exists
         Ok(())
     }
 }
