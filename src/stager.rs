@@ -138,39 +138,63 @@ impl Stager {
                 return Vec::new();
             }
         };
+
         // Iterate all blobs in old file tree and find any we can reuse
         let sync_path = self.account_path.parent().unwrap().parent().unwrap();
         let mut reused_blobs: Vec<BlobEntry> = Vec::new();
-        for blob_entry in last_file_tree.blobs {
-            let size_paths = blob_entry.size_paths.decrypt(&self.key);
-            // Check that all hashes in size_paths exist in file_hashes.
-            // If any are missing that means a file with that hash no longer exists and we need to
-            // redo that whole blob.
-            let mut is_match = true;
-            for sp in size_paths.iter() {
-                if !file_hashes.contains_key(&sp.hash) {
-                    is_match = false;
-                    break;
-                }
-            }
-            if !is_match {
-                continue; // a hash is missing
-            }
+        for blob_entry in last_file_tree.blobs{
+            let mut size_paths = blob_entry.size_paths.decrypt(&self.key);
 
-            let mut size_paths_new: Vec<FileSizePaths> = Vec::new();
-            for sp in size_paths {
+            // Keep only paths from old file tree that are outside of partial_folder
+            //size_paths.iter_mut().map(|sp|{sp.filter_partial(&self.partial_folder, retain)});
+            //let mut size_paths_new: Vec<FileSizePaths> = Vec::new();
+            let mut has_at_least_one_path = false;
+            for sp in size_paths.iter_mut() {
+                let retain = false;
+                sp.filter_partial(&self.partial_folder, retain);
                 if let Some((_size, paths)) = file_hashes.remove(&sp.hash) {
-                    size_paths_new.push(FileSizePaths {
-                        size: sp.size,
-                        hash: sp.hash,
-                        paths: relative_paths(&paths, sync_path),
-                    });
-                } else {
-                    panic!("Staging logical error during staging.  Could not find hash");
+                    sp.paths.append(&mut relative_paths(&paths, sync_path));
+                } 
+                if sp.paths.len() > 0 {
+                    has_at_least_one_path = true;
                 }
             }
+            if !has_at_least_one_path {
+                continue;
+            }
 
-            let encrypted_size_paths = FileSizePathsEncrypted::encrypt(&self.key, size_paths_new, *nonce);
+
+
+            //// Check that all hashes in size_paths exist in file_hashes.
+            //// If any are missing that means a file with that hash no longer exists and we need to
+            //// redo that whole blob.
+            //let mut is_match = true;
+            //for sp in size_paths.iter() {
+            //    if !file_hashes.contains_key(&sp.hash) {
+            //        is_match = false;
+            //        break;
+            //    }
+            //}
+            //if !is_match {
+            //    continue; // a hash is missing
+            //}
+
+
+            //let mut size_paths_new: Vec<FileSizePaths> = Vec::new();
+            //for sp in size_paths {
+            //    if let Some((_size, paths)) = file_hashes.remove(&sp.hash) {
+            //        size_paths_new.push(FileSizePaths {
+            //            size: sp.size,
+            //            hash: sp.hash,
+            //            paths: relative_paths(&paths, sync_path),
+            //        });
+            //    } else {
+            //        panic!("Staging logical error during staging.  Could not find hash");
+            //    }
+            //}
+            //let encrypted_size_paths = FileSizePathsEncrypted::encrypt(&self.key, size_paths_new, *nonce);
+
+            let encrypted_size_paths = FileSizePathsEncrypted::encrypt(&self.key, size_paths, *nonce);
             *nonce += 1;
             let entry = BlobEntry {
                 shards: blob_entry.shards,        // use old shards

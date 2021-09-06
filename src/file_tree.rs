@@ -47,14 +47,12 @@ impl FileSizePaths {
         }
     }
 
-    /// Keep all paths that start with partial_folder
+    /// Filter all paths that start with partial_folder
     ///
-    /// If partial_folder == "" then keep all paths
-    pub fn filter_partial(&mut self, partial_folder: &str) {
-        if partial_folder == "" {
-            return;
-        }
-        self.paths.retain(|p| {p.starts_with(partial_folder)});
+    /// retain decides whether we should retain or remove matching folders.
+    /// If partial_folder == "" and retain == true it will keep all paths (nop).
+    pub fn filter_partial(&mut self, partial_folder: &str, retain: bool) {
+        self.paths.retain(|p| {retain == p.starts_with(partial_folder)});
     }
 }
 
@@ -85,7 +83,8 @@ impl FileSizePathsEncrypted {
         let mut file_size_paths = self.decrypt(key);
         let mut is_at_least_one_path_remaining = false;
         for fsp in file_size_paths.iter_mut() {
-            fsp.filter_partial(partial_folder);
+            let retain = true;
+            fsp.filter_partial(partial_folder, retain);
             if fsp.paths.len() > 0 {
                 is_at_least_one_path_remaining = true;
             }
@@ -310,14 +309,28 @@ mod test {
 
     #[test]
     fn filter_partial_file_size_paths() -> Result<(), Box<dyn Error>> {
+        let retain = true;
         let mut file_size_paths = FileSizePaths::empty();
         file_size_paths.paths.push(PathBuf::from("abc"));
         file_size_paths.paths.push(PathBuf::from("def"));
         file_size_paths.paths.push(PathBuf::from("abc/lmnop"));
         assert_eq!(file_size_paths.paths.len(), 3);
-        file_size_paths.filter_partial("abc");
+        file_size_paths.filter_partial("", retain);  // null filter should retain all
+        assert_eq!(file_size_paths.paths.len(), 3);
+        file_size_paths.filter_partial("abc", retain);
         assert_eq!(file_size_paths.paths.len(), 2);
-        file_size_paths.filter_partial("def");
+        file_size_paths.filter_partial("def", retain);
+        assert_eq!(file_size_paths.paths.len(), 0);
+
+        let retain = false;
+        let mut file_size_paths = FileSizePaths::empty();
+        file_size_paths.paths.push(PathBuf::from("abc"));
+        file_size_paths.paths.push(PathBuf::from("def"));
+        file_size_paths.paths.push(PathBuf::from("abc/lmnop"));
+        assert_eq!(file_size_paths.paths.len(), 3);
+        file_size_paths.filter_partial("abc", retain);
+        assert_eq!(file_size_paths.paths.len(), 1);
+        file_size_paths.filter_partial("", retain);  // null filter should remove all
         assert_eq!(file_size_paths.paths.len(), 0);
         Ok(())
     }

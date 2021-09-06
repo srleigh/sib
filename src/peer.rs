@@ -1321,8 +1321,15 @@ mod test {
         Ok(())
     }
 
+    //TODO ammend this test
+    // 1. two folders exist
+    // 1. partial_folder only selects one
+    //    - ensure we only checkout one file
+    // 1. do subsequent upload (should be partial)
+    // 1. do a full download
+    //    - ensure both files are back
     #[test]
-    fn download_partial() -> Result<(), Box<dyn Error>> {
+    fn partial_folder() -> Result<(), Box<dyn Error>> {
         init_logger();
         let mut swarm = Swarm::new("test_peer_download_partial", 2);
         let file0 = Path::new("./test_peer_download_partial/sync0/folder0/test0.txt");
