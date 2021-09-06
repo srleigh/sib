@@ -94,6 +94,8 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 
 ## Todo
 #### A
+- [ ] bug: file conflicts broken.  During checkout old is kept, and new is not written
+      - make test for this
 - [ ] setup home backup
       3 machines
         - gigabyte box (Ubuntu)
