@@ -987,4 +987,31 @@ mod test {
         remove_dir_all(p_sync.parent().ok_or("")?)?;
         Ok(())
     }
+
+    // One file is changed locally and conflicts with new checkout
+    #[test]
+    fn stage_checkout_conflict() -> Result<(), Box<dyn Error>> {
+        init_logger();
+        let test_dir = TestDir::from_cur_dir("temp_local_fs_stage_checkout_conflict");
+        let p_sync = PathBuf::from(&test_dir.path.join("sync"));
+        create_dir_all(&p_sync)?;
+
+        let p_test_file = Path::new(&p_sync).join("test.txt");
+        write(&p_test_file, "testing123")?;
+
+        let p_account = Path::new(&p_sync).join(".sib/0");
+        let mut local_fs = LocalFS::new(&p_account);
+        let key = Arc::new(Crypto::new("hunter2"));
+        let head_1 = stage_blocking(&mut local_fs, String::from("7"), key.clone());
+        write(&p_test_file, "testing456")?;  // overwrite contents of file
+        checkout_blocking(&mut local_fs, &head_1, key.clone());
+
+        // both files should still exist, but one should be renamed.
+        let p_test_file_old = Path::new(&p_sync).join("test_old1.txt");
+        assert!(p_test_file_old.exists());
+        assert!(p_test_file.exists());
+
+        drop(local_fs);
+        Ok(())
+    }
 }
