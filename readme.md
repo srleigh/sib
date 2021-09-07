@@ -94,8 +94,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 
 ## Todo
 #### A
-- [ ] bug: file conflicts broken.  During checkout old is kept, and new is not written
-      - make test for this
+- [ ] after upload set checkoutHead
 - [ ] setup home backup
       3 machines
         - gigabyte box (Ubuntu)
@@ -173,6 +172,8 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 
 ## Done
 #### v0.1.6
+- [x] bug: file conflicts broken.  During checkout old is kept, and new is not written
+      - make test for this
 - [x] partial folder upload.  Currently after a partial checkout a new upload will remove all non-checked out files.
 - [x] Partial checkout.  Can look at curent file tree and pick single folder to download and checkout
 - [x] Fix broken benchmark bench\_download\_two\_peers\_many\_files
