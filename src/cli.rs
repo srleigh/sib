@@ -44,6 +44,26 @@ impl Cli {
         Cli::new_base(my_addr, peer_addr, pwd)
     }
 
+    pub fn autosart() -> Result<(), Box<dyn Error>> {
+        if std::env::consts::OS == "windows" {
+            let curr_dir = std::env::current_dir().unwrap();
+            let curr_dir = curr_dir.to_str().unwrap();
+            let powershell_command = String::new() + 
+            "$WScriptShell=New-Object -ComObject WScript.Shell;" +
+            "$Shortcut=$WScriptShell.CreateShortcut(\"%userprofile%\\.cargo\\bin\\bkt.exe\");" +
+            "$Shortcut.TargetPath==\"%userprofile%\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\bktServer -s\";" + 
+            "$Shortcut.WorkingDirectory=\"" + curr_dir + "\"" +
+            "$Shortcut.Save();";
+
+            let output = std::process::Command::new("PowerShell")
+            .arg("-Command")
+            .arg(powershell_command)
+            .output()
+            .expect("Failed to execute command");
+        }
+        Ok(())
+    }
+
     /// New CLI
     ///
     /// my_addr:    Addr of CLI [ip:port]

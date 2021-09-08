@@ -16,6 +16,9 @@
 1. Verify the files have been synced with all peers: `$ bkt --verify --pwd {yourAccountPassword}`
 1. Download files from peers back into your sync folder: `$ bkt --download --pwd {yourAccountPassword}`
 
+## Autostart Server
+Windows: add shortcut here `C:\Users\Steve\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup`
+
 ## Folder Structure
 ```
 - sync
@@ -94,7 +97,6 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 
 ## Todo
 #### A
-- [ ] after upload set checkoutHead
 - [ ] setup home backup
       3 machines
         - gigabyte box (Ubuntu)
@@ -108,11 +110,11 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] discovery not working properly.  Tries to add a relay when a direct connection is fine
 - [ ] setup real relay peer on holtzner vps? 
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
-- [ ] Fix nonces, they broken.  Perhaps just use random nonces for now
-- [ ] release
-- [ ] add option to donate name coffee
+- [ ] checkout conflicts should be returned on cli to notify user
 
 #### B
+- [ ] Fix nonces, they broken.  Perhaps just use random nonces for now
+- [ ] switch partial\_folder to PathBuf
 - [ ] put chunk file as beginning of shard file to save space
 - [ ] increase data and parity shard counts to 8 and 8
 - [ ] interactive first time setup
@@ -132,6 +134,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
       - [ ] integration tests peer discovery
       - [ ] auto-switch peers if low uptime
 - [ ] Clean out temp folder once file gets older than 1 day
+- [ ] add option to donate coffee
 
 #### C
 - [ ] Create separate web server that communicates with bkt server and can download files (for easy sharing)
@@ -171,7 +174,9 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] after upload set checkoutHead
 #### v0.1.6
+- [x] release
 - [x] bug: file conflicts broken.  During checkout old is kept, and new is not written
       - make test for this
 - [x] partial folder upload.  Currently after a partial checkout a new upload will remove all non-checked out files.

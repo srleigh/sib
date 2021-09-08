@@ -13,7 +13,7 @@ fn main() {
         .version("0.1.6")
         .author("author: Steven Leigh")
         .about(
-            "\nBasketly CLI has two main modes: Command, Server
+            "
 
 ## Basic Setup
     1. Create new account. eg. $ bkt --account --pwd BatteryHorseStaple
@@ -31,11 +31,14 @@ fn main() {
    10. Upload files to peers: $ bkt --port 12121 --upload
    11. Download files back from peers: $ bkt --port 12121 --download
 
+Basketly CLI has two main modes: Command and Server
+
 ## Commands
-   Sends commands to a Basketly server
+   Sends commands to a Basketly server.
+   Run commands from sync folder to automatically detect server IP/port.
    Send upload command: $ bkt --port 8888 --upload
-   Send verify command: $ bkt --port 8888 --verify
-   See help for more commands
+   Send verify command: $ bkt --verify
+   See help for more commands.
 
 ## Server: Starts a Basketly server
    Start basic server: $ bkt --server",
@@ -54,6 +57,7 @@ fn main() {
         .arg("--folder=[FOLDER] 'Specific only one folder to download'")
         .arg("--account 'Create new account at current directory.  Must also supply password.'")
         .arg("--playground[NUM_PEERS] 'Setup peers with one account at current folder.  Used for testing.'")
+        .arg("--autostart 'Automatically start server on login'")
         .arg("-l, --log[LOG_LEVEL] 'Set log level [error, warn, info, debug, trace].  Default: info'");
     let matches = app.get_matches_mut();
 

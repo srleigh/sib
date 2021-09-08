@@ -20,6 +20,21 @@ const ENCRYPTED_BLOCK_SIZE: usize = 1024 * 32;
 /// RAM usage during encryption/decryption will be about this many bytes.
 const MAX_ENCRYPTION_BYTES: usize = ENCRYPTED_BLOCK_SIZE - TAG_LEN - NONCE_LEN;
 
+/// Generate a random nonce
+///
+/// Only intermediate solution because:
+///  - Does not protect against replay attacks.
+///  - Weakend by birthday paradox
+pub fn random_nonce() -> [u8; NONCE_LEN] {
+    let mut nonce = [0_u8; NONCE_LEN];
+    use rand::Rng;
+    let mut rng = rand::thread_rng();
+    for b in nonce.iter_mut(){
+        *b = rng.gen();
+    }
+    nonce
+}
+
 /// Maintains two keys
 ///
 /// One for encrypting and decrypting shards quickly.

@@ -153,6 +153,7 @@ impl LocalFS {
             self.staging_receiver = None;
         }
         self.save_head(head.clone());
+        self.save_checkout_head(&head);  // set as checkedout head
         return Some(head);
     }
 

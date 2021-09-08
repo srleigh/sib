@@ -2,8 +2,7 @@ use crate::crypto::Crypto;
 use crate::file_tree::{BlobEntry, FileSizePaths, FileSizePathsEncrypted, FileTree};
 use crate::payloads::Head;
 use crate::shard::Shards;
-use crate::util::{hash_size_all_files, relative_paths, MapHashPaths};
-use log::debug;
+use crate::util::{hash_size_all_files, relative_paths, MapHashPaths, PeerId};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::SyncSender;
 use std::sync::Arc;
@@ -12,7 +11,7 @@ use std::sync::Arc;
 pub struct Stager {
     shards: Shards,
     account_path: PathBuf,
-    peer_num: String,
+    peer_num: PeerId,
     key: Arc<Crypto>,
     nonce: u64,
     last_file_tree: Option<FileTree>,
@@ -31,7 +30,7 @@ impl Stager {
     pub fn new(
         shards: Shards,
         account_path: PathBuf,
-        peer_num: String,
+        peer_num: PeerId,
         key: Arc<Crypto>,
         nonce: u64,
         last_file_tree: Option<FileTree>,
@@ -103,7 +102,7 @@ impl Stager {
     fn send_update(&mut self, file_tree: &FileTree, total_blobs: usize) {
         // Write file tree to own shard
         let file_tree_json = file_tree.encode();
-        debug!("\nStaged file tree: \n{}", file_tree_json);
+        log::debug!("\nStaged file tree: \n{}", file_tree_json);
         let file_tree_hash = crate::util::hash_slice(&file_tree_json.as_bytes());
         let partial_centi_percent = (10_000 * file_tree.blobs.len() / total_blobs) as u16;
         let head = Head {
