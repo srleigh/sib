@@ -78,6 +78,8 @@ Basketly CLI has two main modes: Command and Server
     } else if matches.is_present("playground") {
         let num_peers: u8 = matches.value_of_t("playground").unwrap();
         playground(num_peers);
+    } else if matches.is_present("autostart") {
+        Cli::autostart().unwrap();
     } else if matches.is_present("exit")
         || matches.is_present("verify")
         || matches.is_present("clean")

@@ -44,7 +44,7 @@ impl Cli {
         Cli::new_base(my_addr, peer_addr, pwd)
     }
 
-    pub fn autosart() -> Result<(), Box<dyn Error>> {
+    pub fn autostart() -> Result<(), Box<dyn Error>> {
         if std::env::consts::OS == "windows" {
             let curr_dir = std::env::current_dir().unwrap();
             let curr_dir = curr_dir.to_str().unwrap();
@@ -56,10 +56,25 @@ impl Cli {
             "$Shortcut.Save();";
 
             let output = std::process::Command::new("PowerShell")
-            .arg("-Command")
-            .arg(powershell_command)
-            .output()
-            .expect("Failed to execute command");
+                    .arg("-Command")
+                    .arg(powershell_command)
+                    .output()
+                    .expect("Failed to execute command");
+        }
+        else {
+            let ubuntu_desktop_entry = 
+                "
+                [Desktop Entry]
+                Type=Application
+                Exec=gnome-terminal
+                Hidden=false
+                NoDisplay=false
+                X-GNOME-Autostart-enabled=true
+                Name[en_US]=test2
+                Name=test2
+                Comment[en_US]=test2
+                Comment=test2
+                ";
         }
         Ok(())
     }
