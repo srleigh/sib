@@ -45,10 +45,9 @@ impl Cli {
     }
 
     pub fn autostart() -> Result<(), Box<dyn Error>> {
+        let curr_dir = std::env::current_dir().unwrap();
+        let curr_dir = curr_dir.to_str().unwrap();
         if std::env::consts::OS == "windows" {
-            println!("Creating Windows autostart shortcut");
-            let curr_dir = std::env::current_dir().unwrap();
-            let curr_dir = curr_dir.to_str().unwrap();
             let exe_dir = std::env::current_exe().unwrap();
             let exe_dir = exe_dir.to_str().unwrap();
             let powershell_command = String::new() + 
@@ -60,28 +59,34 @@ $Shortcut.Arguments=\"-s\";
 $Shortcut.WorkingDirectory=\"" + curr_dir + "\";
 $Shortcut.Save();
 ";
+            println!("Creating Windows shortcut to autostart bkt server from this folder on login:\n{}", curr_dir);
             log::debug!("PowerShell command:\nPowerShell -Command {}", powershell_command);
 
-            let _output = std::process::Command::new("PowerShell")
-                    .arg("-Command")
-                    .arg(powershell_command)
-                    .output()
-                    .expect("Failed to execute command");
+            std::process::Command::new("PowerShell")
+                .arg("-Command")
+                .arg(powershell_command)
+                .output()
+                .unwrap();
         }
-        else {
-            let ubuntu_desktop_entry = 
-                "
-                [Desktop Entry]
-                Type=Application
-                Exec=gnome-terminal
-                Hidden=false
-                NoDisplay=false
-                X-GNOME-Autostart-enabled=true
-                Name[en_US]=test2
-                Name=test2
-                Comment[en_US]=test2
-                Comment=test2
-                ";
+        else if std::env::consts::OS == "linux" {
+            let ubuntu_desktop_entry = String::new() +
+"
+[Desktop Entry]
+Type=Application
+Exec=bkt -s
+Path=" + curr_dir + "
+Terminal=true
+Hidden=false
+NoDisplay=false
+X-GNOME-Autostart-enabled=true
+Name[en_US]=bktServer
+Name=bktServer
+Comment[en_US]=bktServer
+Comment=bktServer
+";
+            let autostart_path = PathBuf::from("~/.config/autostart/bktServer.desktop");
+            let _ = std::fs::create_dir_all(autostart_path.parent().unwrap());
+            std::fs::write(&autostart_path, ubuntu_desktop_entry).unwrap();
         }
         Ok(())
     }
@@ -96,7 +101,8 @@ $Shortcut.Save();
         let peer_addr_parsed: SocketAddr = peer_addr.parse().unwrap();
         let master_key = Crypto::new(&pwd);
         let mut cli = Cli {
-            net: Net::new(my_addr_parsed),
+            net:
+                Net::new(my_addr_parsed),
             peer_addr: peer_addr_parsed,
             master_key,
         };
