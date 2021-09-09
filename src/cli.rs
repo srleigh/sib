@@ -46,14 +46,19 @@ impl Cli {
 
     pub fn autostart() -> Result<(), Box<dyn Error>> {
         if std::env::consts::OS == "windows" {
+            println!("Creating Windows autostart shortcut");
             let curr_dir = std::env::current_dir().unwrap();
             let curr_dir = curr_dir.to_str().unwrap();
             let powershell_command = String::new() + 
-            "$WScriptShell=New-Object -ComObject WScript.Shell;" +
-            "$Shortcut=$WScriptShell.CreateShortcut(\"%userprofile%\\.cargo\\bin\\bkt.exe\");" +
-            "$Shortcut.TargetPath==\"%userprofile%\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\bktServer -s\";" + 
-            "$Shortcut.WorkingDirectory=\"" + curr_dir + "\"" +
-            "$Shortcut.Save();";
+"
+$WScriptShell=New-Object -ComObject WScript.Shell;
+$Shortcut=$WScriptShell.CreateShortcut(\"$home\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\bktServer.lnk\");
+$Shortcut.TargetPath=\"$home\\.cargo\\bin\\bkt.exe\";
+$Shortcut.Arguments=\"-s\";
+$Shortcut.WorkingDirectory=\"" + curr_dir + "\";
+$Shortcut.Save();
+";
+            println!("PowerShell command:\n{}", powershell_command);
 
             let output = std::process::Command::new("PowerShell")
                     .arg("-Command")
