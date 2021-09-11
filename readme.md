@@ -99,6 +99,9 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 Goal 1: Run home setup
 Goal 2: Allow family/friends to save files on my machines
 #### A
+- [ ] cli needs better status
+      - [ ] during stagning currently just shows upload=0% whole time.  Should always show approx staging percent.
+      - [ ] during upload can show inaccurate total MB.  Should should ~ to indicate approx
 - [ ] storing same shard in multiple peers does not work
 - [ ] setup home backup
       3 machines
@@ -115,6 +118,7 @@ Goal 2: Allow family/friends to save files on my machines
 - [ ] checkout conflicts should be returned on cli to notify user
 
 #### B
+- [ ] exe uses ~50MB RAM on startup but stays at ~200MB after big upload
 - [ ] Fix nonces, they broken.  Perhaps just use random nonces for now
 - [ ] switch partial\_folder to PathBuf
 - [ ] put chunk file as beginning of shard file to save space

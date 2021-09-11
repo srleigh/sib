@@ -531,11 +531,11 @@ impl Net {
 
     /// Format network status as nice string
     ///
-    /// Prints nince table of packet information for each connection
+    /// Prints nice table of packet information for each connection
     pub fn status(&mut self) -> String {
         let mut status = String::from("Net status");
         status.push_str(&format!(
-            "\n  {:^20} | {:^7} | {:^7} | {:^7} | {:^7} | {:^10} | {:^10} |",
+            "\n  {:^20} | {:^8} | {:^8} | {:^7} | {:^7} | {:^10} | {:^10} |",
             "addr", "recv", "sent", "lost", "rtt[ms]", "cwnd", "rate[Mbps]"
         ));
         let mut total = quiche::Stats {
@@ -549,7 +549,7 @@ impl Net {
         for (addr, ref mut conn_state) in self.quic_connections.iter_mut() {
             let stats = conn_state.conn.stats();
             status.push_str(&format!(
-                "\n  {:20?} | {:>7?} | {:>7?} | {:>7?} | {:>7?} | {:>10?} | {:>10.3?} |",
+                "\n  {:20?} | {:>8?} | {:>8?} | {:>7?} | {:>7?} | {:>10?} | {:>10.3?} |",
                 addr,
                 stats.recv,
                 stats.sent,
@@ -564,7 +564,7 @@ impl Net {
             total.delivery_rate += stats.delivery_rate;
         }
         status.push_str(&format!(
-            "\n  {:^20} | {:>7?} | {:>7?} | {:>7?} | {:>7} | {:>10} | {:>10.3?} |",
+            "\n  {:^20} | {:>8?} | {:>8?} | {:>7?} | {:>7} | {:>10} | {:>10.3?} |",
             "total",
             total.recv,
             total.sent,

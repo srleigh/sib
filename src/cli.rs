@@ -259,16 +259,25 @@ Comment=bktServer
 
     fn print_verify_stats_detailed(stats: &VerifyOverallStatusTransfering) {
         println!("");
-        println!(" Shards ");
-        for (idx, percent) in stats.shard_stats.iter().enumerate() {
-            println!("   {:4}:{}", idx, Cli::format_percent(*percent));
+        {
+            use chrono::{DateTime, Utc};
+            let now: DateTime<Utc> = Utc::now();
+            println!("   Time: {}", now.to_rfc3339());
         }
-        println!("  Peers ");
-        let mut peer_stats_sorted: Vec<(PeerId, i16)> =
-            stats.peer_stats.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-        peer_stats_sorted.sort_by(|a, b| a.0.cmp(&b.0)); // sort by peer key
-        for (peer_id, percent) in peer_stats_sorted.iter() {
-            println!("   {:4}:{}", peer_id[0..4].to_string(), Cli::format_percent(*percent));
+        {
+            println!(" Shards ");
+            for (idx, percent) in stats.shard_stats.iter().enumerate() {
+                println!("   {:4}:{}", idx, Cli::format_percent(*percent));
+            }
+        }
+        {
+            println!("  Peers ");
+            let mut peer_stats_sorted: Vec<(PeerId, i16)> =
+                stats.peer_stats.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+            peer_stats_sorted.sort_by(|a, b| a.0.cmp(&b.0)); // sort by peer key
+            for (peer_id, percent) in peer_stats_sorted.iter() {
+                println!("   {:4}:{}", peer_id[0..4].to_string(), Cli::format_percent(*percent));
+            }
         }
         Cli::print_verify_stats_simple(stats);
     }
