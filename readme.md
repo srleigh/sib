@@ -109,7 +109,6 @@ Goal 2: Allow family/friends to save files on my machines
       1TB external = $45
       2TB external = $57
       4TB external = $80
-- [ ] add cli flag to enable starting server on OS startup (eg. on linux add as service)
 - [ ] discovery not working properly.  Tries to add a relay when a direct connection is fine
 - [ ] setup real relay peer on holtzner vps? 
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
@@ -140,6 +139,7 @@ Goal 2: Allow family/friends to save files on my machines
 - [ ] add option to donate coffee
 
 #### C
+- [ ] Make autostart option work on more OSes
 - [ ] Create separate web server that communicates with bkt server and can download files (for easy sharing)
 - [ ] What happens to threads when checkout/staging fails?  Can we cancel/restart them?
 - [ ] Can stage/checkout multiple accounts at once.  This is not right
@@ -177,6 +177,7 @@ Goal 2: Allow family/friends to save files on my machines
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] add cli flag to enable starting server on OS startup (eg. on linux add as service)
 - [x] support playground with 4 peers
 - [x] after upload set checkoutHead
 #### v0.1.6
