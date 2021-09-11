@@ -84,12 +84,13 @@ Name=bktServer
 Comment[en_US]=bktServer
 Comment=bktServer
 ";
-            let autostart_path = PathBuf::from("$HOME/.config/autostart/bktServer.desktop");
-            let autostart_path = std::fs::canonicalize(autostart_path).unwrap();
+            let autostart_path = std::env::var("HOME").unwrap();
+            let autostart_path = PathBuf::from(autostart_path);
+            let autostart_path = autostart_path.join(".config/autostart/bktServer.desktop");
 
             println!("Creating Ubuntu shortcut to autostart bkt server in this folder on login:\n{}", curr_dir);
-            log::debug!("bktServer.desktop contents:\n{}", ubuntu_desktop_entry);
             log::debug!("shortcut path:\n{:?}", autostart_path);
+            log::debug!("bktServer.desktop contents:\n{}", ubuntu_desktop_entry);
 
             let _ = std::fs::create_dir_all(autostart_path.parent().unwrap());
             std::fs::write(&autostart_path, ubuntu_desktop_entry).unwrap();
