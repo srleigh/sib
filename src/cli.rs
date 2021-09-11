@@ -59,7 +59,7 @@ $Shortcut.Arguments=\"-s\";
 $Shortcut.WorkingDirectory=\"" + curr_dir + "\";
 $Shortcut.Save();
 ";
-            println!("Creating Windows shortcut to autostart bkt server from this folder on login:\n{}", curr_dir);
+            println!("Creating Windows shortcut to autostart bkt server in this folder on login:\n{}", curr_dir);
             log::debug!("PowerShell command:\nPowerShell -Command {}", powershell_command);
 
             std::process::Command::new("PowerShell")
@@ -84,7 +84,11 @@ Name=bktServer
 Comment[en_US]=bktServer
 Comment=bktServer
 ";
-            let autostart_path = PathBuf::from("~/.config/autostart/bktServer.desktop");
+            let autostart_path = PathBuf::from("$HOME/.config/autostart/bktServer.desktop");
+
+            println!("Creating Ubuntu shortcut to autostart bkt server in this folder on login:\n{}", curr_dir);
+            log::debug!("PowerShell command:\nPowerShell -Command {}", ubuntu_desktop_entry);
+
             let _ = std::fs::create_dir_all(autostart_path.parent().unwrap());
             std::fs::write(&autostart_path, ubuntu_desktop_entry).unwrap();
         }

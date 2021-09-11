@@ -96,7 +96,10 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 > All files/blobs are reused.  Currently all file names and paths are copied every upload
 
 ## Todo
+Goal 1: Run home setup
+Goal 2: Allow family/friends to save files on my machines
 #### A
+- [ ] update cargo dependencies
 - [ ] setup home backup
       3 machines
         - gigabyte box (Ubuntu)
@@ -174,6 +177,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] support playground with 4 peers
 - [x] after upload set checkoutHead
 #### v0.1.6
 - [x] release
