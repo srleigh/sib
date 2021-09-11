@@ -99,7 +99,6 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 Goal 1: Run home setup
 Goal 2: Allow family/friends to save files on my machines
 #### A
-- [ ] update cargo dependencies
 - [ ] setup home backup
       3 machines
         - gigabyte box (Ubuntu)
@@ -177,6 +176,7 @@ Goal 2: Allow family/friends to save files on my machines
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] update cargo dependencies
 - [x] add cli flag to enable starting server on OS startup (eg. on linux add as service)
 - [x] support playground with 4 peers
 - [x] after upload set checkoutHead

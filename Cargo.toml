@@ -41,8 +41,8 @@ flate2 = {version = "1.0.19", features = ["zlib-ng-compat"], default-features = 
 log = "0.4.11"
 mio = { version = "0.7.7", features = ["os-poll", "net"]}
 quiche = "0.7.0"
-rayon = "1.5.0"
-rand = "0.8.0"
+rayon = "1.5.1"
+rand = "0.8.4"
 rcgen = "0.8.9"
 reed-solomon-erasure = "4.0.2"
 ring = "0.16.19"
