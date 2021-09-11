@@ -57,10 +57,10 @@ impl AccountConfig {
             p_adder("1", "00110000");
             p_adder("2", "00001111");
         } else if num_peers == 4 {
-            p_adder("0", "00000000");
-            p_adder("1", "11110000");
-            p_adder("2", "00111100");
-            p_adder("3", "00001111");
+            p_adder("0", "11000000");
+            p_adder("1", "00110000");
+            p_adder("2", "00001100");
+            p_adder("3", "00000011");
         } else if num_peers == 8 {
             p_adder("0", "10000000");
             p_adder("1", "01000000");
