@@ -99,10 +99,9 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 Goal 1: Run home setup
 Goal 2: Allow family/friends to save files on my machines
 #### A
-- [ ] during checkout "critical error decoding blob" will delete local file
-- [ ] checkout with no file changes is way too slow.  Might be Windows issue
+- [ ] during checkout "critical error decoding blob" will delete local file?
 - [ ] cli needs better status
-      - [ ] during stagning currently just shows upload=0% whole time.  Should always show approx staging percent.
+      - [ ] during staging currently just shows upload=0% whole time.  Should always show approx staging percent.
       - [ ] upload and download and verify should show rate
 - [ ] storing same shard in multiple peers does not work
 - [ ] setup home backup
@@ -182,6 +181,7 @@ Goal 2: Allow family/friends to save files on my machines
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] checkout with no file changes is way too slow.  Might be Windows issue
 - [x] cli needs better status
       - [x] download status to cli is periodically lost.  Just resend instead of quitting
       - [x] during upload can show inaccurate total MB.  Should should ~ to indicate approx

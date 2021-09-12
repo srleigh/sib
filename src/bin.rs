@@ -10,7 +10,7 @@ use std::path::Path;
 
 fn main() {
     let mut app = App::new("Basketly")
-        .version("0.1.6")
+        .version(clap::crate_version!())
         .author("author: Steven Leigh")
         .about(
             "

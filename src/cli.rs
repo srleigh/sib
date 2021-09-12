@@ -164,8 +164,8 @@ Comment=bktServer
         let start_time = Instant::now();
         let account = self.master_key.pub_hex();
         let payload = Download::Init(account.clone(), partial_folder);
+        println!("Sending download command");
         self.send(Payload::Download(payload))?;
-        println!("Sent download command");
         let payload = Download::RequestStatus(account.clone());
         let mut last_report_secs = 6; // last time message was printed
         let mut doing_checkout = false;
@@ -263,9 +263,8 @@ Comment=bktServer
     fn print_verify_stats_detailed(stats: &VerifyOverallStatusTransfering) {
         println!("");
         {
-            use chrono::{DateTime, Utc};
-            let now: DateTime<Utc> = Utc::now();
-            println!("   Time: {}", now.to_rfc3339());
+            let now = chrono::offset::Local::now();
+            println!("   Time: {}", now.format("%r"));
         }
         {
             println!(" Shards ");
@@ -331,8 +330,8 @@ Comment=bktServer
     pub fn verify(&mut self, timeout_sec: u32, detail: VerifyInfo) -> Result<(), Box<dyn Error>> {
         let start_time = Instant::now();
         let key = self.master_key.pub_hex();
+        println!("Sending verify command");
         self.send(Payload::VerifyOverall(VerifyOverall::Init(key.clone())))?;
-        println!("Sent verify command");
         let mut last_report_secs = 0; // last time message was printed
         loop {
             debug!("Sending request for verification status");
