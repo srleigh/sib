@@ -368,7 +368,7 @@ impl Shards {
     pub fn checkout(
         &mut self,
         shard_hashes: Vec<String>,
-        mut size_paths: Vec<FileSizePaths>,
+        size_paths: Vec<FileSizePaths>,
         key: &Crypto,
         file_hashes: &mut MapHashPaths,
     ) {
@@ -380,17 +380,10 @@ impl Shards {
         create_dir_all(&temp_folder).unwrap();
         let mut temp_file = Shards::temp_io_file(&self.account_path, &(random_string.clone() + "_temp"));
         let mut temp_decoded = Shards::temp_io_file(&self.account_path, &(random_string.clone() + "_decoded"));
-
-        if let Err(e) = self.checkout_decode(&shard_hashes, total_size, &mut temp_decoded.file) {
-            error!("Critical error decoding a blob!");
-            error!("Error: {:?}", e);
-            error!("shard_hashes: {:?}", shard_hashes);
-            error!("Failed to decode these paths: {:?}", size_paths);
-            return;
-        }
+        let mut decoded = false;
         let mut offset_from_start = 0;
         let mut sp_idx = 0;
-        for sp in size_paths.drain(..) {
+        for sp in size_paths.clone().drain(..) {
             if let Some((_, mut old_paths)) = file_hashes.remove(&sp.hash) {
                 // File with given hash already exists in sync folder so no need to decrypt, decompress.
                 // TODO always makes one copy, even if not needed, which is probably true a lot
@@ -428,6 +421,19 @@ impl Shards {
                 offset_from_start += sp.size;
                 continue;
             }
+            if !decoded {
+                // Only decode if we need too.  If all outpaths already exist in sync folder then
+                // no need to decode.
+                if let Err(e) = self.checkout_decode(&shard_hashes, total_size, &mut temp_decoded.file) {
+                    error!("Critical error decoding a blob!");
+                    error!("Error: {:?}", e);
+                    error!("shard_hashes: {:?}", shard_hashes);
+                    error!("Failed to decode these paths: {:?}", size_paths);
+                    return;
+                }
+                decoded = true;
+            }
+
             let temp_out_filename = String::from(random_string.clone() + "_" + &sp_idx.to_string() + "_out");
             let temp_out_path = Path::new(&self.account_path).join("temp").join(temp_out_filename);
             let mut temp_out_file = new_io_file(&temp_out_path).expect(&format!("Failed to create temp file at {:?}", temp_out_path));

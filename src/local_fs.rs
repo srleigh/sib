@@ -312,13 +312,13 @@ impl LocalFS {
         status: &Mutex<Option<(Head, i64, i64)>>,
         partial_folder: &str,
     ) -> MapHashPaths {
-        let mut unused_files = hash_size_all_files(&sync_path);
         let file_tree_string = shards.read_to_string(&head.file_tree_hash);
         let mut file_tree = FileTree::decode(&file_tree_string);
         file_tree.filter_partial(key, partial_folder);
         let total_bytes = file_tree.total_size(key);
         let mut done_bytes = 0_u64;
         *status.lock().unwrap() = Some((head.clone(), done_bytes as i64, total_bytes as i64 + 1));
+        let mut unused_files = hash_size_all_files(&sync_path);
         // Could be switched to mulithreaded par_for for big speedup
         for blob_entry in file_tree.blobs.drain(..) {
             let size_paths = blob_entry.size_paths.decrypt(&key);
