@@ -193,7 +193,7 @@ Comment=bktServer
                     return Ok(true);
                 }
                 Download::StatusDownloading(ver, tot) => {
-                    if last_report_secs > 5 {
+                    if last_report_secs > 10 {
                         println!(" {}", Cli::format_fraction(ver, tot, CHUNK_SIZE as i64));
                         last_report_secs = 0;
                     }
@@ -206,13 +206,13 @@ Comment=bktServer
                         println!(" {}", Cli::format_fraction(bytes_done, bytes_tot, 1));
                         doing_checkout = true;
                     }
-                    if last_report_secs > 5 {
+                    if last_report_secs > 10 {
                         println!(" {}", Cli::format_fraction(bytes_done, bytes_tot, 1));
                         last_report_secs = 0;
                     }
                 }
                 Download::StatusNotStarted => {
-                    if last_report_secs > 5 {
+                    if last_report_secs > 10 {
                         println!("Download not started");
                         last_report_secs = 0;
                     }
@@ -347,7 +347,7 @@ Comment=bktServer
                             println!("Verification success.  Total time: {:?}s", total_time.as_secs());
                             return Ok(());
                         }
-                        if last_report_secs > 5 {
+                        if last_report_secs > 10 {
                             Cli::print_stats(&detail, &stat);
                             last_report_secs = 0;
                         }

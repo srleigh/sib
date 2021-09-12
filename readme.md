@@ -99,13 +99,18 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 Goal 1: Run home setup
 Goal 2: Allow family/friends to save files on my machines
 #### A
-- [ ] After sending this log message the tick can take super long (~10 min)
-      - "Staging finished.  Notification sent to peers."
-- [ ] during checkout "critical error decoding blob" will delete local file?
+Bugs:
+    - [ ] somehow got folder called partialFolder.json that was mistaken as account folder
+    - [ ] upload transfer slow as balls with HDD.  About 10MB/s upload speed
+          - much faster when cli stops sending verify status requests
+    - [ ] After sending this log message the tick can take super long (~10 min)
+          - "Staging finished.  Notification sent to peers."
+    - [ ] during checkout "critical error decoding blob" will delete local file?
+    - [ ] discovery not working properly.  Tries to add a relay when a direct connection is fine
+    - [ ] storing same shard in multiple peers does not work
 - [ ] cli needs better status
       - [ ] during staging currently just shows upload=0% whole time.  Should always show approx staging percent.
       - [ ] upload and download and verify should show rate
-- [ ] storing same shard in multiple peers does not work
 - [ ] setup home backup
       3 machines
         - gigabyte box (Ubuntu)
@@ -115,7 +120,6 @@ Goal 2: Allow family/friends to save files on my machines
       1TB external = $45
       2TB external = $57
       4TB external = $80
-- [ ] discovery not working properly.  Tries to add a relay when a direct connection is fine
 - [ ] setup real relay peer on holtzner vps? 
 - [ ] switch quic streams regularly so we can recover from corrupt streams (or reset connection on error)
 - [ ] checkout conflicts should be returned on cli to notify user

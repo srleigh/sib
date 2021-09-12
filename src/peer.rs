@@ -803,7 +803,7 @@ impl Peer {
         false
     }
 
-    /// Peer is asking me for a chunk of data.  Send it if I have it
+    /// Peer is asking for a chunk of data.  Send it if peer has it
     fn process_request_chunk(&mut self, request: RequestChunk, packet_buffer: &mut [u8]) {
         let addr = match self.peer_ids.get_address(&request.requester_peer_id) {
             Some(a) => a,
