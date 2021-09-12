@@ -2,7 +2,8 @@ use crate::crypto::Crypto;
 use crate::file_tree::{BlobEntry, FileSizePaths, FileSizePathsEncrypted, FileTree};
 use crate::payloads::Head;
 use crate::shard::Shards;
-use crate::util::{hash_size_all_files, relative_paths, MapHashPaths, PeerId};
+use crate::util::{relative_paths, MapHashPaths, PeerId};
+use crate::local_file_hashes::LocalFileHashes;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::SyncSender;
 use std::sync::Arc;
@@ -66,7 +67,7 @@ impl Stager {
 
         let mut file_tree = FileTree::new();
         file_tree.peer_num = self.peer_num.clone();
-        let mut file_hashes = hash_size_all_files(&sync_path);
+        let mut file_hashes = LocalFileHashes::hash_size_all_files(&sync_path);
         let mut reused_blobs = self.remove_unchanged(&mut file_hashes, &mut sub_nonce);
         file_tree.blobs.append(&mut reused_blobs);
         let mut stage_packages = self.build_stage_packages(file_hashes, &mut sub_nonce);

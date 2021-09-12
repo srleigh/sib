@@ -129,47 +129,6 @@ pub fn hash_strings(strs: &Vec<String>) -> String {
     BASE32_NOPAD.encode(&result_arr[..])
 }
 
-/// Compute hashes and sizes of all files in sync folder
-///
-/// Done in parallel
-pub fn hash_size_all_files(path: &Path) -> MapHashPaths {
-    use rayon::prelude::*;
-    let sib_path = Path::new(path).join(".sib");
-    let mut paths: Vec<PathBuf> = walkdir::WalkDir::new(path)
-        .into_iter()
-        .filter_map(Result::ok)
-        .filter(|entry| !entry.path().is_dir())
-        .filter(|entry| !entry.path().starts_with(&sib_path))
-        .map(|entry| PathBuf::from(entry.path()))
-        .collect();
-
-    let path_hash_size: Vec<(PathBuf, String, u64)> = paths
-        .par_drain(..)
-        .filter_map(|p| match File::open(&p) {
-            Ok(mut f) => {
-                let hash = crate::util::hash_file(&f);
-                let size = f.seek(SeekFrom::End(0)).unwrap();
-                Some((p, hash, size))
-            }
-            Err(e) => {
-                error!("Failed to read path while staging.  Skipping.");
-                error!("Path: {:?}\nError: {:?}", p, e);
-                None
-            }
-        })
-        .collect();
-
-    let mut file_hashes: MapHashPaths = HashMap::new();
-    for (path, hash, size) in path_hash_size.iter().cloned() {
-        if let Some((_size, paths)) = file_hashes.get_mut(&hash) {
-            paths.push(path);
-        } else {
-            file_hashes.insert(hash, (size, vec![path; 1]));
-        }
-    }
-    file_hashes
-}
-
 /// Convert and string to a vector of bool
 ///
 /// Useful for shard configuration.

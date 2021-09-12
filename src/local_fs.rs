@@ -5,7 +5,8 @@ use crate::shard::Shards;
 use crate::stager::Stager;
 use crate::tune::NUM_SHARDS;
 use crate::partial_folder::PartialFolder;
-use crate::util::{hash_size_all_files, Hash, MapHashPaths, PeerId, ShardHash};
+use crate::util::{Hash, MapHashPaths, PeerId, ShardHash};
+use crate::local_file_hashes::LocalFileHashes;
 use log::{debug, error, info, warn};
 use std::collections::{HashMap, HashSet};
 use std::fs::read_dir;
@@ -318,7 +319,7 @@ impl LocalFS {
         let total_bytes = file_tree.total_size(key);
         let mut done_bytes = 0_u64;
         *status.lock().unwrap() = Some((head.clone(), done_bytes as i64, total_bytes as i64 + 1));
-        let mut unused_files = hash_size_all_files(&sync_path);
+        let mut unused_files = LocalFileHashes::hash_size_all_files(&sync_path);
         // Could be switched to mulithreaded par_for for big speedup
         for blob_entry in file_tree.blobs.drain(..) {
             let size_paths = blob_entry.size_paths.decrypt(&key);
