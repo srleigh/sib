@@ -1,7 +1,5 @@
 ## Scratch
-Fast sync hashes:
-- store localFileHashes.json file in .sib folder which stores cached hashes
-- 
+
 ## Basic User Startup Guide
 #### First Setup Config
 1. Add bkt exe to path (not necessary, but convenient)
@@ -103,10 +101,6 @@ Goal 2: Allow family/friends to save files on my machines
 #### A
 - [ ] After sending this log message the tick can take super long (~10 min)
       - "Staging finished.  Notification sent to peers."
-- [ ] need to cache hashes of all local files as much as possible
-      - reading 1TB of data on HDD rates of 150MB/s takes 2 hrs
-      - we need full hash for any upload or download
-      - 
 - [ ] during checkout "critical error decoding blob" will delete local file?
 - [ ] cli needs better status
       - [ ] during staging currently just shows upload=0% whole time.  Should always show approx staging percent.
@@ -189,6 +183,9 @@ Goal 2: Allow family/friends to save files on my machines
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] need to cache hashes of all local files as much as possible
+      - reading 1TB of data on HDD rates of 150MB/s takes 2 hrs
+      - we need full hash for any upload or download
 - [x] checkout with no file changes is way too slow.  Might be Windows issue
 - [x] cli needs better status
       - [x] download status to cli is periodically lost.  Just resend instead of quitting

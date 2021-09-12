@@ -2,8 +2,7 @@ use crate::util::{MapHashPaths, Hash};
 use std::path::{Path, PathBuf};
 use log::error;
 use std::collections::HashMap;
-use std::fs::{File, Metadata};
-use std::io::{SeekFrom, Seek};
+use std::fs::File;
 use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
 
@@ -22,13 +21,9 @@ pub struct LocalFileHashes {
     map: MapFileHash,
 }
 
-// How to hash quickly
-// 1. Read localFileHashes.json
-// 2. 
-
 
 impl LocalFileHashes  {
-    pub fn new() -> LocalFileHashes {
+    fn new() -> LocalFileHashes {
         LocalFileHashes {map: MapFileHash::new()}
     }
 
@@ -65,14 +60,14 @@ impl LocalFileHashes  {
 
     /// Compute hashes and sizes of all files in sync folder
     ///
-    /// Done in parallel
-    pub fn hash_size_all_files(path: &Path) -> MapHashPaths {
+    /// Done in parallel.
+    /// Caches hashes in .sib/localFileHashes.json.
+    pub fn hash_size_all_files(sync_path: &Path) -> MapHashPaths {
         use rayon::prelude::*;
-        let mut paths = LocalFileHashes::all_paths(path);
-        let mut old_meta = LocalFileHashes::load(path);
+        let mut old_meta = LocalFileHashes::load(sync_path);
 
         let mut paths_old_meta: Vec<(PathBuf, Option<FileMetaData>)> = Vec::new();
-        for p in paths.clone().drain(..) {
+        for p in LocalFileHashes::all_paths(sync_path) {
             if let Some((_key, meta)) = old_meta.map.remove_entry(&p) {
                 paths_old_meta.push((p, Some(meta)));
             }
@@ -81,41 +76,21 @@ impl LocalFileHashes  {
             }
         }
 
-        //let mut path_hash_size: Vec<(PathBuf, String, u64)> = Vec::new();
-        //for p in paths.drain(..) {
-        //    let mut f = match File::open(&p) {
-        //        Err(e) => {
-        //            error!("Failed to read path while hashing.  Skipping.");
-        //            error!("Path: {:?}\nError: {:?}", p, e);
-        //            continue;
-        //        }
-        //        Ok(f) => f,
-        //    };
-        //    let hash = crate::util::hash_file(&f);
-        //    let size = f.seek(SeekFrom::End(0)).unwrap();
-        //    //let (size, : Option<Metadata> = match std::fs::metadata(&p){
-        //    //    Err(_) => None,
-        //    //    Ok(m) => Some(m),
-        //    //};
-        //    //let modified = metadata.modified();
-        //    path_hash_size.push((p, hash, size));
-        //}
-
-
-        let path_hash_size: Vec<(PathBuf, String, u64)> = paths
+        // huge parfor loop so we can compute hashes in parallel
+        let mut path_hash_size: Vec<(PathBuf, FileMetaData)> = paths_old_meta
             .par_drain(..)
-            .filter_map(|p| match File::open(&p) {
+            .filter_map(|(p, old_meta)| match File::open(&p) {
                 Ok(f) => {
-                    Some((p, f))
+                    Some((p, old_meta, f))
                 }
                 Err(e) => {
-                    error!("Failed to read path while hashing.  Skipping.");
+                    error!("Failed to read file while hashing.  Skipping.");
                     error!("Path: {:?}\nError: {:?}", p, e);
                     None
                 }
             })
-            .filter_map(|(p, f)| match std::fs::metadata(&p){
-                    Ok(meta) => Some((p,f,meta)),
+            .filter_map(|(p, old_meta, f)| match std::fs::metadata(&p){
+                    Ok(meta) => Some((p, old_meta, f, meta)),
                     Err(e) => {
                         error!("Failed to extract metadata while hashing.  Skipping.");
                         error!("Path: {:?}\nError: {:?}", p, e);
@@ -123,8 +98,8 @@ impl LocalFileHashes  {
                     }
                 }
             )
-            .filter_map(|(p, f, meta)| match meta.modified(){
-                    Ok(modified) => Some((p,f,modified, meta.len())),
+            .filter_map(|(p, old_meta, f,  meta)| match meta.modified(){
+                    Ok(modified) => Some((p, old_meta, f, meta.len(), modified)),
                     Err(e) => {
                         error!("Failed to extract modified date while hashing.  Skipping.");
                         error!("Path: {:?}\nError: {:?}", p, e);
@@ -132,19 +107,36 @@ impl LocalFileHashes  {
                     }
                 }
             )
-            .map(|(p, mut f, modified, len)| {
-                let hash = crate::util::hash_file(&f);
-                //let size = f.seek(SeekFrom::End(0)).unwrap();
-                (p, hash, len)
+            .map(|(p, old_meta, f, len, modified)| {
+                let mut hash = String::from("");
+                // reuse hash if metadata is still matching
+                if let Some(old_meta) = old_meta {
+                    if old_meta.modified == modified && old_meta.len == len {
+                        hash = old_meta.hash;
+                    }
+                }
+                if hash == "" {
+                    hash = crate::util::hash_file(&f);
+                }
+                let file_meta_dat = FileMetaData{modified, len, hash};
+
+                (p, file_meta_dat)
             })
             .collect();
 
+        // save hashes and meta data for possible use again
+        let mut new_meta = LocalFileHashes::new();
+        for (path, file_meta_dat) in path_hash_size.iter().cloned() {
+            new_meta.map.insert(path, file_meta_dat);
+        }
+        new_meta.save(sync_path);
+
         let mut file_hashes: MapHashPaths = HashMap::new();
-        for (path, hash, size) in path_hash_size.iter().cloned() {
-            if let Some((_size, paths)) = file_hashes.get_mut(&hash) {
+        for (path, file_meta_dat) in path_hash_size.drain(..) {
+            if let Some((_size, paths)) = file_hashes.get_mut(&file_meta_dat.hash) {
                 paths.push(path);
             } else {
-                file_hashes.insert(hash, (size, vec![path; 1]));
+                file_hashes.insert(file_meta_dat.hash, (file_meta_dat.len, vec![path; 1]));
             }
         }
         file_hashes
