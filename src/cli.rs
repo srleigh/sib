@@ -178,7 +178,10 @@ Comment=bktServer
                 warn!("Download timeout");
                 Err("Download timeout")?
             }
-            let payload = self.wait_for_payload("download")?;
+            let payload = match self.wait_for_payload("download") {
+                Err(_msg) => continue,
+                Ok(p) => p,
+            };
             let download = match payload.clone() {
                 Payload::Download(d) => d,
                 _ => continue,
@@ -463,14 +466,14 @@ Comment=bktServer
                     return Ok(payload);
                 } else {
                     let error_msg = format!("Quic packet decoding error. Expecting payload: {}", payload_name);
-                    error!("{}", &error_msg);
+                    debug!("{}", &error_msg);
                     Err(error_msg)?
                 }
             }
             thread::sleep(time::Duration::from_millis(1));
         }
         let error_msg = format!("Never got response from peer. Expecting payload: {}", payload_name);
-        error!("{}", &error_msg);
+        debug!("{}", &error_msg);
         Err(error_msg)?
     }
 }

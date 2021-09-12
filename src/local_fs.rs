@@ -24,6 +24,9 @@ pub struct LocalFS {
     // Receives notification from a possible staging thread if staging has finished
     staging_receiver: Option<Receiver<Head>>,
     // Returns true when finished checkout
+    // Head: Current head being checked out
+    // i64:  Bytes done
+    // i64:  Bytes total
     checkout_status: Arc<Mutex<Option<(Head, i64, i64)>>>,
     // Cache Head so we don't have to parse json every time we need it
     head_cache: Option<Head>,
@@ -274,7 +277,7 @@ impl LocalFS {
         let status = self.checkout_status.clone();
         let sync_path = self.sync_path();
         let mut shards = self.shards.clone();
-        *self.checkout_status.lock().unwrap() = Some((self.load_head().unwrap(), 0, 1));
+        *self.checkout_status.lock().unwrap() = Some((self.load_head().unwrap(), 0, -1));
         let partial_folder_path = self.partial_folder_path();
         let partial_folders = PartialFolder::load(&partial_folder_path);
 
@@ -292,7 +295,7 @@ impl LocalFS {
             partial_folder_new.checkout = partial_folders.download;
             partial_folder_new.save(&partial_folder_path);
 
-            *status.lock().unwrap() = Some((current_head, 1, 1));
+            *status.lock().unwrap() = Some((current_head, 100, 100));
         });
         true
     }
@@ -315,6 +318,7 @@ impl LocalFS {
         file_tree.filter_partial(key, partial_folder);
         let total_bytes = file_tree.total_size(key);
         let mut done_bytes = 0_u64;
+        *status.lock().unwrap() = Some((head.clone(), done_bytes as i64, total_bytes as i64 + 1));
         // Could be switched to mulithreaded par_for for big speedup
         for blob_entry in file_tree.blobs.drain(..) {
             let size_paths = blob_entry.size_paths.decrypt(&key);

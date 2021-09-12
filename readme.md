@@ -99,9 +99,11 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 Goal 1: Run home setup
 Goal 2: Allow family/friends to save files on my machines
 #### A
+- [ ] during checkout "critical error decoding blob" will delete local file
+- [ ] checkout with no file changes is way too slow.  Might be Windows issue
 - [ ] cli needs better status
       - [ ] during stagning currently just shows upload=0% whole time.  Should always show approx staging percent.
-      - [ ] during upload can show inaccurate total MB.  Should should ~ to indicate approx
+      - [ ] upload and download and verify should show rate
 - [ ] storing same shard in multiple peers does not work
 - [ ] setup home backup
       3 machines
@@ -124,7 +126,6 @@ Goal 2: Allow family/friends to save files on my machines
 - [ ] put chunk file as beginning of shard file to save space
 - [ ] increase data and parity shard counts to 8 and 8
 - [ ] interactive first time setup
-- [ ] Decoding robustness: Find median shard length and discard shards not matching.
 - [ ] Fix benchmarks, they are going way to fast now, something must be caching
 - [ ] release as source available (Business Source License or same as SQLite?)
 - [ ] verify outputs redundancy calculation to cli
@@ -181,6 +182,10 @@ Goal 2: Allow family/friends to save files on my machines
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] cli needs better status
+      - [x] download status to cli is periodically lost.  Just resend instead of quitting
+      - [x] during upload can show inaccurate total MB.  Should should ~ to indicate approx
+- [x] Decoding robustness: Find median shard length and discard shards not matching.
 - [x] update cargo dependencies
 - [x] add cli flag to enable starting server on OS startup (eg. on linux add as service)
 - [x] support playground with 4 peers

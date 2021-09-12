@@ -64,6 +64,7 @@ impl RSEnoder {
         Ok(out)
     }
 
+
     /// Decode a set of shard files into one output file
     ///
     /// Breaks the decoding into sections.  Should only need
