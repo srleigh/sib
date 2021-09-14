@@ -7,7 +7,7 @@ use std::collections::HashMap;
 ///
 /// We can query peers and they respond with how many shards they have
 /// correctly stored.  That info is saved here.  We can then tell if the
-/// overall data is safe, or if we need to keep waiting for and upload to
+/// overall data is safe, or if we need to keep waiting for an upload to
 /// finish.
 pub struct Verification {
     head: Option<Head>,
@@ -41,7 +41,7 @@ impl Verification {
     /// This will scale all current verification percent
     ///
     /// Useful if we get new partial head and instead of throwing away
-    /// all old peer verifications we can just scale them.
+    /// all old peer verifications we can just scale them for a decent approximation.
     fn scale_verification(&mut self, old_percent: u16, new_percent: u16) {
         if old_percent == 0 || new_percent == 0 {
             return;

@@ -118,8 +118,7 @@ impl LocalFS {
                 file_tree = Some(FileTree::decode(&file_tree_str));
             }
         }
-        let partial_folder_path = self.partial_folder_path();
-        let partial_folder = PartialFolder::load(&partial_folder_path).checkout;
+        let partial_folder = PartialFolder::load(&self.sync_path()).checkout;
 
         thread::spawn(move || {
             let mut stager = Stager::new(shards, account_path, peer_num, key, nonce, file_tree, sender, partial_folder);
@@ -279,8 +278,7 @@ impl LocalFS {
         let sync_path = self.sync_path();
         let mut shards = self.shards.clone();
         *self.checkout_status.lock().unwrap() = Some((self.load_head().unwrap(), 0, -1));
-        let partial_folder_path = self.partial_folder_path();
-        let partial_folders = PartialFolder::load(&partial_folder_path);
+        let partial_folders = PartialFolder::load(&self.sync_path());
 
         info!("Doing checkout of file tree\n{}", current_head.file_tree_hash);
         info!("Partial folder: {}", partial_folders.download);
@@ -292,9 +290,9 @@ impl LocalFS {
                 old_file_tree.filter_partial(&key, &partial_folders.checkout);
                 LocalFS::checkout_remove_old(&sync_path, old_file_tree, &key, unused_files);
             }
-            let mut partial_folder_new = PartialFolder::load(&partial_folder_path);
+            let mut partial_folder_new = PartialFolder::load(&sync_path);
             partial_folder_new.checkout = partial_folders.download;
-            partial_folder_new.save(&partial_folder_path);
+            partial_folder_new.save(&sync_path);
 
             *status.lock().unwrap() = Some((current_head, 100, 100));
         });
@@ -535,31 +533,33 @@ impl LocalFS {
     }
 
     pub fn begin_download(&mut self, partial_folder: &str) {
-        let mut partial_folder_file = PartialFolder::load(&self.partial_folder_path());
+        let mut partial_folder_file = PartialFolder::load(&self.sync_path());
         partial_folder_file.download = String::from(partial_folder);
-        partial_folder_file.save(&self.partial_folder_path());
+        partial_folder_file.save(&self.sync_path());
         let tree_iter = self.make_file_tree_iter(&self.current_file_tree_hash().unwrap(), partial_folder);
         //error!("tree_iter: {:?}", tree_iter);  // TODO debug
         self.download_state = DownloadState::ShardsChunk0((tree_iter, None));
     }
 
-    /// Verify how many shards of current head we have stored locally
+    /// Verify how many chunks of current head we have stored locally
     ///
-    /// Returns (0, -1) if we have no file tree and don't know how many shards there are.
+    /// Returns (0, -1) if we have no file tree and don't know how many chunks there are.
     pub fn verify_percent(&mut self, hash: ShardHash, shards: &Vec<bool>) -> (i64, i64) {
-        if !self.shards.all_chunks_received(&hash) {
-            return (0, -1); // no file tree yet
-        }
-        if !self.shards.verify_hash(&hash) {
-            warn!("File tree hash verification failed. \nFiletree hash {}", &hash);
-            return (-1, -1);
+        if !self.shards.is_hash_verified(&hash) {
+            if !self.shards.all_chunks_received(&hash) {
+                return (0, -1); // no file tree yet
+            }
+            if !self.shards.verify_hash(&hash) {
+                warn!("File tree hash verification failed. \nFiletree hash {}", &hash);
+                return (-1, -1);
+            }
         }
         let partial_folder = "";
         let tree_iter = self.make_file_tree_iter(&hash, &partial_folder);
         self.verify_tree_percent(tree_iter, shards)
     }
 
-    /// Verify how many shards of given tree we have stored locally
+    /// Verify how many chunks of given tree we have stored locally
     fn verify_tree_percent(&mut self, tree: FileTreeShardIter, shards: &Vec<bool>) -> (i64, i64) {
         let mut overall_received = 0_i64;
         let mut overall_total = 0_i64;
@@ -570,7 +570,7 @@ impl LocalFS {
                 unknown_total = true;
             }
             let fully_received = received > 0 && received == total;
-            if fully_received && !self.shards.verify_hash(shard_hash) {
+            if fully_received && !self.shards.is_hash_verified(shard_hash) && !self.shards.verify_hash(shard_hash) {
                 warn!("hash verification fail. \nShard: {}", shard_hash);
             } else {
                 overall_received += received;
@@ -621,7 +621,7 @@ impl LocalFS {
             let received_shards = entry
                 .shards
                 .iter()
-                .filter(|x| self.shards.all_chunks_received(x))
+                .filter(|x| self.shards.all_chunks_received(x))  // TODO: should there be a verify here?
                 .count();
             if received_shards < crate::tune::DATA_SHARDS {
                 return false;
@@ -673,11 +673,6 @@ impl LocalFS {
     /// Path to head file for checkout
     fn checkout_head_path(&self) -> PathBuf {
         Path::new(self.account_path.parent().unwrap()).join("checkoutHead.json")
-    }
-
-    /// Path to partialFolder info
-    fn partial_folder_path(&self) -> PathBuf {
-        Path::new(self.account_path.parent().unwrap()).join("partialFolder.json")
     }
 
     /// Save the head used for last checkout

@@ -35,6 +35,7 @@ impl Shard {
                 // Shard file existed without chunk file.
                 // Assume it didn't come over network and we have all chunks.
                 chunker.set_all();
+                chunker.set_hash_verified();
             }
         } else {
             chunker = Chunker::new(shard_size as usize, path);
@@ -194,8 +195,19 @@ impl Shard {
                 self.chunker.set_hash_verified();
                 return true;
             }
+            else {
+                self.chunker.clear_hash_verified();
+            }
         }
         false
+    }
+
+    fn clear_verification_cache(&mut self) {
+        self.chunker.clear_hash_verified();
+    }
+
+    fn is_hash_verified(& self) -> bool {
+        self.chunker.is_hash_verified()
     }
 
     pub fn get_num_chunks(&mut self) -> u64 {
@@ -479,6 +491,9 @@ impl Shards {
             // TODO This circumvents the shard management kinda.  Eg. someone could delete this shard in
             // the mean time.  Possible to get file reference from shard?
             self.flush(&shard_hash);
+            // Removed cache and do a full verification of actual data to be extra sure shard is
+            // not corrupt because one bad shard will ruin decoding.
+            self.clear_verification_cache(&shard_hash);
             if !self.verify_hash(&shard_hash) {
                 warn!("Checkout with corrupt shard\nShard: {}", shard_hash);
                 shard_files.push(None);
@@ -695,12 +710,27 @@ impl Shards {
         }
     }
 
+    /// Has the contents of this shard already been verified before
+    pub fn is_hash_verified(&self, hash: &ShardHash) -> bool {
+        match self.shards.read().unwrap().get(hash) {
+            Some(s) => s.is_hash_verified(),
+            None => false,
+        }
+    }
+
     /// Verifies contexts of shard match its hash (filename)
     pub fn verify_hash(&mut self, hash: &ShardHash) -> bool {
         self.flush_all_if_too_many_files();
         match self.shards.write().unwrap().get_mut(hash) {
             Some(s) => s.verify_hash(),
             None => false,
+        }
+    }
+
+    fn clear_verification_cache(&mut self, hash: &ShardHash) {
+        self.flush_all_if_too_many_files();
+        if let Some(s) =  self.shards.write().unwrap().get_mut(hash) {
+            s.clear_verification_cache();
         }
     }
 

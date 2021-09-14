@@ -98,6 +98,10 @@ impl Chunker {
         self.hash_verified = true;
     }
 
+    pub fn clear_hash_verified(&mut self){
+        self.hash_verified = false;
+    }
+
     pub fn all_received(&self) -> bool {
         self.chunks.iter().filter(|x| (**x == 0)).count() == 0
     }

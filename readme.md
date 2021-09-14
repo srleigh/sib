@@ -1,4 +1,24 @@
 ## Scratch
+How to recover missing shards?
+- easy to happen if uploading peer dies partway through upload
+- process:
+- first detect that there is a problem by doing a verify
+- if verification fails then start blob repair process
+  - query all peers for failing shards
+  - for all failing shards:
+      - find parent blob
+      - download all available shards of that blob
+      - when enough shards are available (wont be all) then decode to temp folder and immediately re-encode
+  - resend head when done re-encoding
+
+
+How to do verification better?
+- Current problem that verification can take a really long time because it has to read whole HDD and can block main thread
+- Also a problem that during upload the main bottleneck can be HDD speed so the frequent verifications during upload can make upload speeds much worse
+- Best solution would: 
+  - do verification in separate thread
+  - special verification that deletes all cached verification data
+
 
 ## Basic User Startup Guide
 #### First Setup Config
@@ -99,12 +119,11 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 Goal 1: Run home setup
 Goal 2: Allow family/friends to save files on my machines
 #### A
+- [ ] Missing shard recovery process
+- [ ] Better verification process
 Bugs:
-    - [ ] somehow got folder called partialFolder.json that was mistaken as account folder
-    - [ ] upload transfer slow as balls with HDD.  About 10MB/s upload speed
-          - much faster when cli stops sending verify status requests
-    - [ ] After sending this log message the tick can take super long (~10 min)
-          - "Staging finished.  Notification sent to peers."
+    - [ ] how to handle peer requesting shard that doesn't exist?
+          - Currently just keeps sending requests forever
     - [ ] during checkout "critical error decoding blob" will delete local file?
     - [ ] discovery not working properly.  Tries to add a relay when a direct connection is fine
     - [ ] storing same shard in multiple peers does not work
@@ -125,6 +144,7 @@ Bugs:
 - [ ] checkout conflicts should be returned on cli to notify user
 
 #### B
+- [ ] chunker data never leaves memory
 - [ ] exe uses ~50MB RAM on startup but stays at ~200MB after big upload
 - [ ] Fix nonces, they broken.  Perhaps just use random nonces for now
 - [ ] switch partial\_folder to PathBuf
@@ -187,6 +207,9 @@ Bugs:
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] shard file use much more efficient when verifying
+- [x] after encoding save hash to chunk file so no need to re-read file to re-verify
+- [x] somehow got folder called partialFolder.json that was mistaken as account folder
 - [x] need to cache hashes of all local files as much as possible
       - reading 1TB of data on HDD rates of 150MB/s takes 2 hrs
       - we need full hash for any upload or download
