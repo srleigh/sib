@@ -12,13 +12,7 @@ How to recover missing shards?
   - resend head when done re-encoding
 
 
-How to do verification better?
-- Current problem that verification can take a really long time because it has to read whole HDD and can block main thread
-- Also a problem that during upload the main bottleneck can be HDD speed so the frequent verifications during upload can make upload speeds much worse
-- Best solution would: 
-  - do verification in separate thread
-  - special verification that deletes all cached verification data
-
+## How to do verification better?
 
 ## Basic User Startup Guide
 #### First Setup Config
@@ -120,7 +114,6 @@ Goal 1: Run home setup
 Goal 2: Allow family/friends to save files on my machines
 #### A
 - [ ] Missing shard recovery process
-- [ ] Better verification process
 Bugs:
     - [ ] how to handle peer requesting shard that doesn't exist?
           - Currently just keeps sending requests forever
@@ -144,6 +137,11 @@ Bugs:
 - [ ] checkout conflicts should be returned on cli to notify user
 
 #### B
+- [ ] Better verification process
+      - Current problem that verification can take a really long time because it has to read whole HDD and can block main thread
+      - Best solution would:
+        - do verification in separate thread
+        - special verification that deletes all cached verification data (hard vs soft verification?)
 - [ ] chunker data never leaves memory
 - [ ] exe uses ~50MB RAM on startup but stays at ~200MB after big upload
 - [ ] Fix nonces, they broken.  Perhaps just use random nonces for now

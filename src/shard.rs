@@ -436,12 +436,20 @@ impl Shards {
             if !decoded {
                 // Only decode if we need too.  If all outpaths already exist in sync folder then
                 // no need to decode.
-                if let Err(e) = self.checkout_decode(&shard_hashes, total_size, &mut temp_decoded.file) {
-                    error!("Critical error decoding a blob!");
-                    error!("Error: {:?}", e);
-                    error!("shard_hashes: {:?}", shard_hashes);
-                    error!("Failed to decode these paths: {:?}", size_paths);
-                    return;
+                let thorough_verification = false;
+                if let Err(e) = self.checkout_decode(&shard_hashes, total_size, &mut temp_decoded.file, thorough_verification) {
+                    warn!("Error decoding a blob!");
+                    warn!("Error: {:?}", e);
+                    warn!("shard_hashes: {:?}", shard_hashes);
+                    warn!("Retrying with thorough verification");
+                    let thorough_verification = true;
+                    if let Err(e) = self.checkout_decode(&shard_hashes, total_size, &mut temp_decoded.file, thorough_verification) {
+                        error!("Critical error decoding a blob!");
+                        error!("Error: {:?}", e);
+                        error!("shard_hashes: {:?}", shard_hashes);
+                        error!("Failed to decode these paths: {:?}", size_paths);
+                        return;
+                    }
                 }
                 decoded = true;
             }
@@ -475,11 +483,15 @@ impl Shards {
     }
 
     /// Checkout RS decoding step
+    ///
+    /// thorough_verification: If true then data of all shards will be read from disk and verified.
+    ///                        Otherwise cached verification info may be used.
     fn checkout_decode(
         &mut self,
         shard_hashes: &Vec<String>,
         total_size: u64,
         file_out: &mut File,
+        thorough_verification: bool,
     ) -> std::io::Result<()> {
         let rs_encoder = crate::reed_solomon::RSEnoder::new();
         let mut shard_files: Vec<Option<File>> = Vec::new();
@@ -491,9 +503,11 @@ impl Shards {
             // TODO This circumvents the shard management kinda.  Eg. someone could delete this shard in
             // the mean time.  Possible to get file reference from shard?
             self.flush(&shard_hash);
-            // Removed cache and do a full verification of actual data to be extra sure shard is
-            // not corrupt because one bad shard will ruin decoding.
-            self.clear_verification_cache(&shard_hash);
+            if thorough_verification {
+                // Removed cache and do a full verification of actual data to be extra sure shard is
+                // not corrupt because one bad shard will ruin decoding.
+                self.clear_verification_cache(&shard_hash);
+            }
             if !self.verify_hash(&shard_hash) {
                 warn!("Checkout with corrupt shard\nShard: {}", shard_hash);
                 shard_files.push(None);
