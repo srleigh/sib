@@ -150,6 +150,7 @@ Bugs:
 - [ ] checkout conflicts should be returned on cli to notify user
 
 #### B
+- [ ] switch all staging to be Read trait based to save HDD throughput.  Currently 6 passed over HDD need to be made.
 - [ ] Better verification process
       - Current problem that verification can take a really long time because it has to read whole HDD and can block main thread
       - Best solution would:

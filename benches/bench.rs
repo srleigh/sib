@@ -105,7 +105,7 @@ fn download_two_peers_many_files(c: &mut Criterion) {
     );
 }
 
-/// Download 100MB
+/// Download one 4GB file (so OS can't cache temp files in RAM)
 fn download_huge(c: &mut Criterion) {
     init_logger();
     let name = String::from("download_huge");
@@ -113,7 +113,7 @@ fn download_huge(c: &mut Criterion) {
     let measure_upload = false;
     let measure_download = true;
     let num_files = 1;
-    let kilo_bytes = 100 * 1024;
+    let kilo_bytes = 4 * 1024 * 1024;
     transfer_parameterized(
         c,
         &name,
