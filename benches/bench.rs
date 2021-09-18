@@ -197,7 +197,8 @@ fn transfer_parameterized(
             }
             if measure_download {
                 let arbitrary_socket = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 10101);
-                let payload = Download::Init(account.clone());
+                let partial_folder = String::new();
+                let payload = Download::Init(account.clone(), partial_folder);
                 swarm.peers[1].process_download(payload, arbitrary_socket, &mut packet_buffer);
                 swarm.cycle_until_download();
             }

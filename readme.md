@@ -113,6 +113,7 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 Goal 1: Run home setup
 Goal 2: Allow family/friends to save files on my machines
 #### A
+- [ ] Upload 20GB of data on HDD is way too slow
 - [ ] Missing shard recovery process
 Bugs:
     - [ ] how to handle peer requesting shard that doesn't exist?
