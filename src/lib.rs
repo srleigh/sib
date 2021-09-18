@@ -26,4 +26,3 @@ pub mod verification;
 pub mod congestion;
 pub mod partial_folder;
 pub mod local_file_hashes;
-pub mod simple_reader;

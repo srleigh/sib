@@ -218,6 +218,7 @@ Bugs:
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] staging uses half disk during compression-encryption
 - [x] shard file use much more efficient when verifying
 - [x] after encoding save hash to chunk file so no need to re-read file to re-verify
 - [x] somehow got folder called partialFolder.json that was mistaken as account folder

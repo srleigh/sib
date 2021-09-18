@@ -281,20 +281,16 @@ impl Shards {
         let temp_path = Path::new(&self.account_path).join("temp");
         create_dir_all(&temp_path).unwrap();
         let temp_fname = nonce.to_string();
-        let name_compressed = temp_fname.clone() + "_compressed";
-        let mut temp_compressed = Shards::temp_io_file(&self.account_path, &name_compressed);
         let name_encrypted = temp_fname.clone() + "_encrypted";
         let mut temp_encrypted = Shards::temp_io_file(&self.account_path, &name_encrypted);
 
         let mut sizes: Vec<usize> = Vec::new();
         let mut next_nonce = nonce;
         for in_path in in_paths.iter() {
-            Shards::stage_compress(in_path, &mut temp_compressed.file);
-            let (size, n) = Shards::stage_encrypt(key, &mut temp_compressed.file, &mut temp_encrypted.file, next_nonce);
+            let (size, n) = Shards::stage_compress_encrypt(in_path, key, &mut temp_encrypted.file, next_nonce);
             next_nonce = n;
             sizes.push(size as usize);
         }
-        drop(temp_compressed);
 
         let mut p_shards: Vec<PathBuf> = Vec::new();
         let mut f_shards: Vec<File> = Vec::new();
@@ -333,22 +329,13 @@ impl Shards {
         (sizes, shard_hashes)
     }
 
-    /// Stage compress
-    fn stage_compress(from: &PathBuf, to: &mut File) {
-        to.seek(SeekFrom::Start(0)).unwrap();
-        to.set_len(0).unwrap();
-        let f_in = File::open(from).expect("Failed to open path while staging shard");
-        crate::compress::Compress::compress_file(&f_in, to);
-    }
-
-    /// Stage encrypt
+    /// Staging compression and encryption step
     ///
-    /// Return number of bytes written
-    fn stage_encrypt(key: &Crypto, from: &mut File, to: &mut File, nonce: u128) -> (usize, u128) {
-        from.seek(SeekFrom::Start(0)).unwrap();
-        let (size, next_nonce) = key.encrypt_file(from, to, nonce);
-        from.seek(SeekFrom::Start(0)).unwrap();
-        from.set_len(0).unwrap(); // try to not actually write anything to disk
+    /// Done together to avoid any disk activity in between compression and encryption
+    fn stage_compress_encrypt(from: &PathBuf, key: &Crypto, to: &mut File, nonce: u128) -> (usize, u128) {
+        let f_in = File::open(from).expect("Failed to open path while staging shard");
+        let mut compress_reader = crate::compress::CompressReader::new(&f_in);
+        let (size, next_nonce) = key.encrypt_reader(&mut compress_reader, to, nonce);
         (size, next_nonce)
     }
 

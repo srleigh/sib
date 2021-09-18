@@ -4,14 +4,8 @@ use flate2::Compression;
 use std::fs::File;
 use std::io::prelude::*;
 use std::io::{copy, BufReader};
-use crate::simple_reader::SimpleReader;
 
 pub struct Compress {}
-
-pub struct CompressReader<'a> {
-    in_file: &'a File,
-    encoder: flate2::read::GzEncoder<BufReader<&'a File>>,
-}
 
 impl Compress {
     pub fn compress(data_in: &Vec<u8>) -> Vec<u8> {
@@ -45,10 +39,16 @@ impl Compress {
 }
 
 
+/// Compressor that implements SimpleReader to avoid disk usage
+pub struct CompressReader<'a> {
+    in_file: &'a File,
+    encoder: flate2::bufread::GzEncoder<BufReader<&'a File>>,
+}
+
 impl<'a> CompressReader<'a> {
     pub fn new(decompressed_file: &'a File) -> CompressReader<'a> {
         let buf_reader = BufReader::new(decompressed_file);
-        let encoder = flate2::read::GzEncoder::new(buf_reader, Compression::best());
+        let encoder = flate2::bufread::GzEncoder::new(buf_reader, Compression::best());
         CompressReader {
             in_file: decompressed_file,
             encoder,
@@ -57,7 +57,7 @@ impl<'a> CompressReader<'a> {
 }
 
 
-impl SimpleReader for CompressReader<'_> {
+impl std::io::Read for CompressReader<'_> {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         self.encoder.read(buf)
     }
@@ -70,10 +70,12 @@ mod test {
     use std::error::Error;
     use std::fs::*;
     use std::result::Result;
+    use crate::util::*;
+    use std::path::*;
 
     #[test]
     fn compress_decompress() -> Result<(), Box<dyn Error>> {
-        //setup_logger(log::LevelFilter::Trace);
+        init_logger();
         let data_in: Vec<u8> = vec![1, 2, 3];
         let data_compressed = Compress::compress(&data_in);
         trace!("{:?}", data_compressed);
@@ -83,10 +85,63 @@ mod test {
     }
 
     #[test]
+    fn compress_decompress_reader() -> Result<(), Box<dyn Error>> {
+        init_logger();
+        create_dir_all("./compress_decompress_reader").unwrap();
+        let path_in = Path::new("./compress_decompress_reader/in.txt");
+        let path_temp = Path::new("./compress_decompress_reader/temp.txt");
+        let path_out = Path::new("./compress_decompress_reader/out.txt");
+
+        // create input file
+        let mut fin = File::create(path_in).unwrap();
+        for _i in 0..(256) {
+            fin.write(b"0123456789").unwrap();
+        }
+
+        // compress file
+        let fin = File::open(path_in).unwrap();
+        let mut ftemp = File::create(path_temp).unwrap();
+        let mut compress_reader = CompressReader::new(&fin);
+        loop {
+            let mut buf = [0_u8; 1024];
+            match compress_reader.read(&mut buf){
+                Ok(bytes) => {
+                    if bytes == 0 {
+                        break;
+                    }
+                    ftemp.write(&buf[0..bytes]).unwrap();
+                    ()
+                }
+                Err(e) => {
+                    log::error!("{:?}", e);
+                    assert!(false);
+                    ()
+                }
+            }
+        }
+        
+        // decompress file
+        let ftemp = File::open(path_temp).unwrap();
+        let mut fout = File::create(path_out).unwrap();
+        Compress::decompress_file(&ftemp, &mut fout);
+
+        // compare
+        let fin = File::open(path_in).unwrap();
+        let hash_in = hash_file(&fin);
+        let fout = File::open(path_out).unwrap();
+        let hash_out = hash_file(&fout);
+        assert_eq!(hash_in, hash_out);
+
+        remove_dir_all("./compress_decompress_reader").unwrap();
+        Ok(())
+    }
+
+    #[test]
     fn compress_decompress_huuuuge() -> Result<(), Box<dyn Error>> {
         // Testing that we can compress and decompress files that don't fit in RAM.
         // Since test in debug mode is so slow it is only tested with small file, but trust me, it
         // works.
+        init_logger();
         create_dir_all("./compress_decompress_huuuuge").unwrap();
         let mut fin = File::create("./compress_decompress_huuuuge/big_in.txt").unwrap();
         for _i in 0..(1024 * 1024) {

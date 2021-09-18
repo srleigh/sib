@@ -117,35 +117,45 @@ impl Crypto {
         return &mut data[0..(len_data - TAG_LEN - NONCE_LEN)];
     }
 
-    /// Encrypt a file piece by piece using little RAM
+    /// Encrypt a from a reader piece by piece using little RAM
     ///
     /// Must be decrypted with self.decrypt_file().
     /// Return number of bytes written, 0 if error.
     /// Also returns the next nonce to use since this function may use several nonces.
-    pub fn encrypt_file(&self, f_in: &mut File, f_out: &mut File, nonce: u128) -> (usize, u128) {
+    pub fn encrypt_reader<SR: std::io::Read> (&self, reader_in: &mut SR, f_out: &mut File, nonce: u128) -> (usize, u128) {
         let mut data = [0_u8; ENCRYPTED_BLOCK_SIZE];
         let mut out_size = 0_usize;
         let mut next_nonce = nonce;
         loop {
-            let bytes_read = match f_in.read(&mut data[0..MAX_ENCRYPTION_BYTES]) {
-                Ok(b) => b,
-                Err(e) => {
-                    error!("Error encrypting file.\nError: {:?}", e);
-                    return (0_usize, next_nonce);
+            let mut block_bytes_read = 0;
+            loop {
+                // read() may return less than MAX_ENCRYPTION_BYTES even though more bytes may be
+                // readable.  We try to keep reading until that block is full, or we get 0 bytes
+                // (EOF).
+                let bytes_read = match reader_in.read(&mut data[block_bytes_read..MAX_ENCRYPTION_BYTES]) {
+                    Ok(b) => b,
+                    Err(e) => {
+                        error!("Error encrypting file.\nError: {:?}", e);
+                        return (0_usize, next_nonce);
+                    }
+                };
+                block_bytes_read += bytes_read;
+                if block_bytes_read == 0 && bytes_read == 0 {
+                    return (out_size, next_nonce);
                 }
-            };
-            if bytes_read == 0 {
-                break;
+                if block_bytes_read == MAX_ENCRYPTION_BYTES || bytes_read == 0 {
+                    break;
+                }
             }
-            let (tag, nonce_out) = self.encrypt(&mut data[0..bytes_read], next_nonce);
-            f_out.write(&data[0..bytes_read]).unwrap();
+            let (tag, nonce_out) = self.encrypt(&mut data[0..block_bytes_read], next_nonce);
+            f_out.write(&data[0..block_bytes_read]).unwrap();
             f_out.write(&tag).unwrap();
             f_out.write(&nonce_out).unwrap();
-            out_size += bytes_read + tag.len() + nonce_out.len();
+            out_size += block_bytes_read + tag.len() + nonce_out.len();
             next_nonce += 1;
         }
-        (out_size, next_nonce)
     }
+
 
     /// Decrypt a file piece by piece using little RAM
     ///
@@ -259,7 +269,7 @@ mod test {
         let mut test_file_in = new_io_file(&test_path_in)?;
         let mut test_file_temp = new_io_file(&test_path_temp)?;
         let encrypt = Crypto::new("hunter2");
-        encrypt.encrypt_file(&mut test_file_in, &mut test_file_temp, 0);
+        encrypt.encrypt_reader(&mut test_file_in, &mut test_file_temp, 0);
         test_file_temp.flush()?;
         test_file_temp.seek(SeekFrom::Start(0))?;
         let mut test_file_out = new_io_file(&test_path_out)?;
