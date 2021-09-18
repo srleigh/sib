@@ -58,10 +58,6 @@ impl HashingFileWriter {
         let hash_arr = self.hasher.finalize();
         BASE32_NOPAD.encode(&hash_arr[..])
     }
-    
-    pub fn take_file(self) -> File {
-        self.file
-    }
 }
 
 impl std::io::Write for HashingFileWriter {

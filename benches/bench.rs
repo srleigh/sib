@@ -125,6 +125,26 @@ fn download_huge(c: &mut Criterion) {
     );
 }
 
+/// Download one 4GB file (so OS can't cache temp files in RAM)
+fn upload_huge(c: &mut Criterion) {
+    init_logger();
+    let name = String::from("upload_huge");
+    let num_peers = 2;
+    let measure_upload = true;
+    let measure_download = false;
+    let num_files = 1;
+    let kilo_bytes = 4 * 1024 * 1024;
+    transfer_parameterized(
+        c,
+        &name,
+        num_peers,
+        measure_upload,
+        measure_download,
+        num_files,
+        kilo_bytes,
+    );
+}
+
 fn download_basic(c: &mut Criterion) {
     init_logger();
     let name = String::from("download_basic");
@@ -216,6 +236,7 @@ criterion_group!(
     download_basic,
     download_huge,
     download_two_peers_many_files,
-    upload_two_peers_many_files
+    upload_two_peers_many_files,
+    upload_huge,
 );
 criterion_main!(benches);
