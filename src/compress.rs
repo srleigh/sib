@@ -4,8 +4,14 @@ use flate2::Compression;
 use std::fs::File;
 use std::io::prelude::*;
 use std::io::{copy, BufReader};
+use crate::simple_reader::SimpleReader;
 
 pub struct Compress {}
+
+pub struct CompressReader<'a> {
+    in_file: &'a File,
+    encoder: flate2::read::GzEncoder<BufReader<&'a File>>,
+}
 
 impl Compress {
     pub fn compress(data_in: &Vec<u8>) -> Vec<u8> {
@@ -25,7 +31,6 @@ impl Compress {
     /// Very low RAM usage because streaming
     pub fn compress_file(decompressed_file: &File, compressed_file: &mut File) {
         let mut input = BufReader::new(decompressed_file);
-        //let mut encoder = GzEncoder::new(compressed_file, Compression::fast());
         let mut encoder = GzEncoder::new(compressed_file, Compression::best());
         copy(&mut input, &mut encoder).unwrap();
         let _ = encoder.finish().unwrap();
@@ -36,6 +41,25 @@ impl Compress {
         let input = BufReader::new(compressed_file);
         let mut decoder = GzDecoder::new(input);
         copy(&mut decoder, &mut decompressed_file).unwrap();
+    }
+}
+
+
+impl<'a> CompressReader<'a> {
+    pub fn new(decompressed_file: &'a File) -> CompressReader<'a> {
+        let buf_reader = BufReader::new(decompressed_file);
+        let encoder = flate2::read::GzEncoder::new(buf_reader, Compression::best());
+        CompressReader {
+            in_file: decompressed_file,
+            encoder,
+        }
+    }
+}
+
+
+impl SimpleReader for CompressReader<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.encoder.read(buf)
     }
 }
 
