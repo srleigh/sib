@@ -3,7 +3,8 @@ use crate::crypto::Crypto;
 use crate::file_tree::FileSizePaths;
 use crate::payloads::SaveChunk;
 use crate::tune::CHUNK_SIZE;
-use crate::util::{MapHashPaths, new_io_file, Hash, ShardHash};
+use crate::util::{MapHashPaths, new_io_file, ShardHash};
+use crate::hash_util::Hash;
 use crate::hash_util::hash_file;
 use log::{error, warn};
 use std::collections::{HashMap, HashSet};
@@ -294,27 +295,15 @@ impl Shards {
         }
 
         let mut p_shards: Vec<PathBuf> = Vec::new();
-        let mut f_shards: Vec<File> = Vec::new();
+        let mut shard_hashes: Vec<ShardHash> = Vec::new();
         Shards::stage_encode(
             &self.account_path,
             &mut temp_encrypted.file,
             &temp_fname,
             &mut p_shards,
-            &mut f_shards,
+            &mut shard_hashes,
         );
         drop(temp_encrypted);
-
-        // hash all shards
-        let shard_hashes: Vec<ShardHash> = f_shards
-            .drain(..)
-            .enumerate()
-            .map(|(_, mut f)| {
-                f.seek(SeekFrom::Start(0)).expect("Seek error");
-                let hash = hash_file(&f);
-                drop(f);
-                hash
-            })
-            .collect();
 
         // Move to store folder
         for (idx, hash) in shard_hashes.iter().enumerate() {
@@ -346,18 +335,26 @@ impl Shards {
         from: &mut File,
         temp_fname: &String,
         shard_paths: &mut Vec<PathBuf>,
-        shard_files: &mut Vec<File>,
+        shard_hashes: &mut Vec<ShardHash>,
     ) {
+        use crate::hash_util::HashingFileWriter;
         from.seek(SeekFrom::Start(0)).unwrap();
+        let mut shard_writers: Vec<HashingFileWriter> = Vec::new();
         for i in 0..(crate::tune::DATA_SHARDS + crate::tune::PARITY_SHARDS) {
             let temp_shard_f_name = temp_fname.clone() + "_" + &i.to_string();
             let temp_path = Path::new(account_path).join("temp").join(temp_shard_f_name);
             let temp_file = new_io_file(&temp_path).expect(&format!("Failed to create temp file at {:?}", temp_path));
             shard_paths.push(temp_path);
-            shard_files.push(temp_file);
+            shard_writers.push(HashingFileWriter::new(temp_file));
         }
         let rs_encoder = crate::reed_solomon::RSEnoder::new();
-        rs_encoder.encode_file(from, shard_files);
+        rs_encoder.encode_file(from, &mut shard_writers);
+
+        for mut hashing_file_writer in shard_writers.drain(..){
+            hashing_file_writer.flush().expect("Error flushing encoded shard file");
+            shard_hashes.push(hashing_file_writer.finalize_hash());
+        }
+
         from.seek(SeekFrom::Start(0)).unwrap();
         from.set_len(0).unwrap(); // try to not actually write anything to disk
     }

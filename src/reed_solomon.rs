@@ -29,7 +29,7 @@ impl RSEnoder {
     /// Encode a file into shards
     ///
     /// Will pad the input with 0 to have even size shards (depends on DATA_SHARDS)
-    pub fn encode_file(&self, f_in: &mut File, shard_files: &mut Vec<File>) {
+    pub fn encode_file<W: std::io::Write>(&self, f_in: &mut File, shard_files: &mut Vec<W>) {
         let mut buf_f_in = BufReader::with_capacity(MAX_ENCODING_SECTION_SIZE * 2, f_in);
         let mut buf = [0_u8; MAX_ENCODING_SECTION_SIZE];
         loop {

@@ -5,11 +5,11 @@ use std::fs::{create_dir_all, write, File, OpenOptions};
 use std::io::{Error, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
+use crate::hash_util::Hash;
 
 pub type ShardHash = String;  // Hash of a shard
 pub type AccountId = String;  // Public ID for an account (public key)
 pub type PeerId = String;     // Public ID for a peer (public key)
-pub type Hash = String;       // General hash
 
 /// A hashmap where keys: file hash, paths: all files with that hash, u64: file size
 pub type MapHashPaths = HashMap<Hash, (u64, Vec<PathBuf>)>;

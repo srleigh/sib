@@ -1,4 +1,5 @@
-use crate::util::{MapHashPaths, Hash};
+use crate::util::MapHashPaths;
+use crate::hash_util::Hash;
 use std::path::{Path, PathBuf};
 use log::error;
 use std::collections::HashMap;

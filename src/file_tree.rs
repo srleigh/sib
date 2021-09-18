@@ -1,5 +1,6 @@
 use crate::crypto::Crypto;
-use crate::util::{Hash, PeerId, ShardHash};
+use crate::util::{PeerId, ShardHash};
+use crate::hash_util::Hash;
 use log::trace;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;

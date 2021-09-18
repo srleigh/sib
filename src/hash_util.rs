@@ -3,12 +3,13 @@ use data_encoding::BASE32_NOPAD;
 use std::io::{Read, BufReader};
 use std::fs::File;
 
+pub type Hash = String;  // General hash
 
 /// Compute a cryptgraphic hash of a file
 ///
 /// Very low RAM usage because file is streamed
 /// Currently uses Blake2
-pub fn hash_file(file: &File) -> String {
+pub fn hash_file(file: &File) -> Hash {
     let mut input = BufReader::new(file);
     let mut hasher = Blake2b::new();
     let mut buf = [0_u8; 1024];
@@ -23,14 +24,14 @@ pub fn hash_file(file: &File) -> String {
     BASE32_NOPAD.encode(&result_arr[..])
 }
 
-pub fn hash_slice(data: &[u8]) -> String {
+pub fn hash_slice(data: &[u8]) -> Hash {
     let mut hasher = Blake2b::new();
     hasher.update(data);
     let result_arr = hasher.finalize();
     BASE32_NOPAD.encode(&result_arr[..])
 }
 
-pub fn hash_strings(strs: &Vec<String>) -> String {
+pub fn hash_strings(strs: &Vec<String>) -> Hash {
     let mut hasher = Blake2b::new();
     for s in strs {
         hasher.update(s);
@@ -43,13 +44,29 @@ pub fn hash_strings(strs: &Vec<String>) -> String {
 /// Compute a hash while writing to a file
 ///
 /// Can save one disk access (no need to re-read whole file to compute hash)
-pub struct HashingFileWriter<'a> {
-    file: &'a File,
+pub struct HashingFileWriter {
+    file: File,
     hasher: Blake2b,
 }
 
-impl std::io::Write for HashingFileWriter<'_> {
+impl HashingFileWriter {
+    pub fn new(file: File) -> HashingFileWriter {
+        HashingFileWriter{file, hasher:Blake2b::new()}
+    }
+
+    pub fn finalize_hash(self) -> Hash {
+        let hash_arr = self.hasher.finalize();
+        BASE32_NOPAD.encode(&hash_arr[..])
+    }
+    
+    pub fn take_file(self) -> File {
+        self.file
+    }
+}
+
+impl std::io::Write for HashingFileWriter {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.hasher.update(buf);
         self.file.write(buf)
     }
 

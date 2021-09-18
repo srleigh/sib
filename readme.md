@@ -15,11 +15,11 @@ Upload way too slow on HDD
 - HDD is 100% usage in system monitor
 - things that cause read/writes during upload:
   # hash all sync files (read only)
-  # compress file (read and write)
-  # encrypt file (read and write)
+  # compress file (only read)
+  # encrypt file (only write)
   # encode file (read and write X2)
-  # hash encodings (read only X2)
-  - overall can be 10 file reads or writes
+  # hash encodings (none)
+  - overall can be 6 file reads or writes
 - the staging process is based on streaming files, but maybe it is better as Read trait based
   - means no intermediate files
   - we can possibly do all steps above with only reading file once, and only writing file 2X (ideal minimum)
