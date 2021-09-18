@@ -71,6 +71,7 @@ mod test {
     use std::fs::*;
     use std::result::Result;
     use crate::util::*;
+    use crate::hash_util::*;
     use std::path::*;
 
     #[test]

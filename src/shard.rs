@@ -4,6 +4,7 @@ use crate::file_tree::FileSizePaths;
 use crate::payloads::SaveChunk;
 use crate::tune::CHUNK_SIZE;
 use crate::util::{MapHashPaths, new_io_file, Hash, ShardHash};
+use crate::hash_util::hash_file;
 use log::{error, warn};
 use std::collections::{HashMap, HashSet};
 use std::fs::{create_dir_all, remove_file, File};
@@ -190,7 +191,7 @@ impl Shard {
         f.seek(SeekFrom::Start(0)).expect("Seek error");
         if let Some(fname) = self.path.file_name() {
             let filename_hash: ShardHash = fname.to_string_lossy().to_string();
-            let content_hash = crate::util::hash_file(f);
+            let content_hash = hash_file(f);
             if content_hash == filename_hash {
                 self.chunker.set_hash_verified();
                 return true;
@@ -309,7 +310,7 @@ impl Shards {
             .enumerate()
             .map(|(_, mut f)| {
                 f.seek(SeekFrom::Start(0)).expect("Seek error");
-                let hash = crate::util::hash_file(&f);
+                let hash = hash_file(&f);
                 drop(f);
                 hash
             })
@@ -454,7 +455,7 @@ impl Shards {
             offset_from_start += sp.size;
             Shards::checkout_decrypt(key, &mut temp_out_file, &mut temp_file.file);
             Shards::checkout_decompress(&mut temp_file.file, &mut temp_out_file);
-            let out_hash = crate::util::hash_file(&temp_out_file);
+            let out_hash = hash_file(&temp_out_file);
             drop(temp_out_file);
             if sp.hash != out_hash {
                 error!("Checkout failure.  Hash of decrypted file does not match.");

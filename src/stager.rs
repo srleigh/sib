@@ -104,7 +104,7 @@ impl Stager {
         // Write file tree to own shard
         let file_tree_json = file_tree.encode();
         log::debug!("\nStaged file tree: \n{}", file_tree_json);
-        let file_tree_hash = crate::util::hash_slice(&file_tree_json.as_bytes());
+        let file_tree_hash = crate::hash_util::hash_slice(&file_tree_json.as_bytes());
         let partial_centi_percent = (10_000 * file_tree.blobs.len() / total_blobs) as u16;
         let head = Head {
             account: self.account(),

@@ -116,7 +116,7 @@ impl LocalFileHashes  {
                     }
                 }
                 if hash == "" {
-                    hash = crate::util::hash_file(&f);
+                    hash = crate::hash_util::hash_file(&f);
                 }
                 let file_meta_dat = FileMetaData{modified, len, hash};
 
