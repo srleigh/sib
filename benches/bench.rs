@@ -184,9 +184,9 @@ fn transfer_parameterized(
     let key = default_crypto();
     let mut swarm = Swarm::new(&(String::from("bench_") + &name), num_peers);
     for i in 0..num_files {
-        write_random_file(
+        write_random_file_fast(
             String::from("./bench_") + &name + "/sync0/test" + &i.to_string() + ".txt",
-            kilo_bytes as f32,
+            kilo_bytes as i32,
         );
     }
     let mut nonce = 10_u64;

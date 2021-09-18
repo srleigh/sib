@@ -165,6 +165,7 @@ impl LocalFS {
     ///
     /// True when downloading and checkout just finished
     pub fn cycle(&mut self, key: Arc<Crypto>) -> bool {
+        self.try_cache_head();
         if let Some(success) = self.checkout_just_succeeded() {
             self.download_state = DownloadState::Done;
             return success;
@@ -658,6 +659,7 @@ impl LocalFS {
         if let Some(ref head) = self.head_cache {
             return Ok(head.clone());
         }
+        error!("head.json cache miss");
         if !self.head_path().exists() {
             return Err(Error::new(ErrorKind::NotFound, "no head"));
         }

@@ -214,13 +214,27 @@ pub fn random_string(kilo_bytes: f32) -> String {
     large_string
 }
 
-/// Write random data to file
+/// Write random alphanumeric data to file
 pub fn write_random_file<P: AsRef<Path>>(path: P, kilo_bytes: f32) {
     let p = std::env::current_dir().unwrap();
     let mut p = PathBuf::from(p);
     p.push(path);
     let _ = create_dir_all(p.parent().unwrap());
     write(p, random_string(kilo_bytes)).unwrap();
+}
+
+pub fn write_random_file_fast<P: AsRef<Path>>(path: P, kilo_bytes: i32) {
+    use rand::{Rng, thread_rng};
+    let mut buf = [0_u8;1024];
+    let p = std::env::current_dir().unwrap();
+    let mut p = PathBuf::from(p);
+    p.push(path);
+    let _ = create_dir_all(p.parent().unwrap());
+    let mut f = File::create(p).unwrap();
+    for _i in 0..kilo_bytes {
+        thread_rng().fill(&mut buf[..]);
+        f.write(&buf).unwrap();
+    }
 }
 
 /// Initialize logger
