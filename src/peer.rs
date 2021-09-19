@@ -230,7 +230,7 @@ impl Peer {
             return;
         }
         debug!("[{}] Cycle upload verify", self.log_id());
-        self.next_verify_time = *now + Duration::new(2, 0);
+        self.next_verify_time = *now + Duration::new(10, 0);
         let (account_id, _perc) = match self.accounts.any_accounts_verifying() {
             Some(a) => a,
             None => {

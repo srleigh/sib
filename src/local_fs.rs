@@ -659,7 +659,6 @@ impl LocalFS {
         if let Some(ref head) = self.head_cache {
             return Ok(head.clone());
         }
-        error!("head.json cache miss");
         if !self.head_path().exists() {
             return Err(Error::new(ErrorKind::NotFound, "no head"));
         }
