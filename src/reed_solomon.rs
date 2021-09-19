@@ -26,25 +26,38 @@ impl RSEnoder {
         shards
     }
 
-    /// Encode a file into shards
+    /// Encode from a reader into several writers (one for each shard)
     ///
     /// Will pad the input with 0 to have even size shards (depends on DATA_SHARDS)
-    pub fn encode_file<W: std::io::Write>(&self, f_in: &mut File, shard_files: &mut Vec<W>) {
-        let mut buf_f_in = BufReader::with_capacity(MAX_ENCODING_SECTION_SIZE * 2, f_in);
+    pub fn encode_reader_writers<Reader, Writer>(&self, reader_in: &mut Reader, shard_writers: &mut Vec<Writer>)
+        where Reader: std::io::Read, Writer: std::io::Write {
         let mut buf = [0_u8; MAX_ENCODING_SECTION_SIZE];
         loop {
-            let bytes_read = buf_f_in.read(&mut buf).unwrap();
-            if bytes_read == 0 {
+            let mut block_bytes_read = 0_usize;
+            loop{
+                let bytes_read = match reader_in.read(&mut buf[block_bytes_read..MAX_ENCODING_SECTION_SIZE]){
+                    Ok(bytes_read) => bytes_read,
+                    Err(e) => {
+                        error!("{}", e);
+                        return;
+                    }
+                };
+                block_bytes_read += bytes_read;
+                if block_bytes_read == MAX_ENCODING_SECTION_SIZE || bytes_read == 0 {
+                    break;
+                }
+            }
+            if block_bytes_read == 0 {
                 break;
             }
-            let mut file_section = buf[0..bytes_read].to_vec();
-            if bytes_read < MAX_ENCODING_SECTION_SIZE && (bytes_read % DATA_SHARDS) != 0 {
+            let mut file_section = buf[0..block_bytes_read].to_vec();
+            if block_bytes_read < MAX_ENCODING_SECTION_SIZE && (block_bytes_read % DATA_SHARDS) != 0 {
                 // pad with 0 so shards are all same size
-                file_section.extend(vec![0_u8; DATA_SHARDS - bytes_read % DATA_SHARDS]);
+                file_section.extend(vec![0_u8; DATA_SHARDS - block_bytes_read % DATA_SHARDS]);
             }
             let encoded_shards = self.encode(&file_section);
             for (idx, shard) in encoded_shards.iter().enumerate() {
-                shard_files[idx].write(shard).unwrap();
+                shard_writers[idx].write(shard).unwrap();
             }
         }
     }

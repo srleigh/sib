@@ -283,27 +283,18 @@ impl Shards {
         let temp_path = Path::new(&self.account_path).join("temp");
         create_dir_all(&temp_path).unwrap();
         let temp_fname = nonce.to_string();
-        let name_encrypted = temp_fname.clone() + "_encrypted";
-        let mut temp_encrypted = Shards::temp_io_file(&self.account_path, &name_encrypted);
 
-        let mut sizes: Vec<usize> = Vec::new();
-        let mut next_nonce = nonce;
-        for in_path in in_paths.iter() {
-            let (size, n) = Shards::stage_compress_encrypt(in_path, key, &mut temp_encrypted.file, next_nonce);
-            next_nonce = n;
-            sizes.push(size as usize);
-        }
-
+        let mut compression_encryption_reader = CompressionEncryptionReader::new(in_paths.clone(), key);
         let mut p_shards: Vec<PathBuf> = Vec::new();
         let mut shard_hashes: Vec<ShardHash> = Vec::new();
         Shards::stage_encode(
             &self.account_path,
-            &mut temp_encrypted.file,
+            &mut compression_encryption_reader,
             &temp_fname,
             &mut p_shards,
             &mut shard_hashes,
         );
-        drop(temp_encrypted);
+        let sizes = compression_encryption_reader.take_sizes();
 
         // Move to store folder
         for (idx, hash) in shard_hashes.iter().enumerate() {
@@ -319,42 +310,15 @@ impl Shards {
         (sizes, shard_hashes)
     }
 
-    /// Staging compression and encryption step
-    ///
-    /// Done together to avoid any disk activity in between compression and encryption
-    fn stage_compress_encrypt(from: &PathBuf, key: &Crypto, to: &mut File, _nonce: u128) -> (usize, u128) {
-        let f_in = File::open(from).expect("Failed to open path while staging shard");
-        let compress_reader = crate::compress::CompressReader::new(&f_in);
-        let mut encrypt_reader = crate::crypto::EncryptReader::new(key, compress_reader);
-        let mut buf = [0_u8; 1024 * 8];
-        let mut size = 0_usize;
-        loop{
-            let bytes_read = match encrypt_reader.read(&mut buf){
-                Ok(b) => b,
-                Err(e) => {
-                    error!("{}", e);
-                    return (0,0);
-                }
-            };
-            if bytes_read == 0 {
-                break;
-            }
-            to.write(&buf[0..bytes_read]).unwrap();
-            size += bytes_read;
-        }
-        (size, 0_u128)  // TODO useless nonce
-    }
-
     /// Stage RS encode
     fn stage_encode(
         account_path: &Path,
-        from: &mut File,
+        from: &mut CompressionEncryptionReader,
         temp_fname: &String,
         shard_paths: &mut Vec<PathBuf>,
         shard_hashes: &mut Vec<ShardHash>,
     ) {
         use crate::hash_util::HashingFileWriter;
-        from.seek(SeekFrom::Start(0)).unwrap();
         let mut shard_writers: Vec<HashingFileWriter> = Vec::new();
         for i in 0..(crate::tune::DATA_SHARDS + crate::tune::PARITY_SHARDS) {
             let temp_shard_f_name = temp_fname.clone() + "_" + &i.to_string();
@@ -364,15 +328,12 @@ impl Shards {
             shard_writers.push(HashingFileWriter::new(temp_file));
         }
         let rs_encoder = crate::reed_solomon::RSEnoder::new();
-        rs_encoder.encode_file(from, &mut shard_writers);
+        rs_encoder.encode_reader_writers(from, &mut shard_writers);
 
         for mut hashing_file_writer in shard_writers.drain(..){
             hashing_file_writer.flush().expect("Error flushing encoded shard file");
             shard_hashes.push(hashing_file_writer.finalize_hash());
         }
-
-        from.seek(SeekFrom::Start(0)).unwrap();
-        from.set_len(0).unwrap(); // try to not actually write anything to disk
     }
 
     /// Checkout a single "blob"
@@ -817,6 +778,62 @@ impl Drop for TempFile {
 }
 
 
+/// Read wrapper over compression and encryption for staging
+///
+/// Done together to avoid any disk IO.
+/// Reads data from several input paths.  Output stream is compress, encrypted, concatenated.
+struct CompressionEncryptionReader<'a> {
+    in_paths: Vec<PathBuf>,
+    key: &'a Crypto,
+    encrypt_reader: crate::crypto::EncryptReader<'a, crate::compress::CompressReader>,
+    sizes: Vec<usize>,
+}
+
+impl<'a> CompressionEncryptionReader<'a> {
+    pub fn new(mut in_paths: Vec<PathBuf>, key: &'a Crypto) -> CompressionEncryptionReader<'a> {
+        in_paths.reverse();  // reversed so we can just pop while iterating
+        let compress_reader = crate::compress::CompressReader::new(&in_paths.pop().unwrap());
+        let encrypt_reader = crate::crypto::EncryptReader::new(key, compress_reader);
+        let mut sizes = Vec::new();
+        sizes.push(0_usize);
+        CompressionEncryptionReader {in_paths, key, encrypt_reader, sizes}
+    }
+
+    fn read_next_path(&mut self) {
+        let compress_reader = crate::compress::CompressReader::new(&self.in_paths.pop().unwrap());
+        self.encrypt_reader = crate::crypto::EncryptReader::new(&self.key, compress_reader); 
+        self.sizes.push(0);
+    }
+
+    /// Sizes of all encrypted input paths recorded during reading
+    pub fn take_sizes(self) -> Vec<usize> {
+        self.sizes
+    }
+}
+
+impl std::io::Read for CompressionEncryptionReader<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        loop{
+            match self.encrypt_reader.read(buf) {
+                Ok(size) => {
+                    if size == 0 && self.in_paths.len() > 0{
+                        self.read_next_path();
+                        continue;
+                    }
+                    let last_size = self.sizes.len()-1;
+                    self.sizes[last_size] += size;
+                    return Ok(size); // finished reading all in_paths
+                }
+                Err(e) => {
+                    error!("Error reading compression/encryption: {}", e);
+                }
+            }
+            return Ok(0);
+        }
+    }
+}
+
+
 #[cfg(test)]
 mod test {
     use super::*;
@@ -900,6 +917,7 @@ mod test {
 
     #[test]
     fn stage_checkout_normal() -> Result<(), Box<dyn Error>> {
+        init_logger();
         let mut base = Fixture::new("stage_checkout_normal");
         let mut in_paths: Vec<PathBuf> = Vec::new();
         in_paths.push(base.p_in.clone());
@@ -915,6 +933,7 @@ mod test {
     // Hash same file two times and compare.
     #[test]
     fn stage_deterministic_hash() -> Result<(), Box<dyn Error>> {
+        init_logger();
         let mut base = Fixture::new("stage_deterministic_hash");
         let mut in_paths: Vec<PathBuf> = Vec::new();
         in_paths.push(base.p_in.clone());
@@ -948,6 +967,7 @@ mod test {
 
     #[test]
     fn stage_checkout_missing_shard() -> Result<(), Box<dyn Error>> {
+        init_logger();
         let mut base = Fixture::new("stage_checkout_missing_shard");
         let mut in_paths: Vec<PathBuf> = Vec::new();
         in_paths.push(base.p_in.clone());
@@ -965,6 +985,7 @@ mod test {
 
     #[test]
     fn stage_checkout_corrupt_shard() -> Result<(), Box<dyn Error>> {
+        init_logger();
         let mut base = Fixture::new("stage_checkout_corrupt_shard");
         let mut in_paths: Vec<PathBuf> = Vec::new();
         in_paths.push(base.p_in.clone());
@@ -986,6 +1007,7 @@ mod test {
     /// Stage and checkout multiple files combined into one blob
     #[test]
     fn stage_checkout_multi_file() -> Result<(), Box<dyn Error>> {
+        init_logger();
         let mut base = Fixture::new("stage_checkout_multi_file");
         let mut in_paths: Vec<PathBuf> = Vec::new();
         in_paths.push(base.p_in.clone());

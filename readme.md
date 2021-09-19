@@ -16,10 +16,10 @@ Upload way too slow on HDD
 - things that cause read/writes during upload:
   # hash all sync files (read only)
   # compress file (only read)
-  # encrypt file (only write)
-  # encode file (read and write X2)
+  # encrypt file (none)
+  # encode file (write X2)
   # hash encodings (none)
-  - overall can be 6 file reads or writes
+  - overall can be 4 file reads or writes
 - the staging process is based on streaming files, but maybe it is better as Read trait based
   - means no intermediate files
   - we can possibly do all steps above with only reading file once, and only writing file 2X (ideal minimum)
@@ -223,6 +223,7 @@ Bugs:
 - [ ] how to handle nonce authentication failures?  Shall peer request latest accountConfig on fail to get proper nonce?
 
 ## Done
+- [x] slightly more efficient disk usage during staging
 - [x] staging uses half disk during compression-encryption
 - [x] shard file use much more efficient when verifying
 - [x] after encoding save hash to chunk file so no need to re-read file to re-verify

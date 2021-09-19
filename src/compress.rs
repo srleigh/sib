@@ -40,24 +40,23 @@ impl Compress {
 
 
 /// Compressor that implements SimpleReader to avoid disk usage
-pub struct CompressReader<'a> {
-    in_file: &'a File,
-    encoder: flate2::bufread::GzEncoder<BufReader<&'a File>>,
+pub struct CompressReader {
+    encoder: flate2::bufread::GzEncoder<BufReader<File>>,
 }
 
-impl<'a> CompressReader<'a> {
-    pub fn new(decompressed_file: &'a File) -> CompressReader<'a> {
-        let buf_reader = BufReader::new(decompressed_file);
+impl CompressReader {
+    pub fn new(from: &std::path::Path) -> CompressReader {
+        let in_file = File::open(from).expect("Failed to open CompressedReader file");
+        let buf_reader = BufReader::new(in_file);
         let encoder = flate2::bufread::GzEncoder::new(buf_reader, Compression::best());
         CompressReader {
-            in_file: decompressed_file,
             encoder,
         }
     }
 }
 
 
-impl std::io::Read for CompressReader<'_> {
+impl std::io::Read for CompressReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         self.encoder.read(buf)
     }
@@ -100,9 +99,8 @@ mod test {
         }
 
         // compress file
-        let fin = File::open(path_in).unwrap();
         let mut ftemp = File::create(path_temp).unwrap();
-        let mut compress_reader = CompressReader::new(&fin);
+        let mut compress_reader = CompressReader::new(&path_in);
         loop {
             let mut buf = [0_u8; 1024];
             match compress_reader.read(&mut buf){
