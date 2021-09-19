@@ -322,11 +322,27 @@ impl Shards {
     /// Staging compression and encryption step
     ///
     /// Done together to avoid any disk activity in between compression and encryption
-    fn stage_compress_encrypt(from: &PathBuf, key: &Crypto, to: &mut File, nonce: u128) -> (usize, u128) {
+    fn stage_compress_encrypt(from: &PathBuf, key: &Crypto, to: &mut File, _nonce: u128) -> (usize, u128) {
         let f_in = File::open(from).expect("Failed to open path while staging shard");
-        let mut compress_reader = crate::compress::CompressReader::new(&f_in);
-        let (size, next_nonce) = key.encrypt_reader(&mut compress_reader, to, nonce);
-        (size, next_nonce)
+        let compress_reader = crate::compress::CompressReader::new(&f_in);
+        let mut encrypt_reader = crate::crypto::EncryptReader::new(key, compress_reader);
+        let mut buf = [0_u8; 1024 * 8];
+        let mut size = 0_usize;
+        loop{
+            let bytes_read = match encrypt_reader.read(&mut buf){
+                Ok(b) => b,
+                Err(e) => {
+                    error!("{}", e);
+                    return (0,0);
+                }
+            };
+            if bytes_read == 0 {
+                break;
+            }
+            to.write(&buf[0..bytes_read]).unwrap();
+            size += bytes_read;
+        }
+        (size, 0_u128)  // TODO useless nonce
     }
 
     /// Stage RS encode

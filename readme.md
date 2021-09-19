@@ -24,6 +24,10 @@ Upload way too slow on HDD
   - means no intermediate files
   - we can possibly do all steps above with only reading file once, and only writing file 2X (ideal minimum)
 
+Verification during upload way too slow
+- runs full verification every 2 seconds
+-
+
 ## How to do verification better?
 
 ## Basic User Startup Guide

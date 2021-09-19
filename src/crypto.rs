@@ -121,39 +121,54 @@ impl Crypto {
     ///
     /// Must be decrypted with self.decrypt_file().
     /// Return number of bytes written, 0 if error.
-    /// Also returns the next nonce to use since this function may use several nonces.
-    pub fn encrypt_reader<SR: std::io::Read> (&self, reader_in: &mut SR, f_out: &mut File, nonce: u128) -> (usize, u128) {
+    pub fn encrypt_reader<SR: std::io::Read> (&self, reader_in: &mut SR, f_out: &mut File) -> usize {
         let mut data = [0_u8; ENCRYPTED_BLOCK_SIZE];
         let mut out_size = 0_usize;
-        let mut next_nonce = nonce;
-        loop {
-            let mut block_bytes_read = 0;
-            loop {
-                // read() may return less than MAX_ENCRYPTION_BYTES even though more bytes may be
-                // readable.  We try to keep reading until that block is full, or we get 0 bytes
-                // (EOF).
-                let bytes_read = match reader_in.read(&mut data[block_bytes_read..MAX_ENCRYPTION_BYTES]) {
-                    Ok(b) => b,
-                    Err(e) => {
-                        error!("Error encrypting file.\nError: {:?}", e);
-                        return (0_usize, next_nonce);
-                    }
-                };
-                block_bytes_read += bytes_read;
-                if block_bytes_read == 0 && bytes_read == 0 {
-                    return (out_size, next_nonce);
-                }
-                if block_bytes_read == MAX_ENCRYPTION_BYTES || bytes_read == 0 {
-                    break;
-                }
+        loop{
+            let block_size = self.encrypt_reader_block(reader_in, &mut data);
+            if block_size == 0 {
+                break;
             }
-            let (tag, nonce_out) = self.encrypt(&mut data[0..block_bytes_read], next_nonce);
-            f_out.write(&data[0..block_bytes_read]).unwrap();
-            f_out.write(&tag).unwrap();
-            f_out.write(&nonce_out).unwrap();
-            out_size += block_bytes_read + tag.len() + nonce_out.len();
-            next_nonce += 1;
+            f_out.write(&data[0..block_size]).unwrap();
+            out_size += block_size;
         }
+        out_size
+    }
+
+    /// Encrypt one block of data from reader
+    ///
+    /// Return bytes in resulting block, 0 if error
+    pub fn encrypt_reader_block<Reader: std::io::Read>(&self, reader_in: &mut Reader, block: &mut[u8;ENCRYPTED_BLOCK_SIZE]) -> usize {
+        let mut out_size = 0_usize;
+        let mut block_bytes_read = 0;
+        loop {
+            // read() may return less than MAX_ENCRYPTION_BYTES even though more bytes may be
+            // readable.  We try to keep reading until that block is full, or we get 0 bytes
+            // (EOF).
+            let bytes_read = match reader_in.read(&mut block[block_bytes_read..MAX_ENCRYPTION_BYTES]) {
+                Ok(b) => b,
+                Err(e) => {
+                    error!("Error encrypting file.\nError: {:?}", e);
+                    return 0_usize; // TODO return better error
+                }
+            };
+            block_bytes_read += bytes_read;
+            if block_bytes_read == 0 && bytes_read == 0 {
+                return out_size;
+            }
+            if block_bytes_read == MAX_ENCRYPTION_BYTES || bytes_read == 0 {
+                break;
+            }
+        }
+        let (tag, nonce_out) = self.encrypt(&mut block[0..block_bytes_read], 0_u128);  // TODO useless nonce
+        for idx in 0..TAG_LEN{
+            block[block_bytes_read+idx] = tag[idx];
+        }
+        for idx in 0..NONCE_LEN{
+            block[block_bytes_read+TAG_LEN+idx] = nonce_out[idx];
+        }
+        out_size += block_bytes_read + tag.len() + nonce_out.len();
+        out_size
     }
 
 
@@ -242,6 +257,49 @@ impl Crypto {
     }
 }
 
+pub struct EncryptReader<'a, FromReader: std::io::Read> {
+    crypto: &'a Crypto,
+    encrypted_block: [u8;ENCRYPTED_BLOCK_SIZE],
+    encrypted_block_start: usize,
+    encrypted_block_len: usize,
+    from_reader: FromReader,
+}
+
+impl<'a, FromReader: std::io::Read> EncryptReader<'a, FromReader> {
+    pub fn new(crypto: &'a Crypto, from_reader: FromReader) -> EncryptReader<FromReader> {
+        EncryptReader{
+            crypto,
+            encrypted_block: [0_u8; ENCRYPTED_BLOCK_SIZE],
+            encrypted_block_start: 0_usize,
+            encrypted_block_len: 0_usize,
+            from_reader
+        }
+    }
+}
+
+impl<FromReader: std::io::Read> std::io::Read for EncryptReader<'_, FromReader> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        // encrypt another block if current one is empty
+        if self.encrypted_block_start >= self.encrypted_block_len {
+            self.encrypted_block_start = 0;
+            self.encrypted_block_len = self.crypto.encrypt_reader_block(&mut self.from_reader, &mut self.encrypted_block);
+        }
+        // copy from encrypted_block to output buffer
+        if self.encrypted_block_start < self.encrypted_block_len {
+            let mut bytes_written = 0_usize;
+            while bytes_written < buf.len() && self.encrypted_block_start < self.encrypted_block_len {
+                buf[bytes_written] = self.encrypted_block[self.encrypted_block_start];
+                bytes_written+=1;
+                self.encrypted_block_start+=1;
+            }
+            return Ok(bytes_written);
+        }
+        Ok(0)
+    }
+}
+
+
+
 #[cfg(test)]
 mod test {
     use super::*;
@@ -269,7 +327,7 @@ mod test {
         let mut test_file_in = new_io_file(&test_path_in)?;
         let mut test_file_temp = new_io_file(&test_path_temp)?;
         let encrypt = Crypto::new("hunter2");
-        encrypt.encrypt_reader(&mut test_file_in, &mut test_file_temp, 0);
+        encrypt.encrypt_reader(&mut test_file_in, &mut test_file_temp);
         test_file_temp.flush()?;
         test_file_temp.seek(SeekFrom::Start(0))?;
         let mut test_file_out = new_io_file(&test_path_out)?;
