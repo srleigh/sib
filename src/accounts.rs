@@ -550,7 +550,7 @@ impl Account {
     /// Also verifies local shards.
     /// Starts from verification status from last attempt, unless verify_reset was called.
     pub fn verify_retry(&mut self, peer_id: PeerId) -> (ShardHash, Vec<PeerId>) {
-        let head = match self.local_fs.load_head() {
+        let current_file_tree_hash = match self.local_fs.current_file_tree_hash(){
             Ok(x) => x,
             Err(_) => {
                 let p = peer_id[0..4].to_string();
@@ -559,15 +559,18 @@ impl Account {
             }
         };
 
-        self.verification.new_head(head.clone());
+        if self.verification.file_tree_hash() != current_file_tree_hash {
+            let head = self.local_fs.load_head().expect("Error loading head for verification");
+            self.verification.new_head(head);
+        }
         // Verify shards
         let my_shards = self.get_shards(&peer_id);
-        let self_verified = self.local_fs.verify_percent(head.file_tree_hash.clone(), &my_shards);
+        let self_verified = self.local_fs.verify_percent(current_file_tree_hash.clone(), &my_shards);
         self.verification
-            .peer_verification(&head.file_tree_hash, peer_id.clone(), self_verified);
+            .peer_verification(&current_file_tree_hash, peer_id.clone(), self_verified);
         let mut peers_to_verify = self.config.peers();
         peers_to_verify.retain(|p| *p != peer_id);
-        (head.file_tree_hash, peers_to_verify)
+        (current_file_tree_hash, peers_to_verify)
     }
 
     /// Has verification process been started

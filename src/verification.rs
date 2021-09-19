@@ -7,7 +7,7 @@ use std::collections::HashMap;
 ///
 /// We can query peers and they respond with how many shards they have
 /// correctly stored.  That info is saved here.  We can then tell if the
-/// overall data is safe, or if we need to keep waiting for an upload to
+/// overall data is complete, or if we need to keep waiting for an upload to
 /// finish.
 pub struct Verification {
     head: Option<Head>,
