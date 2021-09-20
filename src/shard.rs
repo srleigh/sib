@@ -4,14 +4,15 @@ use crate::file_tree::FileSizePaths;
 use crate::payloads::SaveChunk;
 use crate::tune::CHUNK_SIZE;
 use crate::util::{MapHashPaths, new_io_file, ShardHash};
-use crate::hash_util::Hash;
-use crate::hash_util::hash_file;
+use crate::hash_util::{Hash, hash_file};
 use log::{error, warn};
 use std::collections::{HashMap, HashSet};
 use std::fs::{create_dir_all, remove_file, File};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
+
+const CHUNK_CACHE_SIZE: u64 = 8;
 
 /// One ReedSolomon shard that a peer will store
 ///
@@ -22,6 +23,9 @@ pub struct Shard {
     path: PathBuf,
     chunker: Chunker,
     file: Option<File>,
+    // Cache extra chunks every time we read shard from disk.
+    // This helps reduce seek times on HDD.
+    chunk_cache: Vec<(u64, usize, [u8;CHUNK_SIZE])>
 }
 
 impl Shard {
@@ -46,6 +50,7 @@ impl Shard {
             path: PathBuf::from(path),
             chunker: chunker,
             file: None,
+            chunk_cache: Vec::new(),
         }
     }
 
@@ -75,9 +80,11 @@ impl Shard {
     pub fn close(&mut self) {
         self.file = None;
         self.chunker.flush();
+        self.clear_chunk_cache();
     }
 
     pub fn save_chunk(&mut self, shard_size: u64, data: &[u8], chunk_idx: u64) {
+        self.clear_chunk_cache();
         self.ensure_open();
         match self.file {
             Some(ref mut f) => {
@@ -95,6 +102,7 @@ impl Shard {
 
     /// Write data to shard starting from given offset
     pub fn write_all(&mut self, data: &Vec<u8>, offset: u64) {
+        self.clear_chunk_cache();
         self.ensure_open();
         match self.file {
             Some(ref mut f) => {
@@ -108,30 +116,81 @@ impl Shard {
         }
     }
 
+    fn clear_chunk_cache(&mut self) {
+        self.chunk_cache.clear();
+    }
+
+    /// Reads several chunks into the cache starting from given index
+    fn fill_chunk_cache(&mut self, base_chunk_idx: u64) {
+        self.ensure_open();
+        self.clear_chunk_cache();
+        let ref mut f = match &mut self.file {
+            Some(f) => f,
+            None => {
+                error!("Fill chunk cache failed.  Could not open file");
+                return;
+            },
+        };
+
+        f.seek(SeekFrom::Start(base_chunk_idx * (CHUNK_SIZE as u64)))
+            .expect("fill chunk cache seek error");
+        for chunk in 0..CHUNK_CACHE_SIZE {
+            let mut chunk_data = [0_u8;CHUNK_SIZE];
+            match f.read(&mut chunk_data) {
+                Ok(size) => {
+                    if size == 0 {
+                        return;  // end of file
+                    }
+                    self.chunk_cache.push((base_chunk_idx + chunk, size, chunk_data));
+                }
+                Err(e) => {
+                    error!("Chunk read error: {}", e);
+                    return;
+                }
+            }
+        }
+    }
+
+    fn try_read_chunk_cache(&self, chunk_idx: u64, buf: &mut[u8]) -> usize {
+        for (cache_idx, cache_size, cache_buf) in self.chunk_cache.iter() {
+            if *cache_idx == chunk_idx {
+                buf[0..(*cache_size)].copy_from_slice(&cache_buf[0..(*cache_size)]);
+                return *cache_size;
+            }
+        }
+        0
+    }
+
     /// Read single chunk into buf
     ///
     /// Return bytes in chunk.
     /// Won't read more than CHUNK_SIZE
     pub fn get_chunk(&mut self, chunk_idx: u64, buf: &mut [u8]) -> usize {
-        self.ensure_open();
-        match self.file {
-            Some(ref mut f) => {
-                f.seek(SeekFrom::Start(chunk_idx * (CHUNK_SIZE as u64)))
-                    .expect("Seek error");
-                match f.read(&mut buf[0..CHUNK_SIZE]) {
-                    Ok(size) => {
-                        return size;
-                    }
-                    Err(_e) => {
-                        panic!("Chunk read error");
-                    }
-                }
-            }
-            None => {
-                error!("Get chunk failed.  Could no open file");
-                0
-            }
+        let size = self.try_read_chunk_cache(chunk_idx, buf);
+        if size > 0 {
+            return size;
         }
+        self.fill_chunk_cache(chunk_idx);
+        self.try_read_chunk_cache(chunk_idx, buf)
+//        self.ensure_open();
+//        match self.file {
+//            Some(ref mut f) => {
+//                f.seek(SeekFrom::Start(chunk_idx * (CHUNK_SIZE as u64)))
+//                    .expect("Seek error");
+//                match f.read(&mut buf[0..CHUNK_SIZE]) {
+//                    Ok(size) => {
+//                        return size;
+//                    }
+//                    Err(_e) => {
+//                        panic!("Chunk read error");
+//                    }
+//                }
+//            }
+//            None => {
+//                error!("Get chunk failed.  Could no open file");
+//                0
+//            }
+//        }
     }
 
     /// Read whole shard into a string
