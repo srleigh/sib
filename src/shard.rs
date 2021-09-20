@@ -25,6 +25,7 @@ pub struct Shard {
     file: Option<File>,
     // Cache extra chunks every time we read shard from disk.
     // This helps reduce seek times on HDD.
+    // Can't use a BufReader because we may seek around the file.
     chunk_cache: Vec<(u64, usize, [u8;CHUNK_SIZE])>
 }
 

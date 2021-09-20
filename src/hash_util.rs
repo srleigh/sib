@@ -1,6 +1,6 @@
 use blake2::{Blake2b, Digest};
 use data_encoding::BASE32_NOPAD;
-use std::io::{Read, BufReader};
+use std::io::{Read, BufReader, BufWriter};
 use std::fs::File;
 
 pub type Hash = String;  // General hash
@@ -45,13 +45,14 @@ pub fn hash_strings(strs: &Vec<String>) -> Hash {
 ///
 /// Can save one disk access (no need to re-read whole file to compute hash)
 pub struct HashingFileWriter {
-    file: File,
+    buf_writer: BufWriter<File>,
     hasher: Blake2b,
 }
 
 impl HashingFileWriter {
     pub fn new(file: File) -> HashingFileWriter {
-        HashingFileWriter{file, hasher:Blake2b::new()}
+        let buf_writer = BufWriter::with_capacity(crate::tune::FILE_BUFFER_SIZE, file);
+        HashingFileWriter{buf_writer, hasher:Blake2b::new()}
     }
 
     pub fn finalize_hash(self) -> Hash {
@@ -63,10 +64,10 @@ impl HashingFileWriter {
 impl std::io::Write for HashingFileWriter {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
         self.hasher.update(buf);
-        self.file.write(buf)
+        self.buf_writer.write(buf)
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
-        self.file.flush()
+        self.buf_writer.flush()
     }
 }
