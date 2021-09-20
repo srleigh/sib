@@ -2,6 +2,7 @@
 
 /// --- General ---
 pub const MEGA_BYTE: usize = 1024 * 1024;
+
 /// --- Network ---
 
 /// Size of chunks of data that will be transfered over network [bytes]
@@ -48,6 +49,8 @@ pub const MIN_ENCODING_BYTES: u64 = (MEGA_BYTE * 8) as u64;
 
 /// --- Local Files ---
 
-/// Size of file read buffers
-/// Especially important for HDDs to avoid excessive seeking
-pub const FILE_BUFFER_SIZE: usize = MEGA_BYTE * 8;
+/// Size of file read/write buffers
+/// Especially important for HDDs to avoid excessive seeking.
+/// Can have big impact on RAM because encoding uses threads * shards number of file buffers which
+/// is (12 * 8) on my machine.
+pub const FILE_BUFFER_SIZE: usize = MEGA_BYTE * 4;
