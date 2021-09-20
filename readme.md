@@ -129,8 +129,6 @@ Set rules back to default `$ tc qdisc del dev lo root netem`
 Goal 1: Run home setup
 Goal 2: Allow family/friends to save files on my machines
 #### A
-- [ ] Upload 20GB of data on HDD is way too slow
-      - connect all external HDDs to linux vm and run perf
 - [ ] Missing shard recovery process
 Bugs:
     - [ ] how to handle peer requesting shard that doesn't exist?
@@ -155,6 +153,10 @@ Bugs:
 - [ ] checkout conflicts should be returned on cli to notify user
 
 #### B
+- [ ] Upload kinda slow on HDD
+      - has to read/write all data in sync folder approx 5 times.  On typical HDD this takes ~60 sec per GB
+      - reads/writes: hash all files, compress, write encoding x2, read to send on network
+- [ ] Checkout slow on HDD because of multiple reads/writes to disk while decompressing/decoding/decrypting
 - [ ] switch all staging to be Read trait based to save HDD throughput.  Currently 6 passed over HDD need to be made.
 - [ ] Better verification process
       - Current problem that verification can take a really long time because it has to read whole HDD and can block main thread

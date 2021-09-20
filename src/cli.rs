@@ -179,8 +179,8 @@ Comment=bktServer
                 Err("Download timeout")?
             }
             let payload = match self.wait_for_payload("download") {
-                Err(_msg) => continue,
                 Ok(p) => p,
+                Err(_msg) => continue,
             };
             let download = match payload.clone() {
                 Payload::Download(d) => d,

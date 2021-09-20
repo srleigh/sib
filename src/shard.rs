@@ -420,22 +420,7 @@ impl Shards {
         for sp in size_paths.clone().drain(..) {
             if let Some((_, mut old_paths)) = file_hashes.remove(&sp.hash) {
                 // File with given hash already exists in sync folder so no need to decrypt, decompress.
-                // TODO always makes one copy, even if not needed, which is probably true a lot
-                let temp_path = Path::new(&self.account_path)
-                    .join("temp")
-                    .join(random_string.clone() + "_temp_old");
-                if temp_path.exists() {
-                    remove_file(&temp_path).unwrap();
-                }
-                if let Err(e) = std::fs::copy(&old_paths[0], &temp_path) {
-                    error!("Error copying old file for temp usage.");
-                    error!("From: {:?}", old_paths[0]);
-                    error!("To: {:?}", temp_path);
-                    error!("Error: {:?}\nSkipping output files:\n{:?}", e, sp.paths);
-                    offset_from_start += sp.size;
-                    continue;
-                }
-
+                let one_old_path = old_paths[0].clone();
                 let mut new_paths_map: HashSet<PathBuf> = sp.paths.clone().drain(..).collect();
                 let mut not_in_checkout: Vec<PathBuf> = Vec::new();
                 for old_path in old_paths.drain(..) {
@@ -447,10 +432,9 @@ impl Shards {
                     }
                 }
                 file_hashes.insert(sp.hash.clone(), (0_u64, not_in_checkout));
-                let out_paths: Vec<PathBuf> = new_paths_map.drain().collect();
-                self.checkout_copy_to_outpaths(&temp_path, &out_paths, &sp.hash);
-                if temp_path.exists() {
-                    remove_file(temp_path).unwrap();
+                if new_paths_map.len() != 0 {
+                    let out_paths: Vec<PathBuf> = new_paths_map.drain().collect();
+                    self.checkout_copy_to_outpaths(&one_old_path, &out_paths, &sp.hash);
                 }
                 offset_from_start += sp.size;
                 continue;

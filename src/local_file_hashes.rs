@@ -65,6 +65,7 @@ impl LocalFileHashes  {
     /// Caches hashes in .sib/localFileHashes.json.
     pub fn hash_size_all_files(sync_path: &Path) -> MapHashPaths {
         use rayon::prelude::*;
+        log::info!("Hashing all local files...");
         let mut old_meta = LocalFileHashes::load(sync_path);
 
         let mut paths_old_meta: Vec<(PathBuf, Option<FileMetaData>)> = Vec::new();
@@ -140,6 +141,7 @@ impl LocalFileHashes  {
                 file_hashes.insert(file_meta_dat.hash, (file_meta_dat.len, vec![path; 1]));
             }
         }
+        log::info!("Hashing all local files done");
         file_hashes
     }
 }
