@@ -47,7 +47,7 @@ pub struct CompressReader {
 impl CompressReader {
     pub fn new(from: &std::path::Path) -> CompressReader {
         let in_file = File::open(from).expect("Failed to open CompressedReader file");
-        let buf_reader = BufReader::with_capacity(1024*1024, in_file);  // huge buffers for HDDs
+        let buf_reader = BufReader::with_capacity(crate::tune::FILE_BUFFER_SIZE, in_file);
         let encoder = flate2::bufread::GzEncoder::new(buf_reader, Compression::best());
         CompressReader {
             encoder,

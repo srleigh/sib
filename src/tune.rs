@@ -1,5 +1,7 @@
 /// This file has the main tunable parameters of the whole program
 
+/// --- General ---
+pub const MEGA_BYTE: usize = 1024 * 1024;
 /// --- Network ---
 
 /// Size of chunks of data that will be transfered over network [bytes]
@@ -20,7 +22,7 @@ pub const MAX_UDP_QUEUE_LENGTH: usize = 32;
 /// Used while staging.  Smaller value can reduce then extra HD space
 /// needed for an upload.  Larger value means fewer partial heads
 /// need to be transfered to reduce latency issues.
-pub const MIN_PARTIAL_HEAD_SIZE: u64 = 1024 * 1024 * 128;
+pub const MIN_PARTIAL_HEAD_SIZE: u64 = (MEGA_BYTE * 128) as u64;
 
 /// --- Encoding ---
 
@@ -42,4 +44,10 @@ pub const MAX_ENCODING_SECTION_SIZE: usize = MAX_ENCODING_SHARD_SIZE * DATA_SHAR
 
 /// Files will be concatenated together until they reach this size before encoding.
 /// This reduces fractional overhead of storing many small files.
-pub const MIN_ENCODING_BYTES: u64 = 1024 * 1024 * 8;
+pub const MIN_ENCODING_BYTES: u64 = (MEGA_BYTE * 8) as u64;
+
+/// --- Local Files ---
+
+/// Size of file read buffers
+/// Especially important for HDDs to avoid excessive seeking
+pub const FILE_BUFFER_SIZE: usize = MEGA_BYTE * 8;

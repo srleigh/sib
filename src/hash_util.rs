@@ -10,9 +10,9 @@ pub type Hash = String;  // General hash
 /// Very low RAM usage because file is streamed.
 /// Currently uses Blake2.
 pub fn hash_file(file: &File) -> Hash {
-    let mut input = BufReader::new(file);
+    let mut input = BufReader::with_capacity(crate::tune::FILE_BUFFER_SIZE, file);
     let mut hasher = Blake2b::new();
-    let mut buf = [0_u8; 1024*1024];
+    let mut buf = [0_u8; 1024 * 4];
     loop {
         let bytes_read = input.read(&mut buf).unwrap();
         if bytes_read == 0 {
