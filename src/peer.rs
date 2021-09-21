@@ -559,7 +559,23 @@ impl Peer {
                 Payload::DhtUpdate(u) => {
                     self.process_dht_update(u, addr, packet_buffer);
                 }
+                Payload::Repair(r) => {
+                    self.process_repair(r);
+                }
             }
+        }
+    }
+
+    fn process_repair(&mut self, repair: Repair) {
+        match repair {
+            Repair::Init() => {},
+            Repair::StatusQuery() => {},
+            Repair::StatusResponse() => {},
+            Repair::MissingShardsQuery(account_id) => {
+
+
+            },
+            Repair::MissingShardsResponse(_) => {},
         }
     }
 

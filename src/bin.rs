@@ -54,6 +54,7 @@ Basketly CLI has two main modes: Command and Server
         .arg("--verify 'Verify command'")
         .arg("--clean 'Clean command'")
         .arg("--ping 'Ping command'")
+        .arg("--repair 'Repair command'")
         .arg("--folder=[FOLDER] 'Specific only one folder to download'")
         .arg("--account 'Create new account at current directory.  Must also supply password.'")
         .arg("--playground[NUM_PEERS] 'Setup peers with one account at current folder.  Used for testing.'")
@@ -86,6 +87,7 @@ Basketly CLI has two main modes: Command and Server
         || matches.is_present("download")
         || matches.is_present("upload")
         || matches.is_present("ping")
+        || matches.is_present("repair")
     {
         command(matches);
     } else {
@@ -248,6 +250,8 @@ fn command(matches: clap::ArgMatches) {
         cli.verify(60 * 60, VerifyInfo::Detailed).unwrap(); // 1hr timeout, just let user terminate command
     } else if matches.is_present("ping") {
         cli.ping().unwrap();
+    } else if matches.is_present("repair") {
+        cli.repair().unwrap();
     }
     std::thread::spawn(move || {
         let _ = cli.close_quic();  // close in separate thread because this can be slow down cli

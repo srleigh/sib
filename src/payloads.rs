@@ -84,6 +84,7 @@ pub enum Payload {
     AccountUpdate(AccountUpdate), // Signed
     RequestAccountUpdate(RequestAccountUpdate),
     DhtUpdate(DhtUpdate),
+    Repair(Repair),
 }
 
 pub fn payload_to_str(payload: &Payload) -> String {
@@ -106,6 +107,7 @@ pub fn payload_to_str(payload: &Payload) -> String {
         Payload::AccountUpdate(_) => String::from("AccountUpdate"),
         Payload::RequestAccountUpdate(_) => String::from("RequestAccountUpdate"),
         Payload::DhtUpdate(_) => String::from("DhtUpdate"),
+        Payload::Repair(_) => String::from("Repair"),
     }
 }
 
@@ -153,6 +155,21 @@ pub enum DhtUpdate {
     /// List of PeerAddrs nearest to given one
     Response(Vec<PeerAddr>),
 }
+
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
+pub enum Repair {
+    Init(),
+    StatusQuery(),
+    StatusResponse(),
+    MissingShardsQuery(AccountId),
+    MissingShardsResponse((AccountId, Vec<ShardHash>)),
+}
+
+//  - RepairInit: Sent by CLI to start repair process
+//  - RepairStatusQuery: Sent by CLI to ask for status of repair process
+//  - RepairStatusResponse: Sent by peer to update CLI on status of the repair
+//  - RepairMissingShardsQuery: Ask all peers for any missing shards
+//  - RepairMissingShardsResponse: List of all missing shards
 
 /// Request account configuration
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]

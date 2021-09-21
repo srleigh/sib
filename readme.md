@@ -5,28 +5,21 @@ How to recover missing shards?
 - first detect that there is a problem by doing a verify
 - if verification fails then start blob repair process
   - query all peers for failing shards
-  - for all failing shards:
+  - peers return number of failing shards and hash of one failed shard
+  - for one failing shard:
       - find parent blob
       - download all available shards of that blob
       - when enough shards are available (wont be all) then decode to temp folder and immediately re-encode
   - resend head when done re-encoding
 
-Upload way too slow on HDD
-- HDD is 100% usage in system monitor
-- things that cause read/writes during upload:
-  # hash all sync files (read only)
-  # compress file (only read)
-  # encrypt file (none)
-  # encode file (write X2)
-  # hash encodings (none)
-  - overall can be 4 file reads or writes
-- the staging process is based on streaming files, but maybe it is better as Read trait based
-  - means no intermediate files
-  - we can possibly do all steps above with only reading file once, and only writing file 2X (ideal minimum)
+- new payloads
+  - RepairInit:                   Sent by CLI to start repair process
+  - RepairStatusQuery:            Sent by CLI to ask for status of repair process
+  - RepairStatusResponse:         Sent by peer to update CLI on status of the repair
+  - RepairMissingShardsQuery:     Ask all peers for any missing shards
+  - RepairMissingShardsResponse:  List of all missing shards
+  - RepairShardsUpdate:           Tell peers that these new shards are available
 
-Verification during upload way too slow
-- runs full verification every 2 seconds
--
 
 ## How to do verification better?
 

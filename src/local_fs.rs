@@ -750,6 +750,20 @@ impl LocalFS {
         self.shards.flush_all();
     }
 
+    /// Get a list of missing shards we should have
+    pub fn missing_shards(&mut self, shards: &Vec<bool>) -> Vec<ShardHash> {
+        let mut missing: Vec<ShardHash> = Vec::new();
+        let file_tree_hash = self.current_file_tree_hash().unwrap();
+        let partial_folder = "";
+        let tree_iter = self.make_file_tree_iter(&file_tree_hash, partial_folder);
+        for (_, ref shard_hash) in tree_iter.filter(|(shard_idx, _)| shards[*shard_idx]){
+            if !self.shards.all_chunks_received(shard_hash){
+                missing.push(shard_hash.clone());
+            }
+        }
+        missing
+    }
+
     /// Remove all shards not referenced by current file tree
     ///
     /// Also keep FileTree of current checkout

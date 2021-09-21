@@ -2,7 +2,7 @@ use crate::crypto::Crypto;
 use crate::net_quiche::Net;
 use crate::payloads::{
     payload_to_str, Clean, Download, Payload, RequestAccountUpdate, Signed, Upload, VerifyOverall,
-    VerifyOverallStatusTransfering,
+    VerifyOverallStatusTransfering, Repair,
 };
 use crate::tune::{CHUNK_SIZE, PACKET_BUFFER_LEN};
 use crate::util::{AccountId, PeerId};
@@ -44,6 +44,7 @@ impl Cli {
         Cli::new_base(my_addr, peer_addr, pwd)
     }
 
+    /// Add a startup shortcut to start a bkt server automatically
     pub fn autostart() -> Result<(), Box<dyn Error>> {
         let curr_dir = std::env::current_dir().unwrap();
         let curr_dir = curr_dir.to_str().unwrap();
@@ -115,6 +116,13 @@ Comment=bktServer
         };
         cli.establish_quic()?;
         Ok(cli)
+    }
+
+    pub fn repair(&mut self) -> Result<(), Box<dyn Error>>  {
+        println!("Starting repair process");
+        let payload = Payload::Repair(Repair::Init());
+        self.send(payload)?;
+        Ok(())
     }
 
     /// Send exit command
