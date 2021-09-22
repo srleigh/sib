@@ -1,6 +1,7 @@
 use crate::account_config::{AccountConfig, PeerShardAssignment};
 use crate::crypto::Crypto;
-use crate::local_fs::{LocalFS, RequestBy};
+use crate::local_fs::{LocalFS};
+use crate::download::RequestBy;
 use crate::payloads::{AccountUpdate, Download, Head, RequestChunk, SaveChunk, Signed, VerifyOverallStatusTransfering};
 use crate::tune::NUM_SHARDS;
 use crate::util::{string_to_vec_bool, vec_bool_or, AccountId, PeerId, ShardHash};

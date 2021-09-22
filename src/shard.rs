@@ -731,6 +731,8 @@ impl Shards {
     }
 
     /// Has the contents of this shard already been verified before
+    /// 
+    /// Can be slightly faster than calling verify_hash directly because this only uses a read lock
     pub fn is_hash_verified(&self, hash: &ShardHash) -> bool {
         match self.shards.read().unwrap().get(hash) {
             Some(s) => s.is_hash_verified(),

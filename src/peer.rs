@@ -402,7 +402,7 @@ impl Peer {
     ///
     /// Keep sending requests until there are none left to send, or connections get congested.
     fn cycle_request_chunks(&mut self, packet_buffer: &mut [u8]) {
-        use crate::local_fs::RequestBy;
+        use crate::download::RequestBy;
         if !self.accounts.might_request_download() {
             return;
         }
@@ -571,7 +571,7 @@ impl Peer {
             Repair::Init() => {},
             Repair::StatusQuery() => {},
             Repair::StatusResponse() => {},
-            Repair::MissingShardsQuery(account_id) => {
+            Repair::MissingShardsQuery(_account_id) => {
 
 
             },
