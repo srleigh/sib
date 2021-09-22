@@ -2,6 +2,7 @@ use crate::crypto::Crypto;
 use crate::file_tree::{FileTree, FileTreeChunkIter, FileTreeShardIter};
 use crate::payloads::{Download, Head, RequestChunk, SaveChunk};
 use crate::shard::Shards;
+use crate::download::{DownloadManager, DownloadState, FileTreeRequestState};
 use crate::stager::Stager;
 use crate::tune::NUM_SHARDS;
 use crate::partial_folder::PartialFolder;
@@ -21,7 +22,7 @@ use std::sync::{Arc, Mutex};
 /// Handles shards and downloading
 pub struct LocalFS {
     shards: Shards,
-    download_state: DownloadState,
+    download: DownloadManager,
     account_path: PathBuf,
     // Receives notification from a possible staging thread if staging has finished
     staging_receiver: Option<Receiver<Head>>,
@@ -39,39 +40,10 @@ pub struct LocalFS {
     master_key: Option<Arc<Crypto>>,  // TODO: code smell that master key is stored here as well as account
 }
 
-/// Iterates though all pieces of data needed to checkout a specific hash
-///
-/// Downloads file tree, first chunks of all shards, then all chunks of all shards
-enum DownloadState {
-    None,
-    FileTree(FileTreeRequestState),
-    // File tree shard iterator, possible peer_num to download from
-    ShardsChunk0((FileTreeShardIter, Option<PeerId>)),
-    // Vec of chunk iters for each shard, possible peer to download from
-    ShardsChunksAll((Vec<FileTreeChunkIter>, Option<PeerId>)), // TODO make array instead of vec?
-    Done,
-}
-
-struct FileTreeRequestState {
-    pub hash: ShardHash,
-    pub peer_num: String,
-    pub chunk_idx: u64,
-}
-
 /// Request a chunk by either a specific peer, or by whichever peer should be storing that shard
 pub enum RequestBy {
     Peer(String),
     ShardIdx(usize),
-}
-
-impl FileTreeRequestState {
-    pub fn new(hash: ShardHash, peer_num: String, chunk_idx: u64) -> FileTreeRequestState {
-        FileTreeRequestState {
-            hash,
-            peer_num,
-            chunk_idx,
-        }
-    }
 }
 
 impl LocalFS {
@@ -80,7 +52,7 @@ impl LocalFS {
         let _ = std::fs::create_dir_all(store_path);
         let mut lfs = LocalFS {
             shards: Shards::new(account_path),
-            download_state: DownloadState::None,
+            download: DownloadManager::new(),
             account_path: PathBuf::from(account_path),
             staging_receiver: None,
             checkout_status: Arc::new(Mutex::new(None)),
@@ -167,11 +139,11 @@ impl LocalFS {
     pub fn cycle(&mut self, key: Arc<Crypto>) -> bool {
         self.try_cache_head();
         if let Some(success) = self.checkout_just_succeeded() {
-            self.download_state = DownloadState::Done;
+            self.download.state = DownloadState::Done;
             return success;
         }
 
-        let _try_checkout = match self.download_state {
+        let _try_checkout = match self.download.state {
             DownloadState::ShardsChunksAll(_) => true,
             _ => return false,
         };
@@ -227,7 +199,7 @@ impl LocalFS {
     }
 
     pub fn download_status(&mut self) -> Download {
-        match self.download_state {
+        match self.download.state {
             DownloadState::Done => {
                 return Download::StatusDone;
             }
@@ -364,7 +336,7 @@ impl LocalFS {
 
     /// Download all chunks of file tree
     fn next_download_file_tree(&mut self, account: &str) -> Option<(RequestChunk, RequestBy)> {
-        let file_tree_state = match &mut self.download_state {
+        let file_tree_state = match &mut self.download.state {
             DownloadState::FileTree(x) => x,
             _ => {
                 error!("Called next_download_file_tree from wrong download_state");
@@ -390,10 +362,10 @@ impl LocalFS {
 
     /// Download the first chunk of every shard
     fn next_download_chunk_0(&mut self, account: &str, my_shards: &Vec<bool>) -> Option<(RequestChunk, RequestBy)> {
-        let (file_tree_shard_iterator, peer_num) = match &mut self.download_state {
+        let (file_tree_shard_iterator, peer_num) = match &mut self.download.state {
             DownloadState::ShardsChunk0(x) => x,
             _ => {
-                error!("Called next_download_chunk_0 from wrong download_state");
+                error!("Called next_download_chunk_0 from wrong download.state");
                 return None;
             }
         };
@@ -420,7 +392,7 @@ impl LocalFS {
         for _ in 0..NUM_SHARDS {
             chunk_iters.push(chunk_iter.clone());
         }
-        self.download_state = DownloadState::ShardsChunksAll((chunk_iters, peer_num.clone()));
+        self.download.state = DownloadState::ShardsChunksAll((chunk_iters, peer_num.clone()));
         return None;
     }
 
@@ -432,7 +404,7 @@ impl LocalFS {
         congested_peers: &HashSet<PeerId>,
         congested_shards: &Vec<bool>,
     ) -> Option<(RequestChunk, RequestBy)> {
-        let (chunk_iters, peer_num) = match &mut self.download_state {
+        let (chunk_iters, peer_num) = match &mut self.download.state {
             DownloadState::ShardsChunksAll(x) => x,
             _ => {
                 error!("Called next_download_chunk_all from wrong download_state");
@@ -496,7 +468,7 @@ impl LocalFS {
         debug!("Download done");
         if let Some(_) = peer_num {
             // We are download files because peer_num sent a new head.  No checkout needed.
-            self.download_state = DownloadState::Done;
+            self.download.state = DownloadState::Done;
         } else {
             // We are downloading files because of a download request.  All shards recieved,
             // now we wait for checkout.
@@ -515,7 +487,7 @@ impl LocalFS {
         congested_shards: &Vec<bool>,
         account: &str,
     ) -> Option<(RequestChunk, RequestBy)> {
-        match self.download_state {
+        match self.download.state {
             DownloadState::FileTree(_) => self.next_download_file_tree(account),
             DownloadState::ShardsChunk0(_) => self.next_download_chunk_0(account, my_shards),
             DownloadState::ShardsChunksAll(_) => {
@@ -526,7 +498,7 @@ impl LocalFS {
     }
 
     pub fn might_request_download(&self) -> bool {
-        match self.download_state {
+        match self.download.state {
             DownloadState::FileTree(_) => true,
             DownloadState::ShardsChunk0(_) => true,
             DownloadState::ShardsChunksAll(_) => true,
@@ -540,7 +512,7 @@ impl LocalFS {
         partial_folder_file.save(&self.sync_path());
         let tree_iter = self.make_file_tree_iter(&self.current_file_tree_hash().unwrap(), partial_folder);
         //error!("tree_iter: {:?}", tree_iter);  // TODO debug
-        self.download_state = DownloadState::ShardsChunk0((tree_iter, None));
+        self.download.state = DownloadState::ShardsChunk0((tree_iter, None));
     }
 
     /// Verify how many chunks of current head we have stored locally
@@ -587,7 +559,7 @@ impl LocalFS {
 
     /// If a shard has all chunks but final hash does not match then delete whole shard
     pub fn reset_shards_failing_verification(&mut self) {
-        let file_tree = match self.download_state {
+        let file_tree = match self.download.state {
             DownloadState::ShardsChunksAll((ref chunk_iters, _)) => &chunk_iters[0].shard_iter.file_tree,
             _ => {
                 return;
@@ -614,7 +586,7 @@ impl LocalFS {
 
     /// See if we have enough shards of every blob to do a checkout
     pub fn enough_shards_for_checkout(&mut self) -> bool {
-        let file_tree = match self.download_state {
+        let file_tree = match self.download.state {
             DownloadState::ShardsChunksAll((ref chunk_iters, _)) => &chunk_iters[0].shard_iter.file_tree,
             _ => return false,
         };
@@ -719,21 +691,21 @@ impl LocalFS {
     /// This will start a new download process to download all shards this peer should store
     pub fn new_head(&mut self, head: Head) {
         let file_tree_state = FileTreeRequestState::new(head.file_tree_hash.clone(), head.uploading_peer.clone(), 0);
-        self.download_state = DownloadState::FileTree(file_tree_state);
+        self.download.state = DownloadState::FileTree(file_tree_state);
         self.save_head(head.clone());
         self.shards.init_shard(head.file_tree_size, head.file_tree_hash);
     }
 
     pub fn save_chunk(&mut self, chunk: SaveChunk) {
         self.shards.save_chunk(chunk);
-        if let DownloadState::FileTree(ref mut file_tree_state) = self.download_state {
+        if let DownloadState::FileTree(ref mut file_tree_state) = self.download.state {
             if self.shards.all_chunks_received(&file_tree_state.hash) {
                 debug!("Downloaded whole file tree");
                 let file_tree_str = self.shards.read_to_string(&file_tree_state.hash);
                 let file_tree = FileTree::decode(&file_tree_str);
                 let file_tree_shard_iterator = FileTreeShardIter::new(file_tree);
                 let shard_chunk_0_state = (file_tree_shard_iterator, Some(file_tree_state.peer_num.clone()));
-                self.download_state = DownloadState::ShardsChunk0(shard_chunk_0_state);
+                self.download.state = DownloadState::ShardsChunk0(shard_chunk_0_state);
             }
         }
     }
