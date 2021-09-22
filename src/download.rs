@@ -83,7 +83,7 @@ impl DownloadManager {
     /// If so, then downloading proceeds onto next step
     pub fn check_file_tree_complete(&mut self, shards: &mut Shards) {
         if let DownloadState::FileTree(ref mut file_tree_state) = self.state {
-            if shards.all_chunks_received(&file_tree_state.hash) {
+            if shards.all_chunks_received(&file_tree_state.hash) {  // TODO: should there be a verify here?
                 log::debug!("Downloaded whole file tree");
                 let file_tree_str = shards.read_to_string(&file_tree_state.hash);
                 let file_tree = FileTree::decode(&file_tree_str);
