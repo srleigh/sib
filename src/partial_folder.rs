@@ -1,18 +1,20 @@
+use log::{debug, error};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
-use log::{error, debug};
-
 
 /// Keep track of partial folder for downloading and checkout
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub struct PartialFolder {
-    pub download: String, 
+    pub download: String,
     pub checkout: String,
 }
 
-impl PartialFolder{
+impl PartialFolder {
     pub fn new() -> PartialFolder {
-        PartialFolder{download: String::new(), checkout: String::new()}
+        PartialFolder {
+            download: String::new(),
+            checkout: String::new(),
+        }
     }
 
     pub fn save(&self, sync_path: &Path) {
@@ -33,4 +35,3 @@ impl PartialFolder{
         PartialFolder::new()
     }
 }
-

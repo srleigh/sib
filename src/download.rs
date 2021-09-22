@@ -1,10 +1,10 @@
 use crate::file_tree::{FileTree, FileTreeChunkIter, FileTreeShardIter};
-use crate::tune::NUM_SHARDS;
 use crate::hash_util::Hash;
+use crate::payloads::RequestChunk;
 use crate::shard::Shards;
+use crate::tune::NUM_SHARDS;
 use crate::util::{PeerId, ShardHash};
-use crate::payloads::{RequestChunk};
-use std::collections::{HashSet};
+use std::collections::HashSet;
 
 /// Request a chunk by either a specific peer, or by whichever peer should be storing that shard
 pub enum RequestBy {
@@ -21,13 +21,15 @@ pub struct DownloadManager {
 
 impl DownloadManager {
     pub fn new() -> DownloadManager {
-        DownloadManager{state: DownloadState::None}
+        DownloadManager {
+            state: DownloadState::None,
+        }
     }
 
     pub fn set_done(&mut self) {
         self.state = DownloadState::Done;
     }
-     
+
     pub fn is_done(&self) -> bool {
         match self.state {
             DownloadState::Done => true,
@@ -41,7 +43,7 @@ impl DownloadManager {
             _ => false,
         }
     }
-    
+
     pub fn possibly_enough_shards_for_checkout(&self) -> bool {
         match self.state {
             DownloadState::ShardsChunksAll(_) => true,
@@ -60,7 +62,7 @@ impl DownloadManager {
             let received_shards = entry
                 .shards
                 .iter()
-                .filter(|x| shards.all_chunks_received(x))  // TODO: should there be a verify here?
+                .filter(|x| shards.all_chunks_received(x)) // TODO: should there be a verify here?
                 .count();
             if received_shards < crate::tune::DATA_SHARDS {
                 return false;
@@ -83,7 +85,8 @@ impl DownloadManager {
     /// If so, then downloading proceeds onto next step
     pub fn check_file_tree_complete(&mut self, shards: &mut Shards) {
         if let DownloadState::FileTree(ref mut file_tree_state) = self.state {
-            if shards.all_chunks_received(&file_tree_state.hash) {  // TODO: should there be a verify here?
+            if shards.all_chunks_received(&file_tree_state.hash) {
+                // TODO: should there be a verify here?
                 log::debug!("Downloaded whole file tree");
                 let file_tree_str = shards.read_to_string(&file_tree_state.hash);
                 let file_tree = FileTree::decode(&file_tree_str);
@@ -124,7 +127,10 @@ impl DownloadManager {
         }
         for shard_hash in fully_received_shards {
             if !shards.is_hash_verified(&shard_hash) && !shards.verify_hash(&shard_hash) {
-                log::warn!("Shard failed verification.  Deleting for retry.\nShard: {}", &shard_hash);
+                log::warn!(
+                    "Shard failed verification.  Deleting for retry.\nShard: {}",
+                    &shard_hash
+                );
                 shards.delete(&shard_hash);
             }
         }
@@ -143,10 +149,8 @@ impl DownloadManager {
         account: &str,
     ) -> Option<(RequestChunk, RequestBy)> {
         match self.state {
-            DownloadState::FileTree(_) => 
-                self.next_download_file_tree(account, shards),
-            DownloadState::ShardsChunk0(_) =>
-                self.next_download_chunk_0(account, shards, my_shards),
+            DownloadState::FileTree(_) => self.next_download_file_tree(account, shards),
+            DownloadState::ShardsChunk0(_) => self.next_download_chunk_0(account, shards, my_shards),
             DownloadState::ShardsChunksAll(_) => {
                 self.next_download_chunk_all(account, shards, my_shards, congested_peers, congested_shards)
             }
@@ -181,7 +185,12 @@ impl DownloadManager {
     }
 
     /// Download the first chunk of every shard
-    fn next_download_chunk_0(&mut self, account: &str, shards: &mut Shards, my_shards: &Vec<bool>) -> Option<(RequestChunk, RequestBy)> {
+    fn next_download_chunk_0(
+        &mut self,
+        account: &str,
+        shards: &mut Shards,
+        my_shards: &Vec<bool>,
+    ) -> Option<(RequestChunk, RequestBy)> {
         let (file_tree_shard_iterator, peer_num) = match &mut self.state {
             DownloadState::ShardsChunk0(x) => x,
             _ => {
@@ -317,7 +326,6 @@ pub struct FileTreeRequestState {
     pub chunk_idx: u64,
 }
 
-
 impl FileTreeRequestState {
     pub fn new(hash: ShardHash, peer_num: String, chunk_idx: u64) -> FileTreeRequestState {
         FileTreeRequestState {
@@ -327,4 +335,3 @@ impl FileTreeRequestState {
         }
     }
 }
-

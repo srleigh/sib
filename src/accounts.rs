@@ -1,7 +1,7 @@
 use crate::account_config::{AccountConfig, PeerShardAssignment};
 use crate::crypto::Crypto;
-use crate::local_fs::{LocalFS};
 use crate::download::RequestBy;
+use crate::local_fs::LocalFS;
 use crate::payloads::{AccountUpdate, Download, Head, RequestChunk, SaveChunk, Signed, VerifyOverallStatusTransfering};
 use crate::tune::NUM_SHARDS;
 use crate::util::{string_to_vec_bool, vec_bool_or, AccountId, PeerId, ShardHash};
@@ -551,7 +551,7 @@ impl Account {
     /// Also verifies local shards.
     /// Starts from verification status from last attempt, unless verify_reset was called.
     pub fn verify_retry(&mut self, peer_id: PeerId) -> (ShardHash, Vec<PeerId>) {
-        let current_file_tree_hash = match self.local_fs.current_file_tree_hash(){
+        let current_file_tree_hash = match self.local_fs.current_file_tree_hash() {
             Ok(x) => x,
             Err(_) => {
                 let p = peer_id[0..4].to_string();

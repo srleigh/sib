@@ -120,10 +120,9 @@ fn server(matches: clap::ArgMatches) {
     if matches.is_present("pwd") {
         let pwd: String = matches.value_of_t("pwd").unwrap();
         Peer::new_with_pwd(&cwd, pwd).loop_mio_poll();
-    }
-    else {
+    } else {
         let peer_seed = Path::new(&cwd).join(".sib/seed.json");
-        if !peer_seed.exists(){
+        if !peer_seed.exists() {
             warn!("First time you need to specify a peer pwd (--pwd)");
             return;
         }
@@ -240,8 +239,7 @@ fn command(matches: clap::ArgMatches) {
         let partial_folder;
         if matches.is_present("folder") {
             partial_folder = matches.value_of_t("folder").unwrap();
-        }
-        else {
+        } else {
             partial_folder = String::new();
         }
         cli.download(60 * 60, partial_folder).unwrap(); // 1hr
@@ -254,7 +252,7 @@ fn command(matches: clap::ArgMatches) {
         cli.repair().unwrap();
     }
     std::thread::spawn(move || {
-        let _ = cli.close_quic();  // close in separate thread because this can be slow down cli
+        let _ = cli.close_quic(); // close in separate thread because this can be slow down cli
     });
 }
 

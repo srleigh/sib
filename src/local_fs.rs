@@ -1,14 +1,14 @@
 use crate::crypto::Crypto;
-use crate::file_tree::{FileTree, FileTreeShardIter};
-use crate::payloads::{Download, Head, RequestChunk, SaveChunk};
-use crate::shard::Shards;
 use crate::download::{DownloadManager, RequestBy};
-use crate::stager::Stager;
-use crate::tune::NUM_SHARDS;
-use crate::partial_folder::PartialFolder;
-use crate::util::{MapHashPaths, PeerId, ShardHash};
+use crate::file_tree::{FileTree, FileTreeShardIter};
 use crate::hash_util::Hash;
 use crate::local_file_hashes::LocalFileHashes;
+use crate::partial_folder::PartialFolder;
+use crate::payloads::{Download, Head, RequestChunk, SaveChunk};
+use crate::shard::Shards;
+use crate::stager::Stager;
+use crate::tune::NUM_SHARDS;
+use crate::util::{MapHashPaths, PeerId, ShardHash};
 use log::{error, info, warn};
 use std::collections::{HashMap, HashSet};
 use std::fs::read_dir;
@@ -37,7 +37,7 @@ pub struct LocalFS {
     // ShardHash:          Hash of the file tree
     // FileTreeShardIter:  Actual file tree shard iterator that is expensive to build
     file_tree_shard_iter_cache: Option<(ShardHash, FileTreeShardIter)>,
-    master_key: Option<Arc<Crypto>>,  // TODO: code smell that master key is stored here as well as account
+    master_key: Option<Arc<Crypto>>, // TODO: code smell that master key is stored here as well as account
 }
 
 impl LocalFS {
@@ -88,7 +88,16 @@ impl LocalFS {
         let partial_folder = PartialFolder::load(&self.sync_path()).checkout;
 
         thread::spawn(move || {
-            let mut stager = Stager::new(shards, account_path, peer_num, key, nonce, file_tree, sender, partial_folder);
+            let mut stager = Stager::new(
+                shards,
+                account_path,
+                peer_num,
+                key,
+                nonce,
+                file_tree,
+                sender,
+                partial_folder,
+            );
             stager.stage();
         });
 
@@ -123,7 +132,7 @@ impl LocalFS {
             self.staging_receiver = None;
         }
         self.save_head(head.clone());
-        self.save_checkout_head(&head);  // set as checkedout head
+        self.save_checkout_head(&head); // set as checkedout head
         return Some(head);
     }
 
@@ -193,10 +202,9 @@ impl LocalFS {
     }
 
     pub fn download_status(&mut self) -> Download {
-        if self.download.is_done(){
+        if self.download.is_done() {
             return Download::StatusDone;
-        }
-        else if self.download.is_initial() {
+        } else if self.download.is_initial() {
             return Download::StatusNotStarted;
         }
         if let Some(ref x) = *self.checkout_status.lock().unwrap() {
@@ -248,7 +256,14 @@ impl LocalFS {
         info!("Doing checkout of file tree\n{}", current_head.file_tree_hash);
         info!("Partial folder: {}", partial_folders.download);
         std::thread::spawn(move || {
-            let unused_files = LocalFS::checkout(&mut shards, &sync_path, &current_head, &key, &status, &partial_folders.download);
+            let unused_files = LocalFS::checkout(
+                &mut shards,
+                &sync_path,
+                &current_head,
+                &key,
+                &status,
+                &partial_folders.download,
+            );
             if let Some(checkout_head) = checkout_head {
                 let file_tree_string = shards.read_to_string(&checkout_head.file_tree_hash);
                 let mut old_file_tree = FileTree::decode(&file_tree_string);
@@ -336,7 +351,8 @@ impl LocalFS {
         congested_shards: &Vec<bool>,
         account: &str,
     ) -> Option<(RequestChunk, RequestBy)> {
-        self.download.get_next_download(&mut self.shards, my_shards, congested_peers, congested_shards, account)
+        self.download
+            .get_next_download(&mut self.shards, my_shards, congested_peers, congested_shards, account)
     }
 
     pub fn might_request_download(&self) -> bool {
@@ -465,8 +481,7 @@ impl LocalFS {
         let mut file_tree = FileTree::decode(&file_tree_str);
         if let Some(ref key) = self.master_key {
             file_tree.filter_partial(key, partial_folder);
-        }
-        else if partial_folder != "" {
+        } else if partial_folder != "" {
             error!("Tried to create partial FileTree but do not have master key");
             error!("Using full FileTree");
         }
@@ -479,7 +494,8 @@ impl LocalFS {
     ///
     /// This will start a new download process to download all shards this peer should store
     pub fn new_head(&mut self, head: Head) {
-        self.download.begin_download_file_tree(head.file_tree_hash.clone(), head.uploading_peer.clone());
+        self.download
+            .begin_download_file_tree(head.file_tree_hash.clone(), head.uploading_peer.clone());
         self.save_head(head.clone());
         self.shards.init_shard(head.file_tree_size, head.file_tree_hash);
     }
@@ -507,8 +523,8 @@ impl LocalFS {
         let file_tree_hash = self.current_file_tree_hash().unwrap();
         let partial_folder = "";
         let tree_iter = self.make_file_tree_iter(&file_tree_hash, partial_folder);
-        for (_, ref shard_hash) in tree_iter.filter(|(shard_idx, _)| shards[*shard_idx]){
-            if !self.shards.all_chunks_received(shard_hash){
+        for (_, ref shard_hash) in tree_iter.filter(|(shard_idx, _)| shards[*shard_idx]) {
+            if !self.shards.all_chunks_received(shard_hash) {
                 missing.push(shard_hash.clone());
             }
         }
@@ -771,7 +787,7 @@ mod test {
         let mut local_fs = LocalFS::new(&p_account);
         let key = Arc::new(Crypto::new("hunter2"));
         let head_1 = stage_blocking(&mut local_fs, String::from("7"), key.clone());
-        write(&p_test_file, "testing456")?;  // overwrite contents of file
+        write(&p_test_file, "testing456")?; // overwrite contents of file
         checkout_blocking(&mut local_fs, &head_1, key.clone());
 
         // both files should still exist, but one should be renamed.

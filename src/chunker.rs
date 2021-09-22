@@ -11,7 +11,7 @@ pub struct Chunker {
     // Keep track of whether this shard's contents has been verified to match its hash.
     // Store this because it is expensive to compute.
     hash_verified: bool,
-    path: PathBuf,  // Path to chunk file
+    path: PathBuf, // Path to chunk file
 }
 
 impl Chunker {
@@ -98,7 +98,7 @@ impl Chunker {
         self.hash_verified = true;
     }
 
-    pub fn clear_hash_verified(&mut self){
+    pub fn clear_hash_verified(&mut self) {
         self.hash_verified = false;
     }
 

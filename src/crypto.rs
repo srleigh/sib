@@ -29,7 +29,7 @@ pub fn random_nonce() -> [u8; NONCE_LEN] {
     let mut nonce = [0_u8; NONCE_LEN];
     use rand::Rng;
     let mut rng = rand::thread_rng();
-    for b in nonce.iter_mut(){
+    for b in nonce.iter_mut() {
         *b = rng.gen();
     }
     nonce
@@ -121,10 +121,10 @@ impl Crypto {
     ///
     /// Must be decrypted with self.decrypt_file().
     /// Return number of bytes written, 0 if error.
-    pub fn encrypt_reader<SR: std::io::Read> (&self, reader_in: &mut SR, f_out: &mut File) -> usize {
+    pub fn encrypt_reader<SR: std::io::Read>(&self, reader_in: &mut SR, f_out: &mut File) -> usize {
         let mut data = [0_u8; ENCRYPTED_BLOCK_SIZE];
         let mut out_size = 0_usize;
-        loop{
+        loop {
             let block_size = self.encrypt_reader_block(reader_in, &mut data);
             if block_size == 0 {
                 break;
@@ -138,7 +138,11 @@ impl Crypto {
     /// Encrypt one block of data from reader
     ///
     /// Return bytes in resulting block, 0 if error
-    pub fn encrypt_reader_block<Reader: std::io::Read>(&self, reader_in: &mut Reader, block: &mut[u8;ENCRYPTED_BLOCK_SIZE]) -> usize {
+    pub fn encrypt_reader_block<Reader: std::io::Read>(
+        &self,
+        reader_in: &mut Reader,
+        block: &mut [u8; ENCRYPTED_BLOCK_SIZE],
+    ) -> usize {
         let mut out_size = 0_usize;
         let mut block_bytes_read = 0;
         loop {
@@ -160,17 +164,16 @@ impl Crypto {
                 break;
             }
         }
-        let (tag, nonce_out) = self.encrypt(&mut block[0..block_bytes_read], 0_u128);  // TODO useless nonce
-        for idx in 0..TAG_LEN{
-            block[block_bytes_read+idx] = tag[idx];
+        let (tag, nonce_out) = self.encrypt(&mut block[0..block_bytes_read], 0_u128); // TODO useless nonce
+        for idx in 0..TAG_LEN {
+            block[block_bytes_read + idx] = tag[idx];
         }
-        for idx in 0..NONCE_LEN{
-            block[block_bytes_read+TAG_LEN+idx] = nonce_out[idx];
+        for idx in 0..NONCE_LEN {
+            block[block_bytes_read + TAG_LEN + idx] = nonce_out[idx];
         }
         out_size += block_bytes_read + tag.len() + nonce_out.len();
         out_size
     }
-
 
     /// Decrypt a file piece by piece using little RAM
     ///
@@ -233,7 +236,7 @@ impl Crypto {
     }
 
     /// Save seed to seed.json into parent_path
-    /// 
+    ///
     /// Only need to save seed, the rest can be derived
     pub fn save(&self, parent_path: &Path) {
         let seed_path = Path::new(parent_path).join("seed.json");
@@ -259,7 +262,7 @@ impl Crypto {
 
 pub struct EncryptReader<'a, FromReader: std::io::Read> {
     crypto: &'a Crypto,
-    encrypted_block: [u8;ENCRYPTED_BLOCK_SIZE],
+    encrypted_block: [u8; ENCRYPTED_BLOCK_SIZE],
     encrypted_block_start: usize,
     encrypted_block_len: usize,
     from_reader: FromReader,
@@ -267,12 +270,12 @@ pub struct EncryptReader<'a, FromReader: std::io::Read> {
 
 impl<'a, FromReader: std::io::Read> EncryptReader<'a, FromReader> {
     pub fn new(crypto: &'a Crypto, from_reader: FromReader) -> EncryptReader<FromReader> {
-        EncryptReader{
+        EncryptReader {
             crypto,
             encrypted_block: [0_u8; ENCRYPTED_BLOCK_SIZE],
             encrypted_block_start: 0_usize,
             encrypted_block_len: 0_usize,
-            from_reader
+            from_reader,
         }
     }
 }
@@ -282,23 +285,23 @@ impl<FromReader: std::io::Read> std::io::Read for EncryptReader<'_, FromReader> 
         // encrypt another block if current one is empty
         if self.encrypted_block_start >= self.encrypted_block_len {
             self.encrypted_block_start = 0;
-            self.encrypted_block_len = self.crypto.encrypt_reader_block(&mut self.from_reader, &mut self.encrypted_block);
+            self.encrypted_block_len = self
+                .crypto
+                .encrypt_reader_block(&mut self.from_reader, &mut self.encrypted_block);
         }
         // copy from encrypted_block to output buffer
         if self.encrypted_block_start < self.encrypted_block_len {
             let mut bytes_written = 0_usize;
             while bytes_written < buf.len() && self.encrypted_block_start < self.encrypted_block_len {
                 buf[bytes_written] = self.encrypted_block[self.encrypted_block_start];
-                bytes_written+=1;
-                self.encrypted_block_start+=1;
+                bytes_written += 1;
+                self.encrypted_block_start += 1;
             }
             return Ok(bytes_written);
         }
         Ok(0)
     }
 }
-
-
 
 #[cfg(test)]
 mod test {

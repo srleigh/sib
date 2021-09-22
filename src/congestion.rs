@@ -1,21 +1,22 @@
-use std::collections::{HashMap, HashSet};
 use crate::util::PeerId;
-use std::time::{Duration, Instant};
 use log::debug;
+use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
 
 /// Keep track of chunk requests sent to each peer.
 /// We don't want too many requests out at once clogging buffers.
 /// Not really important which chunks were requested,
 /// only approx number of inflight requests.
 pub struct Congestion {
-    next_cycle_time: Instant,  // Next time to reduce congestion packet counts
+    next_cycle_time: Instant, // Next time to reduce congestion packet counts
     pub in_flight_chunk_requests: HashMap<PeerId, u32>,
 }
 
 impl Congestion {
     pub fn new() -> Congestion {
-        Congestion {next_cycle_time: Instant::now() + Duration::new(6, 0),
-            in_flight_chunk_requests: HashMap::new()
+        Congestion {
+            next_cycle_time: Instant::now() + Duration::new(6, 0),
+            in_flight_chunk_requests: HashMap::new(),
         }
     }
 
@@ -25,7 +26,7 @@ impl Congestion {
     }
 
     pub fn decrement(&mut self, peer_id: PeerId) {
-        let entry = self .in_flight_chunk_requests.entry(peer_id).or_insert(1);
+        let entry = self.in_flight_chunk_requests.entry(peer_id).or_insert(1);
         *entry = entry.saturating_sub(1);
     }
 
@@ -94,7 +95,7 @@ mod test {
         assert!(c.get_congested_peers().len() == 1);
 
         // wait some time and peer becomes decongested
-        let now = Instant::now() + Duration::new(10,0);
+        let now = Instant::now() + Duration::new(10, 0);
         c.cycle(&now);
         assert!(c.get_congested_peers().len() == 0);
 

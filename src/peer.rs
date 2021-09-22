@@ -1,4 +1,5 @@
 use crate::accounts::Accounts;
+use crate::congestion::Congestion;
 use crate::crypto::Crypto;
 use crate::dht::Dht;
 use crate::net_quiche::Net;
@@ -6,7 +7,6 @@ use crate::non_block_term::NonBlockingTerm;
 use crate::payloads::*;
 use crate::stats::PeerStats;
 use crate::util::PeerId;
-use crate::congestion::Congestion;
 use log::{debug, error, info, trace, warn};
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -40,8 +40,8 @@ pub struct Peer {
     next_reconnect_time: Instant,          // Next time to try reconnecting to unconnected peers
     next_exit_time: Instant,               // Next time to stop cycling and exit
     //next_congestion_time: Instant,         // Next time to reduce congestion packet counts
-    next_dht_update_time: Instant,         // Next time to update DHT
-    next_verify_time: Instant,             // Next time to request verification while uploading
+    next_dht_update_time: Instant, // Next time to update DHT
+    next_verify_time: Instant,     // Next time to request verification while uploading
     // All peers and all of their active connections (to other peers).  Used for relaying.
     // Key:           Peer we can contact
     // i32:           Timeout.  When reaches 0 we should consider data to be expired.
@@ -568,14 +568,11 @@ impl Peer {
 
     fn process_repair(&mut self, repair: Repair) {
         match repair {
-            Repair::Init() => {},
-            Repair::StatusQuery() => {},
-            Repair::StatusResponse() => {},
-            Repair::MissingShardsQuery(_account_id) => {
-
-
-            },
-            Repair::MissingShardsResponse(_) => {},
+            Repair::Init() => {}
+            Repair::StatusQuery() => {}
+            Repair::StatusResponse() => {}
+            Repair::MissingShardsQuery(_account_id) => {}
+            Repair::MissingShardsResponse(_) => {}
         }
     }
 
@@ -762,7 +759,10 @@ impl Peer {
                 let sendnum = sender_peer_id[0..4].to_string();
                 debug!(
                     "[{}] Verification from peer {}: {}/{}",
-                    self.log_id(), sendnum, success.0, success.1
+                    self.log_id(),
+                    sendnum,
+                    success.0,
+                    success.1
                 );
                 let stats = self.accounts.verify_stats(&account_key);
                 let ver = stats.verified_chunks;
@@ -999,7 +999,7 @@ impl Peer {
         }
         Crypto::load(&sib_path)
     }
-    
+
     fn save_key(&self) {
         let sib_path = Path::new(&self.sync_path).join(".sib");
         self.key.save(&sib_path);
@@ -1120,7 +1120,9 @@ mod test {
         upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
         let partial_folder = String::new();
-        swarm.peers[2].accounts.begin_download(&accnt("hunter2"), &partial_folder);
+        swarm.peers[2]
+            .accounts
+            .begin_download(&accnt("hunter2"), &partial_folder);
         swarm.cycle_until_download();
         tree_compare("./test_peer_relay/sync0", "./test_peer_relay/sync2");
         Ok(())
@@ -1134,7 +1136,9 @@ mod test {
         upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
         let partial_folder = String::new();
-        swarm.peers[2].accounts.begin_download(&accnt("hunter2"), &partial_folder);
+        swarm.peers[2]
+            .accounts
+            .begin_download(&accnt("hunter2"), &partial_folder);
         swarm.cycle_until_download();
         let mut packet_buffer = [0_u8; PACKET_BUFFER_LEN];
         swarm.peers[0].clean_all(accnt("hunter2"), &mut packet_buffer);
@@ -1162,7 +1166,9 @@ mod test {
         upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
         let partial_folder = String::new();
-        swarm.peers[2].accounts.begin_download(&accnt("hunter2"), &partial_folder);
+        swarm.peers[2]
+            .accounts
+            .begin_download(&accnt("hunter2"), &partial_folder);
         swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_many_peers/sync0",
@@ -1180,7 +1186,9 @@ mod test {
         upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
         let partial_folder = String::new();
-        swarm.peers[2].accounts.begin_download(&accnt("hunter2"), &partial_folder);
+        swarm.peers[2]
+            .accounts
+            .begin_download(&accnt("hunter2"), &partial_folder);
         swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_three_peers/sync0",
@@ -1200,7 +1208,9 @@ mod test {
         upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
         let partial_folder = String::new();
-        swarm.peers[1].accounts.begin_download(&accnt("hunter2"), &partial_folder);
+        swarm.peers[1]
+            .accounts
+            .begin_download(&accnt("hunter2"), &partial_folder);
         swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_several_files/sync0",
@@ -1220,7 +1230,9 @@ mod test {
         upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
         let partial_folder = String::new();
-        swarm.peers[1].accounts.begin_download(&accnt("hunter2"), &partial_folder);
+        swarm.peers[1]
+            .accounts
+            .begin_download(&accnt("hunter2"), &partial_folder);
         swarm.cycle_until_download();
         tree_compare("./transfer_a_lot_of_files/sync0", "./transfer_a_lot_of_files/sync1");
         Ok(())
@@ -1235,7 +1247,9 @@ mod test {
         upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
         let partial_folder = String::new();
-        swarm.peers[1].accounts.begin_download(&accnt("hunter2"), &partial_folder);
+        swarm.peers[1]
+            .accounts
+            .begin_download(&accnt("hunter2"), &partial_folder);
         swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_small_file/sync0",
@@ -1255,7 +1269,9 @@ mod test {
             upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
             swarm.cycle_until_verify(accnt("hunter2"));
             let partial_folder = String::new();
-            swarm.peers[1].accounts.begin_download(&accnt("hunter2"), &partial_folder);
+            swarm.peers[1]
+                .accounts
+                .begin_download(&accnt("hunter2"), &partial_folder);
             swarm.cycle_until_download();
         }
         tree_compare(
@@ -1274,7 +1290,9 @@ mod test {
         upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
         let partial_folder = String::new();
-        swarm.peers[1].accounts.begin_download(&accnt("hunter2"), &partial_folder);
+        swarm.peers[1]
+            .accounts
+            .begin_download(&accnt("hunter2"), &partial_folder);
         swarm.cycle_until_download();
         tree_compare(
             "./test_peer_transfer_large_file/sync0",
@@ -1318,18 +1336,30 @@ mod test {
         upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
         swarm.cycle_until_verify(accnt("hunter2"));
         let partial_folder = String::new();
-        swarm.peers[1].accounts.begin_download(&accnt("hunter2"), &partial_folder);
+        swarm.peers[1]
+            .accounts
+            .begin_download(&accnt("hunter2"), &partial_folder);
         swarm.cycle(5); // let first chunk of all shards transfer
         let mut packet_buffer = [0_u8; PACKET_BUFFER_LEN];
         for _ in 0..50 {
             swarm.peers[1].cycle(&mut packet_buffer);
         }
         let first_in_flight_packets = {
-            let (_, val) = swarm.peers[1].congestion.in_flight_chunk_requests.iter().next().unwrap();
+            let (_, val) = swarm.peers[1]
+                .congestion
+                .in_flight_chunk_requests
+                .iter()
+                .next()
+                .unwrap();
             *val
         };
         swarm.peers[1].cycle(&mut packet_buffer);
-        let (_, second_in_flight_packets) = swarm.peers[1].congestion.in_flight_chunk_requests.iter().next().unwrap();
+        let (_, second_in_flight_packets) = swarm.peers[1]
+            .congestion
+            .in_flight_chunk_requests
+            .iter()
+            .next()
+            .unwrap();
         assert!(*second_in_flight_packets > 10);
         assert!(*second_in_flight_packets == first_in_flight_packets);
         swarm.cycle_until_download();
@@ -1356,7 +1386,9 @@ mod test {
 
         // partial download of folder0
         let partial_folder = String::from("folder0");
-        swarm.peers[1].accounts.begin_download(&accnt("hunter2"), &partial_folder);
+        swarm.peers[1]
+            .accounts
+            .begin_download(&accnt("hunter2"), &partial_folder);
         swarm.cycle_until_download();
         let download_path0 = PathBuf::from("./test_peer_download_partial/sync1/folder0/test0.txt");
         let download_path1 = PathBuf::from("./test_peer_download_partial/sync1/folder1/test1.txt");
@@ -1372,10 +1404,12 @@ mod test {
         remove_file(path0).unwrap();
         remove_file(path1).unwrap();
         let partial_folder = String::from("");
-        swarm.peers[0].accounts.begin_download(&accnt("hunter2"), &partial_folder);
+        swarm.peers[0]
+            .accounts
+            .begin_download(&accnt("hunter2"), &partial_folder);
         swarm.cycle_until_download();
         assert!(path0.exists());
-        assert!(path1.exists());  // make sure this file still exists
+        assert!(path1.exists()); // make sure this file still exists
         Ok(())
     }
 }

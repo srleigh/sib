@@ -1,8 +1,8 @@
 use crate::crypto::Crypto;
 use crate::net_quiche::Net;
 use crate::payloads::{
-    payload_to_str, Clean, Download, Payload, RequestAccountUpdate, Signed, Upload, VerifyOverall,
-    VerifyOverallStatusTransfering, Repair,
+    payload_to_str, Clean, Download, Payload, Repair, RequestAccountUpdate, Signed, Upload, VerifyOverall,
+    VerifyOverallStatusTransfering,
 };
 use crate::tune::{CHUNK_SIZE, PACKET_BUFFER_LEN};
 use crate::util::{AccountId, PeerId};
@@ -51,7 +51,7 @@ impl Cli {
         if std::env::consts::OS == "windows" {
             let exe_dir = std::env::current_exe().unwrap();
             let exe_dir = exe_dir.to_str().unwrap();
-            let powershell_command = String::new() + 
+            let powershell_command = String::new() +
 "
 $WScriptShell=New-Object -ComObject WScript.Shell;
 $Shortcut=$WScriptShell.CreateShortcut(\"$home\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\bktServer.lnk\");
@@ -60,7 +60,10 @@ $Shortcut.Arguments=\"-s\";
 $Shortcut.WorkingDirectory=\"" + curr_dir + "\";
 $Shortcut.Save();
 ";
-            println!("Creating Windows shortcut to autostart bkt server in this folder on login:\n{}", curr_dir);
+            println!(
+                "Creating Windows shortcut to autostart bkt server in this folder on login:\n{}",
+                curr_dir
+            );
             log::debug!("PowerShell command:\nPowerShell -Command {}", powershell_command);
 
             std::process::Command::new("PowerShell")
@@ -68,14 +71,14 @@ $Shortcut.Save();
                 .arg(powershell_command)
                 .output()
                 .unwrap();
-        }
-        else if std::env::consts::OS == "linux" {
-            let ubuntu_desktop_entry = String::new() +
-"
+        } else if std::env::consts::OS == "linux" {
+            let ubuntu_desktop_entry = String::new()
+                + "
 [Desktop Entry]
 Type=Application
 Exec=bkt -s
-Path=" + curr_dir + "
+Path=" + curr_dir
+                + "
 Terminal=true
 Hidden=false
 NoDisplay=false
@@ -89,7 +92,10 @@ Comment=bktServer
             let autostart_path = PathBuf::from(autostart_path);
             let autostart_path = autostart_path.join(".config/autostart/bktServer.desktop");
 
-            println!("Creating Ubuntu shortcut to autostart bkt server in this folder on login:\n{}", curr_dir);
+            println!(
+                "Creating Ubuntu shortcut to autostart bkt server in this folder on login:\n{}",
+                curr_dir
+            );
             log::debug!("shortcut path:\n{:?}", autostart_path);
             log::debug!("bktServer.desktop contents:\n{}", ubuntu_desktop_entry);
 
@@ -109,8 +115,7 @@ Comment=bktServer
         let peer_addr_parsed: SocketAddr = peer_addr.parse().unwrap();
         let master_key = Crypto::new(&pwd);
         let mut cli = Cli {
-            net:
-                Net::new(my_addr_parsed),
+            net: Net::new(my_addr_parsed),
             peer_addr: peer_addr_parsed,
             master_key,
         };
@@ -118,7 +123,7 @@ Comment=bktServer
         Ok(cli)
     }
 
-    pub fn repair(&mut self) -> Result<(), Box<dyn Error>>  {
+    pub fn repair(&mut self) -> Result<(), Box<dyn Error>> {
         println!("Starting repair process");
         let payload = Payload::Repair(Repair::Init());
         self.send(payload)?;

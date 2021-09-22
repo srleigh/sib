@@ -1,10 +1,10 @@
-use crate::util::MapHashPaths;
 use crate::hash_util::Hash;
-use std::path::{Path, PathBuf};
+use crate::util::MapHashPaths;
 use log::error;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::File;
-use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
@@ -22,15 +22,16 @@ pub struct LocalFileHashes {
     map: MapFileHash,
 }
 
-
-impl LocalFileHashes  {
+impl LocalFileHashes {
     fn new() -> LocalFileHashes {
-        LocalFileHashes {map: MapFileHash::new()}
+        LocalFileHashes {
+            map: MapFileHash::new(),
+        }
     }
 
     fn load(sync_path: &Path) -> LocalFileHashes {
         let local_file_hashes_path = PathBuf::from(sync_path).join(".sib/localFileHashes.json");
-        if !local_file_hashes_path.exists(){
+        if !local_file_hashes_path.exists() {
             return LocalFileHashes::new();
         }
         if let Ok(lfh) = crate::util::read_from_json(&local_file_hashes_path) {
@@ -47,7 +48,7 @@ impl LocalFileHashes  {
     /// Collect all paths in sync folder
     ///
     /// Excludes paths in .sib folder
-    fn all_paths(sync_path: &Path) ->Vec<PathBuf>{
+    fn all_paths(sync_path: &Path) -> Vec<PathBuf> {
         let sib_path = Path::new(sync_path).join(".sib");
         let paths: Vec<PathBuf> = walkdir::WalkDir::new(sync_path)
             .into_iter()
@@ -72,8 +73,7 @@ impl LocalFileHashes  {
         for p in LocalFileHashes::all_paths(sync_path) {
             if let Some((_key, meta)) = old_meta.map.remove_entry(&p) {
                 paths_old_meta.push((p, Some(meta)));
-            }
-            else{
+            } else {
                 paths_old_meta.push((p, None));
             }
         }
@@ -82,33 +82,29 @@ impl LocalFileHashes  {
         let mut path_hash_size: Vec<(PathBuf, FileMetaData)> = paths_old_meta
             .par_drain(..)
             .filter_map(|(p, old_meta)| match File::open(&p) {
-                Ok(f) => {
-                    Some((p, old_meta, f))
-                }
+                Ok(f) => Some((p, old_meta, f)),
                 Err(e) => {
                     error!("Failed to read file while hashing.  Skipping.");
                     error!("Path: {:?}\nError: {:?}", p, e);
                     None
                 }
             })
-            .filter_map(|(p, old_meta, f)| match std::fs::metadata(&p){
-                    Ok(meta) => Some((p, old_meta, f, meta)),
-                    Err(e) => {
-                        error!("Failed to extract metadata while hashing.  Skipping.");
-                        error!("Path: {:?}\nError: {:?}", p, e);
-                        None
-                    }
+            .filter_map(|(p, old_meta, f)| match std::fs::metadata(&p) {
+                Ok(meta) => Some((p, old_meta, f, meta)),
+                Err(e) => {
+                    error!("Failed to extract metadata while hashing.  Skipping.");
+                    error!("Path: {:?}\nError: {:?}", p, e);
+                    None
                 }
-            )
-            .filter_map(|(p, old_meta, f,  meta)| match meta.modified(){
-                    Ok(modified) => Some((p, old_meta, f, meta.len(), modified)),
-                    Err(e) => {
-                        error!("Failed to extract modified date while hashing.  Skipping.");
-                        error!("Path: {:?}\nError: {:?}", p, e);
-                        None
-                    }
+            })
+            .filter_map(|(p, old_meta, f, meta)| match meta.modified() {
+                Ok(modified) => Some((p, old_meta, f, meta.len(), modified)),
+                Err(e) => {
+                    error!("Failed to extract modified date while hashing.  Skipping.");
+                    error!("Path: {:?}\nError: {:?}", p, e);
+                    None
                 }
-            )
+            })
             .map(|(p, old_meta, f, len, modified)| {
                 let mut hash = String::from("");
                 // reuse hash if metadata is still matching
@@ -120,7 +116,7 @@ impl LocalFileHashes  {
                 if hash == "" {
                     hash = crate::hash_util::hash_file(&f);
                 }
-                let file_meta_dat = FileMetaData{modified, len, hash};
+                let file_meta_dat = FileMetaData { modified, len, hash };
 
                 (p, file_meta_dat)
             })

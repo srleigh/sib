@@ -1,9 +1,9 @@
 use blake2::{Blake2b, Digest};
 use data_encoding::BASE32_NOPAD;
-use std::io::{Read, BufReader, BufWriter};
 use std::fs::File;
+use std::io::{BufReader, BufWriter, Read};
 
-pub type Hash = String;  // General hash
+pub type Hash = String; // General hash
 
 /// Compute a cryptgraphic hash of a file
 ///
@@ -40,7 +40,6 @@ pub fn hash_strings(strs: &Vec<String>) -> Hash {
     BASE32_NOPAD.encode(&result_arr[..])
 }
 
-
 /// Compute a hash while writing to a file
 ///
 /// Can save one disk access (no need to re-read whole file to compute hash)
@@ -52,7 +51,10 @@ pub struct HashingFileWriter {
 impl HashingFileWriter {
     pub fn new(file: File) -> HashingFileWriter {
         let buf_writer = BufWriter::with_capacity(crate::tune::FILE_BUFFER_SIZE, file);
-        HashingFileWriter{buf_writer, hasher:Blake2b::new()}
+        HashingFileWriter {
+            buf_writer,
+            hasher: Blake2b::new(),
+        }
     }
 
     pub fn finalize_hash(self) -> Hash {

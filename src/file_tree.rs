@@ -1,6 +1,6 @@
 use crate::crypto::Crypto;
-use crate::util::{PeerId, ShardHash};
 use crate::hash_util::Hash;
+use crate::util::{PeerId, ShardHash};
 use log::trace;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -10,9 +10,9 @@ use std::path::PathBuf;
 /// If all blobs are available this can be used to reconstruct a sync folder.
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct FileTree {
-    pub peer_num: PeerId,        // peer that uploaded this fileTree
+    pub peer_num: PeerId, // peer that uploaded this fileTree
     pub blobs: Vec<BlobEntry>,
-    pub partial_folder: String,  // If this FileTree is only partial checkout/stage.  This is folder root of partial, otherwise empty.
+    pub partial_folder: String, // If this FileTree is only partial checkout/stage.  This is folder root of partial, otherwise empty.
 }
 
 /// One BlobEntry can reproduce one or more files
@@ -53,7 +53,7 @@ impl FileSizePaths {
     /// retain decides whether we should retain or remove matching folders.
     /// If partial_folder == "" and retain == true it will keep all paths (nop).
     pub fn filter_partial(&mut self, partial_folder: &str, retain: bool) {
-        self.paths.retain(|p| {retain == p.starts_with(partial_folder)});
+        self.paths.retain(|p| retain == p.starts_with(partial_folder));
     }
 }
 
@@ -80,7 +80,7 @@ impl FileSizePathsEncrypted {
     /// Filter FileTree for any matching folders
     ///
     /// Returns true if resulting FileTree is non-empty
-    pub fn filter_partial(&mut self, key: &Crypto, partial_folder: &str) -> bool{
+    pub fn filter_partial(&mut self, key: &Crypto, partial_folder: &str) -> bool {
         let mut file_size_paths = self.decrypt(key);
         let mut is_at_least_one_path_remaining = false;
         for fsp in file_size_paths.iter_mut() {
@@ -90,7 +90,7 @@ impl FileSizePathsEncrypted {
                 is_at_least_one_path_remaining = true;
             }
         }
-        *self = FileSizePathsEncrypted::encrypt(key, file_size_paths, 1);  // TODO nonce fail
+        *self = FileSizePathsEncrypted::encrypt(key, file_size_paths, 1); // TODO nonce fail
         return is_at_least_one_path_remaining;
     }
 }
@@ -316,7 +316,7 @@ mod test {
         file_size_paths.paths.push(PathBuf::from("def"));
         file_size_paths.paths.push(PathBuf::from("abc/lmnop"));
         assert_eq!(file_size_paths.paths.len(), 3);
-        file_size_paths.filter_partial("", retain);  // null filter should retain all
+        file_size_paths.filter_partial("", retain); // null filter should retain all
         assert_eq!(file_size_paths.paths.len(), 3);
         file_size_paths.filter_partial("abc", retain);
         assert_eq!(file_size_paths.paths.len(), 2);
@@ -331,7 +331,7 @@ mod test {
         assert_eq!(file_size_paths.paths.len(), 3);
         file_size_paths.filter_partial("abc", retain);
         assert_eq!(file_size_paths.paths.len(), 1);
-        file_size_paths.filter_partial("", retain);  // null filter should remove all
+        file_size_paths.filter_partial("", retain); // null filter should remove all
         assert_eq!(file_size_paths.paths.len(), 0);
         Ok(())
     }

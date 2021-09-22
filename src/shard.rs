@@ -1,10 +1,10 @@
 use crate::chunker::Chunker;
 use crate::crypto::Crypto;
 use crate::file_tree::FileSizePaths;
+use crate::hash_util::{hash_file, Hash};
 use crate::payloads::SaveChunk;
 use crate::tune::CHUNK_SIZE;
-use crate::util::{MapHashPaths, new_io_file, ShardHash};
-use crate::hash_util::{Hash, hash_file};
+use crate::util::{new_io_file, MapHashPaths, ShardHash};
 use log::{error, warn};
 use std::collections::{HashMap, HashSet};
 use std::fs::{create_dir_all, remove_file, File};
@@ -26,7 +26,7 @@ pub struct Shard {
     // Cache extra chunks every time we read shard from disk.
     // This helps reduce seek times on HDD.
     // Can't use a BufReader because we may seek around the file.
-    chunk_cache: Vec<(u64, usize, [u8;CHUNK_SIZE])>
+    chunk_cache: Vec<(u64, usize, [u8; CHUNK_SIZE])>,
 }
 
 impl Shard {
@@ -130,17 +130,17 @@ impl Shard {
             None => {
                 error!("Fill chunk cache failed.  Could not open file");
                 return;
-            },
+            }
         };
 
         f.seek(SeekFrom::Start(base_chunk_idx * (CHUNK_SIZE as u64)))
             .expect("fill chunk cache seek error");
         for chunk in 0..CHUNK_CACHE_SIZE {
-            let mut chunk_data = [0_u8;CHUNK_SIZE];
+            let mut chunk_data = [0_u8; CHUNK_SIZE];
             match f.read(&mut chunk_data) {
                 Ok(size) => {
                     if size == 0 {
-                        return;  // end of file
+                        return; // end of file
                     }
                     self.chunk_cache.push((base_chunk_idx + chunk, size, chunk_data));
                 }
@@ -152,7 +152,7 @@ impl Shard {
         }
     }
 
-    fn try_read_chunk_cache(&self, chunk_idx: u64, buf: &mut[u8]) -> usize {
+    fn try_read_chunk_cache(&self, chunk_idx: u64, buf: &mut [u8]) -> usize {
         for (cache_idx, cache_size, cache_buf) in self.chunk_cache.iter() {
             if *cache_idx == chunk_idx {
                 buf[0..(*cache_size)].copy_from_slice(&cache_buf[0..(*cache_size)]);
@@ -173,25 +173,25 @@ impl Shard {
         }
         self.fill_chunk_cache(chunk_idx);
         self.try_read_chunk_cache(chunk_idx, buf)
-//        self.ensure_open();
-//        match self.file {
-//            Some(ref mut f) => {
-//                f.seek(SeekFrom::Start(chunk_idx * (CHUNK_SIZE as u64)))
-//                    .expect("Seek error");
-//                match f.read(&mut buf[0..CHUNK_SIZE]) {
-//                    Ok(size) => {
-//                        return size;
-//                    }
-//                    Err(_e) => {
-//                        panic!("Chunk read error");
-//                    }
-//                }
-//            }
-//            None => {
-//                error!("Get chunk failed.  Could no open file");
-//                0
-//            }
-//        }
+        //        self.ensure_open();
+        //        match self.file {
+        //            Some(ref mut f) => {
+        //                f.seek(SeekFrom::Start(chunk_idx * (CHUNK_SIZE as u64)))
+        //                    .expect("Seek error");
+        //                match f.read(&mut buf[0..CHUNK_SIZE]) {
+        //                    Ok(size) => {
+        //                        return size;
+        //                    }
+        //                    Err(_e) => {
+        //                        panic!("Chunk read error");
+        //                    }
+        //                }
+        //            }
+        //            None => {
+        //                error!("Get chunk failed.  Could no open file");
+        //                0
+        //            }
+        //        }
     }
 
     /// Read whole shard into a string
@@ -256,8 +256,7 @@ impl Shard {
             if content_hash == filename_hash {
                 self.chunker.set_hash_verified();
                 return true;
-            }
-            else {
+            } else {
                 self.chunker.clear_hash_verified();
             }
         }
@@ -268,7 +267,7 @@ impl Shard {
         self.chunker.clear_hash_verified();
     }
 
-    fn is_hash_verified(& self) -> bool {
+    fn is_hash_verified(&self) -> bool {
         self.chunker.is_hash_verified()
     }
 
@@ -390,7 +389,7 @@ impl Shards {
         let rs_encoder = crate::reed_solomon::RSEnoder::new();
         rs_encoder.encode_reader_writers(from, &mut shard_writers);
 
-        for mut hashing_file_writer in shard_writers.drain(..){
+        for mut hashing_file_writer in shard_writers.drain(..) {
             hashing_file_writer.flush().expect("Error flushing encoded shard file");
             shard_hashes.push(hashing_file_writer.finalize_hash());
         }
@@ -443,13 +442,17 @@ impl Shards {
                 // Only decode if we need too.  If all outpaths already exist in sync folder then
                 // no need to decode.
                 let thorough_verification = false;
-                if let Err(e) = self.checkout_decode(&shard_hashes, total_size, &mut temp_decoded.file, thorough_verification) {
+                if let Err(e) =
+                    self.checkout_decode(&shard_hashes, total_size, &mut temp_decoded.file, thorough_verification)
+                {
                     warn!("Error decoding a blob!");
                     warn!("Error: {:?}", e);
                     warn!("shard_hashes: {:?}", shard_hashes);
                     warn!("Retrying with thorough verification");
                     let thorough_verification = true;
-                    if let Err(e) = self.checkout_decode(&shard_hashes, total_size, &mut temp_decoded.file, thorough_verification) {
+                    if let Err(e) =
+                        self.checkout_decode(&shard_hashes, total_size, &mut temp_decoded.file, thorough_verification)
+                    {
                         error!("Critical error decoding a blob!");
                         error!("Error: {:?}", e);
                         error!("shard_hashes: {:?}", shard_hashes);
@@ -462,9 +465,16 @@ impl Shards {
 
             let temp_out_filename = String::from(random_string.clone() + "_" + &sp_idx.to_string() + "_out");
             let temp_out_path = Path::new(&self.account_path).join("temp").join(temp_out_filename);
-            let mut temp_out_file = new_io_file(&temp_out_path).expect(&format!("Failed to create temp file at {:?}", temp_out_path));
+            let mut temp_out_file =
+                new_io_file(&temp_out_path).expect(&format!("Failed to create temp file at {:?}", temp_out_path));
             // TODO this section copy is not needed if we decrypt with an offset
-            if let Err(e) = copy_file_section(&mut temp_decoded.file, &mut temp_out_file, offset_from_start, 0, sp.size) {
+            if let Err(e) = copy_file_section(
+                &mut temp_decoded.file,
+                &mut temp_out_file,
+                offset_from_start,
+                0,
+                sp.size,
+            ) {
                 error!("Error checking out files.\nError: {:?}", e);
                 error!("Decrypted hash: {:?}\nFiles:\n{:?}", sp.hash, sp.paths);
                 offset_from_start += sp.size;
@@ -484,7 +494,7 @@ impl Shards {
                 continue;
             }
             self.checkout_copy_to_outpaths(&temp_out_path, &sp.paths, &out_hash);
-            sp_idx+=1;
+            sp_idx += 1;
         }
     }
 
@@ -605,7 +615,7 @@ impl Shards {
     fn temp_io_file(account_path: &Path, name: &str) -> TempFile {
         let path = Path::new(account_path).join("temp").join(name);
         let file = new_io_file(&path).expect(&format!("Failed to create temp file at {:?}", path));
-        TempFile{file, path}
+        TempFile { file, path }
     }
 
     fn init_shard_if_not_exist(&mut self, shard_size: u64, hash: &ShardHash) {
@@ -731,7 +741,7 @@ impl Shards {
     }
 
     /// Has the contents of this shard already been verified before
-    /// 
+    ///
     /// Can be slightly faster than calling verify_hash directly because this only uses a read lock
     pub fn is_hash_verified(&self, hash: &ShardHash) -> bool {
         match self.shards.read().unwrap().get(hash) {
@@ -751,7 +761,7 @@ impl Shards {
 
     fn clear_verification_cache(&mut self, hash: &ShardHash) {
         self.flush_all_if_too_many_files();
-        if let Some(s) =  self.shards.write().unwrap().get_mut(hash) {
+        if let Some(s) = self.shards.write().unwrap().get_mut(hash) {
             s.clear_verification_cache();
         }
     }
@@ -823,7 +833,6 @@ impl Drop for TempFile {
     }
 }
 
-
 /// Read wrapper over compression and encryption for staging
 ///
 /// Done together to avoid any disk IO.
@@ -837,17 +846,22 @@ struct CompressionEncryptionReader<'a> {
 
 impl<'a> CompressionEncryptionReader<'a> {
     pub fn new(mut in_paths: Vec<PathBuf>, key: &'a Crypto) -> CompressionEncryptionReader<'a> {
-        in_paths.reverse();  // reversed so we can just pop while iterating
+        in_paths.reverse(); // reversed so we can just pop while iterating
         let compress_reader = crate::compress::CompressReader::new(&in_paths.pop().unwrap());
         let encrypt_reader = crate::crypto::EncryptReader::new(key, compress_reader);
         let mut sizes = Vec::new();
         sizes.push(0_usize);
-        CompressionEncryptionReader {in_paths, key, encrypt_reader, sizes}
+        CompressionEncryptionReader {
+            in_paths,
+            key,
+            encrypt_reader,
+            sizes,
+        }
     }
 
     fn read_next_path(&mut self) {
         let compress_reader = crate::compress::CompressReader::new(&self.in_paths.pop().unwrap());
-        self.encrypt_reader = crate::crypto::EncryptReader::new(&self.key, compress_reader); 
+        self.encrypt_reader = crate::crypto::EncryptReader::new(&self.key, compress_reader);
         self.sizes.push(0);
     }
 
@@ -859,14 +873,14 @@ impl<'a> CompressionEncryptionReader<'a> {
 
 impl std::io::Read for CompressionEncryptionReader<'_> {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        loop{
+        loop {
             match self.encrypt_reader.read(buf) {
                 Ok(size) => {
-                    if size == 0 && self.in_paths.len() > 0{
+                    if size == 0 && self.in_paths.len() > 0 {
                         self.read_next_path();
                         continue;
                     }
-                    let last_size = self.sizes.len()-1;
+                    let last_size = self.sizes.len() - 1;
                     self.sizes[last_size] += size;
                     return Ok(size); // finished reading all in_paths
                 }
@@ -878,7 +892,6 @@ impl std::io::Read for CompressionEncryptionReader<'_> {
         }
     }
 }
-
 
 #[cfg(test)]
 mod test {

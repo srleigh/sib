@@ -30,12 +30,15 @@ impl RSEnoder {
     ///
     /// Will pad the input with 0 to have even size shards (depends on DATA_SHARDS)
     pub fn encode_reader_writers<Reader, Writer>(&self, reader_in: &mut Reader, shard_writers: &mut Vec<Writer>)
-        where Reader: std::io::Read, Writer: std::io::Write {
+    where
+        Reader: std::io::Read,
+        Writer: std::io::Write,
+    {
         let mut buf = [0_u8; MAX_ENCODING_SECTION_SIZE];
         loop {
             let mut block_bytes_read = 0_usize;
-            loop{
-                let bytes_read = match reader_in.read(&mut buf[block_bytes_read..MAX_ENCODING_SECTION_SIZE]){
+            loop {
+                let bytes_read = match reader_in.read(&mut buf[block_bytes_read..MAX_ENCODING_SECTION_SIZE]) {
                     Ok(bytes_read) => bytes_read,
                     Err(e) => {
                         error!("{}", e);
@@ -76,7 +79,6 @@ impl RSEnoder {
         let out: Vec<u8> = result[0..DATA_SHARDS].iter().flatten().map(|x| *x).collect();
         Ok(out)
     }
-
 
     /// Decode a set of shard files into one output file
     ///

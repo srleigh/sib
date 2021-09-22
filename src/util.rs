@@ -1,3 +1,4 @@
+use crate::hash_util::Hash;
 use log::error;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -5,11 +6,10 @@ use std::fs::{create_dir_all, write, File, OpenOptions};
 use std::io::{Error, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
-use crate::hash_util::Hash;
 
-pub type ShardHash = String;  // Hash of a shard
-pub type AccountId = String;  // Public ID for an account (public key)
-pub type PeerId = String;     // Public ID for a peer (public key)
+pub type ShardHash = String; // Hash of a shard
+pub type AccountId = String; // Public ID for an account (public key)
+pub type PeerId = String; // Public ID for a peer (public key)
 
 /// A hashmap where keys: file hash, paths: all files with that hash, u64: file size
 pub type MapHashPaths = HashMap<Hash, (u64, Vec<PathBuf>)>;
@@ -91,7 +91,6 @@ pub fn read_from_json<Obj: serde::de::DeserializeOwned>(path: &Path) -> std::io:
 pub fn new_io_file(path: &Path) -> std::io::Result<File> {
     OpenOptions::new().read(true).write(true).create(true).open(path)
 }
-
 
 /// Convert and string to a vector of bool
 ///
@@ -224,8 +223,8 @@ pub fn write_random_file<P: AsRef<Path>>(path: P, kilo_bytes: f32) {
 }
 
 pub fn write_random_file_fast<P: AsRef<Path>>(path: P, kilo_bytes: i32) {
-    use rand::{Rng, thread_rng};
-    let mut buf = [0_u8;1024];
+    use rand::{thread_rng, Rng};
+    let mut buf = [0_u8; 1024];
     let p = std::env::current_dir().unwrap();
     let mut p = PathBuf::from(p);
     p.push(path);
@@ -255,7 +254,9 @@ pub struct TestDir {
 
 impl TestDir {
     pub fn new(path: &Path) -> TestDir {
-        let t = TestDir{path: PathBuf::from(path)};
+        let t = TestDir {
+            path: PathBuf::from(path),
+        };
         t.reset();
         t
     }

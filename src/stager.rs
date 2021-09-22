@@ -1,9 +1,9 @@
 use crate::crypto::Crypto;
 use crate::file_tree::{BlobEntry, FileSizePaths, FileSizePathsEncrypted, FileTree};
+use crate::local_file_hashes::LocalFileHashes;
 use crate::payloads::Head;
 use crate::shard::Shards;
 use crate::util::{relative_paths, MapHashPaths, PeerId};
-use crate::local_file_hashes::LocalFileHashes;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::SyncSender;
 use std::sync::Arc;
@@ -135,7 +135,7 @@ impl Stager {
         // Iterate all blobs in old file tree and find any we can reuse
         let sync_path = self.account_path.parent().unwrap().parent().unwrap();
         let mut reused_blobs: Vec<BlobEntry> = Vec::new();
-        for blob_entry in last_file_tree.blobs{
+        for blob_entry in last_file_tree.blobs {
             let mut size_paths = blob_entry.size_paths.decrypt(&self.key);
             // Keep only paths from old file tree that are outside of partial_folder
             let retain = false;
@@ -147,7 +147,7 @@ impl Stager {
             // blob if any parts are not useful.  For blobs with a path outside of partial folder
             // we need to keep the whole thing because we can't put it in a different blob because
             // we can't rehash the contents because we don't have the contents.
-            let total_paths: usize = size_paths.iter().map(|sp|{sp.paths.len()}).sum();
+            let total_paths: usize = size_paths.iter().map(|sp| sp.paths.len()).sum();
             if total_paths == 0 {
                 let mut is_match = true;
                 for sp in size_paths.iter() {
@@ -158,17 +158,17 @@ impl Stager {
                 }
                 if !is_match {
                     // A hash is missing and no paths outside of partial_folder so discard whole blob
-                    continue; 
+                    continue;
                 }
             }
 
             for sp in size_paths.iter_mut() {
                 if let Some((_size, paths)) = file_hashes.remove(&sp.hash) {
                     sp.paths.append(&mut relative_paths(&paths, sync_path));
-                } 
+                }
             }
-            let total_paths: usize = size_paths.iter().map(|sp|{sp.paths.len()}).sum();
-            if total_paths == 0{
+            let total_paths: usize = size_paths.iter().map(|sp| sp.paths.len()).sum();
+            if total_paths == 0 {
                 // Blob has no paths (even outside of partial_folder) so don't keep it
                 continue;
             }
