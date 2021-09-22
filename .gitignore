@@ -3,6 +3,9 @@
 target
 cert.crt
 cert.key
+peer.crt
+peer.der
+peer.key
 peers.json.2
 peers.json.3
 peers.json.8
