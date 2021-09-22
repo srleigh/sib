@@ -152,6 +152,9 @@ impl Shard {
         }
     }
 
+    /// Try to read a chunk from the RAM cache
+    ///
+    /// Returns 0 when not found in cache
     fn try_read_chunk_cache(&self, chunk_idx: u64, buf: &mut [u8]) -> usize {
         for (cache_idx, cache_size, cache_buf) in self.chunk_cache.iter() {
             if *cache_idx == chunk_idx {
@@ -173,25 +176,6 @@ impl Shard {
         }
         self.fill_chunk_cache(chunk_idx);
         self.try_read_chunk_cache(chunk_idx, buf)
-        //        self.ensure_open();
-        //        match self.file {
-        //            Some(ref mut f) => {
-        //                f.seek(SeekFrom::Start(chunk_idx * (CHUNK_SIZE as u64)))
-        //                    .expect("Seek error");
-        //                match f.read(&mut buf[0..CHUNK_SIZE]) {
-        //                    Ok(size) => {
-        //                        return size;
-        //                    }
-        //                    Err(_e) => {
-        //                        panic!("Chunk read error");
-        //                    }
-        //                }
-        //            }
-        //            None => {
-        //                error!("Get chunk failed.  Could no open file");
-        //                0
-        //            }
-        //        }
     }
 
     /// Read whole shard into a string
