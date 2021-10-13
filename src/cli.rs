@@ -419,7 +419,7 @@ Comment=bktServer
     ///
     /// For more robustness call this before dropping peer because somewhere in here we can panic
     pub fn close_quic(&mut self) -> Result<(), Box<dyn Error>> {
-        println!("Closing connection");
+        log::info!("Closing connection");
         if self.net.is_closed(self.peer_addr) {
             return Ok(());
         }

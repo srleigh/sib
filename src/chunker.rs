@@ -1,7 +1,8 @@
 use crate::tune::CHUNK_SIZE;
 use log::error;
-use std::fs::{create_dir_all, read, write};
+use std::fs::{create_dir_all, read, File};
 use std::path::{Path, PathBuf};
+use std::io::Write;
 
 /// Maintains the transfer status of a file in chunks
 ///
@@ -123,8 +124,21 @@ impl Chunker {
         } else {
             data_to_write.push(0_u8);
         }
-        if let Err(e) = write(&self.path, data_to_write) {
-            error!("Could not write chunk file.\nPath: {:?}\nError: {:?}", self.path, e)
+
+        let mut f = match File::create(&self.path) {
+            Ok(f) => f,
+            Err(e) => {
+                error!("Could not create chunk file.\nPath: {:?}\nError: {:?}", self.path, e);
+                return;
+            }
+        };
+        if let Err(e) = f.write_all(&data_to_write) {
+            error!("Could not write chunk file.\nPath: {:?}\nError: {:?}", self.path, e);
+            return;
+        }
+        if let Err(e) = f.sync_all() {
+            error!("Could not sync chunk file.\nPath: {:?}\nError: {:?}", self.path, e);
+            return;
         }
     }
 }

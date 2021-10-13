@@ -614,6 +614,9 @@ mod test {
             if let Some(head) = local_fs.get_next_staging_head() {
                 if head.partial_centi_percent == 10_000 {
                     local_fs.save_head(head.clone());
+                    // Sleep here to give stager time to write/sync chunk files.
+                    // Probably is a better way, like joining thread.
+                    thread::sleep(time::Duration::from_millis(100));
                     return head;
                 }
             }
