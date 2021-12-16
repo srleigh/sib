@@ -21,7 +21,7 @@ pub type MapHashPaths = HashMap<Hash, (u64, Vec<PathBuf>)>;
 pub static TEST_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(20000);
 
 /// Integration tests are run in separate process, so need separate port counter
-pub static TEST_PORT_INTEGRATION: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(40000);
+pub static TEST_PORT_INTEGRATION: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(43000);
 
 pub struct Fraction<T> {
     pub num: T,

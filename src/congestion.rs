@@ -20,11 +20,13 @@ impl Congestion {
         }
     }
 
+    /// Increment number of in-flight chunk requests
     pub fn increment(&mut self, peer_id: PeerId) {
         let entry = self.in_flight_chunk_requests.entry(peer_id).or_insert(0);
         *entry += 1;
     }
 
+    /// Decrement number of in-flight chunk requests
     pub fn decrement(&mut self, peer_id: PeerId) {
         let entry = self.in_flight_chunk_requests.entry(peer_id).or_insert(1);
         *entry = entry.saturating_sub(1);

@@ -28,3 +28,4 @@ pub mod swarm;
 pub mod tune;
 pub mod util;
 pub mod verification;
+pub mod repairer;

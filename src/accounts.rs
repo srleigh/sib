@@ -6,6 +6,7 @@ use crate::payloads::{AccountUpdate, Download, Head, RequestChunk, SaveChunk, Si
 use crate::tune::NUM_SHARDS;
 use crate::util::{string_to_vec_bool, vec_bool_or, AccountId, PeerId, ShardHash};
 use crate::verification::Verification;
+use crate::repairer::Repairer;
 use log::{error, info, warn};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -22,6 +23,7 @@ pub struct Accounts {
 struct Account {
     pub config: AccountConfig,
     pub local_fs: LocalFS,
+    pub repairer: Repairer,
     /// Private key of owner of account.  Used for signing and encrypt/decrypting.
     pub master_key: Option<Arc<Crypto>>,
     pub account_path: PathBuf,
@@ -224,11 +226,7 @@ impl Accounts {
             };
             account_update.sign(master_key);
             head.sign(master_key);
-            let mut peers: Vec<PeerId> = Vec::new();
-            for shard_assignments in account.config.storage.iter() {
-                let peer = shard_assignments.peer_id.clone();
-                peers.push(peer);
-            }
+            let peers = account.config.peers();
             return Some((head, account_id.clone(), account_update, peers));
         }
         None
@@ -456,6 +454,21 @@ impl Accounts {
         self.accounts.insert(id.clone(), account);
         id
     }
+
+    pub fn repair_init(&mut self, account_id: &AccountId, peer_id: &PeerId) -> Vec<PeerId>{
+        let account = match self.accounts.get_mut(account_id) {
+            Some(a) => a,
+            None => {
+                warn!("Tried to update account config, but account does not exist.  Ignoring.");
+                warn!("Account: {}", account_id);
+                return Vec::new();
+            }
+        };
+        account.repairer.init();
+        let mut peers_to_repair = account.config.peers();
+        peers_to_repair.retain(|p| p != peer_id);
+        return peers_to_repair;
+    }
 }
 
 impl Account {
@@ -463,6 +476,7 @@ impl Account {
         Account {
             config: AccountConfig::new(),
             local_fs: LocalFS::new(account_path),
+            repairer: Repairer::new(),
             master_key: None,
             account_path: PathBuf::from(account_path),
             verification: Verification::new(),

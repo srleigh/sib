@@ -125,7 +125,8 @@ Comment=bktServer
 
     pub fn repair(&mut self) -> Result<(), Box<dyn Error>> {
         println!("Starting repair process");
-        let payload = Payload::Repair(Repair::Init());
+        let account = self.master_key.pub_hex();
+        let payload = Payload::Repair(Repair::Init(account));
         self.send(payload)?;
         Ok(())
     }

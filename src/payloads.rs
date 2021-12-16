@@ -156,20 +156,22 @@ pub enum DhtUpdate {
     Response(Vec<PeerAddr>),
 }
 
+
+/// - RepairInit: Sent by CLI to start repair process
+/// - RepairStatusQuery: Sent by CLI to ask for status of repair process
+/// - RepairStatusResponse: Sent by peer to update CLI on status of the repair
+/// - RepairMissingShardsQuery: Ask all peers for any missing shards
+/// - RepairMissingShardsResponse: List of all missing shards
+/// - RepairNewShardsAvailable: List of newly recovered shards available for peer to download
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub enum Repair {
-    Init(),
+    Init(AccountId),
     StatusQuery(),
     StatusResponse(),
     MissingShardsQuery(AccountId),
     MissingShardsResponse((AccountId, Vec<ShardHash>)),
+    NewShardsAvailable((AccountId, Vec<ShardHash>)),
 }
-
-//  - RepairInit: Sent by CLI to start repair process
-//  - RepairStatusQuery: Sent by CLI to ask for status of repair process
-//  - RepairStatusResponse: Sent by peer to update CLI on status of the repair
-//  - RepairMissingShardsQuery: Ask all peers for any missing shards
-//  - RepairMissingShardsResponse: List of all missing shards
 
 /// Request account configuration
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]

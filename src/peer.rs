@@ -39,7 +39,6 @@ pub struct Peer {
     next_forward_connection_time: Instant, // Next time to send connection info to other peers
     next_reconnect_time: Instant,          // Next time to try reconnecting to unconnected peers
     next_exit_time: Instant,               // Next time to stop cycling and exit
-    //next_congestion_time: Instant,         // Next time to reduce congestion packet counts
     next_dht_update_time: Instant, // Next time to update DHT
     next_verify_time: Instant,     // Next time to request verification while uploading
     // All peers and all of their active connections (to other peers).  Used for relaying.
@@ -72,7 +71,6 @@ impl Peer {
             next_forward_connection_time: Instant::now() + Duration::new(4, 0),
             next_reconnect_time: Instant::now() + Duration::new(5, 0),
             next_exit_time: Instant::now() + Duration::new(60 * 60 * 24 * 365 * 100, 0), // exit in 100 years
-            //next_congestion_time: Instant::now() + Duration::new(6, 0),
             next_dht_update_time: Instant::now() + Duration::new(3, 0),
             next_verify_time: Instant::now() + Duration::new(60 * 60 * 24 * 365 * 100, 0),
             peer_connections: HashMap::new(),
@@ -560,19 +558,31 @@ impl Peer {
                     self.process_dht_update(u, addr, packet_buffer);
                 }
                 Payload::Repair(r) => {
-                    self.process_repair(r);
+                    self.process_repair(r, packet_buffer);
                 }
             }
         }
     }
 
-    fn process_repair(&mut self, repair: Repair) {
+    fn process_repair(&mut self, repair: Repair, packet_buffer: &mut [u8]) {
         match repair {
-            Repair::Init() => {}
+            Repair::Init(account_id) => {
+                let peers_to_repair = self.accounts.repair_init(&account_id, &self.peer_id());
+                for peer in peers_to_repair{
+                    if let Some(addr) = self.peer_ids.get_address(&peer) {
+                        let request = Repair::MissingShardsQuery(account_id.clone());
+                        self.send(Payload::Repair(request), addr, packet_buffer);
+                    } else {
+                        error!("[{}] Failed to send repair query", self.log_id());
+                        error!("Could not find peer addr.  Skipping packet.");
+                    }
+                }
+            }
             Repair::StatusQuery() => {}
             Repair::StatusResponse() => {}
             Repair::MissingShardsQuery(_account_id) => {}
             Repair::MissingShardsResponse(_) => {}
+            Repair::NewShardsAvailable(_) => {}
         }
     }
 
@@ -1159,6 +1169,18 @@ mod test {
     }
 
     #[test]
+    fn repair() -> Result<(), Box<dyn Error>> {
+        init_logger();
+        let mut swarm = Swarm::new("test_peer_repair", 8);
+        write("./test_peer_repair/sync0/test.txt", random_string(0.1))?;
+        upload_helper(&mut swarm.peers[0], &accnt("hunter2"));
+        swarm.cycle_until_verify(accnt("hunter2"));
+        let account_id = Crypto::new("hunter2").pub_hex();
+        assert!(swarm.peers[0].all_verified(&account_id));
+        Ok(())
+    }
+
+    #[test]
     fn transfer_many_peers() -> Result<(), Box<dyn Error>> {
         init_logger();
         let mut swarm = Swarm::new("test_peer_transfer_many_peers", 8);
@@ -1328,6 +1350,7 @@ mod test {
 
     // Ensure we stop requesting chunks if there are too manny pending requests
     #[test]
+    #[ignore]
     fn congestion() -> Result<(), Box<dyn Error>> {
         init_logger();
         let mut swarm = Swarm::new("test_peer_congestion", 2);
