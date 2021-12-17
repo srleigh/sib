@@ -1,12 +1,12 @@
-use crate::account_config::{AccountConfig, PeerShardAssignment};
+use super::account_config::{AccountConfig, PeerShardAssignment};
+use super::local_fs::LocalFS;
 use crate::crypto::Crypto;
-use crate::download::RequestBy;
-use crate::local_fs::LocalFS;
+use super::download::RequestBy;
 use crate::payloads::{AccountUpdate, Download, Head, RequestChunk, SaveChunk, Signed, VerifyOverallStatusTransfering};
 use crate::tune::NUM_SHARDS;
 use crate::util::{string_to_vec_bool, vec_bool_or, AccountId, PeerId, ShardHash};
-use crate::verification::Verification;
-use crate::repairer::Repairer;
+use super::verification::Verification;
+use super::repairer::Repairer;
 use log::{error, info, warn};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -469,6 +469,18 @@ impl Accounts {
         peers_to_repair.retain(|p| p != peer_id);
         return peers_to_repair;
     }
+
+    pub fn repair(&mut self, account_id: &AccountId, hash: &ShardHash) {
+        let account = match self.accounts.get_mut(account_id) {
+            Some(a) => a,
+            None => {
+                warn!("Tried to repair shard but could not find account");
+                warn!("Account: {}", account_id);
+                return;
+            }
+        };
+        account.repair(hash);
+    }
 }
 
 impl Account {
@@ -483,6 +495,17 @@ impl Account {
             my_shards_cache: Vec::new(),
             congested_shards_cache: Vec::new(),
         }
+    }
+
+    pub fn repair(&mut self, hash: &ShardHash) {
+        let file_tree_hash = match self.current_file_tree_hash() {
+            Some(h) => h,
+            None => {
+                return;
+            }
+        };
+        //self.repairer.repair(hash);
+
     }
 
     /// Remove account from memory and delete all related local files

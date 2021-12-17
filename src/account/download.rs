@@ -1,7 +1,7 @@
-use crate::file_tree::{FileTree, FileTreeChunkIter, FileTreeShardIter};
+use super::file_tree::{FileTree, FileTreeChunkIter, FileTreeShardIter};
 use crate::hash_util::Hash;
 use crate::payloads::RequestChunk;
-use crate::shard::Shards;
+use super::shard::Shards;
 use crate::tune::NUM_SHARDS;
 use crate::util::{PeerId, ShardHash};
 use std::collections::HashSet;

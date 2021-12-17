@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use bkt::accounts::*;
+use bkt::account::accounts::*;
 use bkt::cli::{Cli, VerifyInfo};
 use bkt::crypto::*;
 use bkt::dht::Dht;

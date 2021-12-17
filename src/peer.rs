@@ -1,4 +1,4 @@
-use crate::accounts::Accounts;
+use crate::account::accounts::Accounts;
 use crate::congestion::Congestion;
 use crate::crypto::Crypto;
 use crate::dht::Dht;
@@ -400,7 +400,7 @@ impl Peer {
     ///
     /// Keep sending requests until there are none left to send, or connections get congested.
     fn cycle_request_chunks(&mut self, packet_buffer: &mut [u8]) {
-        use crate::download::RequestBy;
+        use crate::account::download::RequestBy;
         if !self.accounts.might_request_download() {
             return;
         }
@@ -580,7 +580,9 @@ impl Peer {
             }
             Repair::StatusQuery() => {}
             Repair::StatusResponse() => {}
-            Repair::MissingShardsQuery(_account_id) => {}
+            Repair::MissingShardsQuery(_account_id) => {
+
+            }
             Repair::MissingShardsResponse(_) => {}
             Repair::NewShardsAvailable(_) => {}
         }
@@ -834,10 +836,8 @@ impl Peer {
         let addr = match self.peer_ids.get_address(&request.requester_peer_id) {
             Some(a) => a,
             None => {
-                error!(
-                    "[{}] Tried to process chunk request, but could not find peer addr.  Ignoring packet.",
-                    self.log_id()
-                );
+                error!("[{}] Failed to process chunk request", self.log_id());
+                error!("Could not find peer addr.  Ignoring packet.");
                 return;
             }
         };
@@ -858,6 +858,8 @@ impl Peer {
         } else {
             warn!("[{}] Got request for chunk I don't have.", self.log_id());
             warn!("Request: {:?}\nFrom: {:?}", request, addr);
+            warn!("Attempting repair");
+            self.accounts.repair(&request.account, &request.hash);
         }
     }
 

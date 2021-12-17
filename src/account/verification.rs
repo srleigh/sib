@@ -1,4 +1,4 @@
-use crate::account_config::AccountConfig;
+use super::account_config::AccountConfig;
 use crate::payloads::{Head, VerifyOverallStatusTransfering};
 use crate::util::{AccountId, PeerId, ShardHash};
 use std::collections::HashMap;

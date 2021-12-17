@@ -1,4 +1,4 @@
-use bkt::accounts::Accounts;
+use bkt::account::accounts::Accounts;
 use bkt::cli::{Cli, VerifyInfo};
 use bkt::dht::Dht;
 use bkt::peer::Peer;

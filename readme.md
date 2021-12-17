@@ -3,6 +3,15 @@ How to recover missing shards?
 - easy to happen if uploading peer dies partway through upload
 - process:
 - first detect that there is a problem by doing a verify
+### New:
+- Send head again to trigger peers to being downloading again
+- If we get request for a shard we don't have then add them to repair list
+- For all shards in repair list:
+ - Reconstruct shard
+ - After some number are reconstructed send head again
+ - Repeat...
+
+### Old: 
 - if verification fails then start blob repair process
   - query all peers for failing shards
   - peers return number of failing shards and hash of one failed shard

@@ -1,12 +1,12 @@
 use crate::crypto::Crypto;
-use crate::download::{DownloadManager, RequestBy};
-use crate::file_tree::{FileTree, FileTreeShardIter};
+use super::download::{DownloadManager, RequestBy};
+use super::file_tree::{FileTree, FileTreeShardIter};
 use crate::hash_util::Hash;
-use crate::local_file_hashes::LocalFileHashes;
-use crate::partial_folder::PartialFolder;
+use super::local_file_hashes::LocalFileHashes;
+use super::partial_folder::PartialFolder;
 use crate::payloads::{Download, Head, RequestChunk, SaveChunk};
-use crate::shard::Shards;
-use crate::stager::Stager;
+use super::shard::Shards;
+use super::stager::Stager;
 use crate::tune::NUM_SHARDS;
 use crate::util::{MapHashPaths, PeerId, ShardHash};
 use log::{error, info, warn};
@@ -367,18 +367,41 @@ impl LocalFS {
         self.download.begin_download_shards(tree_iter, None);
     }
 
+    /// Return list of all missing shards from given head
+    pub fn all_missing_shards(&mut self, head_hash: ShardHash, shards: &Vec<bool>) -> Vec<ShardHash> {
+        if !self.has_entire_shard(&head_hash){
+            return vec![head_hash];
+        }
+        let partial_folder = "";
+        let tree_iter = self.make_file_tree_iter(&head_hash, &partial_folder);
+        let missing_shards: Vec<ShardHash> = tree_iter
+            .filter(|(shard_idx, _)| shards[*shard_idx])
+            .filter(|(_, shard_hash)| !self.has_entire_shard(&shard_hash))
+            .map(|(_,shard_hash)| shard_hash)
+            .collect();
+        return missing_shards;
+    }
+
+    /// Is entire shard downloaded and verified?
+    fn has_entire_shard(&mut self, hash: &ShardHash) -> bool {
+        if self.shards.is_hash_verified(hash) {
+            return true;
+        }
+        if !self.shards.all_chunks_received(hash) {
+            return false;
+        }
+        if !self.shards.verify_hash(hash) {
+            return false;
+        }
+        return true;
+    }
+
     /// Verify how many chunks of current head we have stored locally
     ///
     /// Returns (0, -1) if we have no file tree and don't know how many chunks there are.
     pub fn verify_percent(&mut self, hash: ShardHash, shards: &Vec<bool>) -> (i64, i64) {
-        if !self.shards.is_hash_verified(&hash) {
-            if !self.shards.all_chunks_received(&hash) {
-                return (0, -1); // no file tree yet
-            }
-            if !self.shards.verify_hash(&hash) {
-                warn!("File tree hash verification failed. \nFiletree hash {}", &hash);
-                return (-1, -1);
-            }
+        if !self.has_entire_shard(&hash){
+            return (0, -1);
         }
         let partial_folder = "";
         let tree_iter = self.make_file_tree_iter(&hash, &partial_folder);

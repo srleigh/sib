@@ -20,19 +20,23 @@ enum RepairerState{
 ///      Repair done
 pub struct Repairer{
     state: RepairerState,
-    shard_to_repair: ShardHash,
+    shards_to_repair: Vec<ShardHash>,
 }
 
 impl Repairer {
     pub fn new() -> Repairer {
         Repairer {
             state: RepairerState::Init,
-            shard_to_repair: String::new(),
+            shards_to_repair: Vec::new(),
         }
     }
 
     pub fn init(&mut self) {
         *self = Repairer::new();
+    }
+
+    pub fn repair(&mut self, hash: ShardHash) {
+        self.shards_to_repair.push(hash);
     }
 }
 

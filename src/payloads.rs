@@ -1,4 +1,4 @@
-use crate::account_config::AccountConfig;
+use crate::account::account_config::AccountConfig;
 use crate::crypto::Crypto;
 use crate::tune::{CHUNK_SIZE, PACKET_BUFFER_LEN};
 use crate::util::{AccountId, PeerId, ShardHash};

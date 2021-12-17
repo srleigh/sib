@@ -1,6 +1,6 @@
-use crate::chunker::Chunker;
+use super::chunker::Chunker;
 use crate::crypto::Crypto;
-use crate::file_tree::FileSizePaths;
+use super::file_tree::FileSizePaths;
 use crate::hash_util::{hash_file, Hash};
 use crate::payloads::SaveChunk;
 use crate::tune::CHUNK_SIZE;
@@ -370,7 +370,7 @@ impl Shards {
             shard_paths.push(temp_path);
             shard_writers.push(HashingFileWriter::new(temp_file));
         }
-        let rs_encoder = crate::reed_solomon::RSEnoder::new();
+        let rs_encoder = super::reed_solomon::RSEnoder::new();
         rs_encoder.encode_reader_writers(from, &mut shard_writers);
 
         for mut hashing_file_writer in shard_writers.drain(..) {
@@ -493,7 +493,7 @@ impl Shards {
         file_out: &mut File,
         thorough_verification: bool,
     ) -> std::io::Result<()> {
-        let rs_encoder = crate::reed_solomon::RSEnoder::new();
+        let rs_encoder = super::reed_solomon::RSEnoder::new();
         let mut shard_files: Vec<Option<File>> = Vec::new();
         for shard_hash in shard_hashes {
             if !self.all_chunks_received(&shard_hash) {
@@ -542,7 +542,7 @@ impl Shards {
         from.seek(SeekFrom::Start(0)).unwrap();
         to.seek(SeekFrom::Start(0)).unwrap();
         to.set_len(0).unwrap();
-        crate::compress::Compress::decompress_file(from, to);
+        super::compress::Compress::decompress_file(from, to);
         to.seek(SeekFrom::Start(0)).unwrap();
         from.seek(SeekFrom::Start(0)).unwrap();
         from.set_len(0).unwrap(); // try to not actually write anything to disk
@@ -824,14 +824,14 @@ impl Drop for TempFile {
 struct CompressionEncryptionReader<'a> {
     in_paths: Vec<PathBuf>,
     key: &'a Crypto,
-    encrypt_reader: crate::crypto::EncryptReader<'a, crate::compress::CompressReader>,
+    encrypt_reader: crate::crypto::EncryptReader<'a, super::compress::CompressReader>,
     sizes: Vec<usize>,
 }
 
 impl<'a> CompressionEncryptionReader<'a> {
     pub fn new(mut in_paths: Vec<PathBuf>, key: &'a Crypto) -> CompressionEncryptionReader<'a> {
         in_paths.reverse(); // reversed so we can just pop while iterating
-        let compress_reader = crate::compress::CompressReader::new(&in_paths.pop().unwrap());
+        let compress_reader = super::compress::CompressReader::new(&in_paths.pop().unwrap());
         let encrypt_reader = crate::crypto::EncryptReader::new(key, compress_reader);
         let mut sizes = Vec::new();
         sizes.push(0_usize);
@@ -844,7 +844,7 @@ impl<'a> CompressionEncryptionReader<'a> {
     }
 
     fn read_next_path(&mut self) {
-        let compress_reader = crate::compress::CompressReader::new(&self.in_paths.pop().unwrap());
+        let compress_reader = super::compress::CompressReader::new(&self.in_paths.pop().unwrap());
         self.encrypt_reader = crate::crypto::EncryptReader::new(&self.key, compress_reader);
         self.sizes.push(0);
     }
