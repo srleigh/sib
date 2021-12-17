@@ -1,12 +1,12 @@
-use crate::crypto::Crypto;
 use super::download::{DownloadManager, RequestBy};
 use super::file_tree::{FileTree, FileTreeShardIter};
-use crate::hash_util::Hash;
 use super::local_file_hashes::LocalFileHashes;
 use super::partial_folder::PartialFolder;
-use crate::payloads::{Download, Head, RequestChunk, SaveChunk};
 use super::shard::Shards;
 use super::stager::Stager;
+use crate::crypto::Crypto;
+use crate::hash_util::Hash;
+use crate::payloads::{Download, Head, RequestChunk, SaveChunk};
 use crate::tune::NUM_SHARDS;
 use crate::util::{MapHashPaths, PeerId, ShardHash};
 use log::{error, info, warn};
@@ -369,7 +369,7 @@ impl LocalFS {
 
     /// Return list of all missing shards from given head
     pub fn all_missing_shards(&mut self, head_hash: ShardHash, shards: &Vec<bool>) -> Vec<ShardHash> {
-        if !self.has_entire_shard(&head_hash){
+        if !self.has_entire_shard(&head_hash) {
             return vec![head_hash];
         }
         let partial_folder = "";
@@ -377,7 +377,7 @@ impl LocalFS {
         let missing_shards: Vec<ShardHash> = tree_iter
             .filter(|(shard_idx, _)| shards[*shard_idx])
             .filter(|(_, shard_hash)| !self.has_entire_shard(&shard_hash))
-            .map(|(_,shard_hash)| shard_hash)
+            .map(|(_, shard_hash)| shard_hash)
             .collect();
         return missing_shards;
     }
@@ -400,7 +400,7 @@ impl LocalFS {
     ///
     /// Returns (0, -1) if we have no file tree and don't know how many chunks there are.
     pub fn verify_percent(&mut self, hash: ShardHash, shards: &Vec<bool>) -> (i64, i64) {
-        if !self.has_entire_shard(&hash){
+        if !self.has_entire_shard(&hash) {
             return (0, -1);
         }
         let partial_folder = "";

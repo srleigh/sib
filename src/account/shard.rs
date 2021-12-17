@@ -1,6 +1,6 @@
 use super::chunker::Chunker;
-use crate::crypto::Crypto;
 use super::file_tree::FileSizePaths;
+use crate::crypto::Crypto;
 use crate::hash_util::{hash_file, Hash};
 use crate::payloads::SaveChunk;
 use crate::tune::CHUNK_SIZE;

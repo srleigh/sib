@@ -1,12 +1,12 @@
 use super::account_config::{AccountConfig, PeerShardAssignment};
-use super::local_fs::LocalFS;
-use crate::crypto::Crypto;
 use super::download::RequestBy;
+use super::local_fs::LocalFS;
+use super::repairer::Repairer;
+use super::verification::Verification;
+use crate::crypto::Crypto;
 use crate::payloads::{AccountUpdate, Download, Head, RequestChunk, SaveChunk, Signed, VerifyOverallStatusTransfering};
 use crate::tune::NUM_SHARDS;
 use crate::util::{string_to_vec_bool, vec_bool_or, AccountId, PeerId, ShardHash};
-use super::verification::Verification;
-use super::repairer::Repairer;
 use log::{error, info, warn};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -455,7 +455,7 @@ impl Accounts {
         id
     }
 
-    pub fn repair_init(&mut self, account_id: &AccountId, peer_id: &PeerId) -> Vec<PeerId>{
+    pub fn repair_init(&mut self, account_id: &AccountId, peer_id: &PeerId) -> Vec<PeerId> {
         let account = match self.accounts.get_mut(account_id) {
             Some(a) => a,
             None => {
@@ -505,7 +505,6 @@ impl Account {
             }
         };
         //self.repairer.repair(hash);
-
     }
 
     /// Remove account from memory and delete all related local files

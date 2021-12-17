@@ -156,7 +156,6 @@ pub enum DhtUpdate {
     Response(Vec<PeerAddr>),
 }
 
-
 /// - RepairInit: Sent by CLI to start repair process
 /// - RepairStatusQuery: Sent by CLI to ask for status of repair process
 /// - RepairStatusResponse: Sent by peer to update CLI on status of the repair

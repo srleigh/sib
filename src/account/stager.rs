@@ -1,8 +1,8 @@
-use crate::crypto::Crypto;
 use super::file_tree::{BlobEntry, FileSizePaths, FileSizePathsEncrypted, FileTree};
 use super::local_file_hashes::LocalFileHashes;
-use crate::payloads::Head;
 use super::shard::Shards;
+use crate::crypto::Crypto;
+use crate::payloads::Head;
 use crate::util::{relative_paths, MapHashPaths, PeerId};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::SyncSender;

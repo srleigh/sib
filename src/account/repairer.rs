@@ -1,11 +1,10 @@
 use crate::util::ShardHash;
 
-
-enum RepairerState{
-    Init,        // Begin repair process
-    Processing,  //
-    Verifying,   //
-    Fixed,       // Repair finished
+enum RepairerState {
+    Init,       // Begin repair process
+    Processing, //
+    Verifying,  //
+    Fixed,      // Repair finished
 }
 
 /// When peers are missing shards that they should have this class attempts to repair them
@@ -18,7 +17,7 @@ enum RepairerState{
 ///      peers to download, and then goes back to Init
 ///  - Fixed
 ///      Repair done
-pub struct Repairer{
+pub struct Repairer {
     state: RepairerState,
     shards_to_repair: Vec<ShardHash>,
 }
@@ -39,5 +38,3 @@ impl Repairer {
         self.shards_to_repair.push(hash);
     }
 }
-
-

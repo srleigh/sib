@@ -39,8 +39,8 @@ pub struct Peer {
     next_forward_connection_time: Instant, // Next time to send connection info to other peers
     next_reconnect_time: Instant,          // Next time to try reconnecting to unconnected peers
     next_exit_time: Instant,               // Next time to stop cycling and exit
-    next_dht_update_time: Instant, // Next time to update DHT
-    next_verify_time: Instant,     // Next time to request verification while uploading
+    next_dht_update_time: Instant,         // Next time to update DHT
+    next_verify_time: Instant,             // Next time to request verification while uploading
     // All peers and all of their active connections (to other peers).  Used for relaying.
     // Key:           Peer we can contact
     // i32:           Timeout.  When reaches 0 we should consider data to be expired.
@@ -568,7 +568,7 @@ impl Peer {
         match repair {
             Repair::Init(account_id) => {
                 let peers_to_repair = self.accounts.repair_init(&account_id, &self.peer_id());
-                for peer in peers_to_repair{
+                for peer in peers_to_repair {
                     if let Some(addr) = self.peer_ids.get_address(&peer) {
                         let request = Repair::MissingShardsQuery(account_id.clone());
                         self.send(Payload::Repair(request), addr, packet_buffer);
@@ -580,9 +580,7 @@ impl Peer {
             }
             Repair::StatusQuery() => {}
             Repair::StatusResponse() => {}
-            Repair::MissingShardsQuery(_account_id) => {
-
-            }
+            Repair::MissingShardsQuery(_account_id) => {}
             Repair::MissingShardsResponse(_) => {}
             Repair::NewShardsAvailable(_) => {}
         }

@@ -1,8 +1,8 @@
 use crate::tune::CHUNK_SIZE;
 use log::error;
 use std::fs::{create_dir_all, read, File};
-use std::path::{Path, PathBuf};
 use std::io::Write;
+use std::path::{Path, PathBuf};
 
 /// Maintains the transfer status of a file in chunks
 ///
