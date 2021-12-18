@@ -103,6 +103,20 @@ impl FileTree {
             partial_folder: String::new(),
         }
     }
+    
+    /// Given one shard return all shards belonging to same blob
+    ///
+    /// Return None if shard was not found in this FileTree
+    pub fn get_sibiling_shards(&self, hash: &ShardHash) -> Option<Vec<ShardHash>> {
+        for blob in &self.blobs {
+            for shard in &blob.shards {
+                if shard == hash {
+                    return Some(blob.shards.clone());
+                }
+            }
+        }
+        None
+    }
 
     /// Remove any folders from file tree that are not inside partial_folder
     ///

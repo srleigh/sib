@@ -1,3 +1,4 @@
+use super::repairer::Repairer;
 use super::download::{DownloadManager, RequestBy};
 use super::file_tree::{FileTree, FileTreeShardIter};
 use super::local_file_hashes::LocalFileHashes;
@@ -21,6 +22,7 @@ use std::sync::{Arc, Mutex};
 ///
 /// Handles shards and downloading
 pub struct LocalFS {
+    repairer: Repairer,
     shards: Shards,
     download: DownloadManager,
     account_path: PathBuf,
@@ -45,6 +47,7 @@ impl LocalFS {
         let store_path = Path::new(account_path).join("store");
         let _ = std::fs::create_dir_all(store_path);
         let mut lfs = LocalFS {
+            repairer: Repairer::new(),
             shards: Shards::new(account_path),
             download: DownloadManager::new(),
             account_path: PathBuf::from(account_path),
@@ -56,6 +59,14 @@ impl LocalFS {
         };
         lfs.try_cache_head();
         return lfs;
+    }
+
+    pub fn repair(&mut self, hash: &ShardHash) {
+        if let Ok(file_tree_hash) = self.current_file_tree_hash() {
+            let file_tree_str = self.shards.read_to_string(&file_tree_hash);
+            let file_tree = FileTree::decode(&file_tree_str);
+            self.repairer.repair(hash, &file_tree);
+        }
     }
 
     pub fn set_master_key(&mut self, key: Arc<Crypto>) {

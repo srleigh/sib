@@ -1,7 +1,6 @@
 use super::account_config::{AccountConfig, PeerShardAssignment};
 use super::download::RequestBy;
 use super::local_fs::LocalFS;
-use super::repairer::Repairer;
 use super::verification::Verification;
 use crate::crypto::Crypto;
 use crate::payloads::{AccountUpdate, Download, Head, RequestChunk, SaveChunk, Signed, VerifyOverallStatusTransfering};
@@ -23,7 +22,6 @@ pub struct Accounts {
 struct Account {
     pub config: AccountConfig,
     pub local_fs: LocalFS,
-    pub repairer: Repairer,
     /// Private key of owner of account.  Used for signing and encrypt/decrypting.
     pub master_key: Option<Arc<Crypto>>,
     pub account_path: PathBuf,
@@ -464,7 +462,7 @@ impl Accounts {
                 return Vec::new();
             }
         };
-        account.repairer.init();
+        //account.repairer.init();
         let mut peers_to_repair = account.config.peers();
         peers_to_repair.retain(|p| p != peer_id);
         return peers_to_repair;
@@ -479,7 +477,7 @@ impl Accounts {
                 return;
             }
         };
-        account.repair(hash);
+        account.local_fs.repair(hash);
     }
 }
 
@@ -488,23 +486,12 @@ impl Account {
         Account {
             config: AccountConfig::new(),
             local_fs: LocalFS::new(account_path),
-            repairer: Repairer::new(),
             master_key: None,
             account_path: PathBuf::from(account_path),
             verification: Verification::new(),
             my_shards_cache: Vec::new(),
             congested_shards_cache: Vec::new(),
         }
-    }
-
-    pub fn repair(&mut self, hash: &ShardHash) {
-        let file_tree_hash = match self.current_file_tree_hash() {
-            Some(h) => h,
-            None => {
-                return;
-            }
-        };
-        //self.repairer.repair(hash);
     }
 
     /// Remove account from memory and delete all related local files
