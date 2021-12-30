@@ -9,7 +9,7 @@ use super::download::RequestBy;
 pub struct BlobDownloader1{
     pub shard_iter: FileTreeShardIter,
     pub chunk_iters: Vec<FileTreeChunkIter>,
-    pub possible_uploader: Option<PeerId>,
+    pub possible_uploader: Option<PeerId>,  // possible peer_num to download from
 }
 
 impl BlobDownloader1{
@@ -24,6 +24,8 @@ impl BlobDownloader1{
     }
 
     /// Download all remaining chunks of all shards
+    ///
+    /// First requests first chunk of each shard, then downloads all remaining chunks
     pub fn next_download_chunk_all(
         &mut self,
         account: &str,
@@ -33,6 +35,27 @@ impl BlobDownloader1{
         congested_shards: &Vec<bool>,
     ) -> (bool, Option<(RequestChunk, RequestBy)>) {
 
+        // Download the first chunk of every shard
+        while let Some((shard_idx, shard_hash)) = self.shard_iter.next() {
+            if !my_shards[shard_idx] && self.possible_uploader.is_some() {
+                continue;
+            }
+            if my_shards[shard_idx] && !self.possible_uploader.is_some() {
+                continue;
+            }
+            if shards.all_chunks_received(&shard_hash) {
+                continue;
+            }
+            let request_chunk = RequestChunk::new(String::from(account), String::from("-1"), shard_hash, 0);
+            let request_by = match &self.possible_uploader{
+                Some(p) => RequestBy::Peer(p.clone()),
+                None => RequestBy::ShardIdx(shard_idx.clone()),
+            };
+            return (false,Some((request_chunk, request_by)));
+        }
+        log::debug!("Finished requesting first chunk of all shards");
+
+        ///////////////////////
 
         if let Some(ref uploading_peer) = self.possible_uploader{
             if congested_peers.contains(uploading_peer) {
