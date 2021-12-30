@@ -1,10 +1,102 @@
 use crate::util::{ShardHash, PeerId};
-use super::file_tree::FileTreeChunkIter;
+use crate::payloads::RequestChunk;
+use super::shard::Shards;
+use std::collections::HashSet;
+use super::file_tree::{FileTreeChunkIter, FileTreeShardIter};
 use crate::tune::NUM_SHARDS;
+use super::download::RequestBy;
 
 pub struct BlobDownloader1{
+    pub shard_iter: FileTreeShardIter,
     pub chunk_iters: Vec<FileTreeChunkIter>,
     pub possible_uploader: Option<PeerId>,
+}
+
+impl BlobDownloader1{
+
+    pub fn new(shard_iter: FileTreeShardIter, possible_uploader: Option<PeerId>) -> BlobDownloader1{
+        let chunk_iter = FileTreeChunkIter::new(shard_iter.file_tree.clone());
+        let mut chunk_iters = Vec::new();
+        for _ in 0..NUM_SHARDS {
+            chunk_iters.push(chunk_iter.clone());
+        }
+        BlobDownloader1{shard_iter, chunk_iters, possible_uploader}
+    }
+
+    /// Download all remaining chunks of all shards
+    pub fn next_download_chunk_all(
+        &mut self,
+        account: &str,
+        shards: &mut Shards,
+        my_shards: &Vec<bool>,
+        congested_peers: &HashSet<PeerId>,
+        congested_shards: &Vec<bool>,
+    ) -> (bool, Option<(RequestChunk, RequestBy)>) {
+
+
+        if let Some(ref uploading_peer) = self.possible_uploader{
+            if congested_peers.contains(uploading_peer) {
+                // uploading peer is congested, so can't request anything
+                return (false, None);
+            }
+        }
+        let mut all_requests_sent = true;
+        for (current_shard, chunk_iter) in self.chunk_iters.iter_mut().enumerate() {
+            if congested_shards[current_shard] {
+                all_requests_sent = false;
+                continue;
+            }
+            while let Some((shard_idx, shard_hash, chunk_idx)) = chunk_iter.current() {
+                if shard_idx != current_shard {
+                    chunk_iter.next_shard();
+                    continue;
+                }
+                if !my_shards[shard_idx] && self.possible_uploader.is_some() {
+                    // We are uploading and I don't need to save this shard, so don't request it
+                    chunk_iter.next_shard();
+                    continue;
+                }
+                if !shards.is_chunk_received(shard_hash.clone(), 0) {
+                    // Have not yet received first chunk of this shard.  Keep waiting.
+                    all_requests_sent = false;
+                    break;
+                }
+                let total_chunks = shards.get_num_chunks(&shard_hash) as usize;
+                if chunk_idx >= total_chunks {
+                    // we have requested last chunk for this shard
+                    chunk_iter.next_shard();
+                    continue;
+                }
+                if shards.is_chunk_received(shard_hash.clone(), chunk_idx as u64) {
+                    // We already have this chunk
+                    chunk_iter.next();
+                    continue;
+                }
+                let request_chunk =
+                    RequestChunk::new(String::from(account), String::from("-1"), shard_hash, chunk_idx as u64);
+                chunk_iter.next();
+                if let Some(ref p) = self.possible_uploader {
+                    return (false, Some((request_chunk, RequestBy::Peer(p.clone()))));
+                } else {
+                    return (false, Some((request_chunk, RequestBy::ShardIdx(shard_idx.clone()))));
+                }
+            }
+        }
+        if !all_requests_sent {
+            // Can't make another request because of congestion,
+            // but we are not done downloading yet.
+            return (false, None);
+        }
+        log::debug!("Download done");
+        if let Some(_) = self.possible_uploader{
+            // We are downloading files because peer_num sent a new head.  No checkout needed.
+            return (true, None);
+        } else {
+            // We are downloading files because of a download request.  All shards recieved,
+            // now we wait for checkout.
+        }
+        (false, None)
+    }
 }
 
 
