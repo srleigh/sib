@@ -12,3 +12,4 @@ mod repairer;
 mod shard;
 mod stager;
 mod verification;
+mod blob_downloader;

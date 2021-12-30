@@ -1,5 +1,6 @@
 use super::file_tree::{FileTree, FileTreeChunkIter, FileTreeShardIter};
 use super::shard::Shards;
+use super::blob_downloader::BlobDownloader1;
 use crate::hash_util::Hash;
 use crate::payloads::RequestChunk;
 use crate::tune::NUM_SHARDS;
@@ -297,7 +298,7 @@ impl DownloadManager {
         }
         log::debug!("Download done");
         if let Some(_) = peer_num {
-            // We are download files because peer_num sent a new head.  No checkout needed.
+            // We are downloading files because peer_num sent a new head.  No checkout needed.
             self.state = DownloadState::Done;
         } else {
             // We are downloading files because of a download request.  All shards recieved,
@@ -316,6 +317,7 @@ pub enum DownloadState {
     // File tree shard iterator, possible peer_num to download from
     ShardsChunk0((FileTreeShardIter, Option<PeerId>)),
     // Vec of chunk iters for each shard, possible peer to download from
+    //ShardsChunksAll(BlobDownloader1), // TODO make array instead of vec?
     ShardsChunksAll((Vec<FileTreeChunkIter>, Option<PeerId>)), // TODO make array instead of vec?
     Done,
 }
