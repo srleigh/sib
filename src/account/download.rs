@@ -54,8 +54,8 @@ impl DownloadManager {
     /// See if we have enough shards of every blob to do a checkout
     pub fn enough_shards_for_checkout(&mut self, shards: &mut Shards) -> bool {
         let file_tree = match self.state {
-            DownloadState::AllShards(ref blob_downloader1) => 
-                &blob_downloader1.chunk_iters[0].shard_iter.file_tree,
+            DownloadState::AllShards((_, ref file_tree)) => 
+                file_tree,
             _ => return false,
         };
 
@@ -90,9 +90,8 @@ impl DownloadManager {
                 log::debug!("Downloaded whole file tree");
                 let file_tree_str = shards.read_to_string(&file_tree_state.hash);
                 let file_tree = FileTree::decode(&file_tree_str);
-                let file_tree_shard_iterator = FileTreeShardIter::new(file_tree);
-                let blob_downloader1 = BlobDownloader1::new(file_tree_shard_iterator, Some(file_tree_state.peer_num.clone()));
-                self.state = DownloadState::AllShards(blob_downloader1);
+                let blob_downloader1 = BlobDownloader1::new(&file_tree, Some(file_tree_state.peer_num.clone()));
+                self.state = DownloadState::AllShards((blob_downloader1, file_tree));
             }
         }
     }
@@ -102,15 +101,15 @@ impl DownloadManager {
         self.state = DownloadState::FileTree(file_tree_state);
     }
 
-    pub fn begin_download_shards(&mut self, shard_iter: FileTreeShardIter, peer_id: Option<PeerId>) {
-        self.state = DownloadState::AllShards(BlobDownloader1::new(shard_iter, peer_id));
+    pub fn begin_download_shards(&mut self, file_tree: FileTree, peer_id: Option<PeerId>) {
+        self.state = DownloadState::AllShards((BlobDownloader1::new(&file_tree, peer_id), file_tree));
     }
 
     /// If a shard has all chunks but final hash does not match then delete whole shard
     pub fn reset_shards_failing_verification(&mut self, shards: &mut Shards) {
         let file_tree = match self.state {
-            DownloadState::AllShards(ref blob_downloader1) =>
-                &blob_downloader1.chunk_iters[0].shard_iter.file_tree,
+            DownloadState::AllShards((_, ref file_tree)) =>
+                file_tree,
             _ => {
                 return;
             }
@@ -151,7 +150,7 @@ impl DownloadManager {
     ) -> Option<(RequestChunk, RequestBy)> {
         match &mut self.state {
             DownloadState::FileTree(_) => self.next_download_file_tree(account, shards),
-            DownloadState::AllShards(blob_downloader1) => {
+            DownloadState::AllShards((blob_downloader1, _)) => {
                 let (done, possible_request) = blob_downloader1.next_download_chunk_all(
                     account,
                     shards,
@@ -202,7 +201,7 @@ pub enum DownloadState {
     None,
     FileTree(FileTreeRequestState),
     // Vec of chunk iters for each shard, possible peer to download from
-    AllShards(BlobDownloader1), // TODO make array instead of vec?
+    AllShards((BlobDownloader1, FileTree)), // TODO make array instead of vec?
     Done,
 }
 

@@ -375,7 +375,7 @@ impl LocalFS {
         partial_folder_file.download = String::from(partial_folder);
         partial_folder_file.save(&self.sync_path());
         let tree_iter = self.make_file_tree_iter(&self.current_file_tree_hash().unwrap(), partial_folder);
-        self.download.begin_download_shards(tree_iter, None);
+        self.download.begin_download_shards(tree_iter.file_tree, None);
     }
 
     /// Return list of all missing shards from given head

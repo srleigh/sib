@@ -2,30 +2,49 @@ use crate::util::{ShardHash, PeerId};
 use crate::payloads::RequestChunk;
 use super::shard::Shards;
 use std::collections::HashSet;
-use super::file_tree::{FileTreeChunkIter, FileTreeShardIter};
+use super::file_tree::FileTree;
 use crate::tune::NUM_SHARDS;
 use super::download::RequestBy;
 
+
+struct ShardRequestState{
+    hash: ShardHash,
+    chunk_to_request: u64,  // next chunk to request
+}
+
+struct BlobRequestState{
+    shard_requests: Vec<ShardRequestState>,
+}
+
+impl BlobRequestState{
+    pub fn new(shard_hashes: Vec<ShardHash>) -> BlobRequestState{
+        let mut shard_requests = Vec::new();
+        for hash in shard_hashes{
+            shard_requests.push(ShardRequestState{hash, chunk_to_request: 0});
+        }
+        BlobRequestState{shard_requests}
+    }
+}
+
 pub struct BlobDownloader1{
-    pub shard_iter: FileTreeShardIter,
-    pub chunk_iters: Vec<FileTreeChunkIter>,
     pub possible_uploader: Option<PeerId>,  // possible peer_num to download from
+    blob_requests: Vec<BlobRequestState>,
 }
 
 impl BlobDownloader1{
-
-    pub fn new(shard_iter: FileTreeShardIter, possible_uploader: Option<PeerId>) -> BlobDownloader1{
-        let chunk_iter = FileTreeChunkIter::new(shard_iter.file_tree.clone());
-        let mut chunk_iters = Vec::new();
-        for _ in 0..NUM_SHARDS {
-            chunk_iters.push(chunk_iter.clone());
+    pub fn new(file_tree: &FileTree, possible_uploader: Option<PeerId>) -> BlobDownloader1{
+        let mut blob_downloader = BlobDownloader1{possible_uploader, blob_requests: Vec::new()};
+        for blob in &file_tree.blobs{
+            let blob_request = BlobRequestState::new(blob.shards.clone());
+            blob_downloader.blob_requests.push(blob_request);
         }
-        BlobDownloader1{shard_iter, chunk_iters, possible_uploader}
+        blob_downloader
     }
+
 
     /// Download all remaining chunks of all shards
     ///
-    /// First requests first chunk of each shard, then downloads all remaining chunks
+    /// Returns (True, None) when all chunks have been requested
     pub fn next_download_chunk_all(
         &mut self,
         account: &str,
@@ -34,28 +53,7 @@ impl BlobDownloader1{
         congested_peers: &HashSet<PeerId>,
         congested_shards: &Vec<bool>,
     ) -> (bool, Option<(RequestChunk, RequestBy)>) {
-
-        // Download the first chunk of every shard
-        while let Some((shard_idx, shard_hash)) = self.shard_iter.next() {
-            if !my_shards[shard_idx] && self.possible_uploader.is_some() {
-                continue;
-            }
-            if my_shards[shard_idx] && !self.possible_uploader.is_some() {
-                continue;
-            }
-            if shards.all_chunks_received(&shard_hash) {
-                continue;
-            }
-            let request_chunk = RequestChunk::new(String::from(account), String::from("-1"), shard_hash, 0);
-            let request_by = match &self.possible_uploader{
-                Some(p) => RequestBy::Peer(p.clone()),
-                None => RequestBy::ShardIdx(shard_idx.clone()),
-            };
-            return (false,Some((request_chunk, request_by)));
-        }
-        log::debug!("Finished requesting first chunk of all shards");
-
-        ///////////////////////
+        
 
         if let Some(ref uploading_peer) = self.possible_uploader{
             if congested_peers.contains(uploading_peer) {
@@ -63,46 +61,66 @@ impl BlobDownloader1{
                 return (false, None);
             }
         }
+
+
         let mut all_requests_sent = true;
-        for (current_shard, chunk_iter) in self.chunk_iters.iter_mut().enumerate() {
-            if congested_shards[current_shard] {
-                all_requests_sent = false;
-                continue;
-            }
-            while let Some((shard_idx, shard_hash, chunk_idx)) = chunk_iter.current() {
-                if shard_idx != current_shard {
-                    chunk_iter.next_shard();
-                    continue;
-                }
+        for blob in &mut self.blob_requests{
+            for shard_idx in 0..NUM_SHARDS{
                 if !my_shards[shard_idx] && self.possible_uploader.is_some() {
-                    // We are uploading and I don't need to save this shard, so don't request it
-                    chunk_iter.next_shard();
                     continue;
                 }
-                if !shards.is_chunk_received(shard_hash.clone(), 0) {
-                    // Have not yet received first chunk of this shard.  Keep waiting.
+                if congested_shards[shard_idx]{
                     all_requests_sent = false;
+                    continue;
+                }
+                let shard_request = &mut blob.shard_requests[shard_idx];
+                if shards.all_chunks_received(&shard_request.hash) {
+                    continue;
+                }
+
+                if !shards.is_chunk_received(&shard_request.hash, 0){
+                    if shard_request.chunk_to_request == 0{
+                        let request_chunk = RequestChunk::new(String::from(account), String::from("-1"), shard_request.hash.clone(), shard_request.chunk_to_request);
+                        let request_by = match &self.possible_uploader{
+                            Some(p) => RequestBy::Peer(p.clone()),
+                            None => RequestBy::ShardIdx(shard_idx.clone()),
+                        };
+                        shard_request.chunk_to_request += 1;
+                        return (false,Some((request_chunk, request_by)));
+                    }
+                    // Wait for first chunk before requesting remainder so we know how many total
+                    // chunks.
+                    all_requests_sent = false;
+                    continue;
+                }
+
+
+                let total_chunks = shards.get_num_chunks(&shard_request.hash);
+                loop{
+                    if shard_request.chunk_to_request >= total_chunks {
+                        // we have requested last chunk for this shard
+                        break;
+                    }
+                    if shards.is_chunk_received(&shard_request.hash, shard_request.chunk_to_request) {
+                        // We already have this chunk
+                        shard_request.chunk_to_request += 1;
+                        continue;
+                    }
                     break;
                 }
-                let total_chunks = shards.get_num_chunks(&shard_hash) as usize;
-                if chunk_idx >= total_chunks {
+                if shard_request.chunk_to_request >= total_chunks {
                     // we have requested last chunk for this shard
-                    chunk_iter.next_shard();
                     continue;
                 }
-                if shards.is_chunk_received(shard_hash.clone(), chunk_idx as u64) {
-                    // We already have this chunk
-                    chunk_iter.next();
-                    continue;
-                }
-                let request_chunk =
-                    RequestChunk::new(String::from(account), String::from("-1"), shard_hash, chunk_idx as u64);
-                chunk_iter.next();
-                if let Some(ref p) = self.possible_uploader {
-                    return (false, Some((request_chunk, RequestBy::Peer(p.clone()))));
-                } else {
-                    return (false, Some((request_chunk, RequestBy::ShardIdx(shard_idx.clone()))));
-                }
+
+
+                let request_chunk = RequestChunk::new(String::from(account), String::from("-1"), shard_request.hash.clone(), shard_request.chunk_to_request);
+                let request_by = match &self.possible_uploader{
+                    Some(p) => RequestBy::Peer(p.clone()),
+                    None => RequestBy::ShardIdx(shard_idx.clone()),
+                };
+                shard_request.chunk_to_request += 1;
+                return (false,Some((request_chunk, request_by)));
             }
         }
         if !all_requests_sent {
@@ -131,7 +149,7 @@ impl BlobDownloader1{
 
 
 
-
+/*
 
 struct Requestees{
     pub peer: PeerId,
@@ -202,3 +220,4 @@ impl ShardRequestState{
         None
     }
 }
+*/

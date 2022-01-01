@@ -699,9 +699,9 @@ impl Shards {
     }
 
     /// Was this chunk received over the network yet?
-    pub fn is_chunk_received(&mut self, hash: ShardHash, chunk_idx: u64) -> bool {
+    pub fn is_chunk_received(&mut self, hash: &ShardHash, chunk_idx: u64) -> bool {
         self.flush_all_if_too_many_files();
-        match self.shards.write().unwrap().get_mut(&hash.clone()) {
+        match self.shards.write().unwrap().get_mut(hash) {
             Some(s) => s.is_chunk_received(chunk_idx),
             None => false,
         }
