@@ -1,16 +1,11 @@
-use super::file_tree::{FileTree, FileTreeShardIter};
+use super::file_tree::FileTree;
 use super::shard::Shards;
-use super::blob_downloader::BlobDownloader1;
+use super::account_config::AccountConfig;
+use super::blob_downloader::BlobDownloader;
 use crate::hash_util::Hash;
 use crate::payloads::RequestChunk;
 use crate::util::{PeerId, ShardHash};
 use std::collections::HashSet;
-
-/// Request a chunk by either a specific peer, or by whichever peer should be storing that shard
-pub enum RequestBy {
-    Peer(String),
-    ShardIdx(usize),
-}
 
 /// Keep track of state of download
 ///
@@ -90,7 +85,7 @@ impl DownloadManager {
                 log::debug!("Downloaded whole file tree");
                 let file_tree_str = shards.read_to_string(&file_tree_state.hash);
                 let file_tree = FileTree::decode(&file_tree_str);
-                let blob_downloader1 = BlobDownloader1::new(&file_tree, Some(file_tree_state.peer_num.clone()));
+                let blob_downloader1 = BlobDownloader::new(&file_tree, Some(file_tree_state.peer_num.clone()));
                 self.state = DownloadState::AllShards((blob_downloader1, file_tree));
             }
         }
@@ -102,7 +97,7 @@ impl DownloadManager {
     }
 
     pub fn begin_download_shards(&mut self, file_tree: FileTree, peer_id: Option<PeerId>) {
-        self.state = DownloadState::AllShards((BlobDownloader1::new(&file_tree, peer_id), file_tree));
+        self.state = DownloadState::AllShards((BlobDownloader::new(&file_tree, peer_id), file_tree));
     }
 
     /// If a shard has all chunks but final hash does not match then delete whole shard
@@ -147,7 +142,8 @@ impl DownloadManager {
         congested_peers: &HashSet<PeerId>,
         congested_shards: &Vec<bool>,
         account: &str,
-    ) -> Option<(RequestChunk, RequestBy)> {
+        account_config: &AccountConfig,
+    ) -> Option<(RequestChunk, PeerId)> {
         match &mut self.state {
             DownloadState::FileTree(_) => self.next_download_file_tree(account, shards),
             DownloadState::AllShards((blob_downloader1, _)) => {
@@ -156,7 +152,8 @@ impl DownloadManager {
                     shards,
                     my_shards,
                     congested_peers,
-                    congested_shards);
+                    congested_shards,
+                    account_config);
                 if done {
                     self.state = DownloadState::Done;
                 }
@@ -167,7 +164,7 @@ impl DownloadManager {
     }
 
     /// Download all chunks of file tree
-    fn next_download_file_tree(&mut self, account: &str, shards: &mut Shards) -> Option<(RequestChunk, RequestBy)> {
+    fn next_download_file_tree(&mut self, account: &str, shards: &mut Shards) -> Option<(RequestChunk, PeerId)> {
         let file_tree_state = match &mut self.state {
             DownloadState::FileTree(x) => x,
             _ => {
@@ -182,14 +179,13 @@ impl DownloadManager {
             return None; // wait for last file tree chunk
         }
         file_tree_state.chunk_idx += 1;
-        let request_by = RequestBy::Peer(file_tree_state.peer_num.clone());
         let request_chunk = RequestChunk::new(
             String::from(account),
             String::from("-1"),
             file_tree_state.hash.clone(),
             chunk_idx_out,
         );
-        return Some((request_chunk, request_by));
+        return Some((request_chunk, file_tree_state.peer_num.clone()));
     }
 
 }
@@ -201,7 +197,7 @@ pub enum DownloadState {
     None,
     FileTree(FileTreeRequestState),
     // Vec of chunk iters for each shard, possible peer to download from
-    AllShards((BlobDownloader1, FileTree)), // TODO make array instead of vec?
+    AllShards((BlobDownloader, FileTree)), // TODO make array instead of vec?
     Done,
 }
 

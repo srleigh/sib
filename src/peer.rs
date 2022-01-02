@@ -400,7 +400,6 @@ impl Peer {
     ///
     /// Keep sending requests until there are none left to send, or connections get congested.
     fn cycle_request_chunks(&mut self, packet_buffer: &mut [u8]) {
-        use crate::account::download::RequestBy;
         if !self.accounts.might_request_download() {
             return;
         }
@@ -410,23 +409,14 @@ impl Peer {
                 self.accounts.update_shard_caches(&self.peer_id(), &congested_peers);
             }
             let next = self.accounts.get_next_download(&congested_peers);
-            let (request_chunk, request_by, account) = match next {
+            let (request_chunk, providing_peer) = match next {
                 Some(x) => x,
                 None => {
                     return;
                 }
             };
-            let addr = match request_by {
-                RequestBy::Peer(p) => {
-                    self.congestion.increment(p.clone());
-                    self.peer_ids.get_address(&p)
-                }
-                RequestBy::ShardIdx(shard_idx) => {
-                    let peer_id = self.accounts.get_peer_id(&account, shard_idx);
-                    self.congestion.increment(peer_id.clone());
-                    self.peer_ids.get_address(&peer_id)
-                }
-            };
+            let addr = self.peer_ids.get_address(&providing_peer);
+            self.congestion.increment(providing_peer);
             if let Some(addr) = addr {
                 let mut request = request_chunk.clone();
                 request.requester_peer_id = self.peer_id();

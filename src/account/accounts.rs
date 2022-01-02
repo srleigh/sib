@@ -1,5 +1,4 @@
 use super::account_config::{AccountConfig, PeerShardAssignment};
-use super::download::RequestBy;
 use super::local_fs::LocalFS;
 use super::verification::Verification;
 use crate::crypto::Crypto;
@@ -154,11 +153,11 @@ impl Accounts {
     pub fn get_next_download(
         &mut self,
         congested_peers: &HashSet<PeerId>,
-    ) -> Option<(RequestChunk, RequestBy, AccountId)> {
+    ) -> Option<(RequestChunk, PeerId)> {
         for (account_id, account) in self.accounts.iter_mut() {
             let next_download = account.get_next_download(congested_peers, &account_id);
-            if let Some((chunk, request_by)) = next_download {
-                return Some((chunk, request_by, account_id.clone()));
+            if let Some((chunk, poviding_peer)) = next_download {
+                return Some((chunk, poviding_peer));
             }
         }
         None
@@ -531,12 +530,13 @@ impl Account {
         &mut self,
         congested_peers: &HashSet<PeerId>,
         account: &str,
-    ) -> Option<(RequestChunk, RequestBy)> {
+    ) -> Option<(RequestChunk, PeerId)> {
         self.local_fs.get_next_download(
             &self.my_shards_cache,
             congested_peers,
             &self.congested_shards_cache,
             account,
+            &self.config,
         )
     }
 

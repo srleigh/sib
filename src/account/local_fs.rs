@@ -1,5 +1,6 @@
 use super::repairer::Repairer;
-use super::download::{DownloadManager, RequestBy};
+use super::account_config::AccountConfig;
+use super::download::DownloadManager;
 use super::file_tree::{FileTree, FileTreeShardIter};
 use super::local_file_hashes::LocalFileHashes;
 use super::partial_folder::PartialFolder;
@@ -353,7 +354,7 @@ impl LocalFS {
 
     /// Get next chunk to request for download
     ///
-    /// congested_shards:  Dont request shards from any in this list.  This is useful for peer
+    /// congested_shards:  Don't request shards from any in this list.  This is useful for peer
     /// connections that are currently congested.
     pub fn get_next_download(
         &mut self,
@@ -361,9 +362,10 @@ impl LocalFS {
         congested_peers: &HashSet<PeerId>,
         congested_shards: &Vec<bool>,
         account: &str,
-    ) -> Option<(RequestChunk, RequestBy)> {
+        account_config: &AccountConfig,
+    ) -> Option<(RequestChunk, PeerId)> {
         self.download
-            .get_next_download(&mut self.shards, my_shards, congested_peers, congested_shards, account)
+            .get_next_download(&mut self.shards, my_shards, congested_peers, congested_shards, account, account_config)
     }
 
     pub fn might_request_download(&self) -> bool {

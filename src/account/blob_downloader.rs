@@ -1,10 +1,10 @@
 use crate::util::{ShardHash, PeerId};
 use crate::payloads::RequestChunk;
 use super::shard::Shards;
+use super::account_config::AccountConfig;
 use std::collections::HashSet;
 use super::file_tree::FileTree;
 use crate::tune::NUM_SHARDS;
-use super::download::RequestBy;
 
 
 struct ShardRequestState{
@@ -26,19 +26,32 @@ impl BlobRequestState{
     }
 }
 
-pub struct BlobDownloader1{
-    pub possible_uploader: Option<PeerId>,  // possible peer_num to download from
+pub struct BlobDownloader{
+    possible_uploader: Option<PeerId>,  // possible peer_num to download from
     blob_requests: Vec<BlobRequestState>,
 }
 
-impl BlobDownloader1{
-    pub fn new(file_tree: &FileTree, possible_uploader: Option<PeerId>) -> BlobDownloader1{
-        let mut blob_downloader = BlobDownloader1{possible_uploader, blob_requests: Vec::new()};
+impl BlobDownloader{
+    pub fn new(file_tree: &FileTree, possible_uploader: Option<PeerId>) -> BlobDownloader{
+        let mut blob_downloader = BlobDownloader{possible_uploader, blob_requests: Vec::new()};
         for blob in &file_tree.blobs{
             let blob_request = BlobRequestState::new(blob.shards.clone());
             blob_downloader.blob_requests.push(blob_request);
         }
         blob_downloader
+    }
+
+    fn get_non_congested_peer(account_config: &AccountConfig, congested_peers: &HashSet<PeerId>, shard_idx: usize) -> Option<PeerId>{
+        for peer in &account_config.storage{
+            if !peer.shards[shard_idx]{
+                continue;
+            }
+            if congested_peers.contains(&peer.peer_id){
+                continue;
+            }
+            return Some(peer.peer_id.clone());
+        }
+        None
     }
 
 
@@ -52,7 +65,8 @@ impl BlobDownloader1{
         my_shards: &Vec<bool>,
         congested_peers: &HashSet<PeerId>,
         congested_shards: &Vec<bool>,
-    ) -> (bool, Option<(RequestChunk, RequestBy)>) {
+        account_config: &AccountConfig,
+    ) -> (bool, Option<(RequestChunk, PeerId)>) {
         
 
         if let Some(ref uploading_peer) = self.possible_uploader{
@@ -81,12 +95,19 @@ impl BlobDownloader1{
                 if !shards.is_chunk_received(&shard_request.hash, 0){
                     if shard_request.chunk_to_request == 0{
                         let request_chunk = RequestChunk::new(String::from(account), String::from("-1"), shard_request.hash.clone(), shard_request.chunk_to_request);
-                        let request_by = match &self.possible_uploader{
-                            Some(p) => RequestBy::Peer(p.clone()),
-                            None => RequestBy::ShardIdx(shard_idx.clone()),
+                        let providing_peer = match &self.possible_uploader{
+                            Some(p) => p.clone(),
+                            None => {
+                                match BlobDownloader::get_non_congested_peer(account_config, congested_peers, shard_idx){
+                                    Some(p) => p,
+                                    None => {
+                                        return (false, None);
+                                    }
+                                }
+                            },
                         };
                         shard_request.chunk_to_request += 1;
-                        return (false,Some((request_chunk, request_by)));
+                        return (false,Some((request_chunk, providing_peer)));
                     }
                     // Wait for first chunk before requesting remainder so we know how many total
                     // chunks.
@@ -115,12 +136,19 @@ impl BlobDownloader1{
 
 
                 let request_chunk = RequestChunk::new(String::from(account), String::from("-1"), shard_request.hash.clone(), shard_request.chunk_to_request);
-                let request_by = match &self.possible_uploader{
-                    Some(p) => RequestBy::Peer(p.clone()),
-                    None => RequestBy::ShardIdx(shard_idx.clone()),
+                let providing_peer = match &self.possible_uploader{
+                    Some(p) => p.clone(),
+                    None => {
+                        match BlobDownloader::get_non_congested_peer(account_config, congested_peers, shard_idx){
+                            Some(p) => p,
+                            None => {
+                                return (false, None);
+                            }
+                        }
+                    },
                 };
                 shard_request.chunk_to_request += 1;
-                return (false,Some((request_chunk, request_by)));
+                return (false,Some((request_chunk, providing_peer)));
             }
         }
         if !all_requests_sent {

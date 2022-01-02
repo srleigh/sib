@@ -82,7 +82,7 @@ impl AccountConfig {
         let _ = crate::util::write_to_json(&self, &config_path);
     }
 
-    /// Creates emtpy config if config files doesn't exist
+    /// Creates empty config if config files doesn't exist
     pub fn load(account_path: &Path) -> AccountConfig {
         use log::{error, info};
         let path = Path::new(account_path).join("config.json");
@@ -102,5 +102,16 @@ impl AccountConfig {
     /// Get all peers in this config
     pub fn peers(&self) -> Vec<PeerId> {
         self.storage.iter().map(|val| val.peer_id.clone()).collect()
+    }
+
+    /// Get all peers that should store this shard
+    pub fn get_providing_peers(&self, shard_idx: usize) -> Vec<PeerId>{
+        let mut peers = Vec::new();
+        for peer_shard_assignment in &self.storage{
+            if peer_shard_assignment.shards[shard_idx]{
+                peers.push(peer_shard_assignment.peer_id.clone());
+            }
+        }
+        peers
     }
 }
