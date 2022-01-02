@@ -405,11 +405,11 @@ impl Peer {
         }
         for i in 0..500 {
             let congested_peers = self.congestion.get_congested_peers();
-            if i % 50 == 0 {
+            if i % 64 == 0 {
                 self.accounts.update_shard_caches(&self.peer_id(), &congested_peers);
             }
             let next = self.accounts.get_next_download(&congested_peers);
-            let (request_chunk, providing_peer) = match next {
+            let (account, providing_peer, hash, chunk_idx) = match next {
                 Some(x) => x,
                 None => {
                     return;
@@ -418,8 +418,7 @@ impl Peer {
             let addr = self.peer_ids.get_address(&providing_peer);
             self.congestion.increment(providing_peer);
             if let Some(addr) = addr {
-                let mut request = request_chunk.clone();
-                request.requester_peer_id = self.peer_id();
+                let request = RequestChunk::new(account, self.peer_id(), hash, chunk_idx);
                 self.send(Payload::RequestChunk(request), addr, packet_buffer);
             } else {
                 error!(

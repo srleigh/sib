@@ -2,7 +2,7 @@ use super::account_config::{AccountConfig, PeerShardAssignment};
 use super::local_fs::LocalFS;
 use super::verification::Verification;
 use crate::crypto::Crypto;
-use crate::payloads::{AccountUpdate, Download, Head, RequestChunk, SaveChunk, Signed, VerifyOverallStatusTransfering};
+use crate::payloads::{AccountUpdate, Download, Head, SaveChunk, Signed, VerifyOverallStatusTransfering};
 use crate::tune::NUM_SHARDS;
 use crate::util::{string_to_vec_bool, vec_bool_or, AccountId, PeerId, ShardHash};
 use log::{error, info, warn};
@@ -153,11 +153,11 @@ impl Accounts {
     pub fn get_next_download(
         &mut self,
         congested_peers: &HashSet<PeerId>,
-    ) -> Option<(RequestChunk, PeerId)> {
+    ) -> Option<(AccountId, PeerId, ShardHash, u64)> {
         for (account_id, account) in self.accounts.iter_mut() {
-            let next_download = account.get_next_download(congested_peers, &account_id);
-            if let Some((chunk, poviding_peer)) = next_download {
-                return Some((chunk, poviding_peer));
+            let next_download = account.get_next_download(congested_peers);
+            if let Some((peer, hash, chunk)) = next_download {
+                return Some((account_id.to_string(), peer, hash, chunk));
             }
         }
         None
@@ -526,16 +526,11 @@ impl Account {
         self.config.storage.push(ps);
     }
 
-    pub fn get_next_download(
-        &mut self,
-        congested_peers: &HashSet<PeerId>,
-        account: &str,
-    ) -> Option<(RequestChunk, PeerId)> {
+    pub fn get_next_download( &mut self, congested_peers: &HashSet<PeerId>) -> Option<(PeerId, ShardHash, u64)> {
         self.local_fs.get_next_download(
             &self.my_shards_cache,
             congested_peers,
             &self.congested_shards_cache,
-            account,
             &self.config,
         )
     }

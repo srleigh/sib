@@ -8,7 +8,7 @@ use super::shard::Shards;
 use super::stager::Stager;
 use crate::crypto::Crypto;
 use crate::hash_util::Hash;
-use crate::payloads::{Download, Head, RequestChunk, SaveChunk};
+use crate::payloads::{Download, Head, SaveChunk};
 use crate::tune::NUM_SHARDS;
 use crate::util::{MapHashPaths, PeerId, ShardHash};
 use log::{error, info, warn};
@@ -361,11 +361,10 @@ impl LocalFS {
         my_shards: &Vec<bool>,
         congested_peers: &HashSet<PeerId>,
         congested_shards: &Vec<bool>,
-        account: &str,
         account_config: &AccountConfig,
-    ) -> Option<(RequestChunk, PeerId)> {
+    ) -> Option<(PeerId, ShardHash, u64)> {
         self.download
-            .get_next_download(&mut self.shards, my_shards, congested_peers, congested_shards, account, account_config)
+            .get_next_download(&mut self.shards, my_shards, congested_peers, congested_shards, account_config)
     }
 
     pub fn might_request_download(&self) -> bool {

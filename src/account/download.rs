@@ -3,7 +3,6 @@ use super::shard::Shards;
 use super::account_config::AccountConfig;
 use super::blob_downloader::BlobDownloader;
 use crate::hash_util::Hash;
-use crate::payloads::RequestChunk;
 use crate::util::{PeerId, ShardHash};
 use std::collections::HashSet;
 
@@ -141,14 +140,12 @@ impl DownloadManager {
         my_shards: &Vec<bool>,
         congested_peers: &HashSet<PeerId>,
         congested_shards: &Vec<bool>,
-        account: &str,
         account_config: &AccountConfig,
-    ) -> Option<(RequestChunk, PeerId)> {
+    ) -> Option<(PeerId, ShardHash, u64)> {
         match &mut self.state {
-            DownloadState::FileTree(_) => self.next_download_file_tree(account, shards),
+            DownloadState::FileTree(_) => self.next_download_file_tree(shards),
             DownloadState::AllShards((blob_downloader1, _)) => {
                 let (done, possible_request) = blob_downloader1.next_download_chunk_all(
-                    account,
                     shards,
                     my_shards,
                     congested_peers,
@@ -164,7 +161,7 @@ impl DownloadManager {
     }
 
     /// Download all chunks of file tree
-    fn next_download_file_tree(&mut self, account: &str, shards: &mut Shards) -> Option<(RequestChunk, PeerId)> {
+    fn next_download_file_tree(&mut self, shards: &mut Shards) -> Option<(PeerId, ShardHash, u64)> {
         let file_tree_state = match &mut self.state {
             DownloadState::FileTree(x) => x,
             _ => {
@@ -179,13 +176,8 @@ impl DownloadManager {
             return None; // wait for last file tree chunk
         }
         file_tree_state.chunk_idx += 1;
-        let request_chunk = RequestChunk::new(
-            String::from(account),
-            String::from("-1"),
-            file_tree_state.hash.clone(),
-            chunk_idx_out,
-        );
-        return Some((request_chunk, file_tree_state.peer_num.clone()));
+        return Some((file_tree_state.peer_num.clone(), file_tree_state.hash.clone(), chunk_idx_out));
+
     }
 
 }

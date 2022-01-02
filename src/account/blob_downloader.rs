@@ -1,5 +1,4 @@
 use crate::util::{ShardHash, PeerId};
-use crate::payloads::RequestChunk;
 use super::shard::Shards;
 use super::account_config::AccountConfig;
 use std::collections::HashSet;
@@ -60,13 +59,12 @@ impl BlobDownloader{
     /// Returns (True, None) when all chunks have been requested
     pub fn next_download_chunk_all(
         &mut self,
-        account: &str,
         shards: &mut Shards,
         my_shards: &Vec<bool>,
         congested_peers: &HashSet<PeerId>,
         congested_shards: &Vec<bool>,
         account_config: &AccountConfig,
-    ) -> (bool, Option<(RequestChunk, PeerId)>) {
+    ) -> (bool, Option<(PeerId, ShardHash, u64)>) {
         
 
         if let Some(ref uploading_peer) = self.possible_uploader{
@@ -94,7 +92,7 @@ impl BlobDownloader{
 
                 if !shards.is_chunk_received(&shard_request.hash, 0){
                     if shard_request.chunk_to_request == 0{
-                        let request_chunk = RequestChunk::new(String::from(account), String::from("-1"), shard_request.hash.clone(), shard_request.chunk_to_request);
+                        //let request_chunk = RequestChunk::new(String::from(account), String::from("-1"), shard_request.hash.clone(), shard_request.chunk_to_request);
                         let providing_peer = match &self.possible_uploader{
                             Some(p) => p.clone(),
                             None => {
@@ -106,8 +104,10 @@ impl BlobDownloader{
                                 }
                             },
                         };
+                        let chunk_idx = shard_request.chunk_to_request;
+                        let shard_hash = shard_request.hash.clone();
                         shard_request.chunk_to_request += 1;
-                        return (false,Some((request_chunk, providing_peer)));
+                        return (false,Some((providing_peer, shard_hash, chunk_idx)));
                     }
                     // Wait for first chunk before requesting remainder so we know how many total
                     // chunks.
@@ -135,7 +135,7 @@ impl BlobDownloader{
                 }
 
 
-                let request_chunk = RequestChunk::new(String::from(account), String::from("-1"), shard_request.hash.clone(), shard_request.chunk_to_request);
+                //let request_chunk = RequestChunk::new(String::from(account), String::from("-1"), shard_request.hash.clone(), shard_request.chunk_to_request);
                 let providing_peer = match &self.possible_uploader{
                     Some(p) => p.clone(),
                     None => {
@@ -147,8 +147,10 @@ impl BlobDownloader{
                         }
                     },
                 };
+                let chunk_idx = shard_request.chunk_to_request;
+                let shard_hash = shard_request.hash.clone();
                 shard_request.chunk_to_request += 1;
-                return (false,Some((request_chunk, providing_peer)));
+                return (false,Some((providing_peer, shard_hash, chunk_idx)));
             }
         }
         if !all_requests_sent {
