@@ -360,11 +360,11 @@ impl LocalFS {
         &mut self,
         my_shards: &Vec<bool>,
         congested_peers: &HashSet<PeerId>,
-        congested_shards: &Vec<bool>,
+        non_congested_shards: &Vec<bool>,
         account_config: &AccountConfig,
     ) -> Option<(PeerId, ShardHash, u64)> {
         self.download
-            .get_next_download(&mut self.shards, my_shards, congested_peers, congested_shards, account_config)
+            .get_next_download(&mut self.shards, my_shards, congested_peers, non_congested_shards, account_config)
     }
 
     pub fn might_request_download(&self) -> bool {

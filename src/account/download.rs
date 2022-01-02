@@ -139,17 +139,17 @@ impl DownloadManager {
         shards: &mut Shards,
         my_shards: &Vec<bool>,
         congested_peers: &HashSet<PeerId>,
-        congested_shards: &Vec<bool>,
+        non_congested_shards: &Vec<bool>,
         account_config: &AccountConfig,
     ) -> Option<(PeerId, ShardHash, u64)> {
         match &mut self.state {
             DownloadState::FileTree(_) => self.next_download_file_tree(shards),
-            DownloadState::AllShards((blob_downloader1, _)) => {
-                let (done, possible_request) = blob_downloader1.next_download_chunk_all(
+            DownloadState::AllShards((blob_downloader, _)) => {
+                let (done, possible_request) = blob_downloader.next_download_chunk_all(
                     shards,
                     my_shards,
                     congested_peers,
-                    congested_shards,
+                    non_congested_shards,
                     account_config);
                 if done {
                     self.state = DownloadState::Done;
@@ -188,6 +188,7 @@ impl DownloadManager {
 pub enum DownloadState {
     None,
     FileTree(FileTreeRequestState),
+    //FileTree(BlobDownloader),
     // Vec of chunk iters for each shard, possible peer to download from
     AllShards((BlobDownloader, FileTree)), // TODO make array instead of vec?
     Done,

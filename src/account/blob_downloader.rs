@@ -62,7 +62,7 @@ impl BlobDownloader{
         shards: &mut Shards,
         my_shards: &Vec<bool>,
         congested_peers: &HashSet<PeerId>,
-        congested_shards: &Vec<bool>,
+        non_congested_shards: &Vec<bool>,
         account_config: &AccountConfig,
     ) -> (bool, Option<(PeerId, ShardHash, u64)>) {
         
@@ -81,7 +81,7 @@ impl BlobDownloader{
                 if !my_shards[shard_idx] && self.possible_uploader.is_some() {
                     continue;
                 }
-                if congested_shards[shard_idx]{
+                if !non_congested_shards[shard_idx]{
                     all_requests_sent = false;
                     continue;
                 }
@@ -99,7 +99,8 @@ impl BlobDownloader{
                                 match BlobDownloader::get_non_congested_peer(account_config, congested_peers, shard_idx){
                                     Some(p) => p,
                                     None => {
-                                        return (false, None);
+                                        all_requests_sent = false;
+                                        continue;
                                     }
                                 }
                             },
@@ -135,14 +136,14 @@ impl BlobDownloader{
                 }
 
 
-                //let request_chunk = RequestChunk::new(String::from(account), String::from("-1"), shard_request.hash.clone(), shard_request.chunk_to_request);
                 let providing_peer = match &self.possible_uploader{
                     Some(p) => p.clone(),
                     None => {
                         match BlobDownloader::get_non_congested_peer(account_config, congested_peers, shard_idx){
                             Some(p) => p,
                             None => {
-                                return (false, None);
+                                all_requests_sent = false;
+                                continue;
                             }
                         }
                     },

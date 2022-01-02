@@ -28,7 +28,7 @@ struct Account {
     /// Shards of the account that the local peer should store
     pub my_shards_cache: Vec<bool>, // Cached because expensive to compute
     /// Shards that can't transfer right now because of congestion
-    pub congested_shards_cache: Vec<bool>, // Cached because expensive to compute
+    pub non_congested_shards_cache: Vec<bool>, // Cached because expensive to compute
 }
 
 impl Accounts {
@@ -489,7 +489,7 @@ impl Account {
             account_path: PathBuf::from(account_path),
             verification: Verification::new(),
             my_shards_cache: Vec::new(),
-            congested_shards_cache: Vec::new(),
+            non_congested_shards_cache: Vec::new(),
         }
     }
 
@@ -515,7 +515,7 @@ impl Account {
 
     pub fn update_shard_caches(&mut self, peer_id: &PeerId, congested_peers: &HashSet<PeerId>) {
         self.my_shards_cache = self.get_shards(peer_id);
-        self.congested_shards_cache = self.get_shard_union(congested_peers);
+        self.non_congested_shards_cache = self.get_shard_union(congested_peers);
     }
 
     pub fn add_peer(&mut self, peer_id: PeerId, shards: &str) {
@@ -530,7 +530,7 @@ impl Account {
         self.local_fs.get_next_download(
             &self.my_shards_cache,
             congested_peers,
-            &self.congested_shards_cache,
+            &self.non_congested_shards_cache,
             &self.config,
         )
     }
@@ -643,10 +643,13 @@ impl Account {
         None
     }
 
+    /// Get all shards with at least one peer not in given list.
+    ///
+    /// Useful for calculating which shards are not congested.
     pub fn get_shard_union(&self, peers: &HashSet<PeerId>) -> Vec<bool> {
         let mut shard_union = vec![false; NUM_SHARDS];
         for entry in &self.config.storage {
-            if peers.contains(&entry.peer_id) {
+            if !peers.contains(&entry.peer_id) {
                 vec_bool_or(&mut shard_union, &entry.shards);
             }
         }
