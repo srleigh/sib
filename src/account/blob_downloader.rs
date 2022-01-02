@@ -23,6 +23,14 @@ impl BlobRequestState{
         }
         BlobRequestState{shard_requests}
     }
+
+    pub fn new_one_shard(shard_hash: &ShardHash) -> BlobRequestState{
+        let mut shard_requests = Vec::new();
+        for shard_idx in 0..NUM_SHARDS{
+            shard_requests.push(ShardRequestState{hash: shard_hash.clone(), chunk_to_request: 0});
+        }
+        BlobRequestState{shard_requests}
+    }
 }
 
 pub struct BlobDownloader{
@@ -31,6 +39,15 @@ pub struct BlobDownloader{
 }
 
 impl BlobDownloader{
+    /// Download a blob consisting of a single shard
+    ///
+    /// Used for FileTrees that should be downloaded by all peers
+    pub fn new_one_shard(hash: &ShardHash,possible_uploader: Option<PeerId> ) -> BlobDownloader{
+        let mut blob_downloader = BlobDownloader{possible_uploader, blob_requests: Vec::new()};
+        blob_downloader.blob_requests.push(BlobRequestState::new_one_shard(hash));
+        blob_downloader
+    }
+
     pub fn new(file_tree: &FileTree, possible_uploader: Option<PeerId>) -> BlobDownloader{
         let mut blob_downloader = BlobDownloader{possible_uploader, blob_requests: Vec::new()};
         for blob in &file_tree.blobs{
@@ -38,6 +55,10 @@ impl BlobDownloader{
             blob_downloader.blob_requests.push(blob_request);
         }
         blob_downloader
+    }
+    
+    pub fn get_uploading_peer(&self) -> Option<PeerId>{
+        self.possible_uploader.clone()
     }
 
     fn get_non_congested_peer(account_config: &AccountConfig, congested_peers: &HashSet<PeerId>, shard_idx: usize) -> Option<PeerId>{
