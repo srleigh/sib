@@ -26,7 +26,7 @@ impl BlobRequestState{
 
     pub fn new_one_shard(shard_hash: &ShardHash) -> BlobRequestState{
         let mut shard_requests = Vec::new();
-        for shard_idx in 0..NUM_SHARDS{
+        for _shard_idx in 0..NUM_SHARDS{
             shard_requests.push(ShardRequestState{hash: shard_hash.clone(), chunk_to_request: 0});
         }
         BlobRequestState{shard_requests}
@@ -36,6 +36,7 @@ impl BlobRequestState{
 pub struct BlobDownloader{
     possible_uploader: Option<PeerId>,  // possible peer_num to download from
     blob_requests: Vec<BlobRequestState>,
+    retries_remaining: u8,
 }
 
 impl BlobDownloader{
@@ -43,13 +44,13 @@ impl BlobDownloader{
     ///
     /// Used for FileTrees that should be downloaded by all peers
     pub fn new_one_shard(hash: &ShardHash,possible_uploader: Option<PeerId> ) -> BlobDownloader{
-        let mut blob_downloader = BlobDownloader{possible_uploader, blob_requests: Vec::new()};
+        let mut blob_downloader = BlobDownloader{possible_uploader, blob_requests: Vec::new(), retries_remaining: 5};
         blob_downloader.blob_requests.push(BlobRequestState::new_one_shard(hash));
         blob_downloader
     }
 
     pub fn new(file_tree: &FileTree, possible_uploader: Option<PeerId>) -> BlobDownloader{
-        let mut blob_downloader = BlobDownloader{possible_uploader, blob_requests: Vec::new()};
+        let mut blob_downloader = BlobDownloader{possible_uploader, blob_requests: Vec::new(), retries_remaining: 3};
         for blob in &file_tree.blobs{
             let blob_request = BlobRequestState::new(blob.shards.clone());
             blob_downloader.blob_requests.push(blob_request);
@@ -74,6 +75,21 @@ impl BlobDownloader{
         None
     }
 
+    /// Set all counters back to zero and request all chunks again (that have not already been
+    /// received.
+    fn do_retry(&mut self) -> bool{
+        if self.retries_remaining == 0{
+            return false;
+        }
+        for blob in &mut self.blob_requests{
+            for shard in &mut blob.shard_requests{
+                shard.chunk_to_request = 0;
+            }
+        }
+        self.retries_remaining -= 1;
+        return true;
+    }
+
 
     /// Download all remaining chunks of all shards
     ///
@@ -86,7 +102,6 @@ impl BlobDownloader{
         non_congested_shards: &Vec<bool>,
         account_config: &AccountConfig,
     ) -> (bool, Option<(PeerId, ShardHash, u64)>) {
-        
 
         if let Some(ref uploading_peer) = self.possible_uploader{
             if congested_peers.contains(uploading_peer) {
@@ -94,7 +109,6 @@ impl BlobDownloader{
                 return (false, None);
             }
         }
-
 
         let mut all_requests_sent = true;
         for blob in &mut self.blob_requests{
@@ -113,7 +127,6 @@ impl BlobDownloader{
 
                 if !shards.is_chunk_received(&shard_request.hash, 0){
                     if shard_request.chunk_to_request == 0{
-                        //let request_chunk = RequestChunk::new(String::from(account), String::from("-1"), shard_request.hash.clone(), shard_request.chunk_to_request);
                         let providing_peer = match &self.possible_uploader{
                             Some(p) => p.clone(),
                             None => {
@@ -180,7 +193,10 @@ impl BlobDownloader{
             // but we are not done downloading yet.
             return (false, None);
         }
-        log::debug!("Download done");
+        log::debug!("All requests sent");
+        if self.do_retry(){
+            return (false, None);
+        }
         if let Some(_) = self.possible_uploader{
             // We are downloading files because peer_num sent a new head.  No checkout needed.
             return (true, None);
