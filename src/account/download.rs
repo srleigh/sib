@@ -47,24 +47,13 @@ impl DownloadManager {
     }
 
     /// See if we have enough shards of every blob to do a checkout
-    pub fn enough_shards_for_checkout(&mut self, shards: &mut Shards) -> bool {
-        let file_tree = match self.state {
-            DownloadState::AllShards((_, ref file_tree)) => 
-                file_tree,
-            _ => return false,
-        };
-
-        for entry in file_tree.blobs.iter() {
-            let received_shards = entry
-                .shards
-                .iter()
-                .filter(|x| shards.all_chunks_received(x)) // TODO: should there be a verify here?
-                .count();
-            if received_shards < crate::tune::DATA_SHARDS {
-                return false;
-            }
+    pub fn enough_shards_for_checkout(&mut self, shards: &Shards) -> bool {
+        match &self.state{
+            DownloadState::AllShards((blob_downloader, _)) =>
+                // TODO: should there be a verify here?
+                blob_downloader.enough_shards_for_checkout(shards),
+            _ => false,
         }
-        return true;
     }
 
     pub fn might_request_download(&self) -> bool {

@@ -62,31 +62,20 @@ impl BlobDownloader{
         self.possible_uploader.clone()
     }
 
-    fn get_non_congested_peer(account_config: &AccountConfig, congested_peers: &HashSet<PeerId>, shard_idx: usize) -> Option<PeerId>{
-        for peer in &account_config.storage{
-            if !peer.shards[shard_idx]{
-                continue;
-            }
-            if congested_peers.contains(&peer.peer_id){
-                continue;
-            }
-            return Some(peer.peer_id.clone());
-        }
-        None
-    }
 
-    /// Set all counters back to zero and request all chunks again (that have not already been
-    /// received.
-    fn do_retry(&mut self) -> bool{
-        if self.retries_remaining == 0{
-            return false;
-        }
-        for blob in &mut self.blob_requests{
-            for shard in &mut blob.shard_requests{
-                shard.chunk_to_request = 0;
+    /// Are there enough shards downloaded of every blob to do a checkout?
+    pub fn enough_shards_for_checkout(&self, shards: &Shards) -> bool{
+        for blob in &self.blob_requests{
+            let mut complete_shards = 0;
+            for shard in &blob.shard_requests{
+                if shards.all_chunks_received(&shard.hash){
+                    complete_shards+=1;
+                }
+            }
+            if complete_shards < crate::tune::DATA_SHARDS{
+                return false;
             }
         }
-        self.retries_remaining -= 1;
         return true;
     }
 
@@ -205,6 +194,34 @@ impl BlobDownloader{
             // now we wait for checkout.
         }
         (false, None)
+    }
+
+    fn get_non_congested_peer(account_config: &AccountConfig, congested_peers: &HashSet<PeerId>, shard_idx: usize) -> Option<PeerId>{
+        for peer in &account_config.storage{
+            if !peer.shards[shard_idx]{
+                continue;
+            }
+            if congested_peers.contains(&peer.peer_id){
+                continue;
+            }
+            return Some(peer.peer_id.clone());
+        }
+        None
+    }
+
+    /// Set all counters back to zero and request all chunks again (that have not already been
+    /// received.
+    fn do_retry(&mut self) -> bool{
+        if self.retries_remaining == 0{
+            return false;
+        }
+        for blob in &mut self.blob_requests{
+            for shard in &mut blob.shard_requests{
+                shard.chunk_to_request = 0;
+            }
+        }
+        self.retries_remaining -= 1;
+        return true;
     }
 }
 
