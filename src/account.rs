@@ -1,5 +1,6 @@
 pub mod account_config;
 pub mod accounts;
+mod blob_downloader;
 mod chunker;
 mod compress;
 pub mod download;
@@ -12,4 +13,3 @@ mod repairer;
 mod shard;
 mod stager;
 mod verification;
-mod blob_downloader;

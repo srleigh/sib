@@ -105,10 +105,10 @@ impl AccountConfig {
     }
 
     /// Get all peers that should store this shard
-    pub fn get_providing_peers(&self, shard_idx: usize) -> Vec<PeerId>{
+    pub fn get_providing_peers(&self, shard_idx: usize) -> Vec<PeerId> {
         let mut peers = Vec::new();
-        for peer_shard_assignment in &self.storage{
-            if peer_shard_assignment.shards[shard_idx]{
+        for peer_shard_assignment in &self.storage {
+            if peer_shard_assignment.shards[shard_idx] {
                 peers.push(peer_shard_assignment.peer_id.clone());
             }
         }

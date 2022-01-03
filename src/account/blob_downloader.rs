@@ -1,84 +1,97 @@
-use crate::util::{ShardHash, PeerId};
-use super::shard::Shards;
 use super::account_config::AccountConfig;
-use std::collections::HashSet;
 use super::file_tree::FileTree;
+use super::shard::Shards;
 use crate::tune::NUM_SHARDS;
+use crate::util::{PeerId, ShardHash};
+use std::collections::HashSet;
 
-
-struct ShardRequestState{
+struct ShardRequestState {
     hash: ShardHash,
-    chunk_to_request: u64,  // next chunk to request
+    chunk_to_request: u64, // next chunk to request
 }
 
-struct BlobRequestState{
+struct BlobRequestState {
     shard_requests: Vec<ShardRequestState>,
 }
 
-impl BlobRequestState{
-    pub fn new(shard_hashes: Vec<ShardHash>) -> BlobRequestState{
+impl BlobRequestState {
+    pub fn new(shard_hashes: Vec<ShardHash>) -> BlobRequestState {
         let mut shard_requests = Vec::new();
-        for hash in shard_hashes{
-            shard_requests.push(ShardRequestState{hash, chunk_to_request: 0});
+        for hash in shard_hashes {
+            shard_requests.push(ShardRequestState {
+                hash,
+                chunk_to_request: 0,
+            });
         }
-        BlobRequestState{shard_requests}
+        BlobRequestState { shard_requests }
     }
 
-    pub fn new_one_shard(shard_hash: &ShardHash) -> BlobRequestState{
+    pub fn new_one_shard(shard_hash: &ShardHash) -> BlobRequestState {
         let mut shard_requests = Vec::new();
-        for _shard_idx in 0..NUM_SHARDS{
-            shard_requests.push(ShardRequestState{hash: shard_hash.clone(), chunk_to_request: 0});
+        for _shard_idx in 0..NUM_SHARDS {
+            shard_requests.push(ShardRequestState {
+                hash: shard_hash.clone(),
+                chunk_to_request: 0,
+            });
         }
-        BlobRequestState{shard_requests}
+        BlobRequestState { shard_requests }
     }
 }
 
-pub struct BlobDownloader{
-    possible_uploader: Option<PeerId>,  // possible peer_num to download from
+pub struct BlobDownloader {
+    possible_uploader: Option<PeerId>, // possible peer_num to download from
     blob_requests: Vec<BlobRequestState>,
     retries_remaining: u8,
 }
 
-impl BlobDownloader{
+impl BlobDownloader {
     /// Download a blob consisting of a single shard
     ///
     /// Used for FileTrees that should be downloaded by all peers
-    pub fn new_one_shard(hash: &ShardHash,possible_uploader: Option<PeerId> ) -> BlobDownloader{
-        let mut blob_downloader = BlobDownloader{possible_uploader, blob_requests: Vec::new(), retries_remaining: 5};
-        blob_downloader.blob_requests.push(BlobRequestState::new_one_shard(hash));
+    pub fn new_one_shard(hash: &ShardHash, possible_uploader: Option<PeerId>) -> BlobDownloader {
+        let mut blob_downloader = BlobDownloader {
+            possible_uploader,
+            blob_requests: Vec::new(),
+            retries_remaining: 5,
+        };
+        blob_downloader
+            .blob_requests
+            .push(BlobRequestState::new_one_shard(hash));
         blob_downloader
     }
 
-    pub fn new(file_tree: &FileTree, possible_uploader: Option<PeerId>) -> BlobDownloader{
-        let mut blob_downloader = BlobDownloader{possible_uploader, blob_requests: Vec::new(), retries_remaining: 3};
-        for blob in &file_tree.blobs{
+    pub fn new(file_tree: &FileTree, possible_uploader: Option<PeerId>) -> BlobDownloader {
+        let mut blob_downloader = BlobDownloader {
+            possible_uploader,
+            blob_requests: Vec::new(),
+            retries_remaining: 3,
+        };
+        for blob in &file_tree.blobs {
             let blob_request = BlobRequestState::new(blob.shards.clone());
             blob_downloader.blob_requests.push(blob_request);
         }
         blob_downloader
     }
-    
-    pub fn get_uploading_peer(&self) -> Option<PeerId>{
+
+    pub fn get_uploading_peer(&self) -> Option<PeerId> {
         self.possible_uploader.clone()
     }
 
-
     /// Are there enough shards downloaded of every blob to do a checkout?
-    pub fn enough_shards_for_checkout(&self, shards: &Shards) -> bool{
-        for blob in &self.blob_requests{
+    pub fn enough_shards_for_checkout(&self, shards: &Shards) -> bool {
+        for blob in &self.blob_requests {
             let mut complete_shards = 0;
-            for shard in &blob.shard_requests{
-                if shards.all_chunks_received(&shard.hash){
-                    complete_shards+=1;
+            for shard in &blob.shard_requests {
+                if shards.all_chunks_received(&shard.hash) {
+                    complete_shards += 1;
                 }
             }
-            if complete_shards < crate::tune::DATA_SHARDS{
+            if complete_shards < crate::tune::DATA_SHARDS {
                 return false;
             }
         }
         return true;
     }
-
 
     /// Download all remaining chunks of all shards
     ///
@@ -91,8 +104,7 @@ impl BlobDownloader{
         non_congested_shards: &Vec<bool>,
         account_config: &AccountConfig,
     ) -> (bool, Option<(PeerId, ShardHash, u64)>) {
-
-        if let Some(ref uploading_peer) = self.possible_uploader{
+        if let Some(ref uploading_peer) = self.possible_uploader {
             if congested_peers.contains(uploading_peer) {
                 // uploading peer is congested, so can't request anything
                 return (false, None);
@@ -100,12 +112,12 @@ impl BlobDownloader{
         }
 
         let mut all_requests_sent = true;
-        for blob in &mut self.blob_requests{
-            for shard_idx in 0..NUM_SHARDS{
+        for blob in &mut self.blob_requests {
+            for shard_idx in 0..NUM_SHARDS {
                 if !my_shards[shard_idx] && self.possible_uploader.is_some() {
                     continue;
                 }
-                if !non_congested_shards[shard_idx]{
+                if !non_congested_shards[shard_idx] {
                     all_requests_sent = false;
                     continue;
                 }
@@ -114,24 +126,25 @@ impl BlobDownloader{
                     continue;
                 }
 
-                if !shards.is_chunk_received(&shard_request.hash, 0){
-                    if shard_request.chunk_to_request == 0{
-                        let providing_peer = match &self.possible_uploader{
+                if !shards.is_chunk_received(&shard_request.hash, 0) {
+                    if shard_request.chunk_to_request == 0 {
+                        let providing_peer = match &self.possible_uploader {
                             Some(p) => p.clone(),
                             None => {
-                                match BlobDownloader::get_non_congested_peer(account_config, congested_peers, shard_idx){
+                                match BlobDownloader::get_non_congested_peer(account_config, congested_peers, shard_idx)
+                                {
                                     Some(p) => p,
                                     None => {
                                         all_requests_sent = false;
                                         continue;
                                     }
                                 }
-                            },
+                            }
                         };
                         let chunk_idx = shard_request.chunk_to_request;
                         let shard_hash = shard_request.hash.clone();
                         shard_request.chunk_to_request += 1;
-                        return (false,Some((providing_peer, shard_hash, chunk_idx)));
+                        return (false, Some((providing_peer, shard_hash, chunk_idx)));
                     }
                     // Wait for first chunk before requesting remainder so we know how many total
                     // chunks.
@@ -139,9 +152,8 @@ impl BlobDownloader{
                     continue;
                 }
 
-
                 let total_chunks = shards.get_num_chunks(&shard_request.hash);
-                loop{
+                loop {
                     if shard_request.chunk_to_request >= total_chunks {
                         // we have requested last chunk for this shard
                         break;
@@ -158,23 +170,20 @@ impl BlobDownloader{
                     continue;
                 }
 
-
-                let providing_peer = match &self.possible_uploader{
+                let providing_peer = match &self.possible_uploader {
                     Some(p) => p.clone(),
-                    None => {
-                        match BlobDownloader::get_non_congested_peer(account_config, congested_peers, shard_idx){
-                            Some(p) => p,
-                            None => {
-                                all_requests_sent = false;
-                                continue;
-                            }
+                    None => match BlobDownloader::get_non_congested_peer(account_config, congested_peers, shard_idx) {
+                        Some(p) => p,
+                        None => {
+                            all_requests_sent = false;
+                            continue;
                         }
                     },
                 };
                 let chunk_idx = shard_request.chunk_to_request;
                 let shard_hash = shard_request.hash.clone();
                 shard_request.chunk_to_request += 1;
-                return (false,Some((providing_peer, shard_hash, chunk_idx)));
+                return (false, Some((providing_peer, shard_hash, chunk_idx)));
             }
         }
         if !all_requests_sent {
@@ -183,10 +192,10 @@ impl BlobDownloader{
             return (false, None);
         }
         log::debug!("All requests sent");
-        if self.do_retry(){
+        if self.do_retry() {
             return (false, None);
         }
-        if let Some(_) = self.possible_uploader{
+        if let Some(_) = self.possible_uploader {
             // We are downloading files because peer_num sent a new head.  No checkout needed.
             return (true, None);
         } else {
@@ -196,12 +205,16 @@ impl BlobDownloader{
         (false, None)
     }
 
-    fn get_non_congested_peer(account_config: &AccountConfig, congested_peers: &HashSet<PeerId>, shard_idx: usize) -> Option<PeerId>{
-        for peer in &account_config.storage{
-            if !peer.shards[shard_idx]{
+    fn get_non_congested_peer(
+        account_config: &AccountConfig,
+        congested_peers: &HashSet<PeerId>,
+        shard_idx: usize,
+    ) -> Option<PeerId> {
+        for peer in &account_config.storage {
+            if !peer.shards[shard_idx] {
                 continue;
             }
-            if congested_peers.contains(&peer.peer_id){
+            if congested_peers.contains(&peer.peer_id) {
                 continue;
             }
             return Some(peer.peer_id.clone());
@@ -211,12 +224,12 @@ impl BlobDownloader{
 
     /// Set all counters back to zero and request all chunks again (that have not already been
     /// received.
-    fn do_retry(&mut self) -> bool{
-        if self.retries_remaining == 0{
+    fn do_retry(&mut self) -> bool {
+        if self.retries_remaining == 0 {
             return false;
         }
-        for blob in &mut self.blob_requests{
-            for shard in &mut blob.shard_requests{
+        for blob in &mut self.blob_requests {
+            for shard in &mut blob.shard_requests {
                 shard.chunk_to_request = 0;
             }
         }
@@ -224,15 +237,6 @@ impl BlobDownloader{
         return true;
     }
 }
-
-
-
-
-
-
-
-
-
 
 /*
 

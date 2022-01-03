@@ -1,10 +1,10 @@
-use super::file_tree::FileTree;
-use super::shard::Shards;
 use super::account_config::AccountConfig;
 use super::blob_downloader::BlobDownloader;
+use super::file_tree::FileTree;
+use super::shard::Shards;
 use crate::hash_util::Hash;
-use crate::util::{PeerId, ShardHash};
 use crate::tune::NUM_SHARDS;
+use crate::util::{PeerId, ShardHash};
 use std::collections::HashSet;
 
 /// Keep track of state of download
@@ -48,10 +48,12 @@ impl DownloadManager {
 
     /// See if we have enough shards of every blob to do a checkout
     pub fn enough_shards_for_checkout(&mut self, shards: &Shards) -> bool {
-        match &self.state{
+        match &self.state {
             DownloadState::AllShards((blob_downloader, _)) =>
-                // TODO: should there be a verify here?
-                blob_downloader.enough_shards_for_checkout(shards),
+            // TODO: should there be a verify here?
+            {
+                blob_downloader.enough_shards_for_checkout(shards)
+            }
             _ => false,
         }
     }
@@ -93,8 +95,7 @@ impl DownloadManager {
     /// If a shard has all chunks but final hash does not match then delete whole shard
     pub fn reset_shards_failing_verification(&mut self, shards: &mut Shards) {
         let file_tree = match self.state {
-            DownloadState::AllShards((_, ref file_tree)) =>
-                file_tree,
+            DownloadState::AllShards((_, ref file_tree)) => file_tree,
             _ => {
                 return;
             }
@@ -138,7 +139,7 @@ impl DownloadManager {
                 // Overwrite my_shards with all true.  That way we can request the file tree from
                 // every peer.
                 let mut my_shards = Vec::new();
-                for _ in 0..NUM_SHARDS{
+                for _ in 0..NUM_SHARDS {
                     my_shards.push(true);
                 }
                 let (_, possible_request) = blob_downloader.next_download_chunk_all(
@@ -146,7 +147,8 @@ impl DownloadManager {
                     &my_shards,
                     congested_peers,
                     non_congested_shards,
-                    account_config);
+                    account_config,
+                );
                 possible_request
             }
             DownloadState::AllShards((blob_downloader, _)) => {
@@ -155,7 +157,8 @@ impl DownloadManager {
                     my_shards,
                     congested_peers,
                     non_congested_shards,
-                    account_config);
+                    account_config,
+                );
                 if done {
                     self.state = DownloadState::Done;
                 }
@@ -165,26 +168,25 @@ impl DownloadManager {
         }
     }
 
-//    /// Download all chunks of file tree
-//    fn next_download_file_tree(&mut self, shards: &mut Shards) -> Option<(PeerId, ShardHash, u64)> {
-//        let file_tree_state = match &mut self.state {
-//            DownloadState::FileTree(x) => x,
-//            _ => {
-//                log::error!("Called next_download_file_tree from wrong download_state");
-//                return None;
-//            }
-//        };
-//
-//        let total_chunks = shards.get_num_chunks(&file_tree_state.hash);
-//        let chunk_idx_out = file_tree_state.chunk_idx;
-//        if chunk_idx_out >= total_chunks {
-//            return None; // wait for last file tree chunk
-//        }
-//        file_tree_state.chunk_idx += 1;
-//        return Some((file_tree_state.peer_num.clone(), file_tree_state.hash.clone(), chunk_idx_out));
-//
-//    }
-
+    //    /// Download all chunks of file tree
+    //    fn next_download_file_tree(&mut self, shards: &mut Shards) -> Option<(PeerId, ShardHash, u64)> {
+    //        let file_tree_state = match &mut self.state {
+    //            DownloadState::FileTree(x) => x,
+    //            _ => {
+    //                log::error!("Called next_download_file_tree from wrong download_state");
+    //                return None;
+    //            }
+    //        };
+    //
+    //        let total_chunks = shards.get_num_chunks(&file_tree_state.hash);
+    //        let chunk_idx_out = file_tree_state.chunk_idx;
+    //        if chunk_idx_out >= total_chunks {
+    //            return None; // wait for last file tree chunk
+    //        }
+    //        file_tree_state.chunk_idx += 1;
+    //        return Some((file_tree_state.peer_num.clone(), file_tree_state.hash.clone(), chunk_idx_out));
+    //
+    //    }
 }
 
 /// Iterates though all pieces of data needed to checkout a specific hash

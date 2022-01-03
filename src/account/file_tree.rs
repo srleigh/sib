@@ -103,7 +103,7 @@ impl FileTree {
             partial_folder: String::new(),
         }
     }
-    
+
     /// Given one shard return all shards belonging to same blob
     ///
     /// Return None if shard was not found in this FileTree

@@ -1,5 +1,5 @@
-use crate::util::ShardHash;
 use super::file_tree::FileTree;
+use crate::util::ShardHash;
 
 enum RepairerState {
     Init,       // Begin repair process

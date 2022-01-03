@@ -526,7 +526,7 @@ impl Account {
         self.config.storage.push(ps);
     }
 
-    pub fn get_next_download( &mut self, congested_peers: &HashSet<PeerId>) -> Option<(PeerId, ShardHash, u64)> {
+    pub fn get_next_download(&mut self, congested_peers: &HashSet<PeerId>) -> Option<(PeerId, ShardHash, u64)> {
         self.local_fs.get_next_download(
             &self.my_shards_cache,
             congested_peers,
