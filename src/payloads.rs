@@ -167,7 +167,7 @@ pub enum Repair {
     Init(AccountId),
     StatusQuery(),
     StatusResponse(),
-    MissingShardsQuery(AccountId),
+    MissingShardsQuery((AccountId, ShardHash)),
     MissingShardsResponse((AccountId, Vec<ShardHash>)),
     NewShardsAvailable((AccountId, Vec<ShardHash>)),
 }

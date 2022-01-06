@@ -265,10 +265,21 @@ impl Accounts {
         account.local_fs.new_head(head);
     }
 
+    /// Get current head hash (file tree hash)
+    pub fn current_file_tree_hash(&mut self, account_id: &AccountId) -> Option<ShardHash> {
+        if let Some(ref mut account) = self.accounts.get_mut(account_id) {
+            if let Ok(head) =  account.local_fs.current_file_tree_hash(){
+                return Some(head);
+            }
+        }
+        warn!("Loading file tree hash failed");
+        return None;
+    }
+
     /// Remove any shards for this peer of this account if not needed
     ///
     /// Only need to keep shards currently pointed to by HEAD.
-    pub fn clean_peers_shards(&mut self, account_id: &str, peer_id: &str) {
+    pub fn clean_peers_shards(&mut self, account_id: &AccountId, peer_id: &str) {
         let my_shards = self.get_shards(account_id, peer_id);
         self.clean_shards(account_id, &my_shards);
     }
@@ -467,7 +478,19 @@ impl Accounts {
         return peers_to_repair;
     }
 
-    pub fn repair(&mut self, account_id: &AccountId, hash: &ShardHash) {
+    pub fn all_missing_shards(&mut self, account_id: &AccountId, head_hash: &ShardHash) -> Vec<ShardHash>{
+        let account = match self.accounts.get_mut(account_id) {
+            Some(a) => a,
+            None => {
+                warn!("Tried to get missing shards but could not find account");
+                warn!("Account: {}", account_id);
+                return Vec::new();
+            }
+        };
+        account.local_fs.all_missing_shards(head_hash, &account.my_shards_cache)
+    }
+
+    pub fn repair(&mut self, account_id: &AccountId, shard_hashes: Vec<ShardHash>) {
         let account = match self.accounts.get_mut(account_id) {
             Some(a) => a,
             None => {
@@ -476,7 +499,7 @@ impl Accounts {
                 return;
             }
         };
-        account.local_fs.repair(hash);
+        account.local_fs.repair(shard_hashes);
     }
 }
 

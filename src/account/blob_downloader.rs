@@ -45,6 +45,14 @@ pub struct BlobDownloader {
 }
 
 impl BlobDownloader {
+    pub fn new() -> BlobDownloader{
+        BlobDownloader {
+            possible_uploader: None,
+            blob_requests: Vec::new(),
+            retries_remaining: 3,
+        }
+    }
+
     /// Download a blob consisting of a single shard
     ///
     /// Used for FileTrees that should be downloaded by all peers
@@ -59,18 +67,31 @@ impl BlobDownloader {
             .push(BlobRequestState::new_one_shard(hash));
         blob_downloader
     }
+     
+    pub fn new_one_blob(shard_hashes: Vec<ShardHash>) -> BlobDownloader{
+        let mut blob_downloader = BlobDownloader {
+            possible_uploader: None,
+            blob_requests: Vec::new(),
+            retries_remaining: 3,
+        };
+        blob_downloader.add_one_blob(shard_hashes);
+        blob_downloader
+    }
 
-    pub fn new(file_tree: &FileTree, possible_uploader: Option<PeerId>) -> BlobDownloader {
+    pub fn new_file_tree(file_tree: &FileTree, possible_uploader: Option<PeerId>) -> BlobDownloader {
         let mut blob_downloader = BlobDownloader {
             possible_uploader,
             blob_requests: Vec::new(),
             retries_remaining: 3,
         };
         for blob in &file_tree.blobs {
-            let blob_request = BlobRequestState::new(blob.shards.clone());
-            blob_downloader.blob_requests.push(blob_request);
+            blob_downloader.add_one_blob(blob.shards.clone());
         }
         blob_downloader
+    }
+
+    pub fn add_one_blob(&mut self, shard_hashes: Vec<ShardHash>) {
+        self.blob_requests.push(BlobRequestState::new(shard_hashes));
     }
 
     pub fn get_uploading_peer(&self) -> Option<PeerId> {
@@ -93,10 +114,37 @@ impl BlobDownloader {
         return true;
     }
 
+    /// See if we have enough shards of a blob to reconstruct all shards.
+    ///
+    /// This only returns each reconstructable blob once.
+    pub fn take_one_reconstructable_blob(&mut self, shards: &Shards) -> Option<Vec<ShardHash>> {
+        let mut reconstructrable_blob_idx = None;
+        for idx in 0..self.blob_requests.len(){
+            let mut complete_shards = 0;
+            for shard in &self.blob_requests[idx].shard_requests{
+                if shards.all_chunks_received(&shard.hash){
+                    complete_shards += 1;
+                }
+            }
+            if complete_shards >= crate::tune::DATA_SHARDS{
+                reconstructrable_blob_idx = Some(idx);
+                break;
+            }
+        }
+        match reconstructrable_blob_idx{
+            Some(idx) =>{
+                let request = self.blob_requests.swap_remove(idx);
+                let out_shards: Vec<ShardHash> = request.shard_requests.iter().map(|s| {s.hash.clone()}).collect();
+                return Some(out_shards);
+            }
+            None => return None,
+        }
+    }
+
     /// Download all remaining chunks of all shards
     ///
     /// Returns (True, None) when all chunks have been requested
-    pub fn next_download_chunk_all(
+    pub fn next_chunk_request(
         &mut self,
         shards: &mut Shards,
         my_shards: &Vec<bool>,

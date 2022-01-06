@@ -547,19 +547,27 @@ impl Peer {
                     self.process_dht_update(u, addr, packet_buffer);
                 }
                 Payload::Repair(r) => {
-                    self.process_repair(r, packet_buffer);
+                    self.process_repair(r, addr, packet_buffer);
                 }
             }
         }
     }
 
-    fn process_repair(&mut self, repair: Repair, packet_buffer: &mut [u8]) {
+    fn process_repair(&mut self, repair: Repair, addr: SocketAddr, packet_buffer: &mut [u8]) {
         match repair {
             Repair::Init(account_id) => {
                 let peers_to_repair = self.accounts.repair_init(&account_id, &self.peer_id());
+                let head = match self.accounts.current_file_tree_hash(&account_id){
+                    Some(h) => h,
+                    None => {
+                        error!("[{}] Failed to send repair query", self.log_id());
+                        error!("Could not load current head");
+                        return;
+                    }
+                };
                 for peer in peers_to_repair {
                     if let Some(addr) = self.peer_ids.get_address(&peer) {
-                        let request = Repair::MissingShardsQuery(account_id.clone());
+                        let request = Repair::MissingShardsQuery((account_id.clone(), head.clone()));
                         self.send(Payload::Repair(request), addr, packet_buffer);
                     } else {
                         error!("[{}] Failed to send repair query", self.log_id());
@@ -569,8 +577,14 @@ impl Peer {
             }
             Repair::StatusQuery() => {}
             Repair::StatusResponse() => {}
-            Repair::MissingShardsQuery(_account_id) => {}
-            Repair::MissingShardsResponse(_) => {}
+            Repair::MissingShardsQuery((account_id, head_hash)) => {
+                let missing_shards = self.accounts.all_missing_shards(&head_hash, &account_id);
+                let response = Repair::MissingShardsResponse((account_id.clone(), missing_shards));
+                self.send(Payload::Repair(response), addr, packet_buffer);
+            }
+            Repair::MissingShardsResponse((account_id, shard_hashes)) => {
+                self.accounts.repair(&account_id, shard_hashes);
+            }
             Repair::NewShardsAvailable(_) => {}
         }
     }
@@ -837,7 +851,7 @@ impl Peer {
                 sender_peer_id: self.peer_id(),
                 account: request.account,
                 hash: request.hash,
-                shard_size: shard_size,
+                shard_size,
                 chunk_idx: request.chunk_idx,
                 data,
             };
@@ -845,8 +859,9 @@ impl Peer {
         } else {
             warn!("[{}] Got request for chunk I don't have.", self.log_id());
             warn!("Request: {:?}\nFrom: {:?}", request, addr);
-            warn!("Attempting repair");
-            self.accounts.repair(&request.account, &request.hash);
+            //TODO don't attempt repair right away because another peer may have the shard
+            //warn!("Attempting repair");
+            //self.accounts.repair(&request.account, &request.hash);
         }
     }
 

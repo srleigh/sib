@@ -76,7 +76,7 @@ impl DownloadManager {
                 log::debug!("Downloaded whole file tree");
                 let file_tree_str = shards.read_to_string(&file_tree_hash);
                 let file_tree = FileTree::decode(&file_tree_str);
-                let blob_downloader = BlobDownloader::new(&file_tree, blob_downloader.get_uploading_peer());
+                let blob_downloader = BlobDownloader::new_file_tree(&file_tree, blob_downloader.get_uploading_peer());
                 self.state = DownloadState::AllShards((blob_downloader, file_tree));
             }
         }
@@ -89,7 +89,7 @@ impl DownloadManager {
     }
 
     pub fn begin_download_shards(&mut self, file_tree: FileTree, peer_id: Option<PeerId>) {
-        self.state = DownloadState::AllShards((BlobDownloader::new(&file_tree, peer_id), file_tree));
+        self.state = DownloadState::AllShards((BlobDownloader::new_file_tree(&file_tree, peer_id), file_tree));
     }
 
     /// If a shard has all chunks but final hash does not match then delete whole shard
@@ -142,7 +142,7 @@ impl DownloadManager {
                 for _ in 0..NUM_SHARDS {
                     my_shards.push(true);
                 }
-                let (_, possible_request) = blob_downloader.next_download_chunk_all(
+                let (_, possible_request) = blob_downloader.next_chunk_request(
                     shards,
                     &my_shards,
                     congested_peers,
@@ -152,7 +152,7 @@ impl DownloadManager {
                 possible_request
             }
             DownloadState::AllShards((blob_downloader, _)) => {
-                let (done, possible_request) = blob_downloader.next_download_chunk_all(
+                let (done, possible_request) = blob_downloader.next_chunk_request(
                     shards,
                     my_shards,
                     congested_peers,

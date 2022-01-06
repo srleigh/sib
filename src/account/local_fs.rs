@@ -62,11 +62,11 @@ impl LocalFS {
         return lfs;
     }
 
-    pub fn repair(&mut self, hash: &ShardHash) {
+    pub fn repair(&mut self, shard_hashes: Vec<ShardHash>) {
         if let Ok(file_tree_hash) = self.current_file_tree_hash() {
             let file_tree_str = self.shards.read_to_string(&file_tree_hash);
             let file_tree = FileTree::decode(&file_tree_str);
-            self.repairer.repair(hash, &file_tree);
+            self.repairer.repair(shard_hashes, &file_tree);
         }
     }
 
@@ -363,6 +363,15 @@ impl LocalFS {
         non_congested_shards: &Vec<bool>,
         account_config: &AccountConfig,
     ) -> Option<(PeerId, ShardHash, u64)> {
+        let (_done, request) = self.repairer.next_chunk_request(
+            &mut self.shards,
+            my_shards,
+            congested_peers,
+            non_congested_shards,
+            account_config,);
+        if request.is_some(){
+            return request;
+        }
         self.download.get_next_download(
             &mut self.shards,
             my_shards,
@@ -373,7 +382,7 @@ impl LocalFS {
     }
 
     pub fn might_request_download(&self) -> bool {
-        self.download.might_request_download()
+        self.download.might_request_download() || self.repairer.might_request_download()
     }
 
     pub fn begin_download(&mut self, partial_folder: &str) {
@@ -385,9 +394,9 @@ impl LocalFS {
     }
 
     /// Return list of all missing shards from given head
-    pub fn all_missing_shards(&mut self, head_hash: ShardHash, shards: &Vec<bool>) -> Vec<ShardHash> {
+    pub fn all_missing_shards(&mut self, head_hash: &ShardHash, shards: &Vec<bool>) -> Vec<ShardHash> {
         if !self.has_entire_shard(&head_hash) {
-            return vec![head_hash];
+            return vec![head_hash.to_string()];
         }
         let partial_folder = "";
         let tree_iter = self.make_file_tree_iter(&head_hash, &partial_folder);

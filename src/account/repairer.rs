@@ -1,5 +1,9 @@
 use super::file_tree::FileTree;
-use crate::util::ShardHash;
+use super::blob_downloader::BlobDownloader;
+use crate::util::{ShardHash, PeerId};
+use super::account_config::AccountConfig;
+use std::collections::HashSet;
+use super::shard::Shards;
 
 enum RepairerState {
     Init,       // Begin repair process
@@ -20,14 +24,14 @@ enum RepairerState {
 ///      Repair done
 pub struct Repairer {
     state: RepairerState,
-    shards_to_repair: Vec<ShardHash>,
+    blob_downloader: BlobDownloader,
 }
 
 impl Repairer {
     pub fn new() -> Repairer {
         Repairer {
             state: RepairerState::Init,
-            shards_to_repair: Vec::new(),
+            blob_downloader: BlobDownloader::new(),
         }
     }
 
@@ -35,14 +39,38 @@ impl Repairer {
         *self = Repairer::new();
     }
 
-    pub fn repair(&mut self, hash: &ShardHash, file_tree: &FileTree) {
-        if let Some(shards) = file_tree.get_sibiling_shards(hash) {
-            // TODO: Create chunk iterator for each shard
-            // TODO: Implement get_next_download() to return next chunk to request
-            // TODO: Identify when we have enough shards to reconstruct all missing shards and do
-            // the reconstruction.
-            // TODO: Send head back to all peers
-            self.shards_to_repair.extend(shards);
+    pub fn repair(&mut self, shard_hashes: Vec<ShardHash>, file_tree: &FileTree) {
+        for hash in shard_hashes{
+            if let Some(shards) = file_tree.get_sibiling_shards(&hash) {
+                // TODO: Identify when we have enough shards to reconstruct all missing shards and do
+                // the reconstruction.
+                // TODO: Send head back to all peers
+                // TODO: make sure we don't download same blob twice
+                self.blob_downloader.add_one_blob(shards);
+            }
         }
+    }
+
+    /// See if we have enough shards of a blob to reconstruct all shards.
+    ///
+    /// This only returns each reconstructable blob once.
+    pub fn take_one_reconstructable_blob(&mut self, shards: &Shards) -> Option<Vec<ShardHash>> {
+        None
+    }
+
+    pub fn might_request_download(&self) -> bool {
+        // TODO: impl
+        return false;
+    }
+
+    pub fn next_chunk_request(
+        &mut self,
+        shards: &mut Shards,
+        my_shards: &Vec<bool>,
+        congested_peers: &HashSet<PeerId>,
+        non_congested_shards: &Vec<bool>,
+        account_config: &AccountConfig,
+    ) -> (bool, Option<(PeerId, ShardHash, u64)>) {
+        self.blob_downloader.next_chunk_request(shards, my_shards, congested_peers, non_congested_shards, account_config)
     }
 }
