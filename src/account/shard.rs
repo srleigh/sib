@@ -354,13 +354,18 @@ impl Shards {
     }
 
     /// Stage RS encode
-    fn stage_encode(
+    ///
+    /// Returns resulting temp files where shards were writen, and the hashes of those files.
+    fn stage_encode<Reader>(
         account_path: &Path,
-        from: &mut CompressionEncryptionReader,
+        from: &mut Reader,
         temp_fname: &String,
         shard_paths: &mut Vec<PathBuf>,
         shard_hashes: &mut Vec<ShardHash>,
-    ) {
+    )
+        where
+            Reader: std::io::Read,
+        {
         use crate::hash_util::HashingFileWriter;
         let mut shard_writers: Vec<HashingFileWriter> = Vec::new();
         for i in 0..(crate::tune::DATA_SHARDS + crate::tune::PARITY_SHARDS) {
@@ -482,6 +487,43 @@ impl Shards {
         }
     }
 
+    /// Decode one blob and re-encode it.
+    ///
+    /// Useful to recover some shards if any are missing.
+    pub fn re_encode(&mut self, shard_hashes: &Vec<String>){
+        // Blob size doesn't actually matter because we will be re-encoding it.
+        let mut total_size = 0;
+        for hash in shard_hashes{
+            if self.exists(hash){
+                total_size = self.get_size(hash);
+            }
+        }
+        if total_size == 0 {
+            error!("tried to re-encode shards, but not enough to decode");
+            return;
+        }
+        total_size *= crate::tune::DATA_SHARDS as u64;
+        let mut temp_file = Shards::temp_io_file(&self.account_path, &(shard_hashes[0].clone() + "_temp"));
+        let result = self.checkout_decode(shard_hashes, total_size, &mut temp_file.file, true);
+        if let Err(result) = result{
+            error!("re-encoding decoding failed: {:?}", result);
+            return;
+        }
+
+        let mut shard_paths: Vec<PathBuf> = Vec::new();
+        let mut new_shard_hashes: Vec<ShardHash> = Vec::new();
+        Shards::stage_encode(&self.account_path, &mut temp_file.file, &String::from("reencode"), &mut shard_paths, &mut new_shard_hashes);
+
+        for idx in 0..shard_hashes.len(){
+            if shard_hashes[idx] != new_shard_hashes[idx]{
+                error!("Re-encoding failure.  New shard and old shard hashes do not match");
+                error!("new: {:?}", new_shard_hashes[idx]);
+                error!("old: {:?}", shard_hashes[idx]);
+                return;
+            }
+        }
+    }
+
     /// Checkout RS decoding step
     ///
     /// thorough_verification: If true then data of all shards will be read from disk and verified.
@@ -501,7 +543,7 @@ impl Shards {
                 continue;
             }
             // TODO This circumvents the shard management kinda.  Eg. someone could delete this shard in
-            // the mean time.  Possible to get file reference from shard?
+            // the mean time.  Possible to get file reference from shard, or lock the shard?
             self.flush(&shard_hash);
             if thorough_verification {
                 // Removed cache and do a full verification of actual data to be extra sure shard is

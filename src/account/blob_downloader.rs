@@ -68,9 +68,9 @@ impl BlobDownloader {
         blob_downloader
     }
      
-    pub fn new_one_blob(shard_hashes: Vec<ShardHash>) -> BlobDownloader{
+    pub fn new_one_blob(shard_hashes: Vec<ShardHash>, possible_uploader: Option<PeerId>) -> BlobDownloader{
         let mut blob_downloader = BlobDownloader {
-            possible_uploader: None,
+            possible_uploader,
             blob_requests: Vec::new(),
             retries_remaining: 3,
         };
@@ -92,6 +92,28 @@ impl BlobDownloader {
 
     pub fn add_one_blob(&mut self, shard_hashes: Vec<ShardHash>) {
         self.blob_requests.push(BlobRequestState::new(shard_hashes));
+    }
+
+    pub fn reset_shards_failing_verification(&self, shards: &mut Shards) {
+        for blob in &self.blob_requests {
+            for shard in &blob.shard_requests {
+                if !shards.all_chunks_received(&shard.hash) {
+                    continue;
+                }
+                if shards.is_hash_verified(&shard.hash){
+                    continue;
+                }
+                if !shards.verify_hash(&shard.hash) {
+                    log::warn!(
+                        "Shard failed verification.  Deleting for retry.\nShard: {}",
+                        &shard.hash
+                    );
+                    // TODO also reset download state?
+                    shards.delete(&shard.hash);
+                }
+            }
+        }
+
     }
 
     pub fn get_uploading_peer(&self) -> Option<PeerId> {

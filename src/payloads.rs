@@ -169,7 +169,7 @@ pub enum Repair {
     StatusResponse(),
     MissingShardsQuery((AccountId, ShardHash)),
     MissingShardsResponse((AccountId, Vec<ShardHash>)),
-    NewShardsAvailable((AccountId, Vec<ShardHash>)),
+    NewShardsAvailable((AccountId, PeerId, Vec<ShardHash>)),
 }
 
 /// Request account configuration

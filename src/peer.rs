@@ -31,6 +31,7 @@ pub struct Peer {
     key: Crypto,
     sync_path: PathBuf,
     ticks: u64,                            // Ticks of cycle since program start
+    next_repair_time: Instant,             // Next time to check for newly repaired shards
     next_discovery_time: Instant,          // Next time to send out peer discovery messages
     next_broadcast_read_time: Instant,     // Next time to read from broadcast socket
     next_keep_alive_time: Instant,         // Next time to send out keep alive messages
@@ -63,6 +64,7 @@ impl Peer {
             key,
             sync_path: PathBuf::from(sync_path),
             ticks: 0,
+            next_repair_time: Instant::now() + Duration::new(1, 0),
             next_discovery_time: Instant::now() + Duration::new(1, 0),
             next_broadcast_read_time: Instant::now() + Duration::new(2, 0),
             next_keep_alive_time: Instant::now() + Duration::new(2, 0),
@@ -200,6 +202,7 @@ impl Peer {
         self.cycle_process_payloads_in(packet_buffer, &now);
         self.cycle_upload_verify(&now, packet_buffer);
         self.cycle_request_chunks(packet_buffer);
+        self.cycle_repair(&now, packet_buffer);
         self.congestion.cycle(&now);
         self.cycle_forward_connections(&now, packet_buffer);
         self.cycle_reconnect(&now);
@@ -429,6 +432,23 @@ impl Peer {
         }
     }
 
+    fn cycle_repair(&mut self, now: &Instant, packet_buffer: &mut [u8]){
+        if self.next_repair_time > *now {
+            return;
+        }
+        self.next_repair_time = *now + Duration::new(1, 0);
+        let (account_id, repaired_shards) = match self.accounts.get_repaired_shards() {
+            Some(x) => x,
+            None => return,
+        };
+        let msg = Repair::NewShardsAvailable((account_id.clone(), self.peer_id(), repaired_shards));
+        for peer in self.accounts.get_all_peers(&account_id){
+            if let Some(addr) = self.peer_ids.get_address(&peer){
+                self.send(Payload::Repair(msg.clone()), addr, packet_buffer);
+            }
+        }
+    }
+
     /// Our peer id info is broadcast periodically in case LAN IPs change
     ///
     /// It is currently assumed that ports don't change but IP address may.
@@ -585,7 +605,9 @@ impl Peer {
             Repair::MissingShardsResponse((account_id, shard_hashes)) => {
                 self.accounts.repair(&account_id, shard_hashes);
             }
-            Repair::NewShardsAvailable(_) => {}
+            Repair::NewShardsAvailable((account_id, uploading_peer, shards)) => {
+                self.accounts.new_repaired_shards(&account_id, shards, uploading_peer);
+            }
         }
     }
 

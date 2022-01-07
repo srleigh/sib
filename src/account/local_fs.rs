@@ -70,6 +70,10 @@ impl LocalFS {
         }
     }
 
+    pub fn get_repaired_shards(&mut self) -> Option<Vec<ShardHash>> {
+        return self.repairer.get_repaired_shards();
+    }
+
     pub fn set_master_key(&mut self, key: Arc<Crypto>) {
         self.master_key = Some(key);
     }
@@ -153,6 +157,7 @@ impl LocalFS {
     /// True when downloading and checkout just finished
     pub fn cycle(&mut self, key: Arc<Crypto>) -> bool {
         self.try_cache_head();
+        self.repairer.cycle(&mut self.shards);
         if let Some(success) = self.checkout_just_succeeded() {
             self.download.set_done();
             return success;
@@ -578,6 +583,11 @@ impl LocalFS {
             }
         }
         missing
+    }
+
+    /// Shards have been repaired.  We can download them again.
+    pub fn new_repaired_shards(&mut self, shards: Vec<ShardHash>, uploading_peer: PeerId) {
+        self.download.begin_download_blob(shards, Some(uploading_peer));
     }
 
     /// Remove all shards not referenced by current file tree

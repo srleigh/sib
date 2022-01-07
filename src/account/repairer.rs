@@ -25,6 +25,7 @@ enum RepairerState {
 pub struct Repairer {
     state: RepairerState,
     blob_downloader: BlobDownloader,
+    repaired_shards: Vec<Vec<ShardHash>>,
 }
 
 impl Repairer {
@@ -32,6 +33,7 @@ impl Repairer {
         Repairer {
             state: RepairerState::Init,
             blob_downloader: BlobDownloader::new(),
+            repaired_shards: Vec::new(),
         }
     }
 
@@ -51,11 +53,17 @@ impl Repairer {
         }
     }
 
-    /// See if we have enough shards of a blob to reconstruct all shards.
-    ///
-    /// This only returns each reconstructable blob once.
-    pub fn take_one_reconstructable_blob(&mut self, shards: &Shards) -> Option<Vec<ShardHash>> {
-        None
+    pub fn cycle(&mut self, shards: &mut Shards){
+        let shards_to_repair = match self.blob_downloader.take_one_reconstructable_blob(shards){
+            Some(s) => s,
+            None => return,
+        };
+        shards.re_encode(&shards_to_repair);
+        self.repaired_shards.push(shards_to_repair);
+    }
+
+    pub fn get_repaired_shards(&mut self) -> Option<Vec<ShardHash>>{
+        return self.repaired_shards.pop();
     }
 
     pub fn might_request_download(&self) -> bool {

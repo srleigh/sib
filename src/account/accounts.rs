@@ -191,6 +191,13 @@ impl Accounts {
             .add_peer(peer_id, shards);
     }
 
+    pub fn get_all_peers(&self, account_id: &AccountId) -> Vec<PeerId> {
+        if let Some(account) = self.accounts.get(account_id) {
+            return account.config.peers();
+        }
+        return Vec::new();
+    }
+
     /// Load account info from json files
     pub fn load(&mut self, path: &Path) {
         let account = Account::load(path);
@@ -500,6 +507,31 @@ impl Accounts {
             }
         };
         account.local_fs.repair(shard_hashes);
+    }
+    
+    pub fn get_repaired_shards(&mut self) -> Option<(AccountId, Vec<ShardHash>)> {
+        for (account_id, account) in self.accounts.iter_mut() {
+            let repaired_shards = account.local_fs.get_repaired_shards();
+            match repaired_shards{
+                Some(s) => {
+                    return Some((account_id.to_string(), s));
+                }
+                None => continue,
+            }
+        }
+        return None;
+    }
+
+    pub fn new_repaired_shards(&mut self, account_id: &AccountId, shards: Vec<ShardHash>, uploading_peer: PeerId) {
+        let account = match self.accounts.get_mut(account_id) {
+            Some(a) => a,
+            None => {
+                warn!("Tried to dowload repaired shards but could not find account");
+                warn!("Account: {}", account_id);
+                return;
+            }
+        };
+        account.local_fs.new_repaired_shards(shards, uploading_peer);
     }
 }
 
