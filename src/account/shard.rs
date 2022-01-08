@@ -341,13 +341,7 @@ impl Shards {
 
         // Move to store folder
         for (idx, hash) in shard_hashes.iter().enumerate() {
-            self.delete(&hash);
-            let store_path = Path::new(&self.account_path).join("store/").join(hash.clone());
-            std::fs::rename(&p_shards[idx], &store_path).expect(&format!(
-                "Failed to move staging shard file.  From {:?} \nTo: {:?}\nSync file{:?}",
-                p_shards[idx], store_path, in_paths
-            ));
-            self.init_shard(0, hash.clone());
+            self.overwrite(hash, &p_shards[idx]);
         }
 
         (sizes, shard_hashes)
@@ -522,6 +516,10 @@ impl Shards {
                 return;
             }
         }
+
+        for (idx, hash) in new_shard_hashes.iter().enumerate(){
+            self.overwrite(&hash, &shard_paths[idx]);
+        }
     }
 
     /// Checkout RS decoding step
@@ -675,6 +673,19 @@ impl Shards {
         if let Some(shard) = self.shards.write().unwrap().get_mut(&chunk.hash) {
             shard.save_chunk(chunk.shard_size, &chunk.data, chunk.chunk_idx);
         }
+    }
+
+    /// Overwrite a shard with an existing file.
+    ///
+    /// Moves the existing file.
+    fn overwrite(&mut self, hash: &ShardHash, from: &Path){
+        self.delete(&hash);
+        let store_path = Path::new(&self.account_path).join("store/").join(hash.clone());
+        std::fs::rename(from, &store_path).expect(&format!(
+                "Failed to move shard file.  From {:?} \nTo: {:?}",
+                from, store_path
+                ));
+        self.init_shard(0, hash.clone());
     }
 
     /// Does the shard exist
